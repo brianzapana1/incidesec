@@ -1,0 +1,28 @@
+﻿Evidencia HTTP real - 2026-11-07 04:24 - servidor Spring Boot (java -jar) contra Incidesec_test, puerto 18090
+Sin tokens ni contrasenas. Organizaciones efimeras de laboratorio.
+
+script_de_laboratorio_llego_al_arranque_final=True
+OK     login admin A                                              -> 200 (esperado 200)
+OK     login admin B                                              -> 200 (esperado 200)
+OK     login usuario sin permisos                                 -> 200 (esperado 200)
+OK     login clave incorrecta                                     -> 401 (esperado 401)
+OK     GET me sin token                                           -> 401 (esperado 401)
+OK     GET me admin A                                             -> 200 (esperado 200)
+OK     GET admin/usuarios (A)                                     -> 200 (esperado 200)
+OK     GET admin/usuarios (sin permisos)                          -> 403 (esperado 403)
+OK     GET admin/permisos                                         -> 200 (esperado 200)
+OK     POST admin/roles (crear rol)                               -> 201 (esperado 201)
+OK     POST admin/roles (duplicado)                               -> 409 (esperado 409)
+OK     POST admin/roles (codigo ADMIN reservado)                  -> 409 (esperado 409)
+OK     PUT admin/roles/{id}/permisos                              -> 200 (esperado 200)
+OK     GET admin/roles (sin permisos)                             -> 403 (esperado 403)
+OK     GET admin/auditoria (filtro accion)                        -> 200 (esperado 200)
+       eventos ROL_CREADO visibles para A: 1
+OK     GET admin/auditoria (tamano=1000 invalido)                 -> 400 (esperado 400)
+OK     GET admin/auditoria (sin permiso)                          -> 403 (esperado 403)
+OK     A desactiva usuario de B (aislamiento)                     -> 404 (esperado 404)
+OK     A lee rol de B (aislamiento)                               -> 404 (esperado 404)
+OK     admin unico se quita su rol (ultimo admin)                 -> 409 (esperado 409)
+OK     logout                                                     -> 204 (esperado 204)
+OK     GET me tras logout (sesion revocada)                       -> 401 (esperado 401)
+RESUMEN: comprobaciones con FALLA = 0

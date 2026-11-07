@@ -1,0 +1,35 @@
+package com.incidesec.backend.seguridad.repositorio;
+
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import com.incidesec.backend.seguridad.entidad.Sesion;
+
+public interface SesionRepository extends JpaRepository<Sesion, UUID> {
+
+    @Query("select s from Sesion s where s.id = :id and s.organizacionId = :org and s.usuarioId = :usuario")
+    Optional<Sesion> buscar(@Param("id") UUID id, @Param("org") UUID organizacionId, @Param("usuario") UUID usuarioId);
+
+    @Modifying
+    @Query("update Sesion s set s.revocadaAt = :ahora where s.id = :id and s.organizacionId = :org and s.revocadaAt is null")
+    int revocar(@Param("id") UUID id, @Param("org") UUID organizacionId, @Param("ahora") Instant ahora);
+
+    @Modifying
+    @Query("update Sesion s set s.expiraAt = :nueva where s.id = :id and s.organizacionId = :org and s.revocadaAt is null and s.expiraAt < :nueva")
+    int extender(@Param("id") UUID id, @Param("org") UUID organizacionId, @Param("nueva") Instant nueva);
+
+    /** Solo sesiones muertas hace mas que el corte (vencidas o revocadas). */
+    @Modifying
+    @Query("delete from Sesion s where s.expiraAt < :corte or (s.revocadaAt is not null and s.revocadaAt < :corte)")
+    int eliminarVencidasAntesDe(@Param("corte") Instant corte);
+
+    @Modifying
+    @Query("update Sesion s set s.revocadaAt = :ahora where s.usuarioId = :usuario and s.organizacionId = :org and s.revocadaAt is null")
+    int revocarTodasDe(@Param("usuario") UUID usuarioId, @Param("org") UUID organizacionId, @Param("ahora") Instant ahora);
+}

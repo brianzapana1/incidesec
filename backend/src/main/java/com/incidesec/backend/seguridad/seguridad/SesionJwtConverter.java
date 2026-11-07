@@ -1,0 +1,79 @@
+package com.incidesec.backend.seguridad.seguridad;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
+import org.springframework.stereotype.Component;
+
+import com.incidesec.backend.seguridad.entidad.Organizacion;
+import com.incidesec.backend.seguridad.entidad.Sesion;
+import com.incidesec.backend.seguridad.entidad.Usuario;
+import com.incidesec.backend.seguridad.repositorio.OrganizacionRepository;
+import com.incidesec.backend.seguridad.repositorio.SesionRepository;
+import com.incidesec.backend.seguridad.repositorio.UsuarioRepository;
+import com.incidesec.backend.seguridad.servicio.SesionService;
+import com.incidesec.backend.seguridad.servicio.TokenService;
+
+/**
+ * Corre DESPUES de que Spring validó firma, algoritmo y exp. Aqui se comprueba el estado real en BD:
+ * sesion (hash, revocacion, expiracion), usuario y organizacion activos, y se cargan los permisos vigentes.
+ */
+@Component
+public class SesionJwtConverter implements Converter<Jwt, AbstractAuthenticationToken> {
+
+    private final SesionRepository sesiones;
+    private final UsuarioRepository usuarios;
+    private final OrganizacionRepository organizaciones;
+    private final SesionService sesionService;
+
+    public SesionJwtConverter(SesionRepository sesiones, UsuarioRepository usuarios, OrganizacionRepository organizaciones,
+            SesionService sesionService) {
+        this.sesiones = sesiones;
+        this.usuarios = usuarios;
+        this.organizaciones = organizaciones;
+        this.sesionService = sesionService;
+    }
+
+    @Override
+    public AbstractAuthenticationToken convert(Jwt jwt) {
+        UUID sesionId;
+        UUID usuarioId;
+        UUID orgId;
+        try {
+            sesionId = UUID.fromString(jwt.getId());
+            usuarioId = UUID.fromString(jwt.getSubject());
+            orgId = UUID.fromString(jwt.getClaimAsString("org"));
+        } catch (RuntimeException e) {
+            throw invalido();
+        }
+        Sesion sesion = sesiones.buscar(sesionId, orgId, usuarioId).orElseThrow(SesionJwtConverter::invalido);
+        boolean mismoToken = MessageDigest.isEqual(
+                TokenService.hash(jwt.getTokenValue()).getBytes(StandardCharsets.UTF_8),
+                sesion.getTokenHash().getBytes(StandardCharsets.UTF_8));
+        if (!mismoToken || !sesion.estaActiva(Instant.now())) {
+            throw invalido();
+        }
+        Usuario usuario = usuarios.findByIdAndOrganizacionIdAndDeletedAtIsNull(usuarioId, orgId)
+                .filter(Usuario::estaVigente).orElseThrow(SesionJwtConverter::invalido);
+        organizaciones.findByIdAndDeletedAtIsNull(orgId).filter(Organizacion::estaVigente)
+                .orElseThrow(SesionJwtConverter::invalido);
+        // Sesion valida y usada: desliza la ventana de inactividad (sin superar el exp absoluto del JWT).
+        sesionService.renovarSiHaceFalta(sesion, orgId, jwt.getExpiresAt(), Instant.now());
+        List<SimpleGrantedAuthority> autoridades = usuarios.permisosDe(orgId, usuarioId).stream()
+                .map(p -> new SimpleGrantedAuthority("PERM_" + p)).toList();
+        return new SesionAuthentication(
+                new UsuarioAutenticado(usuarioId, orgId, sesionId, usuario.getCorreo(), usuario.getNombre()), autoridades);
+    }
+
+    private static InvalidBearerTokenException invalido() {
+        return new InvalidBearerTokenException("Token invalido");
+    }
+}

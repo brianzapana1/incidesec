@@ -1,20 +1,14 @@
 package com.incidesec.backend;
 
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.ContextConfiguration;
 
-/** Integracion: arranca el contexto contra Incidesec_test (GuardiaBdPruebas aborta si la BD es otra). */
-@Tag("integration")
-@SpringBootTest
-@ActiveProfiles("test")
-@ContextConfiguration(initializers = GuardiaBdPruebas.class)
-class BackendApplicationIT {
+import com.incidesec.backend.seguridad.IntegracionBase;
+
+/** Integracion: arranca el contexto contra Incidesec_test con ddl-auto=validate (GuardiaBdPruebas aborta si la BD es otra). */
+class BackendApplicationIT extends IntegracionBase {
 
 	@Test
-	void contextLoads() {
+	void contextLoadsYElEsquemaValida() {
 	}
 
 }

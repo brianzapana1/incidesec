@@ -1,0 +1,196 @@
+package com.incidesec.backend.seguridad.servicio;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.incidesec.backend.seguridad.entidad.Rol;
+import com.incidesec.backend.seguridad.entidad.Usuario;
+import com.incidesec.backend.seguridad.repositorio.OrganizacionRepository;
+import com.incidesec.backend.seguridad.repositorio.RolRepository;
+import com.incidesec.backend.seguridad.repositorio.SesionRepository;
+import com.incidesec.backend.seguridad.repositorio.UsuarioRepository;
+import com.incidesec.backend.seguridad.seguridad.UsuarioAutenticado;
+import com.incidesec.backend.seguridad.web.ApiException;
+import com.incidesec.backend.seguridad.web.dto.Dtos.CrearUsuarioRequest;
+import com.incidesec.backend.seguridad.web.dto.Dtos.RolResponse;
+import com.incidesec.backend.seguridad.web.dto.Dtos.UsuarioResponse;
+
+/**
+ * Toda consulta recibe la organizacion del principal; un recurso de otra organizacion se informa como inexistente (404).
+ *
+ * Politica de privilegios:
+ *  1. Solo un administrador (rol ADMIN vigente y usuario activo de la misma organizacion) puede asignar el rol ADMIN
+ *     o modificar a un administrador.
+ *  2. Un no administrador no puede modificar sus propios roles ni conceder permisos que el no posee.
+ *  3. Una organizacion nunca puede quedarse sin administrador activo (se serializa con un bloqueo sobre la organizacion).
+ */
+@Service
+public class UsuarioAdminService {
+
+    static final String ROL_ADMIN = "ADMIN";
+
+    private final UsuarioRepository usuarios;
+    private final RolRepository roles;
+    private final SesionRepository sesiones;
+    private final OrganizacionRepository organizaciones;
+    private final PasswordEncoder encoder;
+    private final AuditoriaService auditoria;
+
+    public UsuarioAdminService(UsuarioRepository usuarios, RolRepository roles, SesionRepository sesiones,
+            OrganizacionRepository organizaciones, PasswordEncoder encoder, AuditoriaService auditoria) {
+        this.usuarios = usuarios;
+        this.roles = roles;
+        this.sesiones = sesiones;
+        this.organizaciones = organizaciones;
+        this.encoder = encoder;
+        this.auditoria = auditoria;
+    }
+
+    @Transactional(readOnly = true)
+    public List<UsuarioResponse> listar(UsuarioAutenticado actor) {
+        Map<UUID, List<String>> rolesPorUsuario = usuarios.rolesDeOrganizacion(actor.organizacionId()).stream()
+                .collect(Collectors.groupingBy(f -> (UUID) f[0], Collectors.mapping(f -> (String) f[1], Collectors.toList())));
+        return usuarios.findByOrganizacionIdAndDeletedAtIsNullOrderByCorreo(actor.organizacionId()).stream()
+                .map(u -> respuesta(u, rolesPorUsuario.getOrDefault(u.getId(), List.of()))).toList();
+    }
+
+    @Transactional
+    public UsuarioResponse crear(UsuarioAutenticado actor, CrearUsuarioRequest req) {
+        String correo = req.correo().trim().toLowerCase(Locale.ROOT);
+        try {
+            PoliticaPassword.validar(req.password(), correo);
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "PASSWORD_NO_VALIDA", e.getMessage());
+        }
+        if (usuarios.buscarPorCorreo(actor.organizacionId(), correo).isPresent()) {
+            throw new ApiException(HttpStatus.CONFLICT, "CORREO_DUPLICADO", "Ya existe un usuario con ese correo.");
+        }
+        List<Rol> rolesPedidos = rolesDeLaOrganizacion(actor.organizacionId(), req.rolIds());
+        exigirPuedeAsignar(actor, null, rolesPedidos);
+        Usuario nuevo = usuarios.saveAndFlush(new Usuario(actor.organizacionId(), correo, req.nombre().trim(),
+                encoder.encode(req.password())));
+        rolesPedidos.forEach(r -> usuarios.asignarRol(actor.organizacionId(), nuevo.getId(), r.getId()));
+        auditoria.registrarAtomico(actor.organizacionId(), actor.usuarioId(), "USUARIO_CREADO", "usuario", nuevo.getId(),
+                "ROLES:" + rolesPedidos.size());
+        return respuesta(nuevo, rolesPedidos.stream().map(Rol::getCodigo).sorted().toList());
+    }
+
+    @Transactional
+    public UsuarioResponse cambiarEstado(UsuarioAutenticado actor, UUID usuarioId, boolean activo) {
+        UUID org = actor.organizacionId();
+        organizaciones.bloquear(org);
+        Usuario u = usuarios.findByIdAndOrganizacionIdAndDeletedAtIsNull(usuarioId, org)
+                .orElseThrow(() -> ApiException.noEncontrado("Usuario"));
+        if (!activo && u.getId().equals(actor.usuarioId())) {
+            throw new ApiException(HttpStatus.CONFLICT, "AUTODESACTIVACION", "No puede desactivar su propia cuenta.");
+        }
+        if (esAdmin(org, u.getId())) {
+            if (!esAdmin(org, actor.usuarioId())) throw prohibido("Solo un administrador puede modificar a otro administrador.");
+            if (!activo && u.isActivo()) exigirOtroAdminActivo(org, u.getId());
+        }
+        // Mismo techo que al asignar roles: no se (des)activa a quien tiene mas permisos que el operador.
+        exigirPuedeAsignar(actor, u.getId(), List.of());
+        u.setActivo(activo);
+        usuarios.saveAndFlush(u);
+        int revocadas = activo ? 0 : sesiones.revocarTodasDe(u.getId(), org, Instant.now());
+        auditoria.registrarAtomico(org, actor.usuarioId(), activo ? "USUARIO_ACTIVADO" : "USUARIO_DESACTIVADO",
+                "usuario", u.getId(), "SESIONES_REVOCADAS:" + revocadas);
+        return respuesta(u, usuarios.rolesDe(org, u.getId()));
+    }
+
+    @Transactional
+    public UsuarioResponse asignarRoles(UsuarioAutenticado actor, UUID usuarioId, List<UUID> rolIds) {
+        UUID org = actor.organizacionId();
+        organizaciones.bloquear(org);
+        Usuario u = usuarios.findByIdAndOrganizacionIdAndDeletedAtIsNull(usuarioId, org)
+                .orElseThrow(() -> ApiException.noEncontrado("Usuario"));
+        List<Rol> nuevos = rolesDeLaOrganizacion(org, rolIds);
+        exigirPuedeAsignar(actor, u.getId(), nuevos);
+        boolean eraAdmin = esAdmin(org, u.getId());
+        boolean seraAdmin = nuevos.stream().anyMatch(UsuarioAdminService::esRolAdmin);
+        if (eraAdmin && !seraAdmin && u.isActivo()) exigirOtroAdminActivo(org, u.getId());
+        usuarios.quitarRoles(org, u.getId());
+        nuevos.forEach(r -> usuarios.asignarRol(org, u.getId(), r.getId()));
+        auditoria.registrarAtomico(org, actor.usuarioId(), "ROLES_ASIGNADOS", "usuario", u.getId(), "ROLES:" + nuevos.size());
+        return respuesta(u, nuevos.stream().map(Rol::getCodigo).sorted().toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<RolResponse> listarRoles(UsuarioAutenticado actor) {
+        Map<UUID, List<String>> permisos = permisosPorRol(actor.organizacionId());
+        return roles.findByOrganizacionIdAndDeletedAtIsNullOrderByCodigo(actor.organizacionId()).stream()
+                .map(r -> new RolResponse(r.getId(), r.getCodigo(), r.getNombre(), permisos.getOrDefault(r.getId(), List.of())))
+                .toList();
+    }
+
+    /**
+     * Impide la escalada de privilegios. objetivoId es null al crear un usuario.
+     * Un administrador queda exento (sigue limitado a roles de su propia organizacion por rolesDeLaOrganizacion).
+     */
+    private void exigirPuedeAsignar(UsuarioAutenticado actor, UUID objetivoId, List<Rol> nuevos) {
+        UUID org = actor.organizacionId();
+        if (esAdmin(org, actor.usuarioId())) return;
+        if (actor.usuarioId().equals(objetivoId)) throw prohibido("No puede modificar sus propios roles.");
+        if (nuevos.stream().anyMatch(UsuarioAdminService::esRolAdmin) || (objetivoId != null && esAdmin(org, objetivoId))) {
+            throw prohibido("Solo un administrador puede asignar o quitar el rol ADMIN.");
+        }
+        Set<String> requeridos = new HashSet<>();
+        Map<UUID, List<String>> porRol = permisosPorRol(org);
+        nuevos.forEach(r -> requeridos.addAll(porRol.getOrDefault(r.getId(), List.of())));
+        if (objetivoId != null) requeridos.addAll(usuarios.permisosDe(org, objetivoId));
+        if (!new HashSet<>(usuarios.permisosDe(org, actor.usuarioId())).containsAll(requeridos)) {
+            throw prohibido("No puede conceder ni retirar permisos que usted no posee.");
+        }
+    }
+
+    private boolean esAdmin(UUID org, UUID usuarioId) {
+        return usuarios.rolesDe(org, usuarioId).stream().anyMatch(ROL_ADMIN::equalsIgnoreCase);
+    }
+
+    private static boolean esRolAdmin(Rol r) {
+        return ROL_ADMIN.equalsIgnoreCase(r.getCodigo());
+    }
+
+    private void exigirOtroAdminActivo(UUID org, UUID excluir) {
+        if (usuarios.contarAdminsActivos(org, excluir) == 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "ULTIMO_ADMIN",
+                    "La organizacion debe conservar al menos un administrador activo.");
+        }
+    }
+
+    private static ApiException prohibido(String mensaje) {
+        return new ApiException(HttpStatus.FORBIDDEN, "ELEVACION_NO_PERMITIDA", mensaje);
+    }
+
+    private Map<UUID, List<String>> permisosPorRol(UUID org) {
+        return roles.permisosDeOrganizacion(org).stream()
+                .collect(Collectors.groupingBy(f -> (UUID) f[0], Collectors.mapping(f -> (String) f[1], Collectors.toList())));
+    }
+
+    /** Todos los ids deben ser roles vigentes de la misma organizacion; si no, 404 sin revelar roles ajenos. */
+    private List<Rol> rolesDeLaOrganizacion(UUID organizacionId, List<UUID> ids) {
+        if (ids == null || ids.isEmpty()) return new ArrayList<>();
+        Set<UUID> distintos = new HashSet<>(ids);
+        List<Rol> encontrados = roles.findByOrganizacionIdAndIdInAndDeletedAtIsNull(organizacionId, distintos);
+        if (encontrados.size() != distintos.size()) {
+            throw ApiException.noEncontrado("Rol");
+        }
+        return encontrados;
+    }
+
+    private static UsuarioResponse respuesta(Usuario u, List<String> codigosRol) {
+        return new UsuarioResponse(u.getId(), u.getCorreo(), u.getNombre(), u.isActivo(), codigosRol);
+    }
+}
