@@ -1,0 +1,32 @@
+# Secretos y configuracion local
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+application-local*.properties
+application-secret*.properties
+application-local*.yml
+application-secret*.yml
+secrets/
+.claude/settings.local.json
+
+# Generados
+target/
+node_modules/
+dist/
+build/
+*.log
+HELP.md
+
+# IDE / SO
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Evidencias de pruebas con datos locales (versionar solo los informes resumidos)
+docs/pruebas/**/raw/
