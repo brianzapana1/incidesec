@@ -224,7 +224,7 @@ Ver `git show --stat <commit>`. Principales: `seguridad/**` (≈ 55 clases), `ap
 5. Aprobación independiente para `incidesec_dev`.
 
 ## 16. Identificador del commit
-COMMIT_PENDIENTE
+`49b4ed8` — `feat(seguridad): modulo de autenticacion, autorizacion, sesiones, roles, auditoria y MFA (apagado)` (local, sin push). Este informe se registro en un commit posterior de solo documentacion.
 
 ## 17. Correspondencia con el documento académico
 El documento académico no está en el repositorio. Tablas útiles para el capítulo de pruebas: §7 (resultados), §6 (hallazgos y correcciones), §8 (estado por funcionalidad) y §10 (riesgos). Hay que **corregir** en el documento cualquier afirmación de "34 tablas y 394 atributos" si se aprueba V35, y declarar el MFA como "implementado, pendiente de validación en base de datos" mientras la migración no se aplique.
