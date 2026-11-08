@@ -21,6 +21,10 @@ public final class Permisos {
     public static final String INCIDENTES_ASIGNAR = "INCIDENTES_ASIGNAR";
     public static final String INCIDENTES_SEGUIMIENTO = "INCIDENTES_SEGUIMIENTO";
 
+    // Modulo de riesgos
+    public static final String RIESGOS_LEER = "RIESGOS_LEER";
+    public static final String RIESGOS_EVALUAR = "RIESGOS_EVALUAR";
+
     public static final Map<String, String> CATALOGO = Map.ofEntries(
             Map.entry(USUARIOS_LEER, "Listar usuarios de la organizacion"),
             Map.entry(USUARIOS_CREAR, "Crear usuarios"),
@@ -34,7 +38,9 @@ public final class Permisos {
             Map.entry(INCIDENTES_EDITAR, "Modificar titulo, descripcion, categoria y activo de un incidente"),
             Map.entry(INCIDENTES_CAMBIAR_ESTADO, "Cambiar el estado de un incidente"),
             Map.entry(INCIDENTES_ASIGNAR, "Asignar el responsable de un incidente"),
-            Map.entry(INCIDENTES_SEGUIMIENTO, "Registrar acciones de seguimiento en un incidente"));
+            Map.entry(INCIDENTES_SEGUIMIENTO, "Registrar acciones de seguimiento en un incidente"),
+            Map.entry(RIESGOS_LEER, "Consultar modelo, matriz y evaluaciones de riesgo"),
+            Map.entry(RIESGOS_EVALUAR, "Registrar evaluaciones de riesgo de incidentes"));
 
     private Permisos() {
     }

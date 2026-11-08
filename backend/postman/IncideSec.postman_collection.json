@@ -4047,6 +4047,818 @@
                               ]
                  },
                  {
+                     "name": "8d. Riesgos - evaluacion y matriz 5x5 (requiere permisos RIESGOS_* y un modelo vigente en la organizacion: ver guia)",
+                     "item": [
+                         {
+                             "name": "Consultar modelo de riesgo vigente",
+                             "request": {
+                                 "method": "GET",
+                                 "header": [],
+                                 "url": {
+                                     "raw": "{{baseUrl}}/api/riesgos/modelo",
+                                     "host": [
+                                         "{{baseUrl}}"
+                                     ],
+                                     "path": [
+                                         "api",
+                                         "riesgos",
+                                         "modelo"
+                                     ]
+                                 },
+                                 "auth": {
+                                     "type": "bearer",
+                                     "bearer": [
+                                         {
+                                             "key": "token",
+                                             "type": "string",
+                                             "value": "{{accessToken}}"
+                                         }
+                                     ]
+                                 }
+                             },
+                             "event": [
+                                 {
+                                     "listen": "test",
+                                     "script": {
+                                         "type": "text/javascript",
+                                         "exec": [
+                                             "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                                             "const j = pm.response.json();",
+                                             "pm.test(\"modelo versionado con criterios\", () => { pm.expect(j.version).to.be.a(\"number\"); pm.expect(j.criteriosProbabilidad).to.be.an(\"object\"); pm.expect(j.criteriosImpacto).to.be.an(\"object\"); });"
+                                         ]
+                                     }
+                                 }
+                             ]
+                         },
+                         {
+                             "name": "Consultar matriz 5x5",
+                             "request": {
+                                 "method": "GET",
+                                 "header": [],
+                                 "url": {
+                                     "raw": "{{baseUrl}}/api/riesgos/matriz",
+                                     "host": [
+                                         "{{baseUrl}}"
+                                     ],
+                                     "path": [
+                                         "api",
+                                         "riesgos",
+                                         "matriz"
+                                     ]
+                                 },
+                                 "auth": {
+                                     "type": "bearer",
+                                     "bearer": [
+                                         {
+                                             "key": "token",
+                                             "type": "string",
+                                             "value": "{{accessToken}}"
+                                         }
+                                     ]
+                                 }
+                             },
+                             "event": [
+                                 {
+                                     "listen": "test",
+                                     "script": {
+                                         "type": "text/javascript",
+                                         "exec": [
+                                             "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                                             "const j = pm.response.json();",
+                                             "pm.test(\"25 celdas, valor = P x I\", () => { pm.expect(j.celdas).to.have.length(25); j.celdas.forEach(c => pm.expect(c.valor).to.eql(c.probabilidad * c.impacto)); });",
+                                             "pm.test(\"niveles validos\", () => j.celdas.forEach(c => pm.expect([\"BAJO\",\"MEDIO\",\"ALTO\",\"CRITICO\"]).to.include(c.nivel)));"
+                                         ]
+                                     }
+                                 }
+                             ]
+                         },
+                         {
+                             "name": "Evaluar incidente (P=4, I=4)",
+                             "request": {
+                                 "method": "POST",
+                                 "header": [
+                                     {
+                                         "key": "Content-Type",
+                                         "value": "application/json"
+                                     }
+                                 ],
+                                 "url": {
+                                     "raw": "{{baseUrl}}/api/riesgos/incidentes/{{incidenteId}}/evaluaciones",
+                                     "host": [
+                                         "{{baseUrl}}"
+                                     ],
+                                     "path": [
+                                         "api",
+                                         "riesgos",
+                                         "incidentes",
+                                         "{{incidenteId}}",
+                                         "evaluaciones"
+                                     ]
+                                 },
+                                 "auth": {
+                                     "type": "bearer",
+                                     "bearer": [
+                                         {
+                                             "key": "token",
+                                             "type": "string",
+                                             "value": "{{accessToken}}"
+                                         }
+                                     ]
+                                 },
+                                 "body": {
+                                     "mode": "raw",
+                                     "raw": "{\"probabilidad\":4,\"impacto\":4,\"justificacion\":\"Servidor de archivos expuesto con datos de clientes\"}",
+                                     "options": {
+                                         "raw": {
+                                             "language": "json"
+                                         }
+                                     }
+                                 }
+                             },
+                             "event": [
+                                 {
+                                     "listen": "test",
+                                     "script": {
+                                         "type": "text/javascript",
+                                         "exec": [
+                                             "pm.test(\"201\", () => pm.response.to.have.status(201));",
+                                             "const j = pm.response.json();",
+                                             "pm.test(\"valor = 16 y nivel asignado por el modelo\", () => { pm.expect(j.valor).to.eql(16); pm.expect(j.nivel).to.be.a(\"string\"); pm.expect(j.versionModelo).to.be.a(\"number\"); });"
+                                         ]
+                                     }
+                                 }
+                             ]
+                         },
+                         {
+                             "name": "Evaluacion vigente del incidente",
+                             "request": {
+                                 "method": "GET",
+                                 "header": [],
+                                 "url": {
+                                     "raw": "{{baseUrl}}/api/riesgos/incidentes/{{incidenteId}}/evaluacion-vigente",
+                                     "host": [
+                                         "{{baseUrl}}"
+                                     ],
+                                     "path": [
+                                         "api",
+                                         "riesgos",
+                                         "incidentes",
+                                         "{{incidenteId}}",
+                                         "evaluacion-vigente"
+                                     ]
+                                 },
+                                 "auth": {
+                                     "type": "bearer",
+                                     "bearer": [
+                                         {
+                                             "key": "token",
+                                             "type": "string",
+                                             "value": "{{accessToken}}"
+                                         }
+                                     ]
+                                 }
+                             },
+                             "event": [
+                                 {
+                                     "listen": "test",
+                                     "script": {
+                                         "type": "text/javascript",
+                                         "exec": [
+                                             "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                                             "pm.test(\"es la ultima evaluacion\", () => pm.expect(pm.response.json().probabilidad).to.eql(4));"
+                                         ]
+                                     }
+                                 }
+                             ]
+                         },
+                         {
+                             "name": "Reevaluar incidente (P=2, I=2)",
+                             "request": {
+                                 "method": "POST",
+                                 "header": [
+                                     {
+                                         "key": "Content-Type",
+                                         "value": "application/json"
+                                     }
+                                 ],
+                                 "url": {
+                                     "raw": "{{baseUrl}}/api/riesgos/incidentes/{{incidenteId}}/evaluaciones",
+                                     "host": [
+                                         "{{baseUrl}}"
+                                     ],
+                                     "path": [
+                                         "api",
+                                         "riesgos",
+                                         "incidentes",
+                                         "{{incidenteId}}",
+                                         "evaluaciones"
+                                     ]
+                                 },
+                                 "auth": {
+                                     "type": "bearer",
+                                     "bearer": [
+                                         {
+                                             "key": "token",
+                                             "type": "string",
+                                             "value": "{{accessToken}}"
+                                         }
+                                     ]
+                                 },
+                                 "body": {
+                                     "mode": "raw",
+                                     "raw": "{\"probabilidad\":2,\"impacto\":2,\"justificacion\":\"Se aislo el servidor y se cerro el acceso\"}",
+                                     "options": {
+                                         "raw": {
+                                             "language": "json"
+                                         }
+                                     }
+                                 }
+                             },
+                             "event": [
+                                 {
+                                     "listen": "test",
+                                     "script": {
+                                         "type": "text/javascript",
+                                         "exec": [
+                                             "pm.test(\"201\", () => pm.response.to.have.status(201));",
+                                             "pm.test(\"valor = 4\", () => pm.expect(pm.response.json().valor).to.eql(4));"
+                                         ]
+                                     }
+                                 }
+                             ]
+                         },
+                         {
+                             "name": "Historial de evaluaciones (2 o mas, la mas reciente primero)",
+                             "request": {
+                                 "method": "GET",
+                                 "header": [],
+                                 "url": {
+                                     "raw": "{{baseUrl}}/api/riesgos/incidentes/{{incidenteId}}/evaluaciones",
+                                     "host": [
+                                         "{{baseUrl}}"
+                                     ],
+                                     "path": [
+                                         "api",
+                                         "riesgos",
+                                         "incidentes",
+                                         "{{incidenteId}}",
+                                         "evaluaciones"
+                                     ]
+                                 },
+                                 "auth": {
+                                     "type": "bearer",
+                                     "bearer": [
+                                         {
+                                             "key": "token",
+                                             "type": "string",
+                                             "value": "{{accessToken}}"
+                                         }
+                                     ]
+                                 }
+                             },
+                             "event": [
+                                 {
+                                     "listen": "test",
+                                     "script": {
+                                         "type": "text/javascript",
+                                         "exec": [
+                                             "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                                             "const j = pm.response.json();",
+                                             "pm.test(\"conserva la evaluacion anterior\", () => { pm.expect(j.total).to.be.at.least(2); pm.expect(j.contenido[0].valor).to.eql(4); pm.expect(j.contenido[1].valor).to.eql(16); });"
+                                         ]
+                                     }
+                                 }
+                             ]
+                         },
+                         {
+                             "name": "Incidentes por nivel de riesgo",
+                             "request": {
+                                 "method": "GET",
+                                 "header": [],
+                                 "url": {
+                                     "raw": "{{baseUrl}}/api/riesgos/incidentes?nivel=BAJO",
+                                     "host": [
+                                         "{{baseUrl}}"
+                                     ],
+                                     "path": [
+                                         "api",
+                                         "riesgos",
+                                         "incidentes"
+                                     ],
+                                     "query": [
+                                         {
+                                             "key": "nivel",
+                                             "value": "BAJO"
+                                         }
+                                     ]
+                                 },
+                                 "auth": {
+                                     "type": "bearer",
+                                     "bearer": [
+                                         {
+                                             "key": "token",
+                                             "type": "string",
+                                             "value": "{{accessToken}}"
+                                         }
+                                     ]
+                                 }
+                             },
+                             "event": [
+                                 {
+                                     "listen": "test",
+                                     "script": {
+                                         "type": "text/javascript",
+                                         "exec": [
+                                             "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                                             "pm.test(\"pagina con contenido\", () => pm.expect(pm.response.json().contenido).to.be.an(\"array\"));"
+                                         ]
+                                     }
+                                 }
+                             ]
+                         },
+                         {
+                             "name": "Filtro de nivel invalido (400)",
+                             "request": {
+                                 "method": "GET",
+                                 "header": [],
+                                 "url": {
+                                     "raw": "{{baseUrl}}/api/riesgos/incidentes?nivel=EXTREMO",
+                                     "host": [
+                                         "{{baseUrl}}"
+                                     ],
+                                     "path": [
+                                         "api",
+                                         "riesgos",
+                                         "incidentes"
+                                     ],
+                                     "query": [
+                                         {
+                                             "key": "nivel",
+                                             "value": "EXTREMO"
+                                         }
+                                     ]
+                                 },
+                                 "auth": {
+                                     "type": "bearer",
+                                     "bearer": [
+                                         {
+                                             "key": "token",
+                                             "type": "string",
+                                             "value": "{{accessToken}}"
+                                         }
+                                     ]
+                                 }
+                             },
+                             "event": [
+                                 {
+                                     "listen": "test",
+                                     "script": {
+                                         "type": "text/javascript",
+                                         "exec": [
+                                             "pm.test(\"400\", () => pm.response.to.have.status(400));"
+                                         ]
+                                     }
+                                 }
+                             ]
+                         },
+                         {
+                             "name": "Probabilidad fuera de rango = 6 (400)",
+                             "request": {
+                                 "method": "POST",
+                                 "header": [
+                                     {
+                                         "key": "Content-Type",
+                                         "value": "application/json"
+                                     }
+                                 ],
+                                 "url": {
+                                     "raw": "{{baseUrl}}/api/riesgos/incidentes/{{incidenteId}}/evaluaciones",
+                                     "host": [
+                                         "{{baseUrl}}"
+                                     ],
+                                     "path": [
+                                         "api",
+                                         "riesgos",
+                                         "incidentes",
+                                         "{{incidenteId}}",
+                                         "evaluaciones"
+                                     ]
+                                 },
+                                 "auth": {
+                                     "type": "bearer",
+                                     "bearer": [
+                                         {
+                                             "key": "token",
+                                             "type": "string",
+                                             "value": "{{accessToken}}"
+                                         }
+                                     ]
+                                 },
+                                 "body": {
+                                     "mode": "raw",
+                                     "raw": "{\"probabilidad\":6,\"impacto\":3,\"justificacion\":\"x\"}",
+                                     "options": {
+                                         "raw": {
+                                             "language": "json"
+                                         }
+                                     }
+                                 }
+                             },
+                             "event": [
+                                 {
+                                     "listen": "test",
+                                     "script": {
+                                         "type": "text/javascript",
+                                         "exec": [
+                                             "pm.test(\"400\", () => pm.response.to.have.status(400));"
+                                         ]
+                                     }
+                                 }
+                             ]
+                         },
+                         {
+                             "name": "Impacto 0 (400)",
+                             "request": {
+                                 "method": "POST",
+                                 "header": [
+                                     {
+                                         "key": "Content-Type",
+                                         "value": "application/json"
+                                     }
+                                 ],
+                                 "url": {
+                                     "raw": "{{baseUrl}}/api/riesgos/incidentes/{{incidenteId}}/evaluaciones",
+                                     "host": [
+                                         "{{baseUrl}}"
+                                     ],
+                                     "path": [
+                                         "api",
+                                         "riesgos",
+                                         "incidentes",
+                                         "{{incidenteId}}",
+                                         "evaluaciones"
+                                     ]
+                                 },
+                                 "auth": {
+                                     "type": "bearer",
+                                     "bearer": [
+                                         {
+                                             "key": "token",
+                                             "type": "string",
+                                             "value": "{{accessToken}}"
+                                         }
+                                     ]
+                                 },
+                                 "body": {
+                                     "mode": "raw",
+                                     "raw": "{\"probabilidad\":3,\"impacto\":0,\"justificacion\":\"x\"}",
+                                     "options": {
+                                         "raw": {
+                                             "language": "json"
+                                         }
+                                     }
+                                 }
+                             },
+                             "event": [
+                                 {
+                                     "listen": "test",
+                                     "script": {
+                                         "type": "text/javascript",
+                                         "exec": [
+                                             "pm.test(\"400\", () => pm.response.to.have.status(400));"
+                                         ]
+                                     }
+                                 }
+                             ]
+                         },
+                         {
+                             "name": "Justificacion vacia (400)",
+                             "request": {
+                                 "method": "POST",
+                                 "header": [
+                                     {
+                                         "key": "Content-Type",
+                                         "value": "application/json"
+                                     }
+                                 ],
+                                 "url": {
+                                     "raw": "{{baseUrl}}/api/riesgos/incidentes/{{incidenteId}}/evaluaciones",
+                                     "host": [
+                                         "{{baseUrl}}"
+                                     ],
+                                     "path": [
+                                         "api",
+                                         "riesgos",
+                                         "incidentes",
+                                         "{{incidenteId}}",
+                                         "evaluaciones"
+                                     ]
+                                 },
+                                 "auth": {
+                                     "type": "bearer",
+                                     "bearer": [
+                                         {
+                                             "key": "token",
+                                             "type": "string",
+                                             "value": "{{accessToken}}"
+                                         }
+                                     ]
+                                 },
+                                 "body": {
+                                     "mode": "raw",
+                                     "raw": "{\"probabilidad\":3,\"impacto\":3,\"justificacion\":\"   \"}",
+                                     "options": {
+                                         "raw": {
+                                             "language": "json"
+                                         }
+                                     }
+                                 }
+                             },
+                             "event": [
+                                 {
+                                     "listen": "test",
+                                     "script": {
+                                         "type": "text/javascript",
+                                         "exec": [
+                                             "pm.test(\"400\", () => pm.response.to.have.status(400));"
+                                         ]
+                                     }
+                                 }
+                             ]
+                         },
+                         {
+                             "name": "Sin permiso RIESGOS_EVALUAR (403)",
+                             "request": {
+                                 "method": "POST",
+                                 "header": [
+                                     {
+                                         "key": "Content-Type",
+                                         "value": "application/json"
+                                     }
+                                 ],
+                                 "url": {
+                                     "raw": "{{baseUrl}}/api/riesgos/incidentes/{{incidenteId}}/evaluaciones",
+                                     "host": [
+                                         "{{baseUrl}}"
+                                     ],
+                                     "path": [
+                                         "api",
+                                         "riesgos",
+                                         "incidentes",
+                                         "{{incidenteId}}",
+                                         "evaluaciones"
+                                     ]
+                                 },
+                                 "auth": {
+                                     "type": "bearer",
+                                     "bearer": [
+                                         {
+                                             "key": "token",
+                                             "type": "string",
+                                             "value": "{{accessTokenSinPermisos}}"
+                                         }
+                                     ]
+                                 },
+                                 "body": {
+                                     "mode": "raw",
+                                     "raw": "{\"probabilidad\":3,\"impacto\":3,\"justificacion\":\"x\"}",
+                                     "options": {
+                                         "raw": {
+                                             "language": "json"
+                                         }
+                                     }
+                                 }
+                             },
+                             "event": [
+                                 {
+                                     "listen": "test",
+                                     "script": {
+                                         "type": "text/javascript",
+                                         "exec": [
+                                             "pm.test(\"403\", () => pm.response.to.have.status(403));"
+                                         ]
+                                     }
+                                 }
+                             ]
+                         },
+                         {
+                             "name": "Sin permiso RIESGOS_LEER: matriz (403)",
+                             "request": {
+                                 "method": "GET",
+                                 "header": [],
+                                 "url": {
+                                     "raw": "{{baseUrl}}/api/riesgos/matriz",
+                                     "host": [
+                                         "{{baseUrl}}"
+                                     ],
+                                     "path": [
+                                         "api",
+                                         "riesgos",
+                                         "matriz"
+                                     ]
+                                 },
+                                 "auth": {
+                                     "type": "bearer",
+                                     "bearer": [
+                                         {
+                                             "key": "token",
+                                             "type": "string",
+                                             "value": "{{accessTokenSinPermisos}}"
+                                         }
+                                     ]
+                                 }
+                             },
+                             "event": [
+                                 {
+                                     "listen": "test",
+                                     "script": {
+                                         "type": "text/javascript",
+                                         "exec": [
+                                             "pm.test(\"403\", () => pm.response.to.have.status(403));"
+                                         ]
+                                     }
+                                 }
+                             ]
+                         },
+                         {
+                             "name": "Sin token (401)",
+                             "request": {
+                                 "method": "GET",
+                                 "header": [],
+                                 "url": {
+                                     "raw": "{{baseUrl}}/api/riesgos/matriz",
+                                     "host": [
+                                         "{{baseUrl}}"
+                                     ],
+                                     "path": [
+                                         "api",
+                                         "riesgos",
+                                         "matriz"
+                                     ]
+                                 },
+                                 "auth": {
+                                     "type": "bearer",
+                                     "bearer": [
+                                         {
+                                             "key": "token",
+                                             "type": "string",
+                                             "value": ""
+                                         }
+                                     ]
+                                 }
+                             },
+                             "event": [
+                                 {
+                                     "listen": "test",
+                                     "script": {
+                                         "type": "text/javascript",
+                                         "exec": [
+                                             "pm.test(\"401\", () => pm.response.to.have.status(401));"
+                                         ]
+                                     }
+                                 }
+                             ]
+                         },
+                         {
+                             "name": "Otra organizacion: evaluar incidente ajeno (404)",
+                             "request": {
+                                 "method": "POST",
+                                 "header": [
+                                     {
+                                         "key": "Content-Type",
+                                         "value": "application/json"
+                                     }
+                                 ],
+                                 "url": {
+                                     "raw": "{{baseUrl}}/api/riesgos/incidentes/{{incidenteId}}/evaluaciones",
+                                     "host": [
+                                         "{{baseUrl}}"
+                                     ],
+                                     "path": [
+                                         "api",
+                                         "riesgos",
+                                         "incidentes",
+                                         "{{incidenteId}}",
+                                         "evaluaciones"
+                                     ]
+                                 },
+                                 "auth": {
+                                     "type": "bearer",
+                                     "bearer": [
+                                         {
+                                             "key": "token",
+                                             "type": "string",
+                                             "value": "{{accessTokenB}}"
+                                         }
+                                     ]
+                                 },
+                                 "body": {
+                                     "mode": "raw",
+                                     "raw": "{\"probabilidad\":3,\"impacto\":3,\"justificacion\":\"x\"}",
+                                     "options": {
+                                         "raw": {
+                                             "language": "json"
+                                         }
+                                     }
+                                 }
+                             },
+                             "event": [
+                                 {
+                                     "listen": "test",
+                                     "script": {
+                                         "type": "text/javascript",
+                                         "exec": [
+                                             "pm.test(\"404\", () => pm.response.to.have.status(404));"
+                                         ]
+                                     }
+                                 }
+                             ]
+                         },
+                         {
+                             "name": "Otra organizacion: historial ajeno (404)",
+                             "request": {
+                                 "method": "GET",
+                                 "header": [],
+                                 "url": {
+                                     "raw": "{{baseUrl}}/api/riesgos/incidentes/{{incidenteId}}/evaluaciones",
+                                     "host": [
+                                         "{{baseUrl}}"
+                                     ],
+                                     "path": [
+                                         "api",
+                                         "riesgos",
+                                         "incidentes",
+                                         "{{incidenteId}}",
+                                         "evaluaciones"
+                                     ]
+                                 },
+                                 "auth": {
+                                     "type": "bearer",
+                                     "bearer": [
+                                         {
+                                             "key": "token",
+                                             "type": "string",
+                                             "value": "{{accessTokenB}}"
+                                         }
+                                     ]
+                                 }
+                             },
+                             "event": [
+                                 {
+                                     "listen": "test",
+                                     "script": {
+                                         "type": "text/javascript",
+                                         "exec": [
+                                             "pm.test(\"404\", () => pm.response.to.have.status(404));"
+                                         ]
+                                     }
+                                 }
+                             ]
+                         },
+                         {
+                             "name": "Otra organizacion: vigente ajena (404)",
+                             "request": {
+                                 "method": "GET",
+                                 "header": [],
+                                 "url": {
+                                     "raw": "{{baseUrl}}/api/riesgos/incidentes/{{incidenteId}}/evaluacion-vigente",
+                                     "host": [
+                                         "{{baseUrl}}"
+                                     ],
+                                     "path": [
+                                         "api",
+                                         "riesgos",
+                                         "incidentes",
+                                         "{{incidenteId}}",
+                                         "evaluacion-vigente"
+                                     ]
+                                 },
+                                 "auth": {
+                                     "type": "bearer",
+                                     "bearer": [
+                                         {
+                                             "key": "token",
+                                             "type": "string",
+                                             "value": "{{accessTokenB}}"
+                                         }
+                                     ]
+                                 }
+                             },
+                             "event": [
+                                 {
+                                     "listen": "test",
+                                     "script": {
+                                         "type": "text/javascript",
+                                         "exec": [
+                                             "pm.test(\"404\", () => pm.response.to.have.status(404));"
+                                         ]
+                                     }
+                                 }
+                             ]
+                         }
+                     ]
+                 },
+                 {
                      "name":  "9. Logout y sesion revocable",
                      "item":  [
                                   {
