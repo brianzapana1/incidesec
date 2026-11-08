@@ -4,6 +4,16 @@ Todo se ejecuta contra **`Incidesec_test`**. Nunca contra `incidesec_dev`: el sc
 
 Requisitos: JDK 21, Maven, PostgreSQL con `Incidesec_test` ya creada (34 tablas), Postman, PowerShell. Directorio de trabajo: `InsideSec\backend`.
 
+**Estado y verificación (2026-11-08).** Esta guía se contrastó con el código y la colección del repositorio, sin ejecutar nada: los endpoints coinciden con `AuthController`/`AdminController`/`MfaController`; el puerto es 8080 (valor por defecto de Spring Boot, `server.port` no se fija; el script usa `-Puerto 8080`); la colección tiene 54 peticiones en 9 carpetas; el bootstrap lo hace `iniciar-laboratorio.ps1 -Bootstrap`. La colección **sigue sin haberse ejecutado en Postman** (ver `docs/estado/ESTADO_ACTUAL.md` §8): hasta que lo haga y guarde evidencias, su estado es "implementada, no validada". Explicación de cada paso interno: `docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md` (secciones H, I y M).
+
+**Inicio rápido (3 comandos en la misma ventana de PowerShell).**
+```powershell
+cd "C:\Users\zapan\OneDrive\Desktop\Taller de grado II\InsideSec\backend"
+# 1) variables INCIDESEC_TEST_DB_URL/USER/PASSWORD (sección 1)
+# 2) primera vez:  .\scripts\iniciar-laboratorio.ps1 -Bootstrap      luego:  .\scripts\iniciar-laboratorio.ps1
+# 3) en Postman: importar colección y entorno (sección 3) y "Run collection" en orden
+```
+
 ## 1. Variables de entorno (en la misma ventana de PowerShell que arrancará el servidor)
 
 | Variable | Valor | Obligatoria |
@@ -99,6 +109,10 @@ Nota: el perfil `test` solo selecciona las variables `INCIDESEC_TEST_DB_*` y usa
 
 Las variables `password*` están marcadas como *secret*. No exporte el entorno con valores.
 
+**Variables de colección (se rellenan solas, no las escriba):** `accessToken`, `accessTokenB`, `accessTokenSinPermisos`, `accessTokenNuevo` (tokens que devuelve cada login), `miUsuarioId`, `usuarioIdB`, `usuarioNuevoId`, `usuarioNuevoCorreo`, `usuarioNuevoPassword` (generada con un GUID), `rolPostmanId`, `rolPostmanCodigo`, `rolAdminId`, `correoBloqueo`, `correoBVisto`. La colección usa autenticación *Bearer* a nivel de colección con `{{accessToken}}`; las carpetas 5, 6 y 3 cambian al token que corresponda en cada petición. Por eso hay que ejecutar **en orden** y no una carpeta suelta sin haber hecho antes el login de la carpeta 1.
+
+**Carpetas `postman/` y `.postman/` en la raíz del repositorio**: las crea la aplicación Postman (workspace y *globals* vacíos). No contienen la colección de IncideSec ni deben usarse para guardar contraseñas.
+
 ## 4. Qué probar y qué debe responder
 
 Ejecute la colección en orden (*Run collection*) o petición por petición.
@@ -116,6 +130,17 @@ La colección tiene **54 peticiones en 9 carpetas**, todas con `pm.test`:
 | 7. Fuerza bruta | sexto intento fallido | 429 + `Retry-After` |
 | 8. Segundo factor | solo con `mfaHabilitado=true` en el entorno (requiere migración V35); si no, `pm.test.skip` | 401 `MFA_INVALIDO` / 400 |
 | 9. Logout | logout y reuso del token | 204; luego 401 |
+
+Recorrido mínimo a mano (login → perfil → permisos → logout), sin correr toda la colección:
+
+| Paso | Petición | Esperado |
+|---|---|---|
+| 1 | `POST {{baseUrl}}/api/auth/login` con dominio, correo y clave del admin A | 200, `accessToken`, `tokenType: Bearer`, `expiresIn: 28800` |
+| 2 | `GET {{baseUrl}}/api/auth/me` con `Authorization: Bearer <token>` | 200, roles `ADMIN`, 7 permisos, sin hash ni token |
+| 3 | `GET {{baseUrl}}/api/admin/usuarios` con el token del admin | 200 |
+| 4 | El mismo `GET` con el token del usuario sin permisos | 403 `ACCESO_DENEGADO` |
+| 5 | `POST {{baseUrl}}/api/auth/logout` | 204 |
+| 6 | `GET {{baseUrl}}/api/auth/me` con el mismo token | 401 `NO_AUTENTICADO` |
 
 Pruebas manuales adicionales de la política de privilegios (cree antes un usuario "gestor" con un rol que tenga `ROLES_ASIGNAR`, `USUARIOS_LEER`, `USUARIOS_EDITAR`, pero que no sea ADMIN):
 
@@ -159,6 +184,10 @@ Cabecera de las peticiones autenticadas: `Authorization: Bearer {{accessToken}}`
 | 401 en todo tras reiniciar | cambió `INCIDESEC_JWT_SECRET`: vuelva a hacer login |
 | 429 en el login | límite de intentos (15 min); reinicie el servidor |
 | `El puerto 8080 ya está en uso` | use `-Puerto 8081` y cambie `baseUrl` |
+| El servidor no arranca y el log dice que falta `INCIDESEC_JWT_SECRET` o que es degenerada | defina una clave Base64 de ≥ 32 bytes aleatorios (el script la genera si la variable no existe) |
+| `Test-Path Env:...` devuelve `True` pero falla la conexión | `True` solo indica que la variable existe; revise usuario/contraseña, que PostgreSQL esté activo en el puerto 5432 y que la base sea `Incidesec_test` |
+| 400 `VALIDACION_FALLIDA` en el login | envíe `dominio` **o** `organizacionId`, no ambos ni ninguno |
+| Carpeta 8 omitida (`skip`) | normal: el MFA está apagado y la tabla V35 no existe |
 
 ## 7. Limpieza
 

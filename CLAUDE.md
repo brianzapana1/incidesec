@@ -6,20 +6,50 @@ evaluación de riesgo y seguimiento
 trazable de incidentes tecnológicos de
 seguridad para MYPES y PYMES bolivianas.
 
+## Continuidad (leer primero)
+- Estado vigente: `docs/estado/ESTADO_ACTUAL.md`.
+- Decisiones confirmadas: `docs/estado/DECISIONES_TECNICAS.md`.
+- Guía del módulo de seguridad: `docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md`.
+- Plantilla de guías de módulo: `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`.
+- Último informe de pruebas: `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`.
+- Al terminar cada hito o módulo importante, actualizar ESTADO_ACTUAL.md con hechos comprobados, último commit, pruebas, pendientes y siguiente paso. Actualizar DECISIONES_TECNICAS.md únicamente cuando exista una decisión nueva. Modificar CLAUDE.md solo cuando cambien reglas permanentes. No reescribir estos archivos desde cero ni duplicar información.
+
 ## Tecnologías
-- Backend: Java 21 y Spring Boot.
+- Backend: Java 21 y Spring Boot (4.1.2).
 - Frontend: React, TypeScript, Vite, pnpm.
 - Persistencia: PostgreSQL.
 - IA: Python, FastAPI, scikit-learn.
 - Integraciones: Postfix, Rspamd y Wazuh.
 
+## Arquitectura (resumen)
+Monolito modular en capas, API REST stateless. Paquete raíz
+`backend/src/main/java/com/incidesec/backend/<modulo>/`; el módulo existente es `seguridad`:
+- `web` y `web/dto`: controladores REST, DTO (records), manejo de errores. Valida entrada y autoriza (`@PreAuthorize`).
+- `servicio`: lógica transaccional. Nada de lógica en controladores.
+- `repositorio` y `entidad`: JPA/JDBC; las entidades nunca salen por la API.
+- `seguridad`: convierte el JWT en autenticación (valida sesión en BD en cada petición).
+- `config`: propiedades, Spring Security, JWT, CORS.
+- `mfa`: segundo factor por correo (apagado).
+Un módulo nuevo repite esta estructura dentro de su propio paquete.
+
 ## Base de datos
 - Existe un esquema integrado de 34 tablas.
 - No recrear ni eliminar el esquema.
 - No inventar columnas ni relaciones.
-- Revisar el SQL definitivo antes de
-  implementar entidades JPA.
-- Migraciones únicamente controladas.
+- Revisar el SQL definitivo (`docs/IncideSec_Esquema_Completo_34_Tablas.sql`) antes de implementar entidades JPA.
+- Migraciones únicamente controladas: scripts en `backend/sql/`, nunca ejecutados por la aplicación, con aprobación explícita y respaldo verificable. `ddl-auto=validate`.
+- `incidesec_dev`: base de desarrollo. NO escribir en ella; sin pruebas, bootstrap ni datos de prueba.
+- `Incidesec_test` (mayúscula inicial, el nombre se compara con `equals`): única base de pruebas, laboratorio y bootstrap.
+- Pruebas destructivas o que escriben datos: prohibidas sobre `incidesec_dev`. Las guardas `GuardiaBdPruebas`, `PerfilTestGuard` y `BootstrapRunner` abortan si la base efectiva no es `Incidesec_test`.
+
+## Comandos (desde `backend/`, PowerShell)
+```powershell
+mvn -B -ntp test                          # unitarias (*Test), sin PostgreSQL
+mvn -B -ntp verify -Pintegracion          # integración (*IT) contra Incidesec_test
+mvn -B -ntp -DskipTests package           # jar en target\backend-0.0.1-SNAPSHOT.jar
+.\scripts\iniciar-laboratorio.ps1 [-Bootstrap] [-Reconstruir] [-Puerto 8080]   # servidor de laboratorio
+```
+Pruebas de integración y laboratorio exigen `INCIDESEC_TEST_DB_URL`, `INCIDESEC_TEST_DB_USER`, `INCIDESEC_TEST_DB_PASSWORD` y, para arrancar, `INCIDESEC_JWT_SECRET`. Lista completa: `backend/README.md` §3. No reejecutar toda la suite solo para documentar.
 
 ## Seguridad
 - Aislamiento entre organizaciones.
@@ -29,6 +59,8 @@ seguridad para MYPES y PYMES bolivianas.
 - Auditoría de operaciones.
 - Evidencias privadas.
 - No exponer secretos.
+- Secretos (contraseñas de BD, `INCIDESEC_JWT_SECRET`, `INCIDESEC_MFA_SECRET`, SMTP, tokens) solo por variables de entorno de la sesión; nunca en archivos versionados, logs, capturas ni mensajes. No existe ni se usa archivo `.env`.
+- La organización efectiva sale siempre de la sesión, nunca del cliente. Recurso de otra organización: 404.
 
 ## Desarrollo
 - Arquitectura modular en capas.
@@ -38,6 +70,8 @@ seguridad para MYPES y PYMES bolivianas.
 - Implementación progresiva.
 - Pruebas unitarias y de integración.
 - Evitar complejidad innecesaria.
+- Cada módulo nuevo debe incluir una guía didáctica que describa los archivos, clases, métodos, dependencias, flujo extremo a extremo, tablas, configuración, seguridad, pruebas, Postman y correspondencia con requisitos académicos (usar `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`).
+- Por módulo: pruebas unitarias (`*Test`) e integración (`*IT`, etiqueta `integration`), colección Postman actualizada en `backend/postman/`, informe en `docs/pruebas/<fecha>/` y guía en `docs/arquitectura/`.
 
 ## Reglas académicas
 - Distinguir diseñado, implementado
