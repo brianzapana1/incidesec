@@ -166,6 +166,8 @@ Nota: `PasswordEncoder` (de `SecurityConfig`) lo usan `AuthService`, `UsuarioAdm
 Convención de las tablas: **Usa** = a quién llama; **Lo invocan** = quién lo llama; **Tablas** = tablas PostgreSQL que lee (R) o escribe (W).
 
 ### C.1 Arranque y configuración
+> Desde 2026-11-08 el arranque cotidiano se hace con `backend/scripts/iniciar.cmd dev|lab` (envoltorio de `iniciar.ps1`, que reutiliza `iniciar-laboratorio.ps1`). Carga la configuración no sensible de `backend/config/local.psd1`, los secretos desde variables de entorno o desde archivos DPAPI en `%LOCALAPPDATA%\IncideSec`, verifica `current_database()` y **no ejecuta bootstrap** salvo `lab -Bootstrap`. Los pasos internos y su explicación están en `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` (el bootstrap en sí sigue descrito en la sección I).
+
 | Archivo | Responsabilidad / métodos | Usa | Lo invocan | Tablas |
 |---|---|---|---|---|
 | `backend/BackendApplication.java` | `main` → `SpringApplication.run`. `@SpringBootApplication` activa el escaneo | Spring | JVM | — |

@@ -1,4 +1,4 @@
-﻿{
+{
     "info":  {
                  "name":  "IncideSec - Seguridad (autenticacion, autorizacion, roles, auditoria)",
                  "description":  "Coleccion de verificacion del modulo de seguridad. Sin credenciales ni tokens: complete las variables del entorno. Ver README.md y docs/pruebas/GUIA_POSTMAN_WINDOWS.md.",

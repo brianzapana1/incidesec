@@ -16,6 +16,8 @@ seguridad para MYPES y PYMES bolivianas.
 
 - Después de implementar y verificar cada hito funcional o cambio significativo, Claude principal debe invocar explícitamente al subagente documentador-incidesec, entregándole los archivos modificados, el resumen de cambios y los resultados reales de pruebas. La documentación es parte de los criterios de finalización del hito. No presentar el hito como cerrado hasta verificar que los Markdown afectados estén actualizados.
 
+- Cada vez que se implemente o modifique un módulo con endpoints REST, actualizar la colección backend/postman/IncideSec.postman_collection.json, sus ejemplos, scripts de prueba y la documentación de Postman. Mantener las solicitudes anteriores y no incorporar secretos. Informar al usuario que una colección importada previamente en Postman requiere actualización o sincronización explícita.
+
 ## Tecnologías
 - Backend: Java 21 y Spring Boot (4.1.2).
 - Frontend: React, TypeScript, Vite, pnpm.
@@ -49,8 +51,10 @@ Un módulo nuevo repite esta estructura dentro de su propio paquete.
 mvn -B -ntp test                          # unitarias (*Test), sin PostgreSQL
 mvn -B -ntp verify -Pintegracion          # integración (*IT) contra Incidesec_test
 mvn -B -ntp -DskipTests package           # jar en target\backend-0.0.1-SNAPSHOT.jar
-.\scripts\iniciar-laboratorio.ps1 [-Bootstrap] [-Reconstruir] [-Puerto 8080]   # servidor de laboratorio
+.\scripts\iniciar.cmd dev|lab [-SoloVerificar] [-Bootstrap solo lab]   # arranque cotidiano (ver docs/arquitectura/GUIA_ARRANQUE_LOCAL.md)
+.\scripts\iniciar-laboratorio.ps1 [-Bootstrap] [-Reconstruir] [-Puerto 8080]   # servidor de laboratorio (lo usa iniciar.ps1)
 ```
+`iniciar.ps1` solo arranca contra `Incidesec_test`, guarda los secretos cifrados con DPAPI fuera del repo (`%LOCALAPPDATA%\IncideSec`) y nunca ejecuta bootstrap sin `-Bootstrap` explícito (autorizado por el usuario).
 Pruebas de integración y laboratorio exigen `INCIDESEC_TEST_DB_URL`, `INCIDESEC_TEST_DB_USER`, `INCIDESEC_TEST_DB_PASSWORD` y, para arrancar, `INCIDESEC_JWT_SECRET`. Lista completa: `backend/README.md` §3. No reejecutar toda la suite solo para documentar.
 
 ## Seguridad

@@ -6,13 +6,16 @@ Requisitos: JDK 21, Maven, PostgreSQL con `Incidesec_test` ya creada (34 tablas)
 
 **Estado y verificación (2026-11-08).** Esta guía se contrastó con el código y la colección del repositorio, sin ejecutar nada: los endpoints coinciden con `AuthController`/`AdminController`/`MfaController`; el puerto es 8080 (valor por defecto de Spring Boot, `server.port` no se fija; el script usa `-Puerto 8080`); la colección tiene 81 peticiones en 11 carpetas (incluye las carpetas `8b` y `8c` de incidentes, con la precondición de la sección 4.4); el bootstrap lo hace `iniciar-laboratorio.ps1 -Bootstrap`. La colección **sigue sin haberse ejecutado en Postman** (ver `docs/estado/ESTADO_ACTUAL.md` §8): hasta que lo haga y guarde evidencias, su estado es "implementada, no validada". Explicación de cada paso interno: `docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md` (secciones H, I y M).
 
-**Inicio rápido (3 comandos en la misma ventana de PowerShell).**
+**Inicio rápido (desde 2026-11-08).**
 ```powershell
 cd "C:\Users\zapan\OneDrive\Desktop\Taller de grado II\InsideSec\backend"
-# 1) variables INCIDESEC_TEST_DB_URL/USER/PASSWORD (sección 1)
-# 2) primera vez:  .\scripts\iniciar-laboratorio.ps1 -Bootstrap      luego:  .\scripts\iniciar-laboratorio.ps1
-# 3) en Postman: importar colección y entorno (sección 3) y "Run collection" en orden
+.\scripts\iniciar.cmd lab                # a diario: pide la contraseña de PostgreSQL solo la primera vez (se guarda cifrada)
+.\scripts\iniciar.cmd lab -Bootstrap     # solo cuando haga falta (p. ej. para que el ADMIN reciba INCIDENTES_*)
+# en Postman: importar colección y entorno (sección 3) y "Run collection" en orden
 ```
+Detalle del arranque, dónde se guardan los secretos y qué hace cada paso: `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`. Las secciones 1 y 2 siguientes describen el método manual anterior, que sigue siendo válido.
+
+**Importante: Postman no se sincroniza solo.** Una colección importada antes conserva su versión antigua. Tras cada cambio en `backend/postman/`, vuelva a importar `IncideSec.postman_collection.json` (Import → reemplazar) y el entorno si cambió.
 
 ## 1. Variables de entorno (en la misma ventana de PowerShell que arrancará el servidor)
 
@@ -207,6 +210,25 @@ Cabecera de las peticiones autenticadas: `Authorization: Bearer {{accessToken}}`
    java -cp $pg tools\VerificarEsquema.java test | Select-Object -First 6      # base, 34/394/80
    ```
 5. Anote fecha, commit (`git rev-parse --short HEAD`), resultado de cada carpeta y las desviaciones.
+
+### 5.1 Registro de pruebas (clasificadas por origen de la evidencia)
+
+| Categoría | Qué hay | Evidencia |
+|---|---|---|
+| Automatizadas ejecutadas | Seguridad 117 unitarias + 90 integración; con incidentes 136 unitarias + 106 integración; 0 fallos (2026-11-08) | `docs/pruebas/2026-11-08/reportes/` |
+| Manuales reportadas por el usuario | El usuario informó (2026-11-08) haber probado el módulo de incidentes con Postman. No indicó carpetas, cantidades ni resultados | Sin evidencia en el repositorio |
+| Respaldadas por capturas o export | Ninguna | `docs/pruebas/2026-11-08/postman/` no existe |
+| Pendientes | Ejecución completa de las 81 peticiones con resumen; HTTP real de incidentes; usabilidad | — |
+
+Mientras no se registren resultados, el módulo de incidentes sigue en **PROBADO** (automatizadas) y no pasa a VALIDADO. Complete esta tabla al terminar:
+
+| Fecha | Quién | Carpeta | Peticiones | pm.test OK / fallidos | Desviaciones | Evidencia (ruta) |
+|---|---|---|---|---|---|---|
+| _pendiente_ | | 8b | 17 | | | |
+| _pendiente_ | | 8c | 10 | | | |
+| _pendiente_ | | colección completa | 81 | | | |
+
+Cobertura de permisos en la colección: `8b` usa el ADMIN con `INCIDENTES_LEER/CREAR/EDITAR/CAMBIAR_ESTADO/ASIGNAR/SEGUIMIENTO`; `8c` prueba 403 sin permisos (usuario sin rol), 404 entre organizaciones A/B y 404 de id inexistente. Los JSON de ejemplo se contrastaron el 2026-11-08 con los DTO de `IncidenteDtos` (campos `titulo`, `descripcion`, `estado`, `detalle`, `responsableId`, `tipo`).
 
 ## 6. Si algo falla
 

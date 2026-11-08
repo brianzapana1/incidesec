@@ -22,7 +22,9 @@ backend/src/main/java/.../seguridad/{config,entidad,repositorio,seguridad,servic
 backend/src/main/resources/       application.properties y application-test.properties
 backend/src/main/java/.../incidentes/{entidad,repositorio,servicio,web,web/dto}   módulo de incidentes
 backend/src/test/java/            33 archivos de prueba (20 *Test, 11 *IT) + 2 auxiliares (GuardiaBdPruebas, IntegracionBase); incluye 3 de incidentes
-backend/scripts/iniciar-laboratorio.ps1   arranque de laboratorio contra Incidesec_test
+backend/scripts/iniciar.cmd|ps1           arranque cotidiano `dev|lab` (solo Incidesec_test, secretos DPAPI, sin bootstrap por defecto)
+backend/scripts/iniciar-laboratorio.ps1   arranque de laboratorio contra Incidesec_test (lo reutiliza iniciar.ps1)
+backend/config/local.example.psd1         plantilla de configuración no sensible (local.psd1 está ignorado por Git)
 backend/sql/                      V35 (MFA), rollback y privilegios mínimos: PREPARADOS, no aplicados
 backend/tools/VerificarEsquema.java        verificación JDBC de solo lectura
 backend/postman/                  colección (81 peticiones en 11 carpetas) y entorno sin secretos
@@ -76,11 +78,15 @@ Seguridad (informe `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`, 
 - Colección `backend/postman/IncideSec.postman_collection.json`: **81 peticiones en 11 carpetas** (54 de seguridad + 27 de incidentes: carpetas `8b` y `8c`; contadas hoy en el JSON). Entorno `IncideSec_local.postman_environment.json` sin secretos.
 - Precondición de `8b` y `8c`: los ADMIN ya creados no tienen permisos `INCIDENTES_*` hasta repetir el bootstrap (`iniciar-laboratorio.ps1 -Bootstrap`). Sin eso, esas peticiones dan 403. **Pendiente de autorización; no ejecutado.**
 - Estado: **no ejecutada** en Postman/Newman. `postman/` y `.postman/` en la raíz del repositorio son carpetas creadas por la app Postman (solo workspace y globals vacíos), sin seguimiento de Git; no contienen la colección.
-- Guía: `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` (actualizada el 2026-11-08).
+- Guía: `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` (actualizada el 2026-11-08; §5.1 registra pruebas por origen de evidencia).
+- Pruebas manuales: el usuario informó (2026-11-08) haber probado el módulo de incidentes con Postman, **sin aportar resultados ni capturas**. No hay evidencia en el repositorio, por lo que no se declara aprobado; el apartado §5.1 de la guía queda preparado para registrarlas. El estado sigue siendo PROBADO (automatizado), no VALIDADO.
+- Los JSON de ejemplo de `8b`/`8c` se contrastaron con `IncidenteDtos` (coinciden). El BOM inicial de los dos JSON de `backend/postman/` se eliminó. Una colección ya importada en Postman debe reimportarse para ver los cambios.
+- Arranque: `.\scripts\iniciar.cmd dev|lab` (ver `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`). Verificado con `-SoloVerificar` (conexión de solo lectura, `base=Incidesec_test`); el arranque completo con el nuevo script no se ejecutó.
 
 ## 9. Git
-- Rama `main`. Último commit: `68a389e` (docs: continuidad, guía de seguridad, plantilla y guía Postman). Commit del módulo de seguridad: `49b4ed8`. Base: `fb45bb3`. Sin push registrado.
-- Sin commitear (árbol de trabajo): módulo de incidentes (`backend/src/main/java/.../incidentes/`, `backend/src/test/java/.../incidentes/`), `seguridad/Permisos.java` (6 permisos nuevos), colección Postman (27 peticiones nuevas), `docs/arquitectura/GUIA_COMPLETA_MODULO_INCIDENTES.md` y `.claude/agents/documentador-incidesec.md`. Sin seguimiento: `.postman/`, `postman/`.
+- Rama `main`. Commits: `d1d7fa3` (módulo de incidentes, agente documentador y guía), `68a389e` (docs de continuidad), `49b4ed8` (módulo de seguridad), `fb45bb3` (base). El commit del arranque simplificado es el siguiente en `git log` (consultar con `git log --oneline -3`; no se cita aquí su hash para evitar referencias circulares). Sin push registrado.
+- Sin seguimiento a propósito: `.postman/` y `postman/` (carpetas creadas por la app Postman).
+- Agente `.claude/agents/documentador-incidesec.md`: frontmatter válido (`name`, `description`, `model: haiku`, `effort: medium`, `tools`), listado como disponible por Claude Code tras reiniciar la sesión. Su invocación por nombre se comprueba al abrir una sesión nueva; en esta sesión la documentación la actualizó directamente Claude principal.
 
 ## 10. Limitaciones y bloqueos
 - Limitador de intentos en memoria (una instancia); detrás de proxy hay que configurar `X-Forwarded-For` de confianza.
@@ -92,13 +98,15 @@ Seguridad (informe `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`, 
 - Riesgos residuales completos: informe final §10.
 
 ## 11. Próximo objetivo concreto
-1. Autorizar el re-bootstrap en Incidesec_test y ejecutar la colección Postman (8b/8c) guardando evidencias; decidir si seguimiento se permite en incidentes cerrados.
-2. Pedir autorización para repetir el bootstrap (`iniciar-laboratorio.ps1 -Bootstrap`), ejecutar la carpeta `8b`/`8c` de Postman y guardar evidencias en `docs/pruebas/2026-11-08/postman/` (sin tokens). Esto convierte el módulo de incidentes en VALIDADO.
+0. Nueva sesión: comprobar que `documentador-incidesec` se invoca por nombre; si no, revisar `/agents`.
+1. Autorizar el re-bootstrap en Incidesec_test (`.\scripts\iniciar.cmd lab -Bootstrap`) si los ADMIN no tienen `INCIDENTES_*`; decidir si seguimiento se permite en incidentes cerrados.
+2. Reimportar la colección en Postman, ejecutar `8b`/`8c` y guardar resumen y capturas en `docs/pruebas/2026-11-08/postman/` (sin tokens); rellenar la tabla de `GUIA_POSTMAN_WINDOWS.md` §5.1. Esto convierte el módulo de incidentes en VALIDADO.
 3. Antes del 2026-11-12: decidir si se aprueba V35 en `Incidesec_test` (cierra la validación del MFA).
 4. Siguiente módulo: evidencias de incidentes (tabla `evidencias`, revisar SQL definitivo antes) o severidad/riesgo; ambos con guía según `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`.
 
 ## 12. Documentos de referencia
 - `CLAUDE.md`, `docs/estado/DECISIONES_TECNICAS.md`
+- `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` (arranque, Maven/Spring, secretos, VPS)
 - `docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md`, `docs/arquitectura/GUIA_COMPLETA_MODULO_INCIDENTES.md`, `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`
 - `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md` (vigente); `INFORME_CIERRE_SEGURIDAD.md` e `INFORME_MODULO_SEGURIDAD.md` (historial)
 - `docs/pruebas/GUIA_POSTMAN_WINDOWS.md`

@@ -42,6 +42,13 @@ mvn -B -ntp verify -Pintegracion          # pruebas de integración contra Incid
 Los informes quedan en `target/surefire-reports/` (unitarias) y `target/failsafe-reports/` (integración). Antes de cualquier prueba de integración, `GuardiaBdPruebas` comprueba `SELECT current_database()` y **aborta** si la base no es exactamente `Incidesec_test`.
 
 ## 5. Arrancar el servidor para probar con Postman (laboratorio)
+Atajo diario (guarda la contraseña de PostgreSQL y la clave JWT cifradas con DPAPI; ver `../docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`):
+```powershell
+cd backend
+.\scripts\iniciar.cmd dev      # mvn spring-boot:run contra Incidesec_test
+.\scripts\iniciar.cmd lab      # laboratorio con perfil test (Postman); -Bootstrap solo si hace falta
+```
+Método manual (equivalente):
 ```powershell
 cd backend
 .\scripts\iniciar-laboratorio.ps1 -Bootstrap     # la primera vez: crea datos ficticios en Incidesec_test
