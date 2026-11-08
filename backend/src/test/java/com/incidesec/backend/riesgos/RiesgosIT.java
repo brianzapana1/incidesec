@@ -139,6 +139,62 @@ class RiesgosIT extends IntegracionBase {
     }
 
     @Test
+    void cuerposYParametrosMalformadosDan400() throws Exception {
+        Gestor g = completo();
+        modelo(g.org(), 25, true, null);
+        String inc = incidente(g);
+        String url = "/api/riesgos/incidentes/" + inc + "/evaluaciones";
+        for (String cuerpo : new String[] { "{\"probabilidad\":\"abc\",\"impacto\":2,\"justificacion\":\"j\"}",
+                "{\"probabilidad\":2.5,\"impacto\":2,\"justificacion\":\"j\"}", "{no es json", "[]" }) {
+            mvc.perform(post(url).header("Authorization", "Bearer " + g.token()).contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+                    .andExpect(status().isBadRequest());
+        }
+        enviar(get("/api/riesgos/incidentes/no-es-uuid/evaluaciones"), g.token(), null).andExpect(status().isBadRequest());
+        enviar(get("/api/riesgos/incidentes?nivel=alto"), g.token(), null).andExpect(status().isBadRequest());
+        enviar(get("/api/riesgos/incidentes?nivel=ALTO&tamano=101"), g.token(), null).andExpect(status().isBadRequest());
+        enviar(get("/api/riesgos/incidentes?nivel=ALTO&pagina=-1"), g.token(), null).andExpect(status().isBadRequest());
+        enviar(get("/api/riesgos/incidentes/" + inc + "/evaluaciones?tamano=0"), g.token(), null).andExpect(status().isBadRequest());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM evaluaciones_riesgo WHERE organizacion_id = ?", Integer.class, g.org().id()));
+    }
+
+    @Test
+    void incidenteEliminadoLogicamenteDa404YNoApareceEnLaConsultaPorNivel() throws Exception {
+        Gestor g = completo();
+        modelo(g.org(), 25, true, null);
+        String inc = incidente(g);
+        evaluar(g, inc, 4, 4, "j").andExpect(status().isCreated());
+        jdbc.update("UPDATE incidentes SET deleted_at = now(), deleted_by = ?, motivo_eliminacion = 'prueba' WHERE id = ?",
+                g.usuario().id(), UUID.fromString(inc));
+        evaluar(g, inc, 1, 1, "j").andExpect(status().isNotFound());
+        enviar(get("/api/riesgos/incidentes/" + inc + "/evaluaciones"), g.token(), null).andExpect(status().isNotFound());
+        enviar(get("/api/riesgos/incidentes/" + inc + "/evaluacion-vigente"), g.token(), null).andExpect(status().isNotFound());
+        enviar(get("/api/riesgos/incidentes?nivel=ALTO"), g.token(), null).andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void historialPaginadoConservaOrdenYTotal() throws Exception {
+        Gestor g = completo();
+        modelo(g.org(), 25, true, null);
+        String inc = incidente(g);
+        for (int k = 1; k <= 3; k++) evaluar(g, inc, k, k, "eval " + k).andExpect(status().isCreated());
+        enviar(get("/api/riesgos/incidentes/" + inc + "/evaluaciones?pagina=0&tamano=2"), g.token(), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(3)).andExpect(jsonPath("$.contenido.length()").value(2))
+                .andExpect(jsonPath("$.contenido[0].justificacion").value("eval 3"));
+        enviar(get("/api/riesgos/incidentes/" + inc + "/evaluaciones?pagina=1&tamano=2"), g.token(), null)
+                .andExpect(jsonPath("$.contenido.length()").value(1)).andExpect(jsonPath("$.contenido[0].justificacion").value("eval 1"));
+    }
+
+    @Test
+    void incidenteSinEvaluacionNoApareceEnLaConsultaPorNivel() throws Exception {
+        Gestor g = completo();
+        modelo(g.org(), 25, true, null);
+        incidente(g);
+        for (String n : new String[] { "BAJO", "MEDIO", "ALTO", "CRITICO" }) {
+            enviar(get("/api/riesgos/incidentes?nivel=" + n), g.token(), null).andExpect(jsonPath("$.total").value(0));
+        }
+    }
+
+    @Test
     void modeloNoVigenteNoSeUsa() throws Exception {
         Gestor g = completo();
         modelo(g.org(), 25, false, null);

@@ -4532,6 +4532,61 @@
                              ]
                          },
                          {
+                             "name": "Probabilidad decimal 2.5 (400)",
+                             "request": {
+                                 "method": "POST",
+                                 "header": [
+                                     {
+                                         "key": "Content-Type",
+                                         "value": "application/json"
+                                     }
+                                 ],
+                                 "url": {
+                                     "raw": "{{baseUrl}}/api/riesgos/incidentes/{{incidenteId}}/evaluaciones",
+                                     "host": [
+                                         "{{baseUrl}}"
+                                     ],
+                                     "path": [
+                                         "api",
+                                         "riesgos",
+                                         "incidentes",
+                                         "{{incidenteId}}",
+                                         "evaluaciones"
+                                     ]
+                                 },
+                                 "auth": {
+                                     "type": "bearer",
+                                     "bearer": [
+                                         {
+                                             "key": "token",
+                                             "type": "string",
+                                             "value": "{{accessToken}}"
+                                         }
+                                     ]
+                                 },
+                                 "body": {
+                                     "mode": "raw",
+                                     "raw": "{\"probabilidad\":2.5,\"impacto\":3,\"justificacion\":\"x\"}",
+                                     "options": {
+                                         "raw": {
+                                             "language": "json"
+                                         }
+                                     }
+                                 }
+                             },
+                             "event": [
+                                 {
+                                     "listen": "test",
+                                     "script": {
+                                         "type": "text/javascript",
+                                         "exec": [
+                                             "pm.test(\"400: un decimal no se trunca a entero\", () => pm.response.to.have.status(400));"
+                                         ]
+                                     }
+                                 }
+                             ]
+                         },
+                         {
                              "name": "Justificacion vacia (400)",
                              "request": {
                                  "method": "POST",

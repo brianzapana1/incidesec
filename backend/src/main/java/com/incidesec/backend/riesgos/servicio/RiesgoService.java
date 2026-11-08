@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.incidesec.backend.riesgos.repositorio.RiesgoRepositorio;
@@ -85,7 +86,7 @@ public class RiesgoService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NO_EVALUADO", "El incidente aun no tiene evaluacion de riesgo."));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ) // lista y total desde la misma instantanea
     public PaginaResponse<EvaluacionResponse> historial(UsuarioAutenticado actor, UUID incidenteId, Integer pagina, Integer tamano) {
         exigirIncidente(actor, incidenteId);
         int[] pt = pagina(pagina, tamano);
@@ -94,7 +95,7 @@ public class RiesgoService {
                 repo.contarHistorial(org, incidenteId));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PaginaResponse<IncidenteRiesgoResumen> porNivel(UsuarioAutenticado actor, String nivel, Integer pagina, Integer tamano) {
         if (nivel == null || !NIVELES.contains(nivel)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "FILTRO_INVALIDO", "Filtro invalido: nivel (BAJO, MEDIO, ALTO o CRITICO).");
