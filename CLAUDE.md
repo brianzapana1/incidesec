@@ -54,7 +54,7 @@ mvn -B -ntp -DskipTests package           # jar en target\backend-0.0.1-SNAPSHOT
 .\scripts\iniciar.cmd dev|lab [-SoloVerificar] [-Bootstrap solo lab]   # arranque cotidiano (ver docs/arquitectura/GUIA_ARRANQUE_LOCAL.md)
 .\scripts\iniciar-laboratorio.ps1 [-Bootstrap] [-Reconstruir] [-Puerto 8080]   # servidor de laboratorio (lo usa iniciar.ps1)
 ```
-`iniciar.ps1` solo arranca contra `Incidesec_test`, guarda los secretos cifrados con DPAPI fuera del repo (`%LOCALAPPDATA%\IncideSec`) y nunca ejecuta bootstrap sin `-Bootstrap` explícito (autorizado por el usuario).
+`iniciar.ps1` guarda los secretos cifrados con DPAPI fuera del repo (`%LOCALAPPDATA%\IncideSec`), apunta `dev` a `incidesec_dev` (solo arranque/lectura; no usarlo para pruebas que escriban) y `lab` a `Incidesec_test`, y nunca ejecuta bootstrap sin `-Bootstrap` explícito (autorizado por el usuario).
 Pruebas de integración y laboratorio exigen `INCIDESEC_TEST_DB_URL`, `INCIDESEC_TEST_DB_USER`, `INCIDESEC_TEST_DB_PASSWORD` y, para arrancar, `INCIDESEC_JWT_SECRET`. Lista completa: `backend/README.md` §3. No reejecutar toda la suite solo para documentar.
 
 ## Seguridad

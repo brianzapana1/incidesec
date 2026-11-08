@@ -22,7 +22,7 @@ backend/src/main/java/.../seguridad/{config,entidad,repositorio,seguridad,servic
 backend/src/main/resources/       application.properties y application-test.properties
 backend/src/main/java/.../incidentes/{entidad,repositorio,servicio,web,web/dto}   módulo de incidentes
 backend/src/test/java/            33 archivos de prueba (20 *Test, 11 *IT) + 2 auxiliares (GuardiaBdPruebas, IntegracionBase); incluye 3 de incidentes
-backend/scripts/iniciar.cmd|ps1           arranque cotidiano `dev|lab` (solo Incidesec_test, secretos DPAPI, sin bootstrap por defecto)
+backend/scripts/iniciar.cmd|ps1           arranque cotidiano `dev|lab` (dev -> incidesec_dev, lab -> Incidesec_test; secretos DPAPI; sin bootstrap por defecto)
 backend/scripts/iniciar-laboratorio.ps1   arranque de laboratorio contra Incidesec_test (lo reutiliza iniciar.ps1)
 backend/config/local.example.psd1         plantilla de configuración no sensible (local.psd1 está ignorado por Git)
 backend/sql/                      V35 (MFA), rollback y privilegios mínimos: PREPARADOS, no aplicados
@@ -81,7 +81,7 @@ Seguridad (informe `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`, 
 - Guía: `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` (actualizada el 2026-11-08; §5.1 registra pruebas por origen de evidencia).
 - Pruebas manuales: el usuario informó (2026-11-08) haber probado el módulo de incidentes con Postman, **sin aportar resultados ni capturas**. No hay evidencia en el repositorio, por lo que no se declara aprobado; el apartado §5.1 de la guía queda preparado para registrarlas. El estado sigue siendo PROBADO (automatizado), no VALIDADO.
 - Los JSON de ejemplo de `8b`/`8c` se contrastaron con `IncidenteDtos` (coinciden). El BOM inicial de los dos JSON de `backend/postman/` se eliminó. Una colección ya importada en Postman debe reimportarse para ver los cambios.
-- Arranque: `.\scripts\iniciar.cmd dev|lab` (ver `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`). Verificado con `-SoloVerificar` (conexión de solo lectura, `base=Incidesec_test`); el arranque completo con el nuevo script no se ejecutó.
+- Arranque: `.\scripts\iniciar.cmd dev|lab` (ver `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`). Verificado con `-SoloVerificar` en solo lectura: `lab` -> `base=Incidesec_test`, `dev` -> `base=incidesec_dev` (corregido tras detectar que `dev` apuntaba antes a `Incidesec_test`). `dev` arranca sin escribir, pero login/POST escriben en `incidesec_dev`: usar `lab` para pruebas. El arranque completo no se ejecutó.
 
 ## 9. Git
 - Rama `main`. Commits: `d1d7fa3` (módulo de incidentes, agente documentador y guía), `68a389e` (docs de continuidad), `49b4ed8` (módulo de seguridad), `fb45bb3` (base). El commit del arranque simplificado es el siguiente en `git log` (consultar con `git log --oneline -3`; no se cita aquí su hash para evitar referencias circulares). Sin push registrado.

@@ -1,9 +1,9 @@
-<#
+﻿<#
 .SYNOPSIS
   Arranque cotidiano del backend de IncideSec (siempre contra Incidesec_test, sin bootstrap por defecto).
 
 .DESCRIPTION
-  .\scripts\iniciar.ps1 dev      mvn spring-boot:run en primer plano (desarrollo, perfil por defecto).
+  .\scripts\iniciar.ps1 dev      mvn spring-boot:run contra incidesec_dev (perfil por defecto).
   .\scripts\iniciar.ps1 lab      jar + perfil 'test' (laboratorio para Postman); reutiliza iniciar-laboratorio.ps1.
 
   Valores no sensibles: backend\config\local.psd1 (ignorado por Git; plantilla: local.example.psd1).
@@ -11,7 +11,7 @@
   DPAPI de Windows en %LOCALAPPDATA%\IncideSec (solo lo descifra TU usuario en ESTE equipo) -> pregunta oculta
   (y se guarda cifrada). -OlvidarSecretos borra esos archivos.
 
-  Este script jamas ejecuta bootstrap salvo que se pase -Bootstrap (solo modo lab) y nunca apunta a incidesec_dev.
+  Este script jamas ejecuta bootstrap salvo que se pase -Bootstrap (solo modo lab) y cada modo apunta a una sola base: dev -> incidesec_dev, lab -> Incidesec_test.
 #>
 param(
     [Parameter(Mandatory, Position = 0)][ValidateSet('dev', 'lab')][string]$Modo,
@@ -31,14 +31,14 @@ function Paso($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
 
 if ($Bootstrap -and $Modo -ne 'lab') { throw '-Bootstrap solo existe en modo lab.' }
 if ($OlvidarSecretos) {
-    Remove-Item $archivoBd, $archivoJwt -ErrorAction SilentlyContinue
+    Remove-Item $archivoBd, (Join-Path $dirSecretos 'bd-dev.pwd'), $archivoJwt -ErrorAction SilentlyContinue
     Write-Host 'Secretos locales borrados. Se volveran a pedir en el proximo arranque.'
     return
 }
 
 # ---------- 1. Configuracion no sensible ----------
 Paso '1. Configuracion'
-$cfg = @{ DbHost = 'localhost'; DbPort = 5432; DbName = 'Incidesec_test'; DbUser = 'postgres'
+$cfg = @{ DbHost = 'localhost'; DbPort = 5432; DbName = 'Incidesec_test'; DbNameDev = 'incidesec_dev'; DbUser = 'postgres'
           Puerto = 8080; DominioA = 'lab-a.example'; DominioB = 'lab-b.example' }
 $archivoCfg = Join-Path $backend 'config\local.psd1'
 if (Test-Path $archivoCfg) {
@@ -48,11 +48,21 @@ if (Test-Path $archivoCfg) {
     Write-Host '   config\local.psd1 no existe: se usan valores por defecto (copie config\local.example.psd1 para cambiarlos).'
 }
 if ($Puerto -eq 0) { $Puerto = [int]$cfg.Puerto }
-if ($cfg.DbName -cne 'Incidesec_test') {
-    throw "DbName='$($cfg.DbName)' no permitido. Este script solo arranca contra 'Incidesec_test' (respete las mayusculas). incidesec_dev esta reservada: no se escribe en ella."
+# Seleccion de entorno: dev -> incidesec_dev ; lab -> Incidesec_test (nombres exactos, sensibles a mayusculas).
+if ($Modo -eq 'dev') {
+    $esperada = 'incidesec_dev'; $nombre = [string]$cfg.DbNameDev; $pref = 'INCIDESEC_DB_'; $otro = 'INCIDESEC_TEST_DB_'; $verif = 'dev'
+    $archivoBd = Join-Path $dirSecretos 'bd-dev.pwd'
+} else {
+    $esperada = 'Incidesec_test'; $nombre = [string]$cfg.DbName; $pref = 'INCIDESEC_TEST_DB_'; $otro = 'INCIDESEC_DB_'; $verif = 'test'
 }
-$url = "jdbc:postgresql://$($cfg.DbHost):$($cfg.DbPort)/Incidesec_test"
+if ($nombre -cne $esperada) {
+    throw "Base '$nombre' no permitida en modo ${Modo}: debe ser exactamente '$esperada' (respete las mayusculas)."
+}
+$url = "jdbc:postgresql://$($cfg.DbHost):$($cfg.DbPort)/$esperada"
 Write-Host "   base: $url   usuario: $($cfg.DbUser)   puerto: $Puerto   modo: $Modo"
+if ($Modo -eq 'dev') {
+    Write-Host '   AVISO: dev usa incidesec_dev. El arranque solo lee, pero login y POST de la API SI escriben (sesiones, auditoria, incidentes). Para probar con escrituras use lab.' -ForegroundColor Yellow
+}
 
 # ---------- 2. Secretos ----------
 function Leer-Oculto($etiqueta) {
@@ -77,20 +87,18 @@ function Cargar-Secreto([string]$archivo, [scriptblock]$crear) {
 }
 
 Paso '2. Secretos'
-$env:INCIDESEC_TEST_DB_URL = $url
-$env:INCIDESEC_TEST_DB_USER = [string]$cfg.DbUser
-if (-not $env:INCIDESEC_TEST_DB_PASSWORD) {
-    $env:INCIDESEC_TEST_DB_PASSWORD = Cargar-Secreto $archivoBd { A-Texto (Leer-Oculto "Contrasena de PostgreSQL para '$($cfg.DbUser)' (se guardara cifrada)") }
-} else { Write-Host '   contrasena de BD: tomada de la variable de entorno ya definida' }
+# Se descartan las variables heredadas del OTRO entorno para que nada se mezcle.
+foreach ($n in 'URL', 'USER', 'PASSWORD') { Remove-Item "Env:$otro$n" -ErrorAction SilentlyContinue }
+Set-Item "Env:${pref}URL" $url
+Set-Item "Env:${pref}USER" ([string]$cfg.DbUser)
+if (-not (Get-Item "Env:${pref}PASSWORD" -ErrorAction SilentlyContinue)) {
+    Set-Item "Env:${pref}PASSWORD" (Cargar-Secreto $archivoBd { A-Texto (Leer-Oculto "Contrasena de PostgreSQL para '$($cfg.DbUser)' en $esperada (se guardara cifrada)") })
+} else { Write-Host "   contrasena de BD: tomada de la variable ${pref}PASSWORD ya definida" }
 if (-not $env:INCIDESEC_JWT_SECRET) {
     $env:INCIDESEC_JWT_SECRET = Cargar-Secreto $archivoJwt {
         $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
     }
 } else { Write-Host '   clave JWT: tomada de la variable de entorno ya definida' }
-# El arranque normal (sin perfil 'test') lee INCIDESEC_DB_*: se apuntan a la MISMA base de pruebas.
-$env:INCIDESEC_DB_URL = $env:INCIDESEC_TEST_DB_URL
-$env:INCIDESEC_DB_USER = $env:INCIDESEC_TEST_DB_USER
-$env:INCIDESEC_DB_PASSWORD = $env:INCIDESEC_TEST_DB_PASSWORD
 $env:INCIDESEC_BOOTSTRAP_ENABLED = 'false'
 Write-Host '   valores cargados SOLO en este proceso; nada se imprime'
 
@@ -102,9 +110,9 @@ Paso '3. Verificacion JDBC (current_database)'
 $pg = Get-ChildItem (Join-Path $env:USERPROFILE '.m2\repository\org\postgresql\postgresql') -Recurse -Filter 'postgresql-*.jar' -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -notmatch 'sources|javadoc' } | Sort-Object FullName | Select-Object -Last 1
 if (-not $pg) { throw 'No se encontro el driver postgresql en ~/.m2. Ejecute antes: mvn -DskipTests package' }
-$salida = & java -cp $pg.FullName (Join-Path $backend 'tools\VerificarEsquema.java') test
-if ($LASTEXITCODE -ne 0 -or ($salida | Select-Object -First 1) -notmatch 'base=Incidesec_test ') {
-    throw "La base efectiva no es Incidesec_test o no hay conexion (codigo $LASTEXITCODE). Revise usuario/contrasena (.\scripts\iniciar.ps1 $Modo -OlvidarSecretos) y que PostgreSQL este activo. Abortado."
+$salida = & java -cp $pg.FullName (Join-Path $backend 'tools\VerificarEsquema.java') $verif
+if ($LASTEXITCODE -ne 0 -or ($salida | Select-Object -First 1) -cnotmatch "base=$esperada ") {
+    throw "La base efectiva no es $esperada o no hay conexion (codigo $LASTEXITCODE). Revise usuario/contrasena (.\scripts\iniciar.ps1 $Modo -OlvidarSecretos) y que PostgreSQL este activo. Abortado."
 }
 Write-Host "   $($salida | Select-Object -First 1)"
 if ($SoloVerificar) { Write-Host "`nVerificacion correcta. No se arranco nada (-SoloVerificar)."; return }

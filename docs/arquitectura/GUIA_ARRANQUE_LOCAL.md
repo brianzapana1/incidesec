@@ -1,6 +1,6 @@
 # Guía de arranque local y de despliegue — IncideSec backend
 
-Estado: arranque local **IMPLEMENTADO y verificado** con `-SoloVerificar` (2026-11-08); el arranque completo de `dev` y `lab` con el nuevo script **no se ejecutó** en esta sesión. Despliegue en VPS: **DISEÑADO, no probado**.
+Estado: arranque local **IMPLEMENTADO y verificado** con `-SoloVerificar` (2026-11-08); el arranque completo de `dev` y `lab` con el script **no se ejecutó** en esta sesión. Despliegue en VPS: **DISEÑADO, no probado**.
 
 ## 1. Uso diario (dos comandos)
 
@@ -17,13 +17,17 @@ Opciones: `-SoloVerificar` (comprueba configuración, secretos y base; no arranc
 
 | | `dev` | `lab` |
 |---|---|---|
-| Arranque | `mvn spring-boot:run` (compila y corre desde el código) | `java -jar target\backend-0.0.1-SNAPSHOT.jar` con `--spring.profiles.active=test` |
-| Perfil | por defecto (BCrypt coste 12, `INCIDESEC_DB_*`) | `test` (BCrypt coste 4, `INCIDESEC_TEST_DB_*`, protegido por `PerfilTestGuard`) |
-| Base | `Incidesec_test` | `Incidesec_test` |
-| Bootstrap | nunca | solo con `-Bootstrap` |
+| Arranque | `mvn spring-boot:run` (compila y corre desde el código; puerto 8080) | `java -jar target\backend-0.0.1-SNAPSHOT.jar` con `--spring.profiles.active=test` |
+| Perfil | por defecto (BCrypt coste 12; lee `INCIDESEC_DB_*`) | `test` (BCrypt coste 4, `INCIDESEC_TEST_DB_*`, protegido por `PerfilTestGuard`) |
+| Base | **`incidesec_dev`** | **`Incidesec_test`** |
+| Bootstrap | nunca (el script lo rechaza y `BootstrapRunner` solo acepta `Incidesec_test`) | solo con `-Bootstrap` |
+| Variables | `INCIDESEC_DB_URL/USER/PASSWORD` | `INCIDESEC_TEST_DB_URL/USER/PASSWORD` |
+| Contraseña guardada en | `%LOCALAPPDATA%\IncideSec\bd-dev.pwd` | `%LOCALAPPDATA%\IncideSec\bd-test.pwd` |
 | Uso | programar y ver logs | probar con Postman |
 
-`incidesec_dev` queda fuera de ambos modos a propósito: la regla del proyecto es no escribir en ella y cualquier login escribe en `sesiones` y `eventos_auditoria`. Si `DbName` no es exactamente `Incidesec_test`, el script se detiene.
+Cada modo apunta a **una sola** base y el script lo impone: `dev` exige exactamente `incidesec_dev` y `lab` exactamente `Incidesec_test` (config `DbNameDev` / `DbName`; cualquier otro valor, o intercambiarlos, aborta). Antes de arrancar se descartan las variables heredadas del otro entorno (`dev` borra `INCIDESEC_TEST_DB_*`; `lab` borra `INCIDESEC_DB_*`) y `VerificarEsquema dev|test` comprueba `current_database()` en una transacción de solo lectura.
+
+**Advertencia sobre `dev`:** el arranque de Spring no escribe (bootstrap apagado, `ddl-auto=validate`), pero cualquier login o POST de la API sí escribe en `incidesec_dev` (`sesiones`, `eventos_auditoria`, `incidentes`). La regla del proyecto es no escribir datos de prueba en esa base: use `dev` para ver el arranque y GET sin datos, y `lab` para probar con Postman. El script imprime este aviso al iniciar `dev`.
 
 ## 2. Dónde queda cada cosa
 
@@ -71,6 +75,9 @@ Mensajes ante fallos: base distinta de `Incidesec_test` ("no permitido…"), `ja
 ## 4. Pruebas realizadas del script (2026-11-08)
 
 - Sintaxis: `iniciar.ps1` e `iniciar-laboratorio.ps1` analizados con el parser de PowerShell, 0 errores.
-- `iniciar.cmd dev -SoloVerificar`: lee configuración, usa la contraseña de la sesión, genera y reutiliza la clave JWT cifrada, verifica `base=Incidesec_test` en solo lectura, no arranca nada.
-- Rechazo de `DbName='incidesec_dev'`: aborta con mensaje. Rechazo de `-Bootstrap` en modo `dev`: aborta.
+- Corrección posterior (misma fecha): la primera versión de `dev` verificaba `Incidesec_test` (el informe `base=Incidesec_test` era exacto, pero `dev` estaba mal diseñado: no apuntaba a `incidesec_dev`). Ahora cada modo tiene su base.
+- `iniciar.cmd lab -SoloVerificar`: `base=Incidesec_test version=18.3 read_only_tx=on`.
+- `iniciar.cmd dev -SoloVerificar`: `base=incidesec_dev version=18.3 read_only_tx=on` (se reutilizó la contraseña de la sesión solo para esa lectura).
+- Selección: `DbNameDev=Incidesec_test` en `dev` aborta; `DbName=incidesec_dev` en `lab` aborta.
+- Rechazo de `-Bootstrap` en modo `dev`: aborta.
 - No se ejecutó el arranque completo, ningún bootstrap ni escritura en PostgreSQL.

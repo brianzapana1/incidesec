@@ -45,7 +45,7 @@ Los informes quedan en `target/surefire-reports/` (unitarias) y `target/failsafe
 Atajo diario (guarda la contraseña de PostgreSQL y la clave JWT cifradas con DPAPI; ver `../docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`):
 ```powershell
 cd backend
-.\scripts\iniciar.cmd dev      # mvn spring-boot:run contra Incidesec_test
+.\scripts\iniciar.cmd dev      # mvn spring-boot:run contra incidesec_dev (no escribir datos de prueba)
 .\scripts\iniciar.cmd lab      # laboratorio con perfil test (Postman); -Bootstrap solo si hace falta
 ```
 Método manual (equivalente):
