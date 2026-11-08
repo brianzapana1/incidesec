@@ -4,6 +4,8 @@ Fecha: 2026-11-08 · Commit de referencia: `34c9c48` (HEAD al redactar). El cód
 
 Guía del módulo: `docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md`.
 
+> **Estado: superado en sus cifras.** Este informe describe el estado previo a las correcciones del cierre (2026-11-08). Los resultados vigentes (unitarias 151, integración 125, `RiesgosIT` 19, causa de `InactividadRealIT`) están en `docs/pruebas/2026-11-08/INFORME_CIERRE_RIESGOS.md`.
+
 ---
 
 ## 1. Resumen

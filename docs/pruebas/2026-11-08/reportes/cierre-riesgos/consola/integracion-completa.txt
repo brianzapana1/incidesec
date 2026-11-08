@@ -1,0 +1,18 @@
+	Database JDBC URL [jdbc:postgresql://localhost:5432/Incidesec_test]
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.227 s -- in com.incidesec.backend.BackendApplicationIT
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.633 s -- in com.incidesec.backend.incidentes.IncidentesIT
+[INFO] Tests run: 19, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.031 s -- in com.incidesec.backend.riesgos.RiesgosIT
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.556 s -- in com.incidesec.backend.seguridad.AdminIT
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.142 s -- in com.incidesec.backend.seguridad.AuditoriaBootstrapIT
+[INFO] Tests run: 22, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.425 s -- in com.incidesec.backend.seguridad.AuthIT
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.612 s -- in com.incidesec.backend.seguridad.FuerzaBrutaIT
+	Database JDBC URL [jdbc:postgresql://localhost:5432/Incidesec_test]
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.057 s -- in com.incidesec.backend.seguridad.InactividadRealIT
+	Database JDBC URL [jdbc:postgresql://localhost:5432/Incidesec_test]
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.777 s -- in com.incidesec.backend.seguridad.MfaDisponibilidadIT
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.629 s -- in com.incidesec.backend.seguridad.PoliticaPrivilegiosIT
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.449 s -- in com.incidesec.backend.seguridad.RolesAuditoriaIT
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.076 s -- in com.incidesec.backend.seguridad.SesionesIT
+[INFO] Tests run: 125, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  21.644 s

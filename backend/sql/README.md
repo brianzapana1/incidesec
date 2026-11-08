@@ -9,6 +9,8 @@ El esquema vigente sigue siendo el de `docs/IncideSec_Esquema_Completo_34_Tablas
 | `V35__desafios_verificacion_ROLLBACK.sql` | Elimina esa tabla (destructiva). | Preparada, **no aplicada** |
 | `privilegios_minimos_aplicacion.sql` | Trigger contra `TRUNCATE` de la auditoría y rol de aplicación con privilegios mínimos. | Preparado, **no aplicado** |
 
+| `riesgos/` (R01–R06) | Carga controlada del modelo de riesgo 5×5, verificaciones de solo lectura, permisos `RIESGOS_*` y propuesta anti-`TRUNCATE` del historial. Ver `riesgos/README.md`. | Preparados, **no ejecutados**; criterios pendientes de aprobación |
+
 ## Cómo aplicar V35 (solo con aprobación y solo en `Incidesec_test`)
 
 1. Confirmar la base: `SELECT current_database();` debe devolver exactamente `Incidesec_test`.

@@ -4,7 +4,7 @@ Todo se ejecuta contra **`Incidesec_test`**. Nunca contra `incidesec_dev`: el sc
 
 Requisitos: JDK 21, Maven, PostgreSQL con `Incidesec_test` ya creada (34 tablas), Postman, PowerShell. Directorio de trabajo: `InsideSec\backend`.
 
-**Estado y verificación (2026-11-08).** Esta guía se contrastó con el código y la colección del repositorio, sin ejecutar nada: los endpoints coinciden con `AuthController`/`AdminController`/`MfaController`; el puerto es 8080 (valor por defecto de Spring Boot, `server.port` no se fija; el script usa `-Puerto 8080`); la colección tiene 81 peticiones en 11 carpetas (incluye las carpetas `8b` y `8c` de incidentes, con la precondición de la sección 4.4); el bootstrap lo hace `iniciar-laboratorio.ps1 -Bootstrap`. La colección **sigue sin haberse ejecutado en Postman** (ver `docs/estado/ESTADO_ACTUAL.md` §8): hasta que lo haga y guarde evidencias, su estado es "implementada, no validada". Explicación de cada paso interno: `docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md` (secciones H, I y M).
+**Estado y verificación (2026-11-08).** Esta guía se contrastó con el código y la colección del repositorio, sin ejecutar nada: los endpoints coinciden con `AuthController`/`AdminController`/`MfaController`; el puerto es 8080 (valor por defecto de Spring Boot, `server.port` no se fija; el script usa `-Puerto 8080`); la colección tiene 99 peticiones en 12 carpetas (incluye `8b` y `8c` de incidentes, con la precondición de la sección 4.4, y `8d` de riesgos, con sus precondiciones en la misma sección); el bootstrap lo hace `iniciar-laboratorio.ps1 -Bootstrap`. La colección **sigue sin haberse ejecutado en Postman** (ver `docs/estado/ESTADO_ACTUAL.md` §8): hasta que lo haga y guarde evidencias, su estado es "implementada, no validada". Explicación de cada paso interno: `docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md` (secciones H, I y M).
 
 **Inicio rápido (desde 2026-11-08).**
 ```powershell
@@ -15,7 +15,7 @@ cd "C:\Users\zapan\OneDrive\Desktop\Taller de grado II\InsideSec\backend"
 ```
 Detalle del arranque, dónde se guardan los secretos y qué hace cada paso: `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`. Las secciones 1 y 2 siguientes describen el método manual anterior, que sigue siendo válido.
 
-**Importante: Postman no se sincroniza solo.** Una colección importada antes conserva su versión antigua. Tras cada cambio en `backend/postman/`, vuelva a importar `IncideSec.postman_collection.json` (Import → reemplazar) y el entorno si cambió.
+**Importante: Postman no se sincroniza solo.** Una colección importada antes conserva su versión antigua. La versión actual (99 peticiones, con la carpeta `8d` de riesgos) hay que reimportarla. Tras cada cambio en `backend/postman/`, vuelva a importar `IncideSec.postman_collection.json` (Import → reemplazar) y el entorno si cambió.
 
 ## 1. Variables de entorno (en la misma ventana de PowerShell que arrancará el servidor)
 
@@ -120,7 +120,7 @@ Las variables `password*` están marcadas como *secret*. No exporte el entorno c
 
 Ejecute la colección en orden (*Run collection*) o petición por petición.
 
-La colección tiene **98 peticiones en 12 carpetas**, todas con `pm.test` (las carpetas 1 a 9 son las de seguridad, con 54 peticiones; `8b` y `8c` son de incidentes, con 27; `8d` es de riesgos, con 17):
+La colección tiene **99 peticiones en 12 carpetas**, todas con `pm.test` (las carpetas 1 a 9 son las de seguridad, con 54 peticiones; `8b` y `8c` son de incidentes, con 27; `8d` es de riesgos, con 18):
 
 | Carpeta | Qué comprueba | Esperado |
 |---|---|---|
@@ -135,7 +135,7 @@ La colección tiene **98 peticiones en 12 carpetas**, todas con `pm.test` (las c
 | 9. Logout | logout y reuso del token | 204; luego 401 |
 | 8b. Incidentes - flujo principal (17) | alta, listados, detalle, edición, cambios de estado válidos e inválidos, responsable, acciones, tipo reservado, cierre con y sin motivo, edición de cerrado | 201/200; 400 `VALIDACION_FALLIDA`, `FILTRO_INVALIDO`, `ESTADO_INVALIDO`, `SOLICITUD_INVALIDA`, `TIPO_RESERVADO`; 409 `TRANSICION_INVALIDA`, `INCIDENTE_CERRADO` |
 | 8c. Incidentes - permisos y aislamiento (10) | 403 sin permiso; organización B no ve ni modifica incidentes de A | 403 `ACCESO_DENEGADO`; 200 sin datos ajenos; **404** `NO_ENCONTRADO` |
-| 8d. Riesgos - evaluacion y matriz 5x5 (17) | modelo y matriz, evaluar, vigente, reevaluar, historial, incidentes por nivel; negativos de validación; 403 sin permiso; 401 sin token; 404 entre organizaciones | 200/201; 400 `VALIDACION_FALLIDA`, `FILTRO_INVALIDO`; 401; 403 `ACCESO_DENEGADO`; **404** `NO_ENCONTRADO` / `NO_EVALUADO`; 409 `MODELO_NO_CONFIGURADO` si falta modelo |
+| 8d. Riesgos - evaluacion y matriz 5x5 (18) | modelo y matriz, evaluar, vigente, reevaluar, historial, incidentes por nivel; negativos de validación (incluye decimal `2.5` en `probabilidad`); 403 sin permiso; 401 sin token; 404 entre organizaciones | 200/201; 400 `VALIDACION_FALLIDA`, `FILTRO_INVALIDO`; 401; 403 `ACCESO_DENEGADO`; **404** `NO_ENCONTRADO` / `NO_EVALUADO`; 409 `MODELO_NO_CONFIGURADO` si falta modelo |
 
 Orden: la carpeta `8b` debe ir después de la `8` y antes de la `9`, que cierra la sesión.
 
@@ -167,7 +167,9 @@ El script repite el bootstrap para las organizaciones A y B: añade los permisos
 
 La carpeta 8b completa tiene 17 peticiones (incluye asignación de responsable y registro de acciones); esta tabla resume el recorrido. Transiciones válidas: `NUEVO → EN_REVISION | FALSO_POSITIVO`; `EN_REVISION → EN_TRATAMIENTO | FALSO_POSITIVO`; `EN_TRATAMIENTO → CERRADO | EN_REVISION`; `CERRADO` y `FALSO_POSITIVO` solo `→ EN_REVISION`.
 
-**Carpeta 8d (riesgos).** Precondiciones: (1) bootstrap con `RIESGOS_LEER` y `RIESGOS_EVALUAR` asignados al ADMIN de la organización A (autorización pendiente); (2) un modelo vigente de 25 celdas cargado en la organización A por SQL aprobado (**pendiente**: sin él, las peticiones de modelo, matriz y evaluación dan 409 `MODELO_NO_CONFIGURADO`); (3) ejecutar `8b` antes para fijar `{{incidenteId}}`. Recorrido: consultar modelo y matriz → evaluar (P=4, I=4) → evaluación vigente → reevaluar (P=2, I=2) → historial → incidentes por nivel (`?nivel=BAJO`) → negativos (nivel `EXTREMO`, P=6, I=0, justificación vacía, todos 400) → 403 sin permiso → 401 sin token → 404 con `{{accessTokenB}}` sobre un incidente de A. Las peticiones de 403 usan `{{accessTokenSinPermisos}}` (verificar en la colección cada petición).
+**Carpeta 8d (riesgos).** Precondiciones: (1) bootstrap con `RIESGOS_LEER` y `RIESGOS_EVALUAR` asignados al ADMIN de la organización A (autorización pendiente); (2) un modelo vigente de 25 celdas cargado en la organización A por SQL aprobado (**pendiente**: sin él, las peticiones de modelo, matriz y evaluación dan 409 `MODELO_NO_CONFIGURADO`); (3) ejecutar `8b` antes para fijar `{{incidenteId}}`. Recorrido: consultar modelo y matriz → evaluar (P=4, I=4) → evaluación vigente → reevaluar (P=2, I=2) → historial → incidentes por nivel (`?nivel=BAJO`) → negativos (nivel `EXTREMO`, P=6, I=0, decimal `2.5`, justificación vacía; todos 400) → 403 sin permiso → 401 sin token → 404 con `{{accessTokenB}}` sobre un incidente de A. Las peticiones de 403 usan `{{accessTokenSinPermisos}}` (verificar en la colección cada petición).
+
+**Recorrido manual de riesgos (no ejecutado en Postman todavía).** Login con el admin A → `8b` paso 1 (crea un incidente y fija `incidenteId`) → `8d` (evaluar, vigente, reevaluar, historial, incidentes por nivel) → `9` (logout). Antes, compruebe `GET {{baseUrl}}/api/riesgos/modelo`: 200 indica modelo vigente; 409 `MODELO_NO_CONFIGURADO` indica que falta el modelo (la carga por SQL aprobado no se ha hecho); 403 indica que falta el bootstrap de `RIESGOS_*`.
 
 **Carpeta 8c.** Usa tres tokens: `{{accessTokenSinPermisos}}` (403), `{{accessTokenB}}` (organización B: listado sin datos de A y 404 en consulta, edición, estado, responsable y acciones) y `{{accessToken}}` con un GUID inexistente (404).
 
@@ -218,10 +220,10 @@ Cabecera de las peticiones autenticadas: `Authorization: Bearer {{accessToken}}`
 
 | Categoría | Qué hay | Evidencia |
 |---|---|---|
-| Automatizadas ejecutadas | Seguridad 117 unitarias + 90 integración; con incidentes 136 unitarias + 106 integración; 0 fallos (2026-11-08, anterior a riesgos); riesgos: 149 unitarias en total y `RiesgosIT` 15/15 (ejecución dirigida); suite completa de integración: 118 con 1 fallo preexistente (`InactividadRealIT`) antes de las correcciones de auditoría, no reejecutada | `docs/pruebas/2026-11-08/reportes/` |
+| Automatizadas ejecutadas | Seguridad 117 unitarias + 90 integración; con incidentes 136 unitarias + 106 integración; 0 fallos (2026-11-08, anterior a riesgos); cierre de riesgos (tras las correcciones): unitarias 151/0 y suite completa de integración 125/0 (`RiesgosIT` 19/19); la ejecución de 118 con 1 fallo (`InactividadRealIT`) es anterior a la corrección | `docs/pruebas/2026-11-08/reportes/cierre-riesgos/` |
 | Manuales reportadas por el usuario | El usuario informó (2026-11-08) haber probado el módulo de incidentes con Postman. No indicó carpetas, cantidades ni resultados | Sin evidencia en el repositorio |
 | Respaldadas por capturas o export | Ninguna | `docs/pruebas/2026-11-08/postman/` no existe |
-| Pendientes | Ejecución completa de las 98 peticiones con resumen; HTTP real de incidentes y riesgos; usabilidad | — |
+| Pendientes | Ejecución completa de las 99 peticiones con resumen; HTTP real de incidentes y riesgos; usabilidad | — |
 
 Mientras no se registren resultados, el módulo de incidentes sigue en **PROBADO** (automatizadas) y no pasa a VALIDADO. Complete esta tabla al terminar:
 
@@ -229,8 +231,8 @@ Mientras no se registren resultados, el módulo de incidentes sigue en **PROBADO
 |---|---|---|---|---|---|---|
 | _pendiente_ | | 8b | 17 | | | |
 | _pendiente_ | | 8c | 10 | | | |
-| _pendiente_ | | 8d | 17 | | | |
-| _pendiente_ | | colección completa | 98 | | | |
+| _pendiente_ | | 8d | 18 | | | |
+| _pendiente_ | | colección completa | 99 | | | |
 
 Cobertura de permisos en la colección: `8b` usa el ADMIN con `INCIDENTES_LEER/CREAR/EDITAR/CAMBIAR_ESTADO/ASIGNAR/SEGUIMIENTO`; `8c` prueba 403 sin permisos (usuario sin rol), 404 entre organizaciones A/B y 404 de id inexistente. Los JSON de ejemplo se contrastaron el 2026-11-08 con los DTO de `IncidenteDtos` (campos `titulo`, `descripcion`, `estado`, `detalle`, `responsableId`, `tipo`).
 
@@ -248,6 +250,8 @@ Cobertura de permisos en la colección: `8b` usa el ADMIN con `INCIDENTES_LEER/C
 | `Test-Path Env:...` devuelve `True` pero falla la conexión | `True` solo indica que la variable existe; revise usuario/contraseña, que PostgreSQL esté activo en el puerto 5432 y que la base sea `Incidesec_test` |
 | 400 `VALIDACION_FALLIDA` en el login | envíe `dominio` **o** `organizacionId`, no ambos ni ninguno |
 | Carpeta 8 omitida (`skip`) | normal: el MFA está apagado y la tabla V35 no existe |
+| 409 `MODELO_NO_CONFIGURADO` en `8d` | no hay modelo vigente de 25 celdas en la organización A (carga por SQL aprobado pendiente) |
+| 403 en `8b`, `8c` u `8d` | el ADMIN no tiene `INCIDENTES_*` o `RIESGOS_*`: repetir el bootstrap con autorización explícita |
 
 ## 7. Limpieza
 
