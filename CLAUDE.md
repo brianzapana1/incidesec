@@ -14,6 +14,8 @@ seguridad para MYPES y PYMES bolivianas.
 - Último informe de pruebas: `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`.
 - Al terminar cada hito o módulo importante, actualizar ESTADO_ACTUAL.md con hechos comprobados, último commit, pruebas, pendientes y siguiente paso. Actualizar DECISIONES_TECNICAS.md únicamente cuando exista una decisión nueva. Modificar CLAUDE.md solo cuando cambien reglas permanentes. No reescribir estos archivos desde cero ni duplicar información.
 
+- Después de implementar y verificar cada hito funcional o cambio significativo, Claude principal debe invocar explícitamente al subagente documentador-incidesec, entregándole los archivos modificados, el resumen de cambios y los resultados reales de pruebas. La documentación es parte de los criterios de finalización del hito. No presentar el hito como cerrado hasta verificar que los Markdown afectados estén actualizados.
+
 ## Tecnologías
 - Backend: Java 21 y Spring Boot (4.1.2).
 - Frontend: React, TypeScript, Vite, pnpm.

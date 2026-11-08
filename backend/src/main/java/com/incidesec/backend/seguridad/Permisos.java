@@ -13,14 +13,28 @@ public final class Permisos {
     public static final String ROLES_GESTIONAR = "ROLES_GESTIONAR";
     public static final String AUDITORIA_LEER = "AUDITORIA_LEER";
 
-    public static final Map<String, String> CATALOGO = Map.of(
-            USUARIOS_LEER, "Listar usuarios de la organizacion",
-            USUARIOS_CREAR, "Crear usuarios",
-            USUARIOS_EDITAR, "Activar o desactivar usuarios",
-            ROLES_LEER, "Listar roles y sus permisos",
-            ROLES_ASIGNAR, "Asignar roles a usuarios",
-            ROLES_GESTIONAR, "Crear roles y modificar sus permisos",
-            AUDITORIA_LEER, "Consultar eventos de auditoria");
+    // Modulo de incidentes
+    public static final String INCIDENTES_LEER = "INCIDENTES_LEER";
+    public static final String INCIDENTES_CREAR = "INCIDENTES_CREAR";
+    public static final String INCIDENTES_EDITAR = "INCIDENTES_EDITAR";
+    public static final String INCIDENTES_CAMBIAR_ESTADO = "INCIDENTES_CAMBIAR_ESTADO";
+    public static final String INCIDENTES_ASIGNAR = "INCIDENTES_ASIGNAR";
+    public static final String INCIDENTES_SEGUIMIENTO = "INCIDENTES_SEGUIMIENTO";
+
+    public static final Map<String, String> CATALOGO = Map.ofEntries(
+            Map.entry(USUARIOS_LEER, "Listar usuarios de la organizacion"),
+            Map.entry(USUARIOS_CREAR, "Crear usuarios"),
+            Map.entry(USUARIOS_EDITAR, "Activar o desactivar usuarios"),
+            Map.entry(ROLES_LEER, "Listar roles y sus permisos"),
+            Map.entry(ROLES_ASIGNAR, "Asignar roles a usuarios"),
+            Map.entry(ROLES_GESTIONAR, "Crear roles y modificar sus permisos"),
+            Map.entry(AUDITORIA_LEER, "Consultar eventos de auditoria"),
+            Map.entry(INCIDENTES_LEER, "Listar y consultar incidentes de la organizacion"),
+            Map.entry(INCIDENTES_CREAR, "Registrar incidentes"),
+            Map.entry(INCIDENTES_EDITAR, "Modificar titulo, descripcion, categoria y activo de un incidente"),
+            Map.entry(INCIDENTES_CAMBIAR_ESTADO, "Cambiar el estado de un incidente"),
+            Map.entry(INCIDENTES_ASIGNAR, "Asignar el responsable de un incidente"),
+            Map.entry(INCIDENTES_SEGUIMIENTO, "Registrar acciones de seguimiento en un incidente"));
 
     private Permisos() {
     }

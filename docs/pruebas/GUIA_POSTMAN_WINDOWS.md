@@ -4,7 +4,7 @@ Todo se ejecuta contra **`Incidesec_test`**. Nunca contra `incidesec_dev`: el sc
 
 Requisitos: JDK 21, Maven, PostgreSQL con `Incidesec_test` ya creada (34 tablas), Postman, PowerShell. Directorio de trabajo: `InsideSec\backend`.
 
-**Estado y verificación (2026-11-08).** Esta guía se contrastó con el código y la colección del repositorio, sin ejecutar nada: los endpoints coinciden con `AuthController`/`AdminController`/`MfaController`; el puerto es 8080 (valor por defecto de Spring Boot, `server.port` no se fija; el script usa `-Puerto 8080`); la colección tiene 54 peticiones en 9 carpetas; el bootstrap lo hace `iniciar-laboratorio.ps1 -Bootstrap`. La colección **sigue sin haberse ejecutado en Postman** (ver `docs/estado/ESTADO_ACTUAL.md` §8): hasta que lo haga y guarde evidencias, su estado es "implementada, no validada". Explicación de cada paso interno: `docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md` (secciones H, I y M).
+**Estado y verificación (2026-11-08).** Esta guía se contrastó con el código y la colección del repositorio, sin ejecutar nada: los endpoints coinciden con `AuthController`/`AdminController`/`MfaController`; el puerto es 8080 (valor por defecto de Spring Boot, `server.port` no se fija; el script usa `-Puerto 8080`); la colección tiene 81 peticiones en 11 carpetas (incluye las carpetas `8b` y `8c` de incidentes, con la precondición de la sección 4.4); el bootstrap lo hace `iniciar-laboratorio.ps1 -Bootstrap`. La colección **sigue sin haberse ejecutado en Postman** (ver `docs/estado/ESTADO_ACTUAL.md` §8): hasta que lo haga y guarde evidencias, su estado es "implementada, no validada". Explicación de cada paso interno: `docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md` (secciones H, I y M).
 
 **Inicio rápido (3 comandos en la misma ventana de PowerShell).**
 ```powershell
@@ -109,7 +109,7 @@ Nota: el perfil `test` solo selecciona las variables `INCIDESEC_TEST_DB_*` y usa
 
 Las variables `password*` están marcadas como *secret*. No exporte el entorno con valores.
 
-**Variables de colección (se rellenan solas, no las escriba):** `accessToken`, `accessTokenB`, `accessTokenSinPermisos`, `accessTokenNuevo` (tokens que devuelve cada login), `miUsuarioId`, `usuarioIdB`, `usuarioNuevoId`, `usuarioNuevoCorreo`, `usuarioNuevoPassword` (generada con un GUID), `rolPostmanId`, `rolPostmanCodigo`, `rolAdminId`, `correoBloqueo`, `correoBVisto`. La colección usa autenticación *Bearer* a nivel de colección con `{{accessToken}}`; las carpetas 5, 6 y 3 cambian al token que corresponda en cada petición. Por eso hay que ejecutar **en orden** y no una carpeta suelta sin haber hecho antes el login de la carpeta 1.
+**Variables de colección (se rellenan solas, no las escriba):** `accessToken`, `accessTokenB`, `accessTokenSinPermisos`, `accessTokenNuevo` (tokens que devuelve cada login), `miUsuarioId`, `usuarioIdB`, `usuarioNuevoId`, `usuarioNuevoCorreo`, `usuarioNuevoPassword` (generada con un GUID), `rolPostmanId`, `rolPostmanCodigo`, `rolAdminId`, `correoBloqueo`, `correoBVisto`, `incidenteId`, `incidenteCodigo` (estas dos las fija la carpeta 8b al crear un incidente). La colección usa autenticación *Bearer* a nivel de colección con `{{accessToken}}`; las carpetas 5, 6 y 3 cambian al token que corresponda en cada petición. Por eso hay que ejecutar **en orden** y no una carpeta suelta sin haber hecho antes el login de la carpeta 1.
 
 **Carpetas `postman/` y `.postman/` en la raíz del repositorio**: las crea la aplicación Postman (workspace y *globals* vacíos). No contienen la colección de IncideSec ni deben usarse para guardar contraseñas.
 
@@ -117,7 +117,7 @@ Las variables `password*` están marcadas como *secret*. No exporte el entorno c
 
 Ejecute la colección en orden (*Run collection*) o petición por petición.
 
-La colección tiene **54 peticiones en 9 carpetas**, todas con `pm.test`:
+La colección tiene **81 peticiones en 11 carpetas**, todas con `pm.test` (las carpetas 1 a 9 son las de seguridad, con 54 peticiones; `8b` y `8c` son de incidentes, con 27):
 
 | Carpeta | Qué comprueba | Esperado |
 |---|---|---|
@@ -130,13 +130,47 @@ La colección tiene **54 peticiones en 9 carpetas**, todas con `pm.test`:
 | 7. Fuerza bruta | sexto intento fallido | 429 + `Retry-After` |
 | 8. Segundo factor | solo con `mfaHabilitado=true` en el entorno (requiere migración V35); si no, `pm.test.skip` | 401 `MFA_INVALIDO` / 400 |
 | 9. Logout | logout y reuso del token | 204; luego 401 |
+| 8b. Incidentes - flujo principal (17) | alta, listados, detalle, edición, cambios de estado válidos e inválidos, responsable, acciones, tipo reservado, cierre con y sin motivo, edición de cerrado | 201/200; 400 `VALIDACION_FALLIDA`, `FILTRO_INVALIDO`, `ESTADO_INVALIDO`, `SOLICITUD_INVALIDA`, `TIPO_RESERVADO`; 409 `TRANSICION_INVALIDA`, `INCIDENTE_CERRADO` |
+| 8c. Incidentes - permisos y aislamiento (10) | 403 sin permiso; organización B no ve ni modifica incidentes de A | 403 `ACCESO_DENEGADO`; 200 sin datos ajenos; **404** `NO_ENCONTRADO` |
+
+Orden: la carpeta `8b` debe ir después de la `8` y antes de la `9`, que cierra la sesión.
+
+### 4.4 Incidentes (carpetas 8b y 8c)
+
+**Precondición bloqueante.** Los administradores creados antes de este módulo no tienen los permisos `INCIDENTES_*`. Hasta repetir el bootstrap idempotente, la mayoría de peticiones de `8b` darán **403** y las de `8c` que esperan 404 también darán 403. Repetir el bootstrap requiere autorización explícita del responsable del laboratorio:
+
+```powershell
+cd "C:\Users\zapan\OneDrive\Desktop\Taller de grado II\InsideSec\backend"
+# variables de la sección 1 definidas en esta ventana
+.\scripts\iniciar-laboratorio.ps1 -Bootstrap
+```
+
+El script repite el bootstrap para las organizaciones A y B: añade los permisos nuevos al rol ADMIN existente y no duplica organizaciones ni administradores. Después, `.\scripts\iniciar-laboratorio.ps1` para arrancar.
+
+**Flujo de la carpeta 8b (ejemplo).** Cada paso usa el token del administrador A (`{{accessToken}}`):
+
+| Paso | Petición | Cuerpo (JSON) | Esperado |
+|---|---|---|---|
+| 1 | `POST {{baseUrl}}/api/incidentes` | `{"titulo":"Phishing a contabilidad","descripcion":"Correo que suplanta al banco."}` | 201; código `INC-` correlativo; estado `NUEVO`; guarda `incidenteId` |
+| 2 | `PATCH {{baseUrl}}/api/incidentes/{{incidenteId}}/estado` | `{"estado":"CERRADO","detalle":"..."}` desde `NUEVO` | 409 `TRANSICION_INVALIDA` (NUEVO no pasa a CERRADO) |
+| 3 | `PATCH .../{{incidenteId}}/estado` | `{"estado":"EN_REVISION","detalle":"Triage inicial"}` | 200 |
+| 4 | `POST .../{{incidenteId}}/acciones` | `{"tipo":"CAMBIO_ESTADO","detalle":"falsificado"}` | 400 `TIPO_RESERVADO` |
+| 5 | `PATCH .../{{incidenteId}}/estado` | `{"estado":"EN_TRATAMIENTO","detalle":"Plan de respuesta iniciado"}` | 200 |
+| 6 | `PATCH .../{{incidenteId}}/estado` | `{"estado":"CERRADO"}` sin motivo | 400 `SOLICITUD_INVALIDA` |
+| 7 | `PATCH .../{{incidenteId}}/estado` | `{"estado":"CERRADO","detalle":"Credenciales restablecidas, sin impacto."}` | 200; `cerrado_at` con valor |
+| 8 | `PATCH .../{{incidenteId}}` | `{"titulo":"no deberia"}` | 409 `INCIDENTE_CERRADO` |
+| 9 | `GET .../{{incidenteId}}/acciones?pagina=0&tamano=50` | — | 200; historial con `CREACION`, `CAMBIO_ESTADO`, etc. |
+
+La carpeta 8b completa tiene 17 peticiones (incluye asignación de responsable y registro de acciones); esta tabla resume el recorrido. Transiciones válidas: `NUEVO → EN_REVISION | FALSO_POSITIVO`; `EN_REVISION → EN_TRATAMIENTO | FALSO_POSITIVO`; `EN_TRATAMIENTO → CERRADO | EN_REVISION`; `CERRADO` y `FALSO_POSITIVO` solo `→ EN_REVISION`.
+
+**Carpeta 8c.** Usa tres tokens: `{{accessTokenSinPermisos}}` (403), `{{accessTokenB}}` (organización B: listado sin datos de A y 404 en consulta, edición, estado, responsable y acciones) y `{{accessToken}}` con un GUID inexistente (404).
 
 Recorrido mínimo a mano (login → perfil → permisos → logout), sin correr toda la colección:
 
 | Paso | Petición | Esperado |
 |---|---|---|
 | 1 | `POST {{baseUrl}}/api/auth/login` con dominio, correo y clave del admin A | 200, `accessToken`, `tokenType: Bearer`, `expiresIn: 28800` |
-| 2 | `GET {{baseUrl}}/api/auth/me` con `Authorization: Bearer <token>` | 200, roles `ADMIN`, 7 permisos, sin hash ni token |
+| 2 | `GET {{baseUrl}}/api/auth/me` con `Authorization: Bearer <token>` | 200, roles `ADMIN`, 7 permisos antes del re-bootstrap o 13 después (catálogo con incidentes), sin hash ni token |
 | 3 | `GET {{baseUrl}}/api/admin/usuarios` con el token del admin | 200 |
 | 4 | El mismo `GET` con el token del usuario sin permisos | 403 `ACCESO_DENEGADO` |
 | 5 | `POST {{baseUrl}}/api/auth/logout` | 204 |

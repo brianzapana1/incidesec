@@ -1,11 +1,11 @@
 # Colección Postman — IncideSec (seguridad)
 
-**Estado:** IMPLEMENTADA, **NO EJECUTADA en Postman** (no hay Postman ni Newman instalados en la máquina de desarrollo y no se instaló ninguno). Validación realizada: estructura (JSON válido, 54 peticiones en 9 carpetas, todas con `pm.test`, 0 tokens/credenciales/hashes). Los mismos escenarios de API se comprobaron con las pruebas de integración (MockMvc, 90) y con 23 llamadas HTTP reales desde PowerShell contra el servidor arrancado con `scripts/iniciar-laboratorio.ps1` (evidencia en `docs/pruebas/2026-11-07/evidencias/http_real.txt`). Ejecútela en Postman y registre el resultado antes de declararla VALIDADA.
+**Estado:** IMPLEMENTADA, **NO EJECUTADA en Postman** (no hay Postman ni Newman instalados en la máquina de desarrollo y no se instaló ninguno). Validación realizada: estructura (JSON válido, 81 peticiones en 11 carpetas contadas el 2026-11-08, todas con `pm.test`). Los escenarios de seguridad (carpetas 1 a 9, 54 peticiones) se comprobaron con las pruebas de integración y con 23 llamadas HTTP reales desde PowerShell contra el servidor arrancado con `scripts/iniciar-laboratorio.ps1` (evidencia del 2026-11-07 en `docs/pruebas/2026-11-07/evidencias/http_real.txt`). Los escenarios de incidentes (carpetas `8b` y `8c`, 27 peticiones) están cubiertos por las pruebas de integración de `IncidentesIT` (106 en total con el resto, 2026-11-08), pero **no tienen HTTP real ni ejecución en Postman**. Ejecútela en Postman y registre el resultado antes de declararla VALIDADA.
 
 Instrucciones paso a paso (variables de entorno, bootstrap, arranque, importación, evidencias): **`docs/pruebas/GUIA_POSTMAN_WINDOWS.md`**.
 
 ## Archivos
-- `IncideSec.postman_collection.json`: 54 peticiones en 9 carpetas (autenticación, roles y permisos, usuarios y sesiones, auditoría, aislamiento, permisos, fuerza bruta, segundo factor opcional, logout).
+- `IncideSec.postman_collection.json`: 81 peticiones en 11 carpetas. Seguridad (54 peticiones en 9 carpetas): autenticación, roles y permisos, usuarios y sesiones, auditoría, aislamiento, permisos, fuerza bruta, segundo factor opcional, logout. Incidentes (27 peticiones): `8b. Incidentes - flujo principal` (17) y `8c. Incidentes - permisos y aislamiento organizacional` (10).
 - `IncideSec_local.postman_environment.json`: variables vacías (sin credenciales). **No exporte el entorno con valores reales** ni lo suba a Git.
 
 ## Resumen
@@ -13,5 +13,6 @@ Instrucciones paso a paso (variables de entorno, bootstrap, arranque, importaci�
 2. `.\scripts\iniciar-laboratorio.ps1 -Bootstrap` (primera vez) o sin `-Bootstrap` (después).
 3. Importe ambos JSON, elija el entorno y complete `dominio`, `correo`, `password`, `dominioB`, `correoB`, `passwordB`, `correoSinPermisos`, `passwordSinPermisos`.
 4. *Run collection* **en orden**. La carpeta 7 bloquea una cuenta ficticia 15 min; la 9 (logout) va al final.
+5. Precondición de `8b` y `8c`: los administradores creados antes del módulo de incidentes no tienen permisos `INCIDENTES_*`. Repetir `.\scripts\iniciar-laboratorio.ps1 -Bootstrap` (requiere autorización explícita) antes de ejecutar esas carpetas; sin ello darán 403. Detalle en `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` §4.4.
 
 `accessToken*` son variables de colección que se rellenan en ejecución. El token se devuelve **solo** en `POST /api/auth/login` (o en la verificación MFA). Los resultados exportados del Runner contienen tokens: guárdelos solo en `docs/pruebas/<fecha>/raw/` (ignorado por Git).

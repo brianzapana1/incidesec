@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: com.incidesec.backend.seguridad.RolesAuditoriaIT
+-------------------------------------------------------------------------------
+Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.625 s -- in com.incidesec.backend.seguridad.RolesAuditoriaIT
