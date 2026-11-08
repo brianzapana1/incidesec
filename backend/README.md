@@ -72,6 +72,12 @@ Todas bajo `/api`. Con `Authorization: Bearer <accessToken>` salvo las públicas
 | `POST /admin/roles`, `PUT /admin/roles/{id}`, `PUT /admin/roles/{id}/permisos` | `ROLES_GESTIONAR` | Crear, renombrar, fijar permisos |
 | `GET /admin/permisos` | `ROLES_LEER` | Catálogo global (solo lectura) |
 | `GET /admin/auditoria?pagina&tamano&accion&entidad&actorId&entidadId&desde&hasta` | `AUDITORIA_LEER` | Eventos de la propia organización |
+| `GET /riesgos/modelo`, `GET /riesgos/matriz` | `RIESGOS_LEER` | Modelo vigente y sus 25 celdas (409 si no hay modelo, es ambiguo o está incompleto) |
+| `POST /riesgos/incidentes/{id}/evaluaciones` | `RIESGOS_EVALUAR` | Evaluar un incidente con probabilidad e impacto (1 a 5); el nivel sale de la matriz guardada en BD. Responde 201 |
+| `GET /riesgos/incidentes/{id}/evaluacion-vigente`, `GET /riesgos/incidentes/{id}/evaluaciones` | `RIESGOS_LEER` | Evaluación vigente e historial paginado |
+| `GET /riesgos/incidentes?nivel=BAJO\|MEDIO\|ALTO\|CRITICO` | `RIESGOS_LEER` **y** `INCIDENTES_LEER` | Incidentes cuya evaluación vigente tiene ese nivel |
+
+Los endpoints de incidentes (`/incidentes`, permisos `INCIDENTES_*`) se documentan en `../docs/arquitectura/GUIA_COMPLETA_MODULO_INCIDENTES.md` §7. Los permisos `RIESGOS_*` solo llegan a la BD con el bootstrap, que está pendiente de autorización.
 
 Errores: JSON `{codigo, mensaje, timestamp, correlacion}`. `401` no autenticado, `403` sin permiso, `404` recurso inexistente **o de otra organización**, `409` conflicto, `429` demasiados intentos (cabecera `Retry-After`).
 
@@ -98,4 +104,4 @@ Errores: JSON `{codigo, mensaje, timestamp, correlacion}`. `401` no autenticado,
 - Auditoría append-only en PostgreSQL (trigger); consulta paginada con permiso propio.
 
 ## 10. Estado y limitaciones
-Resultados reales y clasificación completa: [`../docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`](../docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md). Limitaciones principales: el limitador de intentos es de una sola instancia; el MFA espera la migración; la colección Postman no se ha ejecutado en Postman.
+Resultados reales y clasificación completa: [`../docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`](../docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md). Limitaciones principales: el limitador de intentos es de una sola instancia; el MFA espera la migración; la colección Postman no se ha ejecutado en Postman. Riesgos (RF-07 y RF-08, guía [`../docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md`](../docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md)): implementados y probados de forma automatizada; los umbrales del nivel no están aprobados y la carpeta `8d` no se ha ejecutado.

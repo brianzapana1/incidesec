@@ -1,6 +1,6 @@
 # ESTADO_ACTUAL — IncideSec
 
-Actualizado: 2026-11-08 (reconstruido leyendo el repositorio; se añadió el módulo de incidentes y sus pruebas se ejecutaron hoy, ver §5).
+Actualizado: 2026-11-08 (reconstruido leyendo el repositorio; se añadieron los módulos de incidentes y de riesgos, con pruebas ejecutadas hoy, ver §5).
 Entrega prioritaria: Etapa 3, jueves 2026-11-12 (pruebas unitarias, integración, regresión y usabilidad).
 
 Regla de lectura: "VALIDADO" solo aparece donde hay un informe con una ejecución real citada. "PROBADO" significa pruebas automatizadas ejecutadas con cifras citadas. Los números de seguridad son los del informe del 2026-11-07; los de incidentes se ejecutaron el 2026-11-08 (§5).
@@ -21,13 +21,13 @@ backend/pom.xml                   dependencias, Surefire (unitarias) y perfil -P
 backend/src/main/java/.../seguridad/{config,entidad,repositorio,seguridad,servicio,mfa,web,web/dto}
 backend/src/main/resources/       application.properties y application-test.properties
 backend/src/main/java/.../incidentes/{entidad,repositorio,servicio,web,web/dto}   módulo de incidentes
-backend/src/test/java/            33 archivos de prueba (20 *Test, 11 *IT) + 2 auxiliares (GuardiaBdPruebas, IntegracionBase); incluye 3 de incidentes
+backend/src/test/java/            33 archivos de prueba (20 *Test, 11 *IT) + 2 auxiliares (GuardiaBdPruebas, IntegracionBase); incluye 3 de incidentes y 2 de riesgos (`RiesgoServiceTest`, `RiesgosIT`)
 backend/scripts/iniciar.cmd|ps1           arranque cotidiano `dev|lab` (dev -> incidesec_dev, lab -> Incidesec_test; secretos DPAPI; sin bootstrap por defecto)
 backend/scripts/iniciar-laboratorio.ps1   arranque de laboratorio contra Incidesec_test (lo reutiliza iniciar.ps1)
 backend/config/local.example.psd1         plantilla de configuración no sensible (local.psd1 está ignorado por Git)
 backend/sql/                      V35 (MFA), rollback y privilegios mínimos: PREPARADOS, no aplicados
 backend/tools/VerificarEsquema.java        verificación JDBC de solo lectura
-backend/postman/                  colección (81 peticiones en 11 carpetas) y entorno sin secretos
+backend/postman/                  colección (98 peticiones en 12 carpetas) y entorno sin secretos
 docs/{estado,arquitectura,pruebas}/        documentación viva
 frontend/                         plantilla Vite
 ```
@@ -49,13 +49,17 @@ Leyenda: DISEÑADO · IMPLEMENTADO · PROBADO · VALIDADO · PENDIENTE.
 | Colección Postman | IMPLEMENTADA, no ejecutada | ver §8 |
 | Incidentes (registro, estados, responsable, historial) | IMPLEMENTADO y PROBADO (no VALIDADO: sin Postman ni HTTP real del módulo) | `IncidentesIT` (16), `IncidenteServiceTest` (16), `EstadoIncidenteTest` (3); guía `docs/arquitectura/GUIA_COMPLETA_MODULO_INCIDENTES.md` |
 | Evidencias de incidentes, eliminación lógica, filtros avanzados | PENDIENTE | tablas `evidencias` y `activos` existen en el esquema; sin código |
-| Evaluación de riesgo, correo (Postfix/Rspamd), Wazuh, IA, frontend funcional | PENDIENTE | — |
+| Evaluación de riesgo y matriz 5x5 (RF-07, RF-08): modelo, evaluación, vigente, historial, incidentes por nivel | IMPLEMENTADO y PROBADO (automatizado). **No VALIDADO**: Postman `8d` sin ejecutar, umbrales no aprobados, sin modelo cargado | `RiesgoServiceTest` (13), `RiesgosIT` (15), 2026-11-08; guía `docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md`; informe `docs/pruebas/2026-11-08/INFORME_MODULO_RIESGOS.md` |
+| Correo (Postfix/Rspamd), Wazuh, IA, reportes, frontend funcional | PENDIENTE | — |
 
 ## 5. Pruebas
 Ejecutadas el 2026-11-08 (incluyen el módulo de incidentes):
 - Unitarias (`mvn -B -ntp test`): **136** ejecutadas, 0 fallos, 0 errores, 0 omitidas (antes 117; +19: `IncidenteServiceTest` 16, `EstadoIncidenteTest` 3).
 - Integración (`mvn -B -ntp verify -Pintegracion`, contra `Incidesec_test`): **106** ejecutadas, 0 fallos, 0 errores, 0 omitidas (antes 90; +16 de `IncidentesIT`).
 - Incidentes: sin HTTP real ni Postman todavía; no hay informe guardado en `docs/pruebas/2026-11-08/` al redactar esta línea.
+- Riesgos (2026-11-08, sin commit): unitarias `mvn -B -ntp test` = **149** (0 fallos; incluye `RiesgoServiceTest` 13); integración dirigida `RiesgosIT` **15/15** pasan contra `Incidesec_test`.
+- Suite completa de integración ejecutada **antes** de las correcciones de auditoría: **118** ejecutadas, **1 fallo preexistente** `InactividadRealIT.sinUsoLaSesionVenceYConUsoSeMantieneViva` (401 en lugar de 200 a 1,3 s con ventana de 2 s; reproducido en worktree de `34c9c48` sin riesgos; causa no determinada). **No se ha reejecutado tras las correcciones.** 118 no cuadra con 106 + 15 = 121: POR VERIFICAR. La cifra de 106 de esta sección queda superada.
+- Detalle: `docs/pruebas/2026-11-08/INFORME_MODULO_RIESGOS.md`. Los reportes de `RiesgoServiceTest` y `RiesgosIT` no están guardados en `reportes/`.
 
 Seguridad (informe `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`, commit `49b4ed8`, sin cambios):
 - Unitarias 117, integración 90, 0 fallos. Dos pasadas completas seguidas (regresión). HTTP real: 23/23 (`docs/pruebas/2026-11-07/evidencias/http_real.txt`).
@@ -75,7 +79,7 @@ Seguridad (informe `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`, 
 - Para activarlo: aprobar V35 en `Incidesec_test`, definir `INCIDESEC_MFA_SECRET` y SMTP, escribir y ejecutar los IT contra la tabla real.
 
 ## 8. Postman
-- Colección `backend/postman/IncideSec.postman_collection.json`: **81 peticiones en 11 carpetas** (54 de seguridad + 27 de incidentes: carpetas `8b` y `8c`; contadas hoy en el JSON). Entorno `IncideSec_local.postman_environment.json` sin secretos.
+- Colección `backend/postman/IncideSec.postman_collection.json`: **98 peticiones en 12 carpetas** (54 de seguridad + 27 de incidentes: carpetas `8b` y `8c` + 17 de riesgos: carpeta `8d`; contadas en el JSON). Entorno `IncideSec_local.postman_environment.json` sin secretos.
 - Precondición de `8b` y `8c`: los ADMIN ya creados no tienen permisos `INCIDENTES_*` hasta repetir el bootstrap (`iniciar-laboratorio.ps1 -Bootstrap`). Sin eso, esas peticiones dan 403. **Pendiente de autorización; no ejecutado.**
 - Estado: **no ejecutada** en Postman/Newman. `postman/` y `.postman/` en la raíz del repositorio son carpetas creadas por la app Postman (solo workspace y globals vacíos), sin seguimiento de Git; no contienen la colección.
 - Guía: `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` (actualizada el 2026-11-08; §5.1 registra pruebas por origen de evidencia).
@@ -84,7 +88,7 @@ Seguridad (informe `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`, 
 - Arranque: `.\scripts\iniciar.cmd dev|lab` (ver `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`). Verificado con `-SoloVerificar` en solo lectura: `lab` -> `base=Incidesec_test`, `dev` -> `base=incidesec_dev` (corregido tras detectar que `dev` apuntaba antes a `Incidesec_test`). `dev` arranca sin escribir, pero login/POST escriben en `incidesec_dev`: usar `lab` para pruebas. El arranque completo no se ejecutó.
 
 ## 9. Git
-- Rama `main`. Commits: `d1d7fa3` (módulo de incidentes, agente documentador y guía), `68a389e` (docs de continuidad), `49b4ed8` (módulo de seguridad), `fb45bb3` (base). El commit del arranque simplificado es el siguiente en `git log` (consultar con `git log --oneline -3`; no se cita aquí su hash para evitar referencias circulares). Sin push registrado.
+- Rama `main`. Commits: `d1d7fa3` (módulo de incidentes, agente documentador y guía), `68a389e` (docs de continuidad), `49b4ed8` (módulo de seguridad), `fb45bb3` (base). El commit del arranque simplificado es el siguiente en `git log` (consultar con `git log --oneline -3`; no se cita aquí su hash para evitar referencias circulares). Sin push registrado. Módulo de riesgos y documentación del 2026-11-08: sin commit al redactar (árbol de trabajo); el hash se registrará al commitear.
 - Sin seguimiento a propósito: `.postman/` y `postman/` (carpetas creadas por la app Postman).
 - Agente `.claude/agents/documentador-incidesec.md`: frontmatter válido (`name`, `description`, `model: haiku`, `effort: medium`, `tools`), listado como disponible por Claude Code tras reiniciar la sesión. Su invocación por nombre se comprueba al abrir una sesión nueva; en esta sesión la documentación la actualizó directamente Claude principal.
 
@@ -95,20 +99,27 @@ Seguridad (informe `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`, 
 - Incidentes: `registrarAccion` permite seguimiento sobre incidentes cerrados (edición y asignación sí se bloquean); decisión pendiente de confirmar.
 - Incidentes: re-bootstrap pendiente de autorización explícita; sin él, los ADMIN existentes no tienen permisos `INCIDENTES_*`.
 - El documento académico (textos de RF-01, RF-02, RNF-01, RNF-02, RNF-04) **no está en el repositorio**: la correspondencia con requisitos sigue el plan, verificar redacción antes de entregar.
+- Riesgos (RF-07/RF-08): los umbrales de nivel **no están aprobados** (los tests usan un fixture de prueba); no hay alta de modelos en la API (carga por SQL aprobado, pendiente); evaluar incidentes `CERRADO`/`FALSO_POSITIVO` se permite (decisión pendiente); la evaluación no es idempotente; `ddl-auto=validate` no comprueba las tablas de riesgos (JDBC).
 - Riesgos residuales completos: informe final §10.
 
 ## 11. Próximo objetivo concreto
 0. Nueva sesión: comprobar que `documentador-incidesec` se invoca por nombre; si no, revisar `/agents`.
-1. Autorizar el re-bootstrap en Incidesec_test (`.\scripts\iniciar.cmd lab -Bootstrap`) si los ADMIN no tienen `INCIDENTES_*`; decidir si seguimiento se permite en incidentes cerrados.
+1. Autorizar el re-bootstrap en Incidesec_test (`.\scripts\iniciar.cmd lab -Bootstrap`) si los ADMIN no tienen `INCIDENTES_*` ni `RIESGOS_*`; decidir si seguimiento y evaluación de riesgo se permiten en incidentes cerrados.
 2. Reimportar la colección en Postman, ejecutar `8b`/`8c` y guardar resumen y capturas en `docs/pruebas/2026-11-08/postman/` (sin tokens); rellenar la tabla de `GUIA_POSTMAN_WINDOWS.md` §5.1. Esto convierte el módulo de incidentes en VALIDADO.
 3. Antes del 2026-11-12: decidir si se aprueba V35 en `Incidesec_test` (cierra la validación del MFA).
-4. Siguiente módulo: evidencias de incidentes (tabla `evidencias`, revisar SQL definitivo antes) o severidad/riesgo; ambos con guía según `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`.
+4. Siguiente módulo: evidencias de incidentes (tabla `evidencias`, revisar SQL definitivo antes), con guía según `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`.
+5. Riesgos: aprobar criterios y umbrales con fundamentación (sin esto no hay VALIDADO); definir el SQL aprobado de carga del modelo; ejecutar `8d` en Postman (precondición: bootstrap y modelo vigente); repetir la suite completa de integración e investigar `InactividadRealIT`; registrar el hash del commit del módulo.
 
 ## 12. Documentos de referencia
 - `CLAUDE.md`, `docs/estado/DECISIONES_TECNICAS.md`
 - `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` (arranque, Maven/Spring, secretos, VPS)
-- `docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md`, `docs/arquitectura/GUIA_COMPLETA_MODULO_INCIDENTES.md`, `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`
+- `docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md`, `docs/arquitectura/GUIA_COMPLETA_MODULO_INCIDENTES.md`, `docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md`, `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`
+- `docs/academico/MATRIZ_TRAZABILIDAD.md` (requisitos, estado por ID y pendientes)
+- `docs/pruebas/2026-11-08/INFORME_MODULO_RIESGOS.md`
 - `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md` (vigente); `INFORME_CIERRE_SEGURIDAD.md` e `INFORME_MODULO_SEGURIDAD.md` (historial)
 - `docs/pruebas/GUIA_POSTMAN_WINDOWS.md`
 - `backend/README.md` (variables, API, estructura), `backend/sql/README.md`, `backend/postman/README.md`
 - `docs/IncideSec_Esquema_Completo_34_Tablas.sql`
+
+## Actualización final del hito riesgos (2026-11-08)
+Ejecución final tras correcciones: unitarias 149/0 fallos; integración completa 121 ejecutadas, 1 fallo (`InactividadRealIT`, preexistente, causa no determinada, revisar antes del 2026-11-12); `RiesgosIT` 15/15. Esto reemplaza las cifras de 118 de la sección anterior. Detalle: `docs/pruebas/2026-11-08/INFORME_MODULO_RIESGOS.md`.

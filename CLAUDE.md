@@ -18,6 +18,12 @@ seguridad para MYPES y PYMES bolivianas.
 
 - Cada vez que se implemente o modifique un módulo con endpoints REST, actualizar la colección backend/postman/IncideSec.postman_collection.json, sus ejemplos, scripts de prueba y la documentación de Postman. Mantener las solicitudes anteriores y no incorporar secretos. Informar al usuario que una colección importada previamente en Postman requiere actualización o sincronización explícita.
 
+## Git y flujo de agentes
+- Conventional Commits: `tipo(alcance): descripción` (`feat`, `fix`, `test`, `docs`, `refactor`, `chore`). Commit local al cerrar un hito aprobado (código, pruebas, auditoría y documentación verificados), nunca por archivo suelto ni con errores bloqueantes.
+- Antes: `git status`, `git diff`, `git diff --check`, `git diff --staged`. Agregar solo archivos del hito (no `git add .`); nunca secretos ni `.postman/`/`postman/`. Sin `git push` automático, sin reescribir commits, sin `reset --hard` ni `clean -fd`. Informar hash y finalidad.
+- Hito funcional: Claude principal implementa → `pruebas-incidesec` → `auditor-incidesec` → `documentador-incidesec` (guía, Postman, ESTADO_ACTUAL, DECISIONES, `docs/academico/MATRIZ_TRAZABILIDAD.md`). Claude verifica a los agentes; no declarar aprobado lo que no se ejecutó.
+- `docs/academico/REFERENCIA_ACADEMICA_INCIDESEC.md` solo cambia por un cambio académico confirmado por el usuario; las discrepancias código/documento se registran, no se ocultan.
+
 ## Tecnologías
 - Backend: Java 21 y Spring Boot (4.1.2).
 - Frontend: React, TypeScript, Vite, pnpm.
