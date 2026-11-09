@@ -79,12 +79,12 @@ public class SecurityConfig {
     }
 
     /** Lista blanca por propiedad; sin comodines ni credenciales. Una configuracion peligrosa impide el arranque. */
-    @Bean
+    @Bean("corsConfigurationSource") // Spring Security solo detecta este nombre: con otro, la configuracion CORS no se aplicaba
     CorsConfigurationSource cors(SeguridadProperties props) {
         validarOrigenes(props.cors().origins());
         CorsConfiguration c = new CorsConfiguration();
         c.setAllowedOrigins(props.cors().origins());
-        c.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "OPTIONS"));
+        c.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         c.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         c.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource fuente = new UrlBasedCorsConfigurationSource();
