@@ -1,6 +1,6 @@
 # Guía completa del frontend de IncideSec
 
-Fecha: 2026-11-08 · Commit de referencia: `c5cddb0` (HEAD según el estado de git al inicio de este hito; POR VERIFICAR con `git log`). Los cambios de administración, selector por menú y botón Volver están **sin commit**; su hash se registrará al commitear · Estado global: **implementado y probado de forma automatizada con `fetch` simulado; no validado** contra el backend real ni con usuarios.
+Fecha: 2026-11-09 · Commits de referencia: `b5e6436` (cajón móvil, tokens, storage), `4422a9a` (identidad visual y pantalla de organización); base `c5cddb0` · Estado global: **implementado y probado de forma automatizada con `fetch` simulado; no validado** contra el backend real ni con usuarios.
 
 Esta guía sigue la estructura de `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`, adaptada a una aplicación de interfaz: no hay tablas propias (los datos viven en el backend), así que las secciones de modelo de datos y Postman se explican como "No aplica" con su motivo.
 
@@ -21,8 +21,9 @@ Leyenda: **DISEÑADO** (está previsto en documentos), **IMPLEMENTADO** (existe 
 - Incidentes: listado con filtro de estado y paginación en la URL, registro, detalle, cambio de estado e historial con registro de acciones.
 - Administración (RF-02 y consulta de auditoría de RNF-04): usuarios (listado con búsqueda y filtro de estado en el cliente, alta, activar o desactivar con confirmación, roles), roles y permisos (alta, renombrar, permisos) y consulta de auditoría con filtros, sobre el `/api/admin` existente.
 - Botón «Volver» en el detalle y en el registro de incidentes.
+- Configuración de organización (`/organizacion`, IMPLEMENTADO y PROBADO con `fetch` simulado): nombre visible, logotipo privado (subir, reemplazar, retirar), colores con contraste AA, modo, idioma y zona horaria predeterminados. Sin `ORGANIZACION_CONFIGURAR` la pantalla es de solo lectura. Detalle y diagramas en `docs/arquitectura/GUIA_COMPLETA_MODULO_ORGANIZACION.md`; decisiones D57 a D61 y D64.
 
-**Qué NO incluye (PENDIENTE o no iniciado):** asignación de responsable (requiere elegir un usuario), evaluación y matriz de riesgo en pantalla, evidencias, señales de correo, alertas de Wazuh, reportes, personalización por organización (solo contrato propuesto, §17.6), políticas, integraciones y asistente de IA. Los módulos sin pantalla muestran "Módulo en desarrollo" sin datos.
+**Qué NO incluye (PENDIENTE o no iniciado):** asignación de responsable (requiere elegir un usuario), evaluación y matriz de riesgo en pantalla, evidencias, señales de correo, alertas de Wazuh, reportes, políticas, integraciones y asistente de IA. La personalización por organización ya tiene pantalla (ver lista de "Qué incluye" y §17.6). Los módulos sin pantalla muestran "Módulo en desarrollo" sin datos.
 
 ---
 
@@ -300,7 +301,7 @@ Notas:
 | Sesión (perfil, sesión vencida) | `AuthProvider` (React state) | `perfil`, `sesionVencida` |
 | Token Bearer | Módulo `shared/api/http.ts` (variable en memoria) | `sesionToken` |
 | Datos del servidor | Caché de TanStack Query | listas, detalle, acciones |
-| Preferencias | `localStorage` (solo preferencias de interfaz) | `incidesec.lang`, `incidesec.theme`, `incidesec.sidebar` (D56: excepción a la regla de `CLAUDE.md`, pendiente de aprobación) |
+| Preferencias | `localStorage` (solo preferencias de interfaz) | `incidesec.lang`, `incidesec.theme`, `incidesec.sidebar` (D56; la regla de `CLAUDE.md` admite preferencias no sensibles de interfaz desde `b5e6436`, D65). No se guarda nada de la organización: su idioma y tema son predeterminados de sesión (D60) |
 | Estado de formulario | React Hook Form | valores, errores, `isSubmitting` |
 | Estado de interfaz local | `useState` del componente | `verClave`, `abierto` del menú, `desafio` de login |
 | Filtro y página de incidentes | Parámetros de la URL (`useSearchParams`) | `?estado=NUEVO&pagina=1` |
@@ -579,32 +580,34 @@ end
 @enduml
 ```
 
-### 17.6 Personalización por organización: contrato PROPUESTO (no implementado)
+### 17.6 Personalización por organización: estado real (implementado y probado; no validado)
 
-**Estado:** DISEÑADO como contrato propuesto. **No aprobado, no implementado, no validado.** Hoy el frontend no lee `configuracion_organizacion`, no aplica colores ni logos de la base de datos y muestra el nombre de la organización de `GET /api/auth/me`.
+**Estado (2026-11-09):** IMPLEMENTADO en backend (`bb6a221`) y frontend (`4422a9a`); **PROBADO** de forma automatizada (`OrganizacionIT` 14 en integración; `organizacion.test.tsx` 28 con `fetch` simulado). **NO VALIDADO**: sin HTTP real del módulo, sin Postman ejecutada, sin navegador, y el permiso `ORGANIZACION_CONFIGURAR` no está concedido a ningún rol real hasta ejecutar el SQL O01 (preparado, no ejecutado). Guía completa del módulo con diagramas: `docs/arquitectura/GUIA_COMPLETA_MODULO_ORGANIZACION.md`.
 
-Hechos verificados:
-- La tabla `configuracion_organizacion` existe en el esquema (1:1 con `organizaciones`): `nombre_visible`, `color_primario`, `color_secundario` (`CHAR(7)` con `CHECK` `#RRGGBB`), `modo_interfaz` (`CLARO`, `OSCURO`, `SISTEMA`), `logo_ruta_privada`, `logo_mime`, `logo_sha256`, `idioma`, `zona_horaria`, `preferencias` (JSONB), `updated_at`, `actualizada_por`.
-- No existe en backend entidad, servicio, endpoint ni permiso `ORGANIZACION_CONFIGURAR` (`Permisos.java`). La única lectura es la del MFA: `preferencias->>'mfa_correo'`.
+Lo implementado en el cliente (`features/organizacion/`):
+- Pantalla `/organizacion` (`OrganizacionPage`): nombre visible, logotipo (subir, reemplazar, retirar con confirmación y foco), selector de color con HEX y contraste, preferencias (idioma, tema, zona horaria) y vista previa aislada. Sin permiso, solo lectura. Estados de carga, guardado y error; ES y EN.
+- Identidad en la zona autenticada (`useIdentidad`): solo se escriben `--brand`, `--brand-fg` y `--accent`, y solo si el color cumple contraste AA (4.5:1) frente a los fondos del tema actual y admite texto encima (D61). Riesgo, error, advertencia y éxito no se tematizan. No hay CSS arbitrario.
+- Idioma y tema de la organización: valor predeterminado una vez por sesión, solo si la persona no tiene preferencia guardada; no se persisten y se revierten al cerrar sesión (D60). Guardar en la pantalla no los aplica hasta la próxima carga.
+- Logotipo: se pide con el Bearer y se muestra como `blob:` local; la URL se revoca al salir de la caché (`app/queryClient.ts`).
+- Lo que sigue pendiente: validación con backend real, navegador y criterio académico.
 
-Contrato propuesto (a aprobar):
-- `GET /api/organizacion/configuracion`: autenticado; organización de la sesión; devuelve `nombreVisible`, `colorPrimario`, `colorSecundario`, `modoInterfaz`, `idioma`, `tieneLogo`. No devuelve `logo_ruta_privada`.
-- `GET /api/organizacion/logo`: bytes autorizados; `Content-Type` fijo en lista blanca (`image/png`, `image/jpeg`, `image/webp`); `X-Content-Type-Options: nosniff`; verifica el SHA-256 almacenado.
-- `PUT /api/organizacion/configuracion`: permiso nuevo propuesto `ORGANIZACION_CONFIGURAR`. Valida colores `#RRGGBB` en servidor. Actualiza solo sus columnas y conserva `preferencias`.
-- `POST /api/organizacion/logo`: límite de tamaño, validación de cabecera de archivo (magic bytes), sin SVG, almacenamiento privado fuera de la carpeta pública.
-- Cliente: verificación de contraste de los colores; si no cumple, usa los tokens IncideSec. La semántica de riesgo, alertas y estados **no se tematiza**. Sin CSS arbitrario.
-- Sin migraciones (la tabla existe). Dependencia de backend explícita: requiere un hito de backend propio y aprobación.
-- `modo_interfaz = SISTEMA` del esquema se resolvería como en §13 (una vez).
+Hechos verificados (2026-11-09):
+- Endpoints reales (`OrganizacionController`, prefijo `/api/organizacion`): `GET /configuracion` (cualquier autenticado), `PUT /configuracion` (`ORGANIZACION_CONFIGURAR`), `GET /logo` (cualquier autenticado), `POST /logo` (multipart, `ORGANIZACION_CONFIGURAR`), `DELETE /logo` (`ORGANIZACION_CONFIGURAR`). Ninguno recibe `organizacionId`.
+- `GET /logo` responde con `Content-Type` de lista blanca, `Content-Security-Policy: default-src 'none'; sandbox` y `ETag` con el SHA-256. El `Content-Type` real del archivo nunca lo decide el cliente.
+- El frontend usa `organizacionApi` (`features/organizacion/api/organizacionApi.ts`) y `shared/api/http.ts` (ahora con `FormData`, `DELETE` y respuesta `blob`).
+- `modo_interfaz = SISTEMA` (valor histórico) se resuelve una vez en el cliente (`normalizarTema`, D50).
+
+Límites para la interfaz: el logotipo no se re-codifica (D59), la pantalla depende del permiso para editar (D58) y el color de marca puede parecerse a un color semántico (B13).
 
 ```plantuml
 @startuml
-title Contrato PROPUESTO de configuración de organización (no implementado)
+title Configuración de organización: flujo real (implementado, probado; no validado)
 actor Admin
-participant "Frontend (futuro)" as FE
-participant "OrganizacionController (propuesto)" as OC
-participant "Servicio de configuración (propuesto)" as OS
+participant "Frontend (useIdentidad, OrganizacionPage)" as FE
+participant "OrganizacionController" as OC
+participant "ConfiguracionOrganizacionService" as OS
 database "configuracion_organizacion" as CO
-database "Almacenamiento privado (propuesto)" as AP
+database "Almacenamiento privado (LogoAlmacen)" as AP
 FE -> OC: GET /api/organizacion/configuracion
 OC -> OS: leer (organización de la sesión)
 OS -> CO: SELECT sin logo_ruta_privada
@@ -636,13 +639,14 @@ OS --> FE: 200
 | `src/shared/ui/BackButton.test.tsx` | Componente | Ruta de respaldo sin historial, retroceso con historial, nombre accesible y foco por teclado | 3 | Ídem | Ídem |
 | `src/features/admin/admin.test.tsx` | Componente + integración (fetch simulado) | Acceso 403 por ruta sin permiso (3 casos), menú por permisos, listado y filtros de usuarios, alta sin `organizacionId`, errores traducidos (`ULTIMO_ADMIN`, `ROL_DUPLICADO`, `FILTRO_INVALIDO`), activar, asignar roles, propia fila, confirmación al desactivar, roles no otorgables, permisos de rol, auditoría con filtros y rango; barra lateral (contraer, persistir y expandir); diálogo móvil con Escape; completitud de etiquetas ES y EN; validación del código de rol con placeholder ADMIN | 25 (contando `it.each`; recuento estático del 2026-11-09) | Ídem | Ídem |
 | `src/shared/lib/errores.test.ts` | Unitaria | Mensaje traducido por código (no el del servidor), 429, 5xx, 4xx desconocido, red, transiciones espejo | 5 | Ídem | Ídem |
-| **Total** | | | **87** (6 archivos) | **87 pasan** según la ejecución del agente principal en el hito de 2026-11-09 (84 del hito anterior más 3 `it` nuevos en `admin.test.tsx`). Antes, el recuento estático por archivo daba 82 (`auth.test.tsx` 25 frente a 27 comunicados): **POR VERIFICAR** con `pnpm test`. Las filas «Ídem» de la columna Informe citan el informe del hito anterior (53 pruebas) | |
+| `src/features/organizacion/organizacion.test.tsx` | Componente + integración (fetch simulado) | Pantalla de configuración: lectura, solo lectura sin permiso, guardado y errores traducidos (400, 403, 404), 401 que cierra sesión, reintento, cambio de idioma sin perder datos, logotipo (subida, errores 413, 422, 503 y 403), contraste y paridad de `tokens.css?raw` | 28 | Comunicado por el agente principal (2026-11-09) | `docs/pruebas/2026-11-09/INFORME_ORGANIZACION_Y_PULIDO_FRONTEND.md` (cita 20 en su ejecución anterior) |
+| **Total** | | | **118** (7 archivos) | **118 pasan** según la ejecución comunicada el 2026-11-09 (110 del informe de pruebas, más 8 de las últimas correcciones en `organizacion.test.tsx` y `admin.test.tsx`). Las filas «Ídem» de la columna Informe citan el informe del hito anterior (53 pruebas) | |
 
 ### 18.2 Comandos (desde `frontend/`, PowerShell)
 
 ```powershell
 pnpm install
-pnpm test          # vitest run: 87 pruebas en 6 archivos (comunicadas el 2026-11-09; recuento por archivo por verificar), jsdom, fetch simulado
+pnpm test          # vitest run: 118 pruebas en 7 archivos (comunicadas el 2026-11-09), jsdom, fetch simulado
 pnpm exec tsc -b   # compilación de tipos (incluye el control de paridad es/en)
 pnpm exec eslint . # lint
 pnpm build         # tsc -b && vite build
@@ -657,14 +661,14 @@ Resultados comunicados (2026-11-08): `tsc -b` sin errores; `eslint .` sin proble
 - Sin E2E (Playwright no instalado), sin capturas de pantalla, sin pruebas de contraste automatizadas, sin axe, sin pruebas de usabilidad con usuarios, sin pruebas de viewport ni de navegadores.
 - MFA solo con `fetch` simulado; el backend tiene el MFA apagado.
 - Sin cobertura medida (no se ejecutó con cobertura).
-- Administración: sin prueba contra `/api/admin` real; la paginación de usuarios no existe en la API; el cajón móvil prueba `role="dialog"`, `aria-modal`, foco inicial y Escape, pero no la trampa de foco con Tab (auditor M5, parcial); el alta con `/roles` fallido no tiene prueba (residual de §17.5).
+- Administración: sin prueba contra `/api/admin` real; la paginación de usuarios no existe en la API; el cajón móvil es un `<dialog>` modal (commit `b5e6436`) y se prueba en jsdom: foco inicial, Tab contenido, Escape y retorno del foco; no hay verificación en navegador; el alta con `/roles` fallido no tiene prueba (residual de §17.5).
 - Encabezado: la estabilidad de los selectores se comprueba por clases de ancho fijo y orden en jsdom, no por píxeles.
 
 ---
 
 ## 19. Postman
 
-**No aplica.** Este hito no añadió ni cambió endpoints del backend; la colección `backend/postman/IncideSec.postman_collection.json` no se modificó. Los endpoints `/api/admin/*` que consume la interfaz ya existían; su cobertura en la colección no se ha revisado en este hito (POR VERIFICAR). Las pruebas manuales de la interfaz no están en Postman.
+**No aplica a la interfaz.** El frontend no añadió endpoints. La colección `backend/postman/IncideSec.postman_collection.json` sí incluye desde 2026-11-09 la carpeta `Organizacion` (11 peticiones del backend de organización; ver `GUIA_COMPLETA_MODULO_ORGANIZACION.md` §12). Ejecutada: no. Los endpoints `/api/admin/*` que consume la interfaz ya existían; su cobertura en la colección no se ha revisado en este hito (POR VERIFICAR). Las pruebas manuales de la interfaz no están en Postman.
 
 ---
 
@@ -738,7 +742,7 @@ Corregidos con prueba: el hallazgo de alta (roles enviados vacíos si `/roles` f
 
 | Id | Pendiente | Impacto | Acción |
 |---|---|---|---|
-| M5 | Cajón móvil: **parcial** (2026-11-09). Hecho: `role="dialog"`, `aria-modal`, foco al botón de cerrar al abrir y Escape. Falta: trampa de foco con Tab | Accesibilidad | Atrapar el foco dentro del diálogo; prueba de teclado |
+| M5 | Cajón móvil: **resuelto en `b5e6436`** (`<dialog>` modal, con trampa de Tab, Escape y retorno de foco; verificado en jsdom). Pendiente: verificación en navegador | Accesibilidad | Prueba de teclado en navegador real |
 | M6 | Overlay `bg-black/50` y `LifecyclePanel` con colores fuera de tokens | Diseño por tokens | Pasar a tokens |
 | M9 | Detalle de auditoría mostrado sin redacción en el cliente | Información sensible | Backend: único escritor con lista blanca (verificado en código, `AuditoriaService.json`). **POR VERIFICAR** en filas reales de `Incidesec_test` |
 | B1 | Textos fuera de i18n (placeholders de auditoría, separadores) | Paridad es/en | Mover a `locales` |

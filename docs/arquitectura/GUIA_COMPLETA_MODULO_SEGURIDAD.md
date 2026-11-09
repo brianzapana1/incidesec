@@ -176,7 +176,7 @@ Convención de las tablas: **Usa** = a quién llama; **Lo invocan** = quién lo 
 | `config/SeguridadProperties.java` | `@ConfigurationProperties("incidesec")`: record con sub-records `Jwt`, `Sesion`, `Cors`, `Login`, `Mfa`, `Bootstrap` y `bcryptStrength` (defecto 12). Los `toString` ocultan secretos | — | casi todos los servicios | — |
 | `config/JwtConfig.java` | Beans `SecretKey claveJwt`, `JwtEncoder jwtEncoder`, `JwtDecoder jwtDecoder`. `claveDesdeBase64(base64, nombre)` rechaza clave ausente, no Base64, < 32 bytes o con < 8 valores de byte distintos. `decodificarConRotacion` prueba la clave anterior | `SeguridadProperties`, Nimbus | `TokenService` (encoder), `SecurityConfig`/Spring (decoder), `MfaService` (reusa `claveDesdeBase64`) | — |
 | `config/SecurityConfig.java` | `filtros(...)` define la cadena; `passwordEncoder(...)` (BCrypt; coste < 10 solo con perfil `test`); `cors(...)` + `validarOrigenes`; `resolvedorSinRutasPublicas`; `escribir` (JSON de 401/403) | `SesionJwtConverter`, `SeguridadProperties` | Spring | — |
-| `Permisos.java` | Constantes y `CATALOGO` (Map código→descripción) de 7 permisos: `USUARIOS_LEER/CREAR/EDITAR`, `ROLES_LEER/ASIGNAR/GESTIONAR`, `AUDITORIA_LEER` | — | `BootstrapService`, `IntegracionBase` | alimenta `permisos` (W, vía bootstrap) |
+| `Permisos.java` | Constantes y `CATALOGO` (Map código→descripción) de 16 permisos: seguridad (`USUARIOS_LEER/CREAR/EDITAR`, `ROLES_LEER/ASIGNAR/GESTIONAR`, `AUDITORIA_LEER`), incidentes (6), riesgos (2) y `ORGANIZACION_CONFIGURAR` (1, módulo de organización desde `bb6a221`; ver `GUIA_COMPLETA_MODULO_ORGANIZACION.md`) | — | `BootstrapService`, `IntegracionBase` | alimenta `permisos` (W, vía bootstrap) |
 
 ### C.2 Entidades (mapeo JPA)
 | Archivo | Tabla | Notas |
@@ -343,7 +343,7 @@ AuthService --> Postman : 200 {accessToken, Bearer, 28800}
 ### E.1 `SecurityFilterChain` (`config/SecurityConfig.filtros`)
 Configuración, línea por línea:
 - `csrf(disable)`: CSRF protege cookies de sesión; esta API no usa cookies, usa `Authorization: Bearer`. Justificación en el comentario del código.
-- `cors(withDefaults)`: usa el bean `CorsConfigurationSource` (`cors(...)`): solo orígenes exactos (`https://dominio` o `http://localhost[:puerto]`; `*`, patrones o rutas impiden el arranque, `validarOrigenes`), métodos GET/POST/PUT/PATCH/OPTIONS, cabeceras `Authorization` y `Content-Type`, sin credenciales. Por defecto `http://localhost:5173` (Vite). Postman no es un navegador y no se ve afectado por CORS.
+- `cors(withDefaults)`: usa el bean `corsConfigurationSource` (método `cors(...)`; desde `bb6a221` el bean lleva ese nombre explícito, porque Spring Security solo detecta ese nombre y antes la lista blanca no se aplicaba): solo orígenes exactos (`https://dominio` o `http://localhost[:puerto]`; `*`, patrones o rutas impiden el arranque, `validarOrigenes`), métodos GET/POST/PUT/PATCH/DELETE/OPTIONS (`DELETE` desde `bb6a221`), cabeceras `Authorization` y `Content-Type`, sin credenciales. Por defecto `http://localhost:5173` (Vite). Postman no es un navegador y no se ve afectado por CORS.
 - `sessionManagement(STATELESS)`: Spring Security nunca crea ni usa `HttpSession`.
 - `authorizeHttpRequests`: `POST /api/auth/login`, `/mfa/verificar`, `/mfa/reenviar` y `OPTIONS /**` son públicos; **todo lo demás** `authenticated()`.
 - `exceptionHandling`: `noAutenticado` escribe 401 `NO_AUTENTICADO` (con `WWW-Authenticate: Bearer`); `denegado` escribe 403 `ACCESO_DENEGADO`.
@@ -427,7 +427,7 @@ Fuente: `docs/IncideSec_Esquema_Completo_34_Tablas.sql`.
 **Eliminación lógica**: `deleted_at` (no se borra la fila). Las consultas incluyen `deleted_at IS NULL`; los índices únicos parciales permiten reutilizar un correo tras eliminarlo.
 **Auditoría**: append-only (trigger). Limitación conocida: el trigger no cubre `TRUNCATE`; el SQL `privilegios_minimos_aplicacion.sql` lo corrige pero no está aplicado.
 **Triggers de `updated_at`** (`trg_usuarios_updated`, etc.) actualizan la fecha automáticamente.
-**Tabla relacionada**: `configuracion_organizacion` (columna `preferencias` JSONB) guarda la bandera `mfa_correo` por organización (solo la lee el MFA). Una personalización por organización futura (`GUIA_COMPLETA_FRONTEND.md` §17.6, solo propuesta) debe actualizar sus propias columnas y conservar `preferencias->>'mfa_correo'`.
+**Tabla relacionada**: `configuracion_organizacion` (columna `preferencias` JSONB) guarda la bandera `mfa_correo` por organización (solo la lee el MFA). La personalización por organización (implementada desde `bb6a221`, ver `GUIA_COMPLETA_MODULO_ORGANIZACION.md`) actualiza solo sus propias columnas y conserva `preferencias->>'mfa_correo'`.
 **Entidades JPA**: `organizacion_id` se mapea como columna simple (`@Column(updatable=false)`); las FK compuestas no se mapean porque las impone PostgreSQL.
 
 ---

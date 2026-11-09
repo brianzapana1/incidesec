@@ -4914,6 +4914,66 @@
                      ]
                  },
                  {
+                     "name":  "Organizacion (configuracion y logotipo; requiere ORGANIZACION_CONFIGURAR para escribir)",
+                     "item":  [
+                                  {
+                                      "name":  "Obtener configuracion (cualquier usuario autenticado)",
+                                      "request":  {"method":  "GET", "header":  [], "url":  {"raw":  "{{baseUrl}}/api/organizacion/configuracion", "host":  ["{{baseUrl}}"], "path":  ["api", "organizacion", "configuracion"]}, "auth":  {"type":  "bearer", "bearer":  [{"key":  "token", "type":  "string", "value":  "{{accessToken}}"}]}},
+                                      "event":  [{"listen":  "test", "script":  {"type":  "text/javascript", "exec":  ["pm.test('200', () => pm.response.to.have.status(200));", "pm.test('sin organizacionId ni ruta privada del logotipo', () => { const b = pm.response.json(); pm.expect(b).to.have.property('personalizada'); pm.expect(b).to.not.have.property('organizacionId'); pm.expect(b).to.not.have.property('logo_ruta_privada'); });"]}}]
+                                  },
+                                  {
+                                      "name":  "Configuracion sin token (401)",
+                                      "request":  {"method":  "GET", "header":  [], "url":  {"raw":  "{{baseUrl}}/api/organizacion/configuracion", "host":  ["{{baseUrl}}"], "path":  ["api", "organizacion", "configuracion"]}, "auth":  {"type":  "noauth"}},
+                                      "event":  [{"listen":  "test", "script":  {"type":  "text/javascript", "exec":  ["pm.test('401', () => pm.response.to.have.status(401));"]}}]
+                                  },
+                                  {
+                                      "name":  "Actualizar configuracion (admin con ORGANIZACION_CONFIGURAR; precondicion O01 o bootstrap)",
+                                      "request":  {"method":  "PUT", "header":  [{"key":  "Content-Type", "value":  "application/json"}], "body":  {"mode":  "raw", "raw":  "{\"nombreVisible\":\"Laboratorio Demo\",\"colorPrimario\":\"#1769E0\",\"colorSecundario\":\"#0FB5CE\",\"modoInterfaz\":\"CLARO\",\"idioma\":\"es-BO\",\"zonaHoraria\":\"America/La_Paz\"}", "options":  {"raw":  {"language":  "json"}}}, "url":  {"raw":  "{{baseUrl}}/api/organizacion/configuracion", "host":  ["{{baseUrl}}"], "path":  ["api", "organizacion", "configuracion"]}, "auth":  {"type":  "bearer", "bearer":  [{"key":  "token", "type":  "string", "value":  "{{accessToken}}"}]}},
+                                      "event":  [{"listen":  "test", "script":  {"type":  "text/javascript", "exec":  ["pm.test('200 y color guardado', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().colorPrimario).to.eql('#1769E0'); });"]}}]
+                                  },
+                                  {
+                                      "name":  "Actualizar con color no valido (400)",
+                                      "request":  {"method":  "PUT", "header":  [{"key":  "Content-Type", "value":  "application/json"}], "body":  {"mode":  "raw", "raw":  "{\"colorPrimario\":\"rojo\",\"colorSecundario\":\"#0FB5CE\",\"modoInterfaz\":\"CLARO\",\"idioma\":\"es-BO\",\"zonaHoraria\":\"America/La_Paz\"}", "options":  {"raw":  {"language":  "json"}}}, "url":  {"raw":  "{{baseUrl}}/api/organizacion/configuracion", "host":  ["{{baseUrl}}"], "path":  ["api", "organizacion", "configuracion"]}, "auth":  {"type":  "bearer", "bearer":  [{"key":  "token", "type":  "string", "value":  "{{accessToken}}"}]}},
+                                      "event":  [{"listen":  "test", "script":  {"type":  "text/javascript", "exec":  ["pm.test('400', () => pm.response.to.have.status(400));"]}}]
+                                  },
+                                  {
+                                      "name":  "Actualizar sin permiso ORGANIZACION_CONFIGURAR (403)",
+                                      "request":  {"method":  "PUT", "header":  [{"key":  "Content-Type", "value":  "application/json"}], "body":  {"mode":  "raw", "raw":  "{\"colorPrimario\":\"#1769E0\",\"colorSecundario\":\"#0FB5CE\",\"modoInterfaz\":\"CLARO\",\"idioma\":\"es-BO\",\"zonaHoraria\":\"America/La_Paz\"}", "options":  {"raw":  {"language":  "json"}}}, "url":  {"raw":  "{{baseUrl}}/api/organizacion/configuracion", "host":  ["{{baseUrl}}"], "path":  ["api", "organizacion", "configuracion"]}, "auth":  {"type":  "bearer", "bearer":  [{"key":  "token", "type":  "string", "value":  "{{accessTokenSinPermisos}}"}]}},
+                                      "event":  [{"listen":  "test", "script":  {"type":  "text/javascript", "exec":  ["pm.test('403', () => pm.response.to.have.status(403));"]}}]
+                                  },
+                                  {
+                                      "name":  "Subir logotipo sin permiso (403; adjuntar un PNG pequeno en 'archivo')",
+                                      "request":  {"method":  "POST", "header":  [], "body":  {"mode":  "formdata", "formdata":  [{"key":  "archivo", "type":  "file"}]}, "url":  {"raw":  "{{baseUrl}}/api/organizacion/logo", "host":  ["{{baseUrl}}"], "path":  ["api", "organizacion", "logo"]}, "auth":  {"type":  "bearer", "bearer":  [{"key":  "token", "type":  "string", "value":  "{{accessTokenSinPermisos}}"}]}},
+                                      "event":  [{"listen":  "test", "script":  {"type":  "text/javascript", "exec":  ["pm.test('403', () => pm.response.to.have.status(403));"]}}]
+                                  },
+                                  {
+                                      "name":  "Subir logotipo PNG (200; requiere INCIDESEC_LOGO_DIR en el servidor y un PNG en 'archivo')",
+                                      "request":  {"method":  "POST", "header":  [], "body":  {"mode":  "formdata", "formdata":  [{"key":  "archivo", "type":  "file"}]}, "url":  {"raw":  "{{baseUrl}}/api/organizacion/logo", "host":  ["{{baseUrl}}"], "path":  ["api", "organizacion", "logo"]}, "auth":  {"type":  "bearer", "bearer":  [{"key":  "token", "type":  "string", "value":  "{{accessToken}}"}]}},
+                                      "event":  [{"listen":  "test", "script":  {"type":  "text/javascript", "exec":  ["pm.test('200 y tieneLogo=true', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().tieneLogo).to.eql(true); });"]}}]
+                                  },
+                                  {
+                                      "name":  "Leer logotipo (200 con Content-Type de lista blanca)",
+                                      "request":  {"method":  "GET", "header":  [], "url":  {"raw":  "{{baseUrl}}/api/organizacion/logo", "host":  ["{{baseUrl}}"], "path":  ["api", "organizacion", "logo"]}, "auth":  {"type":  "bearer", "bearer":  [{"key":  "token", "type":  "string", "value":  "{{accessToken}}"}]}},
+                                      "event":  [{"listen":  "test", "script":  {"type":  "text/javascript", "exec":  ["pm.test('200 y tipo de imagen permitido', () => { pm.response.to.have.status(200); pm.expect(['image/png', 'image/jpeg', 'image/webp']).to.include((pm.response.headers.get('Content-Type') || '').split(';')[0]); });"]}}]
+                                  },
+                                  {
+                                      "name":  "Logotipo sin token (401)",
+                                      "request":  {"method":  "GET", "header":  [], "url":  {"raw":  "{{baseUrl}}/api/organizacion/logo", "host":  ["{{baseUrl}}"], "path":  ["api", "organizacion", "logo"]}, "auth":  {"type":  "noauth"}},
+                                      "event":  [{"listen":  "test", "script":  {"type":  "text/javascript", "exec":  ["pm.test('401', () => pm.response.to.have.status(401));"]}}]
+                                  },
+                                  {
+                                      "name":  "Retirar logotipo (200, tieneLogo=false)",
+                                      "request":  {"method":  "DELETE", "header":  [], "url":  {"raw":  "{{baseUrl}}/api/organizacion/logo", "host":  ["{{baseUrl}}"], "path":  ["api", "organizacion", "logo"]}, "auth":  {"type":  "bearer", "bearer":  [{"key":  "token", "type":  "string", "value":  "{{accessToken}}"}]}},
+                                      "event":  [{"listen":  "test", "script":  {"type":  "text/javascript", "exec":  ["pm.test('200 y tieneLogo=false', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().tieneLogo).to.eql(false); });"]}}]
+                                  },
+                                  {
+                                      "name":  "Leer logotipo tras retirarlo (404)",
+                                      "request":  {"method":  "GET", "header":  [], "url":  {"raw":  "{{baseUrl}}/api/organizacion/logo", "host":  ["{{baseUrl}}"], "path":  ["api", "organizacion", "logo"]}, "auth":  {"type":  "bearer", "bearer":  [{"key":  "token", "type":  "string", "value":  "{{accessToken}}"}]}},
+                                      "event":  [{"listen":  "test", "script":  {"type":  "text/javascript", "exec":  ["pm.test('404', () => pm.response.to.have.status(404));"]}}]
+                                  }
+                              ]
+                 },
+                 {
                      "name":  "9. Logout y sesion revocable",
                      "item":  [
                                   {

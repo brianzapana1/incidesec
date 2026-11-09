@@ -24,6 +24,7 @@ API REST en **Java 21 + Spring Boot 4.1.2** con Spring Security, JWT y PostgreSQ
 | `INCIDESEC_JWT_SECRET` | clave JWT: Base64 de ≥ 32 bytes aleatorios | sí, para arrancar |
 | `INCIDESEC_JWT_SECRET_ANTERIOR` | clave anterior, solo durante una rotación (solo verifica) | no |
 | `INCIDESEC_CORS_ORIGINS` | orígenes permitidos, p. ej. `http://localhost:5173` | no |
+| `INCIDESEC_LOGO_DIR` | directorio **absoluto y privado** para logotipos de organización (fuera del repositorio y de cualquier carpeta pública). Vacío = la subida responde 503 `ALMACENAMIENTO_NO_CONFIGURADO`; una ruta relativa impide arrancar | no para arrancar; sí para subir logotipos |
 | `INCIDESEC_MFA_ENABLED`, `INCIDESEC_MFA_SECRET`, `SPRING_MAIL_*` | segundo factor por correo (ver §7) | no (apagado) |
 | `INCIDESEC_BOOTSTRAP_*` | crear organización + administrador inicial (ver §5) | solo la primera vez |
 
@@ -71,6 +72,10 @@ Todas bajo `/api`. Con `Authorization: Bearer <accessToken>` salvo las públicas
 | `GET /admin/roles`, `GET /admin/roles/{id}` | `ROLES_LEER` | Roles con sus permisos |
 | `POST /admin/roles`, `PUT /admin/roles/{id}`, `PUT /admin/roles/{id}/permisos` | `ROLES_GESTIONAR` | Crear, renombrar, fijar permisos |
 | `GET /admin/permisos` | `ROLES_LEER` | Catálogo global (solo lectura) |
+| `GET /organizacion/configuracion` | autenticado | Nombre visible, colores, modo, idioma y zona horaria de la organización (valores de plataforma si no hay fila) |
+| `PUT /organizacion/configuracion` | `ORGANIZACION_CONFIGURAR` | Sustituye la configuración (colores `#RRGGBB`, modo `CLARO`/`OSCURO`/`SISTEMA`, zona horaria IANA) |
+| `GET /organizacion/logo` | autenticado | Bytes del logotipo privado (PNG, JPEG o WebP) con `Content-Type` fijo y CSP sandbox |
+| `POST /organizacion/logo` (multipart `archivo`), `DELETE /organizacion/logo` | `ORGANIZACION_CONFIGURAR` | Subir (máx. 512 KB, 2048×2048 px, validación por contenido) o retirar el logotipo. Requiere `INCIDESEC_LOGO_DIR` |
 | `GET /admin/auditoria?pagina&tamano&accion&entidad&actorId&entidadId&desde&hasta` | `AUDITORIA_LEER` | Eventos de la propia organización |
 | `GET /riesgos/modelo`, `GET /riesgos/matriz` | `RIESGOS_LEER` | Modelo vigente y sus 25 celdas (409 si no hay modelo, es ambiguo o está incompleto) |
 | `POST /riesgos/incidentes/{id}/evaluaciones` | `RIESGOS_EVALUAR` | Evaluar un incidente con probabilidad e impacto (1 a 5); el nivel sale de la matriz guardada en BD. Responde 201 |

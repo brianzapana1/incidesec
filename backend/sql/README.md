@@ -9,6 +9,7 @@ El esquema vigente sigue siendo el de `docs/IncideSec_Esquema_Completo_34_Tablas
 | `V35__desafios_verificacion_ROLLBACK.sql` | Elimina esa tabla (destructiva). | Preparada, **no aplicada** |
 | `privilegios_minimos_aplicacion.sql` | Trigger contra `TRUNCATE` de la auditoría y rol de aplicación con privilegios mínimos. | Preparado, **no aplicado** |
 
+| `organizacion/O01_permiso_organizacion_configurar_PROPUESTO.sql` | Inserta el permiso `ORGANIZACION_CONFIGURAR` en el catálogo (idempotente), verifica en solo lectura los ADMIN sin el permiso y deja **comentada** la concesión a un ADMIN de una organización concreta. Salvaguarda: aborta si la base no es `Incidesec_test`. Sin cambios de esquema | Preparado, **no ejecutado**; requiere aprobación y respaldo |
 | `riesgos/` (R01–R06) | Carga controlada del modelo de riesgo 5×5, verificaciones de solo lectura, permisos `RIESGOS_*` y propuesta anti-`TRUNCATE` del historial. Ver `riesgos/README.md`. | Preparados, **no ejecutados**; criterios pendientes de aprobación |
 
 ## Cómo aplicar V35 (solo con aprobación y solo en `Incidesec_test`)
@@ -26,6 +27,16 @@ El esquema vigente sigue siendo el de `docs/IncideSec_Esquema_Completo_34_Tablas
 6. Ejecutar las pruebas de integración del flujo completo (están por escribir contra la tabla real: ver `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`, §15).
 
 Aplicar la migración en `incidesec_dev` requiere una aprobación independiente.
+
+## Cómo aplicar O01 (permiso de organización; solo con aprobación y en `Incidesec_test`)
+
+1. `SELECT current_database();` debe devolver exactamente `Incidesec_test`.
+2. Respaldo verificable (`pg_dump -Fc` y `pg_restore --list`, como en V35).
+3. Revisar el script: la concesión a un ADMIN está comentada y se descomenta **una organización por vez**, sustituyendo el dominio (`lab-brian-a` o `lab-brian-b`, según el caso).
+4. Ejecutar `psql -h localhost -U <usuario> -d Incidesec_test -v ON_ERROR_STOP=1 -f backend/sql/organizacion/O01_permiso_organizacion_configurar_PROPUESTO.sql`.
+5. Verificar que el bloque de solo lectura no devuelve ADMIN sin permiso en la organización objetivo, y que `ORGANIZACION_CONFIGURAR` figura en `permisos`.
+
+Estado: **no ejecutado** (2026-11-09). No aplicar en `incidesec_dev`. Ver D66 y `docs/arquitectura/GUIA_COMPLETA_MODULO_ORGANIZACION.md` §13.
 
 ## Por qué este cambio es necesario
 Un código de un solo uso con caducidad, límite de intentos y de reenvíos necesita estado por desafío. `sesiones` no tiene columnas para ello y `notificaciones` no puede guardar hash, intentos ni uso único. Una variante en memoria se perdería al reiniciar y no sería auditable.

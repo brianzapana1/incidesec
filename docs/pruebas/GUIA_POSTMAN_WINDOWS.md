@@ -15,7 +15,7 @@ cd "C:\Users\zapan\OneDrive\Desktop\Taller de grado II\InsideSec\backend"
 ```
 Detalle del arranque, dónde se guardan los secretos y qué hace cada paso: `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`. Las secciones 1 y 2 siguientes describen el método manual anterior, que sigue siendo válido.
 
-**Importante: Postman no se sincroniza solo.** Una colección importada antes conserva su versión antigua. La versión actual (99 peticiones, con la carpeta `8d` de riesgos) hay que reimportarla. Tras cada cambio en `backend/postman/`, vuelva a importar `IncideSec.postman_collection.json` (Import → reemplazar) y el entorno si cambió.
+**Importante: Postman no se sincroniza solo.** Una colección importada antes conserva su versión antigua. La versión actual (110 peticiones, con la carpeta `8d` de riesgos y la carpeta `Organizacion` añadida el 2026-11-09) hay que reimportarla. Una colección importada antes del 2026-11-09 no contiene las peticiones de organización. Tras cada cambio en `backend/postman/`, vuelva a importar `IncideSec.postman_collection.json` (Import → reemplazar) y el entorno si cambió.
 
 ## 1. Variables de entorno (en la misma ventana de PowerShell que arrancará el servidor)
 
@@ -122,7 +122,7 @@ Las variables `password*` están marcadas como *secret*. No exporte el entorno c
 
 Ejecute la colección en orden (*Run collection*) o petición por petición.
 
-La colección tiene **99 peticiones en 12 carpetas**, todas con `pm.test` (las carpetas 1 a 9 son las de seguridad, con 54 peticiones; `8b` y `8c` son de incidentes, con 27; `8d` es de riesgos, con 18):
+La colección tiene **110 peticiones en 13 carpetas**, todas con `pm.test` (las carpetas 1 a 9 son las de seguridad, con 54 peticiones; `8b` y `8c` son de incidentes, con 27; `8d` es de riesgos, con 18; `Organizacion` es de configuración y logotipo, con 11, ver §4.5). El recuento de 110 es el de las peticiones añadidas al JSON; la validación del JSON **POR VERIFICAR** con `JSON.parse` antes de importar:
 
 | Carpeta | Qué comprueba | Esperado |
 |---|---|---|
@@ -207,6 +207,31 @@ PATCH /api/admin/usuarios/{id}/estado { "activo": false }
 ```
 Cabecera de las peticiones autenticadas: `Authorization: Bearer {{accessToken}}`.
 
+### 4.5 Organización (carpeta `Organizacion`, 11 peticiones)
+
+Se ejecuta después de `1.` (usa `{{accessToken}}`, y `{{accessTokenSinPermisos}}` para los 403) y antes de `9.` (logout).
+
+**Precondiciones:**
+- El servidor arranca con `INCIDESEC_LOGO_DIR` definido (ruta absoluta fuera del repositorio). Sin ella, la subida responde 503.
+- El ADMIN del token tiene `ORGANIZACION_CONFIGURAR`. Los ADMIN de organizaciones existentes no lo tienen hasta ejecutar el SQL O01 aprobado (`backend/sql/organizacion/`) o un bootstrap autorizado.
+- Las peticiones 6 y 7 son de tipo `form-data` con la parte `archivo` de tipo *File*: hay que **adjuntar un PNG pequeño** (la colección no incluye archivos).
+
+| Petición | Resultado esperado |
+|---|---|
+| Obtener configuración (`{{accessToken}}`) | 200; sin `organizacionId` ni ruta privada |
+| Configuración sin token | 401 |
+| Actualizar configuración (`#1769E0`) | 200 y `colorPrimario` = `#1769E0` |
+| Actualizar con color no válido (`rojo`) | 400 |
+| Actualizar sin permiso (`{{accessTokenSinPermisos}}`) | 403 |
+| Subir logotipo sin permiso (con archivo) | 403 |
+| Subir logotipo PNG | 200 y `tieneLogo` = true |
+| Leer logotipo | 200 y `Content-Type` de imagen permitido |
+| Logotipo sin token | 401 |
+| Retirar logotipo | 200 y `tieneLogo` = false |
+| Leer logotipo tras retirarlo | 404 |
+
+Estado: **no ejecutada** (2026-11-09). Registro de resultados en §5.1.
+
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 
 1. Cree la carpeta `docs\pruebas\<fecha>\postman\`.
@@ -225,7 +250,7 @@ Cabecera de las peticiones autenticadas: `Authorization: Bearer {{accessToken}}`
 | Automatizadas ejecutadas | Seguridad 117 unitarias + 90 integración; con incidentes 136 unitarias + 106 integración; 0 fallos (2026-11-08, anterior a riesgos); cierre de riesgos (tras las correcciones): unitarias 151/0 y suite completa de integración 125/0 (`RiesgosIT` 19/19); la ejecución de 118 con 1 fallo (`InactividadRealIT`) es anterior a la corrección | `docs/pruebas/2026-11-08/reportes/cierre-riesgos/` |
 | Manuales reportadas por el usuario | El usuario informó (2026-11-08) haber probado el módulo de incidentes con Postman. No indicó carpetas, cantidades ni resultados | Sin evidencia en el repositorio |
 | Respaldadas por capturas o export | Ninguna | `docs/pruebas/2026-11-08/postman/` no existe |
-| Pendientes | Ejecución completa de las 99 peticiones con resumen; HTTP real de incidentes y riesgos; usabilidad | — |
+| Pendientes | Ejecución completa de las 110 peticiones con resumen (incluida `Organizacion`); HTTP real de incidentes y riesgos; usabilidad | — |
 
 Mientras no se registren resultados, el módulo de incidentes sigue en **PROBADO** (automatizadas) y no pasa a VALIDADO. Complete esta tabla al terminar:
 
@@ -234,7 +259,8 @@ Mientras no se registren resultados, el módulo de incidentes sigue en **PROBADO
 | _pendiente_ | | 8b | 17 | | | |
 | _pendiente_ | | 8c | 10 | | | |
 | _pendiente_ | | 8d | 18 | | | |
-| _pendiente_ | | colección completa | 99 | | | |
+| _pendiente_ | | organizacion | 11 | | | |
+| _pendiente_ | | colección completa | 110 | | | |
 
 Cobertura de permisos en la colección: `8b` usa el ADMIN con `INCIDENTES_LEER/CREAR/EDITAR/CAMBIAR_ESTADO/ASIGNAR/SEGUIMIENTO`; `8c` prueba 403 sin permisos (usuario sin rol), 404 entre organizaciones A/B y 404 de id inexistente. Los JSON de ejemplo se contrastaron el 2026-11-08 con los DTO de `IncidenteDtos` (campos `titulo`, `descripcion`, `estado`, `detalle`, `responsableId`, `tipo`).
 
