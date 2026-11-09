@@ -12,7 +12,6 @@ import org.slf4j.LoggerFactory;
 import com.incidesec.backend.seguridad.PropsTest;
 import com.incidesec.backend.seguridad.config.SeguridadProperties;
 import com.incidesec.backend.seguridad.config.SeguridadProperties.Bootstrap;
-import com.incidesec.backend.seguridad.config.SeguridadProperties.Jwt;
 import com.incidesec.backend.seguridad.web.dto.Dtos.CrearUsuarioRequest;
 import com.incidesec.backend.seguridad.web.dto.Dtos.LoginRequest;
 
@@ -53,8 +52,8 @@ class FugasDeSecretosTest {
 
     @Test
     void toStringDeLaConfiguracionOcultaSecretoYContrasenaDeBootstrap() {
-        var base = PropsTest.props(SECRETO_JWT, 30, 15, 10, 1800);
-        var props = new SeguridadProperties(new Jwt(SECRETO_JWT, SECRETO_JWT, 30), base.sesion(), base.cors(), base.login(), base.mfa(),
+        var base = PropsTest.props(30, 15, 10, 1800);
+        var props = new SeguridadProperties(base.sesion(), base.cors(), base.login(), base.mfa(),
                 new Bootstrap(true, "e.example", null, "Org", "a@b.example", "Admin", CLAVE), 12);
         String texto = props.toString();
         assertFalse(texto.contains(SECRETO_JWT));

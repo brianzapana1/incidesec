@@ -16,6 +16,13 @@ public interface SesionRepository extends JpaRepository<Sesion, UUID> {
     @Query("select s from Sesion s where s.id = :id and s.organizacionId = :org and s.usuarioId = :usuario")
     Optional<Sesion> buscar(@Param("id") UUID id, @Param("org") UUID organizacionId, @Param("usuario") UUID usuarioId);
 
+    Optional<Sesion> findByTokenHash(String tokenHash);
+
+    /** Rotacion atomica del identificador: el hash anterior deja de existir en la misma sentencia. */
+    @Modifying
+    @Query("update Sesion s set s.tokenHash = :nuevo where s.id = :id and s.organizacionId = :org and s.revocadaAt is null")
+    int rotar(@Param("id") UUID id, @Param("org") UUID organizacionId, @Param("nuevo") String nuevoHash);
+
     @Modifying
     @Query("update Sesion s set s.revocadaAt = :ahora where s.id = :id and s.organizacionId = :org and s.revocadaAt is null")
     int revocar(@Param("id") UUID id, @Param("org") UUID organizacionId, @Param("ahora") Instant ahora);

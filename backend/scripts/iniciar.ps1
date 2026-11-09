@@ -97,11 +97,11 @@ Set-Item "Env:${pref}USER" ([string]$cfg.DbUser)
 if (-not (Get-Item "Env:${pref}PASSWORD" -ErrorAction SilentlyContinue)) {
     Set-Item "Env:${pref}PASSWORD" (Cargar-Secreto $archivoBd { A-Texto (Leer-Oculto "Contrasena de PostgreSQL para '$($cfg.DbUser)' en $esperada (se guardara cifrada)") })
 } else { Write-Host "   contrasena de BD: tomada de la variable ${pref}PASSWORD ya definida" }
-if (-not $env:INCIDESEC_JWT_SECRET) {
-    $env:INCIDESEC_JWT_SECRET = Cargar-Secreto $archivoJwt {
-        $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
-    }
-} else { Write-Host '   clave JWT: tomada de la variable de entorno ya definida' }
+# Sin secreto de firma: la sesion es un token opaco en una cookie HttpOnly (ya no hay JWT; INCIDESEC_JWT_SECRET esta obsoleta).
+# Navegador en http://localhost: la cookie va sin Secure SOLO con modo-local (el arranque falla si los origenes CORS no son locales).
+Remove-Item Env:INCIDESEC_JWT_SECRET -ErrorAction SilentlyContinue
+if (-not $env:INCIDESEC_SESION_COOKIE_SECURE) { $env:INCIDESEC_SESION_COOKIE_SECURE = 'false'; $env:INCIDESEC_SESION_MODO_LOCAL = 'true' }
+Write-Host "   cookie de sesion: secure=$($env:INCIDESEC_SESION_COOKIE_SECURE) modo-local=$($env:INCIDESEC_SESION_MODO_LOCAL) (sin clave JWT)"
 $env:INCIDESEC_BOOTSTRAP_ENABLED = 'false'
 Write-Host '   valores cargados SOLO en este proceso; nada se imprime'
 

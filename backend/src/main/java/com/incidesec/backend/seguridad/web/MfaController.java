@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.incidesec.backend.seguridad.mfa.MfaService;
+import com.incidesec.backend.seguridad.seguridad.SesionCookies;
 import com.incidesec.backend.seguridad.seguridad.UsuarioAutenticado;
 import com.incidesec.backend.seguridad.web.dto.Dtos.CodigosRecuperacionResponse;
 import com.incidesec.backend.seguridad.web.dto.Dtos.ConfirmarCorreoRequest;
@@ -27,6 +28,7 @@ import com.incidesec.backend.seguridad.web.dto.Dtos.ReautenticacionRequest;
 import com.incidesec.backend.seguridad.web.dto.Dtos.RevocarFactorRequest;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -51,14 +53,18 @@ public class MfaController {
     }
 
     private final MfaService mfa;
+    private final SesionCookies cookies;
 
-    public MfaController(MfaService mfa) {
+    public MfaController(MfaService mfa, SesionCookies cookies) {
         this.mfa = mfa;
+        this.cookies = cookies;
     }
 
+    /** Hasta aqui no existia ninguna cookie de sesion: se emite SOLO tras superar el segundo factor. */
     @PostMapping("/verificar")
-    public LoginResponse verificar(@Valid @RequestBody VerificarRequest req, HttpServletRequest http) {
-        return mfa.verificar(req.desafioId(), req.codigo(), http.getRemoteAddr());
+    public LoginResponse verificar(@Valid @RequestBody VerificarRequest req, HttpServletRequest http, HttpServletResponse res,
+            @org.springframework.web.bind.annotation.RequestHeader(value = SesionCookies.CABECERA_MODO, required = false) String modo) {
+        return cookies.responder(res, mfa.verificar(req.desafioId(), req.codigo(), http.getRemoteAddr()), modo);
     }
 
     @PostMapping("/reenviar")

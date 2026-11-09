@@ -13,7 +13,7 @@ import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 
-/** El id se genera antes de persistir porque es el claim jti del token. Solo se guarda el hash SHA-256 del token. */
+/** Solo se guarda el hash SHA-256 del token opaco (token_hash cambia al rotar el identificador de la sesion). */
 @Entity
 @Table(name = "sesiones")
 public class Sesion implements Persistable<UUID> {
@@ -27,7 +27,7 @@ public class Sesion implements Persistable<UUID> {
     @Column(name = "usuario_id", nullable = false, updatable = false)
     private UUID usuarioId;
 
-    @Column(name = "token_hash", nullable = false, updatable = false, length = 128)
+    @Column(name = "token_hash", nullable = false, length = 128)
     private String tokenHash;
 
     @Column(name = "creada_at", nullable = false, updatable = false)
@@ -58,6 +58,9 @@ public class Sesion implements Persistable<UUID> {
     @Override public boolean isNew() { return nueva; }
     @PostLoad @PostPersist void marcarPersistida() { nueva = false; }
 
+    public UUID getOrganizacionId() { return organizacionId; }
+    public UUID getUsuarioId() { return usuarioId; }
+    public Instant getCreadaAt() { return creadaAt; }
     public String getTokenHash() { return tokenHash; }
     public Instant getExpiraAt() { return expiraAt; }
     public Instant getRevocadaAt() { return revocadaAt; }

@@ -37,10 +37,8 @@ try {
     Asegurar-Jar $backend $jar -Reconstruir:$Reconstruir
     Ok 'JAR ejecutable de Spring Boot (manifiesto y estructura verificados)'
 
-    if (-not $env:INCIDESEC_JWT_SECRET) {
-        $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
-        $env:INCIDESEC_JWT_SECRET = [Convert]::ToBase64String($b)   # solo para este proceso; no se imprime
-    }
+    # Sin INCIDESEC_JWT_SECRET: la sesion es un token opaco (ya no hay JWT). Cookie segura por defecto: solo se prueba el arranque HTTP.
+    Remove-Item Env:INCIDESEC_JWT_SECRET -ErrorAction SilentlyContinue
     Preparar-Almacen $PSScriptRoot | Out-Null
     $env:INCIDESEC_BOOTSTRAP_ENABLED = 'false'
     $out = Join-Path $env:TEMP "incidesec-prueba-arranque.out.log"; $err = Join-Path $env:TEMP "incidesec-prueba-arranque.err.log"

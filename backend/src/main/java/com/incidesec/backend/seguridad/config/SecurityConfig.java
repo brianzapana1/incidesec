@@ -19,11 +19,10 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
-import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -31,7 +30,9 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.security.authorization.AuthorizationDecision;
 
 import com.incidesec.backend.seguridad.seguridad.SesionAuthentication;
-import com.incidesec.backend.seguridad.seguridad.SesionJwtConverter;
+import com.incidesec.backend.seguridad.seguridad.SesionAutenticador;
+import com.incidesec.backend.seguridad.seguridad.SesionCookieFilter;
+import com.incidesec.backend.seguridad.seguridad.SesionCookies;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -40,9 +41,13 @@ import jakarta.servlet.http.HttpServletResponse;
 @EnableConfigurationProperties(SeguridadProperties.class)
 public class SecurityConfig {
 
-    /** CSRF deshabilitado a proposito: API stateless con Authorization: Bearer, sin cookies de sesion. */
+    /**
+     * Sesion opaca por cookie HttpOnly. El CSRF de Spring queda deshabilitado a proposito: lo reemplaza SesionCookieFilter
+     * (Origin + token CSRF ligado a la sesion, ver ProteccionCsrf), que corre antes de AuthorizationFilter.
+     */
     @Bean
-    SecurityFilterChain filtros(HttpSecurity http, SesionJwtConverter convertidor) throws Exception {
+    SecurityFilterChain filtros(HttpSecurity http, SesionAutenticador autenticador, SesionCookies cookies, SeguridadProperties props)
+            throws Exception {
         AuthenticationEntryPoint noAutenticado = (req, res, ex) -> escribir(res, 401, "NO_AUTENTICADO", "Autenticacion requerida.");
         AccessDeniedHandler denegado = (req, res, ex) -> escribir(res, 403, "ACCESO_DENEGADO", "No tiene permiso para esta operacion.");
         http.csrf(AbstractHttpConfigurer::disable)
@@ -56,15 +61,11 @@ public class SecurityConfig {
                         // Inscripcion de MFA y su estado: tambien para la sesion restringida por MFA obligatorio, NO para la de
                         // contrasena pendiente. Regenerar codigos y revocar factores caen en anyRequest (solo sesion normal).
                         .requestMatchers("/api/auth/mfa/totp/**", "/api/auth/mfa/correo/**", "/api/auth/mfa/factores")
-                        .access((auth, ctx) -> decision(auth.get(), SesionJwtConverter.CAMBIO_PASSWORD_PENDIENTE))
-                        .anyRequest().access((auth, ctx) -> decision(auth.get(), SesionJwtConverter.CAMBIO_PASSWORD_PENDIENTE,
-                                SesionJwtConverter.MFA_INSCRIPCION_PENDIENTE)))
+                        .access((auth, ctx) -> decision(auth.get(), SesionAutenticador.CAMBIO_PASSWORD_PENDIENTE))
+                        .anyRequest().access((auth, ctx) -> decision(auth.get(), SesionAutenticador.CAMBIO_PASSWORD_PENDIENTE,
+                                SesionAutenticador.MFA_INSCRIPCION_PENDIENTE)))
                 .exceptionHandling(e -> e.authenticationEntryPoint(noAutenticado).accessDeniedHandler(denegado))
-                .oauth2ResourceServer(o -> o
-                        .bearerTokenResolver(resolvedorSinRutasPublicas())
-                        .jwt(j -> j.jwtAuthenticationConverter(convertidor))
-                        .authenticationEntryPoint(noAutenticado)
-                        .accessDeniedHandler(denegado));
+                .addFilterBefore(new SesionCookieFilter(autenticador, cookies, props), AuthorizationFilter.class);
         return http.build();
     }
 
@@ -72,17 +73,6 @@ public class SecurityConfig {
     private static AuthorizationDecision decision(org.springframework.security.core.Authentication auth, String... restringidas) {
         return new AuthorizationDecision(auth instanceof SesionAuthentication s && s.isAuthenticated()
                 && s.getAuthorities().stream().noneMatch(x -> List.of(restringidas).contains(x.getAuthority())));
-    }
-
-    /** En las rutas publicas se ignora Authorization: un token caducado o revocado no debe impedir iniciar sesion de nuevo. */
-    private static BearerTokenResolver resolvedorSinRutasPublicas() {
-        DefaultBearerTokenResolver base = new DefaultBearerTokenResolver();
-        return req -> {
-            String ruta = req.getRequestURI();
-            boolean publica = "POST".equals(req.getMethod())
-                    && ("/api/auth/login".equals(ruta) || "/api/auth/mfa/verificar".equals(ruta) || "/api/auth/mfa/reenviar".equals(ruta));
-            return publica ? null : base.resolve(req);
-        };
     }
 
     /** BCrypt barato (< 10) solo con el perfil "test": un perfil de produccion nunca debe arrancar con costo bajo. */
@@ -94,14 +84,15 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder(props.bcryptStrength());
     }
 
-    /** Lista blanca por propiedad; sin comodines ni credenciales. Una configuracion peligrosa impide el arranque. */
+    /** Lista blanca por propiedad; sin comodines; credenciales (cookies) solo para esos origenes. Una configuracion peligrosa impide el arranque. */
     @Bean("corsConfigurationSource") // Spring Security solo detecta este nombre: con otro, la configuracion CORS no se aplicaba
     CorsConfigurationSource cors(SeguridadProperties props) {
         validarOrigenes(props.cors().origins());
         CorsConfiguration c = new CorsConfiguration();
         c.setAllowedOrigins(props.cors().origins());
         c.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        c.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        c.setAllowedHeaders(List.of("Content-Type", SesionCookies.CABECERA_CSRF, "Authorization")); // Authorization: solo util en modo laboratorio
+        c.setAllowCredentials(true); // solo para la lista blanca de arriba, nunca con "*"
         c.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource fuente = new UrlBasedCorsConfigurationSource();
         fuente.registerCorsConfiguration("/api/**", c);
@@ -120,11 +111,10 @@ public class SecurityConfig {
         }
     }
 
-    private static void escribir(HttpServletResponse res, int estado, String codigo, String mensaje) throws IOException {
+    public static void escribir(HttpServletResponse res, int estado, String codigo, String mensaje) throws IOException {
         res.setStatus(estado);
         res.setContentType(MediaType.APPLICATION_JSON_VALUE);
         res.setCharacterEncoding("UTF-8");
-        if (estado == 401) res.setHeader("WWW-Authenticate", "Bearer");
         res.getWriter().write("{\"codigo\":\"" + codigo + "\",\"mensaje\":\"" + mensaje + "\",\"timestamp\":\""
                 + Instant.now() + "\",\"correlacion\":\"" + UUID.randomUUID() + "\"}");
     }

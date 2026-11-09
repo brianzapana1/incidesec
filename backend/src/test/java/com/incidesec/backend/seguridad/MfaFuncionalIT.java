@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -95,7 +96,7 @@ class MfaFuncionalIT extends IntegracionBase {
     // ------------------------------------------------------------------ ayudas
 
     private ResultActions envia(String token, String ruta, Object cuerpo) throws Exception {
-        MockHttpServletRequestBuilder b = MockMvcRequestBuilders.post(ruta).contentType(MediaType.APPLICATION_JSON)
+        MockHttpServletRequestBuilder b = MockMvcRequestBuilders.post(ruta).header("X-Incidesec-Token-Mode", "body").contentType(MediaType.APPLICATION_JSON)
                 .content(JSON.writeValueAsString(cuerpo)).with(r -> { r.setRemoteAddr(ipAleatoria()); return r; });
         if (token != null) b = b.header("Authorization", "Bearer " + token);
         return mvc.perform(b);
@@ -146,7 +147,8 @@ class MfaFuncionalIT extends IntegracionBase {
     private JsonNode loginMfa(UsuarioPrueba u, String metodo) throws Exception {
         ResultActions r = login(u.dominio(), u.correo(), u.password(), ipAleatoria()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.mfaRequerido").value(true)).andExpect(jsonPath("$.metodoMfa").value(metodo))
-                .andExpect(jsonPath("$.accessToken").doesNotExist());
+                .andExpect(jsonPath("$.accessToken").doesNotExist())
+                .andExpect(header().doesNotExist("Set-Cookie")); // antes del segundo factor no existe cookie de sesion
         return json(r);
     }
 
@@ -261,7 +263,7 @@ class MfaFuncionalIT extends IntegracionBase {
 
         // Un paso posterior (dentro de la ventana) si
         String valido = codigo(t.secreto(), t.pasoConfirmacion() + 1);
-        String tokenMfa = json(verificar(desafio, valido).andExpect(status().isOk()).andExpect(jsonPath("$.mfaRequerido").value(false))).get("accessToken").asString();
+        String tokenMfa = json(verificar(desafio, valido).andExpect(status().isOk()).andExpect(header().exists("Set-Cookie")).andExpect(jsonPath("$.mfaRequerido").value(false))).get("accessToken").asString();
         assertEquals(antes + 1, sesiones(u.id()));
         mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + tokenMfa)).andExpect(status().isOk());
         assertNotNull(jdbc.queryForObject("SELECT consumido_at FROM desafios_verificacion WHERE id = ?::uuid", java.sql.Timestamp.class, desafio));

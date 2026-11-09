@@ -15,7 +15,7 @@ import org.springframework.test.web.servlet.ResultActions;
 class FuerzaBrutaIT extends IntegracionBase {
 
     private ResultActions loginPorUuid(OrgPrueba org, String correo, String clave, String ip) throws Exception {
-        return mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+        return mvc.perform(post("/api/auth/login").header("X-Incidesec-Token-Mode", "body").contentType(MediaType.APPLICATION_JSON)
                 .with(r -> { r.setRemoteAddr(ip); return r; })
                 .content(JSON.writeValueAsString(Map.of("organizacionId", org.id().toString(), "correo", correo, "password", clave))));
     }

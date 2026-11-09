@@ -3,52 +3,31 @@ package com.incidesec.backend.seguridad.servicio;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.HexFormat;
-import java.util.UUID;
+import java.util.regex.Pattern;
 
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.JwsHeader;
-import org.springframework.security.oauth2.jwt.JwtClaimsSet;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
-import org.springframework.stereotype.Service;
+/**
+ * Token de sesion OPACO: 32 bytes de SecureRandom en base64url sin relleno (43 caracteres, nunca lleva '.'). No contiene datos:
+ * solo vale si su SHA-256 existe en sesiones.token_hash. Un JWT antiguo (con puntos) no cumple la forma y se rechaza siempre.
+ */
+public final class TokenService {
 
-import com.incidesec.backend.seguridad.config.SeguridadProperties;
+    private static final SecureRandom ALEATORIO = new SecureRandom();
+    private static final Pattern FORMA = Pattern.compile("[A-Za-z0-9_-]{43}");
 
-@Service
-public class TokenService {
-
-    /** Token emitido y su expiracion (precision de segundos, igual que el claim exp). */
-    public record TokenEmitido(String valor, Instant emitidoAt, Instant expiraAt) {
+    private TokenService() {
     }
 
-    private final JwtEncoder encoder;
-    private final long ttlMinutos;
-
-    public TokenService(JwtEncoder encoder, SeguridadProperties props) {
-        this.encoder = encoder;
-        this.ttlMinutos = props.jwt().ttlMinutos();
+    public static String generar() {
+        byte[] b = new byte[32];
+        ALEATORIO.nextBytes(b);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(b);
     }
 
-    public TokenEmitido emitir(UUID usuarioId, UUID organizacionId, UUID sesionId) {
-        Instant emitido = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        Instant expira = emitido.plus(ttlMinutos, ChronoUnit.MINUTES);
-        JwtClaimsSet claims = JwtClaimsSet.builder()
-                .subject(usuarioId.toString())
-                .claim("org", organizacionId.toString())
-                .id(sesionId.toString())
-                .issuedAt(emitido)
-                .expiresAt(expira)
-                .build();
-        String valor = encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
-                .getTokenValue();
-        return new TokenEmitido(valor, emitido, expira);
-    }
-
-    public long ttlSegundos() {
-        return ttlMinutos * 60;
+    public static boolean formaValida(String token) {
+        return token != null && FORMA.matcher(token).matches();
     }
 
     /** SHA-256 en hex (64 caracteres): lo unico del token que se guarda en BD. */

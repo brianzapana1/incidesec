@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   1. Comprueba las variables INCIDESEC_TEST_DB_* y que la URL apunte exactamente a Incidesec_test.
-  2. Genera INCIDESEC_JWT_SECRET para esta sesion si no existe.
+  2. Configura la cookie de sesion en modo local (http://localhost, sin Secure; ya no hay JWT ni secreto de firma).
   3. Verifica por JDBC (solo lectura) que current_database() sea exactamente Incidesec_test.
   4. Con -Bootstrap: crea (de forma idempotente) dos organizaciones de laboratorio con su administrador y un
      usuario sin permisos. El bootstrap se ejecuta en un arranque aparte y se apaga antes del arranque final.
@@ -88,14 +88,12 @@ if (($env:INCIDESEC_TEST_DB_URL -replace '\?.*$', '') -cnotmatch '/Incidesec_tes
 }
 Write-Host '   INCIDESEC_TEST_DB_* definidas; la URL apunta a Incidesec_test'
 
-# ---------- 2. Clave JWT ----------
-Paso '2. INCIDESEC_JWT_SECRET'
-if (-not $env:INCIDESEC_JWT_SECRET) {
-    $bytes = New-Object byte[] 32
-    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-    $env:INCIDESEC_JWT_SECRET = [Convert]::ToBase64String($bytes)
-    Write-Host '   Generada para ESTA sesion (los tokens dejan de valer al cambiarla). No se imprime.'
-} else { Write-Host '   Ya definida en el entorno.' }
+# ---------- 2. Sesion (cookie local) ----------
+Paso '2. Sesion opaca por cookie (modo local, sin JWT)'
+# Navegador en http://localhost: cookie sin Secure SOLO con modo-local (el arranque falla si no coincide con origenes CORS locales).
+# El token en el cuerpo y Bearer (Postman) los habilita el perfil test de este servidor de laboratorio; nunca existen en produccion.
+if (-not $env:INCIDESEC_SESION_COOKIE_SECURE) { $env:INCIDESEC_SESION_COOKIE_SECURE = 'false'; $env:INCIDESEC_SESION_MODO_LOCAL = 'true' }
+Write-Host "   cookie secure=$($env:INCIDESEC_SESION_COOKIE_SECURE) modo-local=$($env:INCIDESEC_SESION_MODO_LOCAL) (INCIDESEC_JWT_SECRET ya no se usa)"
 
 # ---------- 2b. Almacen privado ----------
 Paso '2b. Almacen privado (INCIDESEC_LOGO_DIR / INCIDESEC_EVIDENCIAS_DIR)'
@@ -131,7 +129,7 @@ if ($Bootstrap) {
     try {
         Ejecutar-Bootstrap $DominioB 'Laboratorio B' $correoB $claveB; Parar-Servidor
         Ejecutar-Bootstrap $DominioA 'Laboratorio A' $correoA $claveA
-        $t = Invoke-RestMethod "http://localhost:$Puerto/api/auth/login" -Method Post -ContentType 'application/json' `
+        $t = Invoke-RestMethod "http://localhost:$Puerto/api/auth/login" -Method Post -ContentType 'application/json' -Headers @{ 'X-Incidesec-Token-Mode' = 'body' } `
             -Body (@{ dominio = $DominioA; correo = $correoA; password = $claveA } | ConvertTo-Json)
         try {
             Invoke-RestMethod "http://localhost:$Puerto/api/admin/usuarios" -Method Post -ContentType 'application/json' `

@@ -58,11 +58,11 @@ class AuthIT extends IntegracionBase {
         String viejo = token(u);
         mvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + viejo)).andExpect(status().isNoContent());
         // El cliente reenvia por error el token ya revocado en la cabecera del login: debe poder entrar igual.
-        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).header("Authorization", "Bearer " + viejo)
+        mvc.perform(post("/api/auth/login").header("X-Incidesec-Token-Mode", "body").contentType(MediaType.APPLICATION_JSON).header("Authorization", "Bearer " + viejo)
                 .with(r -> { r.setRemoteAddr(ipAleatoria()); return r; })
                 .content(JSON.writeValueAsString(Map.of("dominio", u.dominio(), "correo", u.correo(), "password", u.password()))))
                 .andExpect(status().isOk());
-        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).header("Authorization", "Bearer basura.total.x")
+        mvc.perform(post("/api/auth/login").header("X-Incidesec-Token-Mode", "body").contentType(MediaType.APPLICATION_JSON).header("Authorization", "Bearer basura.total.x")
                 .with(r -> { r.setRemoteAddr(ipAleatoria()); return r; })
                 .content(JSON.writeValueAsString(Map.of("dominio", u.dominio(), "correo", u.correo(), "password", u.password()))))
                 .andExpect(status().isOk());
@@ -81,7 +81,7 @@ class AuthIT extends IntegracionBase {
     void loginPorOrganizacionIdTambienFunciona() throws Exception {
         OrgPrueba org = crearOrg();
         UsuarioPrueba u = crearUsuario(org);
-        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/auth/login").header("X-Incidesec-Token-Mode", "body").contentType(MediaType.APPLICATION_JSON)
                 .with(r -> { r.setRemoteAddr(ipAleatoria()); return r; })
                 .content(JSON.writeValueAsString(Map.of("organizacionId", org.id().toString(),
                         "correo", u.correo(), "password", u.password()))))
@@ -95,7 +95,7 @@ class AuthIT extends IntegracionBase {
         for (Map<String, String> cuerpo : List.of(
                 Map.of("dominio", org.dominio(), "organizacionId", org.id().toString(), "correo", u.correo(), "password", u.password()),
                 Map.of("correo", u.correo(), "password", u.password()))) {
-            mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+            mvc.perform(post("/api/auth/login").header("X-Incidesec-Token-Mode", "body").contentType(MediaType.APPLICATION_JSON)
                     .with(r -> { r.setRemoteAddr(ipAleatoria()); return r; })
                     .content(JSON.writeValueAsString(cuerpo)))
                     .andExpect(status().isBadRequest())
@@ -212,7 +212,7 @@ class AuthIT extends IntegracionBase {
     }
 
     @Test
-    void sesionExpiradaEnBdEsRechazadaAunqueElJwtSigaVigente() throws Exception {
+    void sesionExpiradaEnBdEsRechazadaAunqueElTokenSigaVigente() throws Exception {
         OrgPrueba org = crearOrg();
         UsuarioPrueba u = crearUsuario(org);
         String token = token(u);
@@ -258,13 +258,13 @@ class AuthIT extends IntegracionBase {
         UsuarioPrueba u = crearUsuario(org);
         String ip = ipAleatoria();
         for (int i = 0; i < 5; i++) {
-            mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+            mvc.perform(post("/api/auth/login").header("X-Incidesec-Token-Mode", "body").contentType(MediaType.APPLICATION_JSON)
                     .header("X-Forwarded-For", "203.0.113." + i)
                     .with(r -> { r.setRemoteAddr(ip); return r; })
                     .content(JSON.writeValueAsString(Map.of("dominio", u.dominio(), "correo", u.correo(), "password", "x" + i))))
                     .andExpect(status().isUnauthorized());
         }
-        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/auth/login").header("X-Incidesec-Token-Mode", "body").contentType(MediaType.APPLICATION_JSON)
                 .header("X-Forwarded-For", "198.51.100.77")
                 .with(r -> { r.setRemoteAddr(ip); return r; })
                 .content(JSON.writeValueAsString(Map.of("dominio", u.dominio(), "correo", u.correo(), "password", "otra"))))
@@ -337,7 +337,7 @@ class AuthIT extends IntegracionBase {
 
     @Test
     void metodoInexistenteYJsonIlegibleNoFiltranDetalles() throws Exception {
-        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("{no es json"))
+        mvc.perform(post("/api/auth/login").header("X-Incidesec-Token-Mode", "body").contentType(MediaType.APPLICATION_JSON).content("{no es json"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.codigo").value("SOLICITUD_INVALIDA"));
     }

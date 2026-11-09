@@ -79,7 +79,7 @@ class AuthServiceTest {
         when(organizaciones.findByIdAndDeletedAtIsNull(orgId)).thenReturn(Optional.of(org));
         when(usuarios.buscarPorCorreo(orgId, "ana@empresa.example")).thenReturn(Optional.of(usuario));
         when(encoder.matches("clave-ok", "hash-real")).thenReturn(true);
-        when(emisor.emitir(any(), any())).thenReturn(LoginResponse.completo("tok.en.valor", 1800));
+        when(emisor.emitir(any(), any())).thenReturn(new ResultadoLogin(LoginResponse.completo(null, 1800), "tok-opaco", 1800));
     }
 
     private AuthService crear() {
@@ -96,10 +96,11 @@ class AuthServiceTest {
 
     @Test
     void loginCorrectoEmiteLaSesionYReiniciaLosContadores() {
-        LoginResponse r = servicio.login(req(" ANA@empresa.example ", "clave-ok"), "10.0.0.1");
+        ResultadoLogin res = servicio.login(req(" ANA@empresa.example ", "clave-ok"), "10.0.0.1");
 
-        assertEquals("tok.en.valor", r.accessToken());
-        assertFalse(r.mfaRequerido());
+        assertEquals("tok-opaco", res.token());
+        assertNull(res.respuesta().accessToken(), "el cuerpo no lleva el token");
+        assertFalse(res.respuesta().mfaRequerido());
         verify(emisor).emitir(org, usuario);
         verify(limitador, times(2)).reiniciar(anyString());
         verify(limitador).liberar(anyString());
@@ -209,8 +210,10 @@ class AuthServiceTest {
         
         when(mfa.iniciarLogin(org, usuario)).thenReturn(Optional.of(LoginResponse.requiereMfa(desafio, "TOTP")));
 
-        LoginResponse r = servicio.login(req("ana@empresa.example", "clave-ok"), "10.0.0.1");
+        ResultadoLogin res = servicio.login(req("ana@empresa.example", "clave-ok"), "10.0.0.1");
+        LoginResponse r = res.respuesta();
 
+        assertNull(res.token(), "antes de verificar el segundo factor no existe token de sesion");
         assertTrue(r.mfaRequerido());
         assertNull(r.accessToken());
         assertEquals(desafio, r.desafioId());

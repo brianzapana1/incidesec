@@ -22,7 +22,6 @@ import com.incidesec.backend.seguridad.seguridad.UsuarioAutenticado;
 import com.incidesec.backend.seguridad.servicio.LimitadorLogin.Cupo;
 import com.incidesec.backend.seguridad.web.ApiException;
 import com.incidesec.backend.seguridad.web.dto.Dtos.LoginRequest;
-import com.incidesec.backend.seguridad.web.dto.Dtos.LoginResponse;
 import com.incidesec.backend.seguridad.web.dto.Dtos.PerfilResponse;
 
 @Service
@@ -60,7 +59,7 @@ public class AuthService {
     }
 
     /** Sin @Transactional a proposito: el camino de fallo no debe depender de una transaccion que pueda revertirse. */
-    public LoginResponse login(LoginRequest req, String ip) {
+    public ResultadoLogin login(LoginRequest req, String ip) {
         boolean porDominio = req.dominio() != null && !req.dominio().isBlank();
         String correo = req.correo().trim().toLowerCase(Locale.ROOT);
 
@@ -114,8 +113,8 @@ public class AuthService {
         limitador.reiniciar(claveCuenta);
         limitador.liberar(claveIpOrg);
         // Con un factor usable NO se emite sesion: solo un desafio. Si la politica exige MFA y no hay factor, la sesion que se
-        // emite queda restringida a inscribirlo (la autoridad la decide SesionJwtConverter en cada peticion).
-        return mfa.iniciarLogin(org, usuario).orElseGet(() -> emisor.emitir(org, usuario));
+        // emite queda restringida a inscribirlo (la autoridad la decide SesionAutenticador en cada peticion).
+        return mfa.iniciarLogin(org, usuario).map(ResultadoLogin::sinSesion).orElseGet(() -> emisor.emitir(org, usuario));
     }
 
     /**

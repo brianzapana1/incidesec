@@ -17,6 +17,7 @@ import com.incidesec.backend.seguridad.entidad.PoliticaAutenticacion;
 import com.incidesec.backend.seguridad.entidad.Usuario;
 import com.incidesec.backend.seguridad.repositorio.HistorialContrasenaRepository;
 import com.incidesec.backend.seguridad.repositorio.UsuarioRepository;
+import com.incidesec.backend.seguridad.seguridad.RotadorSesion;
 import com.incidesec.backend.seguridad.seguridad.UsuarioAutenticado;
 import com.incidesec.backend.seguridad.web.ApiException;
 import com.incidesec.backend.seguridad.web.dto.Dtos.CambioPasswordRequest;
@@ -39,10 +40,12 @@ public class CambioPasswordService {
     private final LimitadorLogin limitador;
     private final int maxIntentos;
     private final TransactionTemplate tx;
+    private final RotadorSesion rotador;
 
     public CambioPasswordService(UsuarioRepository usuarios, HistorialContrasenaRepository historial,
             PoliticaAutenticacionService politicas, PasswordEncoder encoder, SesionService sesiones, AuditoriaService auditoria,
-            LimitadorLogin limitador, SeguridadProperties props, PlatformTransactionManager tm) {
+            LimitadorLogin limitador, SeguridadProperties props, PlatformTransactionManager tm, RotadorSesion rotador) {
+        this.rotador = rotador;
         this.usuarios = usuarios;
         this.historial = historial;
         this.politicas = politicas;
@@ -69,6 +72,8 @@ public class CambioPasswordService {
             }
             throw e;
         }
+        // El identificador de la sesion actual se rota: el valor anterior deja de servir (cookie nueva en la respuesta).
+        rotador.rotar(actor);
         limitador.reiniciar(clave);
     }
 

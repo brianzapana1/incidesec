@@ -38,10 +38,15 @@ public final class Dtos {
         }
     }
 
-    /** Con segundo factor pendiente: mfaRequerido=true, desafioId informado y SIN accessToken. */
+    /** accessToken es null por defecto (la sesion viaja en una cookie HttpOnly). Con segundo factor pendiente: mfaRequerido=true y desafioId. */
     public record LoginResponse(String accessToken, String tokenType, long expiresIn, boolean mfaRequerido, UUID desafioId, String metodoMfa) {
+        /** token null = sesion solo por cookie HttpOnly (el valor por defecto); no nulo solo en modo laboratorio. */
         public static LoginResponse completo(String token, long expiresIn) {
-            return new LoginResponse(token, "Bearer", expiresIn, false, null, null);
+            return new LoginResponse(token, token == null ? null : "Bearer", expiresIn, false, null, null);
+        }
+
+        public LoginResponse conToken(String token) {
+            return new LoginResponse(token, "Bearer", expiresIn, mfaRequerido, desafioId, metodoMfa);
         }
 
         public static LoginResponse requiereMfa(UUID desafioId, String metodo) {

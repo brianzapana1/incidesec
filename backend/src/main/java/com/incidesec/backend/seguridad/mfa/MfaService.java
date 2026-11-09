@@ -24,7 +24,9 @@ import com.incidesec.backend.seguridad.repositorio.OrganizacionRepository;
 import com.incidesec.backend.seguridad.repositorio.UsuarioRepository;
 import com.incidesec.backend.seguridad.seguridad.UsuarioAutenticado;
 import com.incidesec.backend.seguridad.servicio.AuditoriaService;
+import com.incidesec.backend.seguridad.seguridad.RotadorSesion;
 import com.incidesec.backend.seguridad.servicio.EmisorSesion;
+import com.incidesec.backend.seguridad.servicio.ResultadoLogin;
 import com.incidesec.backend.seguridad.servicio.LimitadorLogin;
 import com.incidesec.backend.seguridad.servicio.PoliticaAutenticacionService;
 import com.incidesec.backend.seguridad.web.ApiException;
@@ -37,7 +39,7 @@ import com.incidesec.backend.seguridad.web.dto.Dtos.MetodosMfaDisponibles;
 import com.incidesec.backend.seguridad.web.dto.Dtos.MfaEstadoResponse;
 
 /**
- * Segundo factor (TOTP RFC 6238 y OTP por correo) sobre el esquema V36. El JWT completo solo sale de {@link #verificar}
+ * Segundo factor (TOTP RFC 6238 y OTP por correo) sobre el esquema V36. La sesion completa solo sale de {@link #verificar}
  * (o del login directo si el usuario no tiene factor usable). Reglas comunes:
  *  - Codigos de un solo uso, con caducidad, intentos y reenvios acotados; TOTP ademas con anti-reutilizacion en BD.
  *  - Todos los fallos de verificacion de login devuelven el mismo 401 MFA_INVALIDO.
@@ -61,6 +63,7 @@ public class MfaService {
     private final MfaCripto cripto;
     private final MfaDisponibilidad disp;
     private final EmisorSesion emisor;
+    private final RotadorSesion rotador;
     private final OrganizacionRepository organizaciones;
     private final UsuarioRepository usuarios;
     private final AuditoriaService auditoria;
@@ -75,7 +78,8 @@ public class MfaService {
     public MfaService(DesafioRepositorio desafios, FactorMfaRepositorio factores, MfaMailer mailer, MfaCripto cripto,
             MfaDisponibilidad disp, EmisorSesion emisor, OrganizacionRepository organizaciones, UsuarioRepository usuarios,
             AuditoriaService auditoria, LimitadorLogin limitador, PoliticaAutenticacionService politicas, SeguridadProperties props,
-            PlatformTransactionManager tm) {
+            PlatformTransactionManager tm, RotadorSesion rotador) {
+        this.rotador = rotador;
         this.desafios = desafios;
         this.factores = factores;
         this.mailer = mailer;
@@ -160,7 +164,7 @@ public class MfaService {
         return Optional.of(LoginResponse.requiereMfa(id, f.tipo()));
     }
 
-    public LoginResponse verificar(UUID desafioId, String codigo, String ip) {
+    public ResultadoLogin verificar(UUID desafioId, String codigo, String ip) {
         if (!disp.alguno()) throw noDisponible();
         if (limitador.reservar("mfa:" + ip, MAX_VERIFICACIONES_POR_IP) > 0) {
             throw demasiados();
@@ -313,6 +317,7 @@ public class MfaService {
         });
         limitador.reiniciar("mfaconf:" + factorId);
         auditoria.registrar(org, actor.usuarioId(), "MFA_FACTOR_CONFIRMADO", "factor_mfa", factorId, FactorMfa.TOTP);
+        rotador.rotar(actor);
         return new CodigosRecuperacionResponse(codigos);
     }
 
@@ -376,6 +381,7 @@ public class MfaService {
         });
         limitador.reiniciar("mfaconfu:" + actor.usuarioId());
         auditoria.registrar(org, actor.usuarioId(), "MFA_FACTOR_CONFIRMADO", "factor_mfa", d.factorId(), FactorMfa.CORREO);
+        rotador.rotar(actor);
         return factores.buscar(org, actor.usuarioId(), d.factorId()).map(MfaService::respuesta).orElseThrow(() -> ApiException.noEncontrado("Factor"));
     }
 
@@ -405,6 +411,7 @@ public class MfaService {
         tx.executeWithoutResult(s -> factores.reemplazarCodigos(org, actor.usuarioId(), totp.id(),
                 codigos.stream().map(cripto::hashRecuperacion).toList(), ahora));
         auditoria.registrar(org, actor.usuarioId(), "MFA_RECUPERACION_REGENERADA", "factor_mfa", totp.id(), null);
+        rotador.rotar(actor);
         return new CodigosRecuperacionResponse(codigos);
     }
 
@@ -440,6 +447,7 @@ public class MfaService {
             desafios.invalidarTodos(org, actor.usuarioId(), ahora);
         });
         auditoria.registrar(org, actor.usuarioId(), "MFA_FACTOR_REVOCADO", "factor_mfa", f.id(), f.tipo());
+        rotador.rotar(actor);
     }
 
     /** Operaciones sensibles: 403 SEGUNDO_FACTOR_INVALIDO (nunca 401: no debe cerrar la sesion) y limite por usuario. */

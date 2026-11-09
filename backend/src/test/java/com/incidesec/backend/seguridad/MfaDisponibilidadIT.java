@@ -34,7 +34,7 @@ class MfaDisponibilidadIT extends IntegracionBase {
     @Autowired ApplicationContext ctx;
 
     private ResultActions pub(String ruta, Object cuerpo) throws Exception {
-        return mvc.perform(post(ruta).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(cuerpo))
+        return mvc.perform(post(ruta).header("X-Incidesec-Token-Mode", "body").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(cuerpo))
                 .with(r -> { r.setRemoteAddr(ipAleatoria()); return r; }));
     }
 

@@ -4,7 +4,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.security.SecureRandom;
-import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,8 +18,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -51,14 +48,6 @@ import tools.jackson.databind.json.JsonMapper;
 public abstract class IntegracionBase {
 
     protected static final JsonMapper JSON = JsonMapper.builder().build();
-
-    /** Clave JWT aleatoria por ejecucion: nada de secretos en el repositorio. */
-    @DynamicPropertySource
-    static void claveJwt(DynamicPropertyRegistry registry) {
-        byte[] k = new byte[32];
-        new SecureRandom().nextBytes(k);
-        registry.add("incidesec.jwt.secret", () -> Base64.getEncoder().encodeToString(k));
-    }
 
     @Autowired protected MockMvc mvc;
     @Autowired protected JdbcTemplate jdbc;
@@ -127,7 +116,7 @@ public abstract class IntegracionBase {
 
     protected org.springframework.test.web.servlet.ResultActions login(String dominio, String correo, String password, String ip)
             throws Exception {
-        return mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+        return mvc.perform(post("/api/auth/login").header("X-Incidesec-Token-Mode", "body").contentType(MediaType.APPLICATION_JSON)
                 .with(r -> { r.setRemoteAddr(ip); return r; })
                 .content(JSON.writeValueAsString(Map.of("dominio", dominio, "correo", correo, "password", password))));
     }

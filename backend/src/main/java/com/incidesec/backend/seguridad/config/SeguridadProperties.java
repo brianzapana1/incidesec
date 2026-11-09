@@ -7,7 +7,6 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 
 @ConfigurationProperties("incidesec")
 public record SeguridadProperties(
-        @DefaultValue Jwt jwt,
         @DefaultValue Sesion sesion,
         @DefaultValue Cors cors,
         @DefaultValue Login login,
@@ -16,20 +15,19 @@ public record SeguridadProperties(
         @DefaultValue("12") int bcryptStrength) {
 
     /**
-     * secret: Base64 de al menos 32 bytes aleatorios; solo por variable de entorno.
-     * secretAnterior: clave anterior durante una rotacion; solo VERIFICA tokens, nunca firma.
-     * ttlMinutos: vida ABSOLUTA maxima de una sesion (la inactividad se controla en Sesion).
+     * inactividadSegundos: una sesion sin uso durante este tiempo deja de ser valida. ttlMinutos: vida ABSOLUTA maxima.
+     * bearerHabilitado: SOLO laboratorio/pruebas (perfil test): permite pedir el token en el cuerpo del login
+     * (cabecera X-Incidesec-Token-Mode: body) y aceptar Authorization: Bearer. modoLocal: permite la cookie sin Secure
+     * (http://localhost) y exige origenes CORS locales.
      */
-    public record Jwt(String secret, String secretAnterior, @DefaultValue("480") long ttlMinutos) {
-        @Override
-        public String toString() {
-            return "Jwt[secret=***, secretAnterior=***, ttlMinutos=" + ttlMinutos + "]";
-        }
+    public record Sesion(@DefaultValue("1800") long inactividadSegundos, @DefaultValue("false") boolean limpiezaActiva,
+            @DefaultValue("30") long retencionDias, @DefaultValue("480") long ttlMinutos,
+            @DefaultValue("false") boolean bearerHabilitado, @DefaultValue("false") boolean modoLocal,
+            @DefaultValue Cookie cookie) {
     }
 
-    /** inactividadSegundos: una sesion sin uso durante este tiempo deja de ser valida. */
-    public record Sesion(@DefaultValue("1800") long inactividadSegundos, @DefaultValue("false") boolean limpiezaActiva,
-            @DefaultValue("30") long retencionDias) {
+    /** nombre vacio = por defecto (__Host-incidesec_sid con secure, incidesec_sid sin secure). */
+    public record Cookie(@DefaultValue("true") boolean secure, String nombre) {
     }
 
     public record Cors(@DefaultValue("http://localhost:5173") List<String> origins) {

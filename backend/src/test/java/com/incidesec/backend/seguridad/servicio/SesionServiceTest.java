@@ -1,6 +1,7 @@
 package com.incidesec.backend.seguridad.servicio;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -12,6 +13,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.incidesec.backend.seguridad.PropsTest;
 import com.incidesec.backend.seguridad.entidad.Sesion;
@@ -21,7 +23,7 @@ class SesionServiceTest {
 
     SesionRepository repo = mock(SesionRepository.class);
     // inactividad = 600 s (10 min)
-    SesionService servicio = new SesionService(repo, PropsTest.props(null, 480, 15, 100, 600));
+    SesionService servicio = new SesionService(repo, PropsTest.props(480, 15, 100, 600));
     UUID org = UUID.randomUUID();
     Instant ahora = Instant.parse("2026-11-07T12:00:00Z");
 
@@ -50,7 +52,7 @@ class SesionServiceTest {
     }
 
     @Test
-    void nuncaSuperaElTechoAbsolutoDelJwt() {
+    void nuncaSuperaElTechoAbsolutoDeLaSesion() {
         Sesion s = sesion(ahora.plusSeconds(200));
         Instant techo = ahora.plusSeconds(250);
         servicio.renovarSiHaceFalta(s, org, techo, ahora);
@@ -63,6 +65,30 @@ class SesionServiceTest {
         Sesion s = sesion(techo);
         servicio.renovarSiHaceFalta(s, org, techo, ahora);
         verify(repo, never()).extender(any(), any(), any());
+    }
+
+    @Test
+    void rotarCambiaElHashDeLaMismaSesionYDevuelveElTokenNuevoConLaVidaRestante() {
+        Sesion s = sesion(ahora.plusSeconds(500));
+        when(repo.findById(s.getId())).thenReturn(java.util.Optional.of(s));
+        when(repo.rotar(any(), any(), any())).thenReturn(1);
+        var t = servicio.rotar(s.getId(), org, ahora).orElseThrow();
+        assertTrue(TokenService.formaValida(t.token()));
+        verify(repo).rotar(s.getId(), org, TokenService.hash(t.token()));
+        // creada hace 60 s con ttl de 480 min: quedan 480*60-60 s hasta el techo absoluto
+        assertEquals(480 * 60 - 60, t.maxAgeSegundos());
+    }
+
+    @Test
+    void rotarNoHaceNadaConSesionRevocadaOdeOtraOrganizacion() {
+        Sesion revocada = sesion(ahora.plusSeconds(500));
+        ReflectionTestUtils.setField(revocada, "revocadaAt", ahora);
+        when(repo.findById(revocada.getId())).thenReturn(java.util.Optional.of(revocada));
+        assertTrue(servicio.rotar(revocada.getId(), org, ahora).isEmpty());
+        Sesion ajena = sesion(ahora.plusSeconds(500));
+        when(repo.findById(ajena.getId())).thenReturn(java.util.Optional.of(ajena));
+        assertTrue(servicio.rotar(ajena.getId(), UUID.randomUUID(), ahora).isEmpty());
+        verify(repo, never()).rotar(any(), any(), any());
     }
 
     @Test
