@@ -79,7 +79,8 @@ SELECT (SELECT count(*) FROM information_schema.tables WHERE table_schema='publi
     $codigo = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
     if ($codigo -ne 0) { throw "psql termino con codigo ${codigo}: la transaccion NO se confirmo." }
-    Remove-Item $ejecutar -ErrorAction SilentlyContinue -Force | Out-Null
+    # Solo se borra el TEMPORAL del ensayo; con -Aplicar $ejecutar ES el archivo de la migracion y jamas se toca.
+    if (-not $Aplicar) { Remove-Item -LiteralPath $ejecutar -ErrorAction SilentlyContinue -Force }
 
     Paso '6. Estado posterior'
     & $psql -h localhost -p 5432 -U $usuario -d Incidesec_test -X -c $consulta
