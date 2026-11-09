@@ -79,6 +79,15 @@ public class AdminController {
         servicio.exigirCambioPassword(actor, id, req.passwordActual());
     }
 
+    /** Restablece el segundo factor de otra cuenta (no administradores): USUARIOS_EDITAR + SEGURIDAD_CONFIGURAR + reautenticacion. */
+    @PostMapping("/usuarios/{id}/restablecer-mfa")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('PERM_USUARIOS_EDITAR') and hasAuthority('PERM_SEGURIDAD_CONFIGURAR')")
+    public void restablecerMfa(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id,
+            @Valid @RequestBody ReautenticacionRequest req) {
+        servicio.restablecerMfa(actor, id, req.passwordActual());
+    }
+
     @PutMapping("/usuarios/{id}/roles")
     @PreAuthorize("hasAuthority('PERM_ROLES_ASIGNAR')")
     public UsuarioResponse roles(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id,

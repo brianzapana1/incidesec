@@ -1,22 +1,17 @@
 package com.incidesec.backend.seguridad.mfa;
 
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-/**
- * JDBC directo (sin entidad JPA) para no romper ddl-auto=validate mientras la tabla desafios_verificacion no exista.
- * Solo se crea con incidesec.mfa.enabled=true. El SQL de la tabla esta en backend/sql/ (NO se aplica automaticamente).
- * ESTADO: mfaHabilitado() usa una tabla existente; el resto NO se ha ejecutado contra PostgreSQL (tabla pendiente).
- */
+/** JDBC directo sobre desafios_verificacion (V36), sin entidad JPA. Sin columna enviado_at: ver {@link DesafioRepositorio}. */
 @Repository
-@ConditionalOnProperty(prefix = "incidesec.mfa", name = "enabled", havingValue = "true")
 public class JdbcDesafioRepositorio implements DesafioRepositorio {
 
     private final JdbcTemplate jdbc;
@@ -25,47 +20,47 @@ public class JdbcDesafioRepositorio implements DesafioRepositorio {
         this.jdbc = jdbc;
     }
 
-    private static Timestamp ts(Instant i) {
+    static Timestamp ts(Instant i) {
         return i == null ? null : Timestamp.from(i);
     }
 
-    private static Instant inst(Timestamp t) {
+    static Instant inst(Timestamp t) {
         return t == null ? null : t.toInstant();
-    }
-
-    @Override
-    public boolean mfaHabilitado(UUID organizacionId) {
-        List<String> r = jdbc.queryForList(
-                "SELECT preferencias->>'mfa_correo' FROM configuracion_organizacion WHERE organizacion_id = ?",
-                String.class, organizacionId);
-        return !r.isEmpty() && "true".equals(r.get(0));
     }
 
     @Override
     public void crear(Desafio d) {
         jdbc.update("""
-                INSERT INTO desafios_verificacion (id, organizacion_id, usuario_id, codigo_hash, creado_at, enviado_at,
-                    expira_at, intentos, max_intentos, reenvios)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 0)
-                """, d.id(), d.organizacionId(), d.usuarioId(), d.codigoHash(), ts(d.creadoAt()), ts(d.enviadoAt()),
-                ts(d.expiraAt()), d.maxIntentos());
+                INSERT INTO desafios_verificacion (id, organizacion_id, usuario_id, factor_id, finalidad, codigo_hash, expira_at,
+                    intentos, max_intentos, reenvios, max_reenvios, creado_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, ?)
+                """, d.id(), d.organizacionId(), d.usuarioId(), d.factorId(), d.finalidad(), d.codigoHash(), ts(d.expiraAt()),
+                d.maxIntentos(), d.maxReenvios(), ts(d.creadoAt()));
     }
 
     @Override
     public Optional<Desafio> buscar(UUID id) {
         return jdbc.query("""
-                SELECT id, organizacion_id, usuario_id, codigo_hash, creado_at, enviado_at, expira_at, intentos,
-                       max_intentos, reenvios, consumido_at, invalidado_at
+                SELECT id, organizacion_id, usuario_id, factor_id, finalidad, codigo_hash, creado_at, expira_at, intentos,
+                       max_intentos, reenvios, max_reenvios, consumido_at, invalidado_at
                   FROM desafios_verificacion WHERE id = ?
                 """, (rs, n) -> new Desafio(rs.getObject("id", UUID.class), rs.getObject("organizacion_id", UUID.class),
-                rs.getObject("usuario_id", UUID.class), rs.getString("codigo_hash"), inst(rs.getTimestamp("creado_at")),
-                inst(rs.getTimestamp("enviado_at")), inst(rs.getTimestamp("expira_at")), rs.getInt("intentos"),
-                rs.getInt("max_intentos"), rs.getInt("reenvios"), inst(rs.getTimestamp("consumido_at")),
-                inst(rs.getTimestamp("invalidado_at"))), id).stream().findFirst();
+                rs.getObject("usuario_id", UUID.class), rs.getObject("factor_id", UUID.class), rs.getString("finalidad"),
+                rs.getString("codigo_hash"), inst(rs.getTimestamp("creado_at")), inst(rs.getTimestamp("expira_at")),
+                rs.getInt("intentos"), rs.getInt("max_intentos"), rs.getInt("reenvios"), rs.getInt("max_reenvios"),
+                inst(rs.getTimestamp("consumido_at")), inst(rs.getTimestamp("invalidado_at"))), id).stream().findFirst();
     }
 
     @Override
-    public void invalidarPendientes(UUID organizacionId, UUID usuarioId, Instant ahora) {
+    public void invalidarPendientes(UUID organizacionId, UUID usuarioId, String finalidad, Instant ahora) {
+        jdbc.update("""
+                UPDATE desafios_verificacion SET invalidado_at = ?
+                 WHERE organizacion_id = ? AND usuario_id = ? AND finalidad = ? AND consumido_at IS NULL AND invalidado_at IS NULL
+                """, ts(ahora), organizacionId, usuarioId, finalidad);
+    }
+
+    @Override
+    public void invalidarTodos(UUID organizacionId, UUID usuarioId, Instant ahora) {
         jdbc.update("""
                 UPDATE desafios_verificacion SET invalidado_at = ?
                  WHERE organizacion_id = ? AND usuario_id = ? AND consumido_at IS NULL AND invalidado_at IS NULL
@@ -97,13 +92,13 @@ public class JdbcDesafioRepositorio implements DesafioRepositorio {
     }
 
     @Override
-    public boolean reemplazarCodigo(UUID id, String nuevoHash, Instant nuevaExpiracion, Instant ahora, int maxReenvios,
-            Instant enviadoAntesDe) {
+    public boolean reemplazarCodigo(UUID id, String nuevoHash, Instant nuevaExpiracion, Instant ahora, Instant enviadoAntesDe,
+            Duration vigencia) {
         return jdbc.update("""
                 UPDATE desafios_verificacion
-                   SET codigo_hash = ?, expira_at = ?, enviado_at = ?, reenvios = reenvios + 1
+                   SET codigo_hash = ?, expira_at = ?, reenvios = reenvios + 1
                  WHERE id = ? AND consumido_at IS NULL AND invalidado_at IS NULL AND expira_at > ?
-                   AND reenvios < ? AND enviado_at <= ?
-                """, nuevoHash, ts(nuevaExpiracion), ts(ahora), id, ts(ahora), maxReenvios, ts(enviadoAntesDe)) == 1;
+                   AND reenvios < max_reenvios AND expira_at <= ?
+                """, nuevoHash, ts(nuevaExpiracion), id, ts(ahora), ts(enviadoAntesDe.plus(vigencia))) == 1;
     }
 }

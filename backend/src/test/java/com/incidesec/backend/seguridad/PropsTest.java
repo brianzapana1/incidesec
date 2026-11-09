@@ -28,7 +28,7 @@ public final class PropsTest {
             long inactividadSegundos) {
         return new SeguridadProperties(new Jwt(jwtSecret, null, ttlMinutos), new Sesion(inactividadSegundos, false, 30),
                 new Cors(List.of()), new Login(5, 20, ventanaMinutos, maxClaves, 30, 100),
-                new Mfa(true, "c2VjcmV0by1tZmEtZGUtcHJ1ZWJhcy1zaW4tdXNvLXJlYWw=", 10, 5, 3, 0, "noreply@test.local"),
+                new Mfa("c2VjcmV0by1tZmEtZGUtcHJ1ZWJhcy1zaW4tdXNvLXJlYWw=", null, 10, 5, 3, 0, "noreply@test.local"),
                 new Bootstrap(false, null, null, null, null, null, null), 4);
     }
 }

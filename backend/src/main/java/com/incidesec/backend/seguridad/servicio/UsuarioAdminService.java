@@ -17,6 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.incidesec.backend.seguridad.entidad.Rol;
 import com.incidesec.backend.seguridad.entidad.Usuario;
+import com.incidesec.backend.seguridad.mfa.DesafioRepositorio;
+import com.incidesec.backend.seguridad.mfa.FactorMfaRepositorio;
 import com.incidesec.backend.seguridad.repositorio.OrganizacionRepository;
 import com.incidesec.backend.seguridad.repositorio.RolRepository;
 import com.incidesec.backend.seguridad.repositorio.SesionRepository;
@@ -48,10 +50,14 @@ public class UsuarioAdminService {
     private final PasswordEncoder encoder;
     private final AuditoriaService auditoria;
     private final PoliticaAutenticacionService politicas;
+    private final FactorMfaRepositorio factoresMfa;
+    private final DesafioRepositorio desafiosMfa;
 
     public UsuarioAdminService(UsuarioRepository usuarios, RolRepository roles, SesionRepository sesiones,
             OrganizacionRepository organizaciones, PasswordEncoder encoder, AuditoriaService auditoria,
-            PoliticaAutenticacionService politicas) {
+            PoliticaAutenticacionService politicas, FactorMfaRepositorio factoresMfa, DesafioRepositorio desafiosMfa) {
+        this.factoresMfa = factoresMfa;
+        this.desafiosMfa = desafiosMfa;
         this.politicas = politicas;
         this.usuarios = usuarios;
         this.roles = roles;
@@ -140,6 +146,34 @@ public class UsuarioAdminService {
         usuarios.saveAndFlush(u);
         int revocadas = sesiones.revocarTodasDe(u.getId(), org, Instant.now());
         auditoria.registrarAtomico(org, actor.usuarioId(), "CAMBIO_PASSWORD_EXIGIDO", "usuario", u.getId(), "SESIONES_REVOCADAS:" + revocadas);
+    }
+
+    /**
+     * Restablece el segundo factor de OTRA cuenta (perdio el dispositivo y los codigos): revoca sus factores, codigos de
+     * recuperacion y desafios y cierra sus sesiones. No establece ni revela nada. Mismas protecciones que exigirCambioPassword:
+     * reautenticacion reciente, no a uno mismo, no a administradores (su restablecimiento es un procedimiento de mayor garantia
+     * FUERA de la API) y techo de permisos. Si la politica exige MFA, el objetivo deberá inscribir uno nuevo al volver a entrar.
+     */
+    @Transactional
+    public void restablecerMfa(UsuarioAutenticado actor, UUID usuarioId, String passwordActual) {
+        politicas.reautenticar(actor, passwordActual, "RESTABLECER_MFA");
+        UUID org = actor.organizacionId();
+        organizaciones.bloquear(org);
+        Usuario u = usuarios.bloquear(usuarioId, org).orElseThrow(() -> ApiException.noEncontrado("Usuario"));
+        if (u.getId().equals(actor.usuarioId())) {
+            throw new ApiException(HttpStatus.CONFLICT, "AUTO_OPERACION", "No puede restablecerse el segundo factor de su propia cuenta.");
+        }
+        if (esAdmin(org, u.getId())) {
+            throw prohibido(actor, "Un administrador no puede ser objeto de esta operacion.");
+        }
+        exigirPuedeAsignar(actor, u.getId(), List.of());
+        Instant ahora = Instant.now();
+        int factores = factoresMfa.revocarTodos(org, u.getId(), ahora);
+        factoresMfa.revocarCodigos(org, u.getId(), ahora);
+        desafiosMfa.invalidarTodos(org, u.getId(), ahora);
+        int revocadas = sesiones.revocarTodasDe(u.getId(), org, ahora);
+        auditoria.registrarAtomico(org, actor.usuarioId(), "MFA_RESTABLECIDO_POR_ADMIN", "usuario", u.getId(),
+                "FACTORES_REVOCADOS:" + factores + ",SESIONES_REVOCADAS:" + revocadas);
     }
 
     @Transactional

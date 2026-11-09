@@ -70,7 +70,7 @@ class AuthServiceTest {
     @BeforeEach
     void preparar() {
         when(encoder.encode(anyString())).thenReturn("hash-ficticio");
-        servicio = crear(Optional.empty());
+        servicio = crear();
         org = new Organizacion("Org", "empresa.example");
         ReflectionTestUtils.setField(org, "id", orgId);
         usuario = new Usuario(orgId, "ana@empresa.example", "Ana", "hash-real");
@@ -82,8 +82,8 @@ class AuthServiceTest {
         when(emisor.emitir(any(), any())).thenReturn(LoginResponse.completo("tok.en.valor", 1800));
     }
 
-    private AuthService crear(Optional<MfaService> m) {
-        return new AuthService(organizaciones, usuarios, sesiones, encoder, emisor, auditoria, limitador, m, PropsTest.props(), politicas);
+    private AuthService crear() {
+        return new AuthService(organizaciones, usuarios, sesiones, encoder, emisor, auditoria, limitador, mfa, PropsTest.props(), politicas);
     }
 
     private LoginRequest req(String correo, String clave) {
@@ -204,10 +204,10 @@ class AuthServiceTest {
 
     @Test
     void conSegundoFactorRequeridoNoSeEmiteTokenYSeDevuelveElDesafio() {
-        servicio = crear(Optional.of(mfa));
+        
         UUID desafio = UUID.randomUUID();
-        when(mfa.requerido(orgId)).thenReturn(true);
-        when(mfa.iniciar(org, usuario)).thenReturn(LoginResponse.requiereMfa(desafio));
+        
+        when(mfa.iniciarLogin(org, usuario)).thenReturn(Optional.of(LoginResponse.requiereMfa(desafio, "TOTP")));
 
         LoginResponse r = servicio.login(req("ana@empresa.example", "clave-ok"), "10.0.0.1");
 
@@ -219,10 +219,10 @@ class AuthServiceTest {
 
     @Test
     void conClaveIncorrectaNuncaSeIniciaElSegundoFactor() {
-        servicio = crear(Optional.of(mfa));
-        when(mfa.requerido(orgId)).thenReturn(true);
+        
+        
         falla(req("ana@empresa.example", "mala"));
-        verify(mfa, never()).iniciar(any(), any());
+        verify(mfa, never()).iniciarLogin(any(), any());
     }
 
     @Test

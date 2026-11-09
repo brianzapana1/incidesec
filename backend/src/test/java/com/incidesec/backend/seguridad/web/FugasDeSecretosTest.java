@@ -33,6 +33,25 @@ class FugasDeSecretosTest {
     }
 
     @Test
+    void toStringDeLosDtoMfaOcultaSecretosCodigosYUri() {
+        var id = java.util.UUID.randomUUID();
+        String secreto = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", codigo = "482913", recuperacion = "ABCDE-FGHIJ";
+        var textos = List.of(
+                new com.incidesec.backend.seguridad.web.dto.Dtos.InscripcionTotpResponse(id, secreto, "otpauth://totp/x?secret=" + secreto).toString(),
+                new com.incidesec.backend.seguridad.web.dto.Dtos.CodigosRecuperacionResponse(List.of(recuperacion)).toString(),
+                new com.incidesec.backend.seguridad.web.dto.Dtos.ConfirmarTotpRequest(id, codigo).toString(),
+                new com.incidesec.backend.seguridad.web.dto.Dtos.ConfirmarCorreoRequest(id, codigo).toString(),
+                new com.incidesec.backend.seguridad.web.dto.Dtos.OperacionMfaRequest(CLAVE, recuperacion).toString(),
+                new com.incidesec.backend.seguridad.web.dto.Dtos.RevocarFactorRequest(CLAVE, recuperacion).toString(),
+                new MfaController.VerificarRequest(id, codigo).toString(),
+                new com.incidesec.backend.seguridad.mfa.FactorMfa(id, id, id, "TOTP", new byte[] { 1, 2, 3 }, "v1", "ACTIVO", null, null, null, null).toString(),
+                new SeguridadProperties.Mfa(SECRETO_JWT, SECRETO_JWT, 10, 5, 3, 30, "a@b.example").toString());
+        for (String t : textos) {
+            assertFalse(t.contains(secreto) || t.contains(codigo) || t.contains(recuperacion) || t.contains(CLAVE) || t.contains(SECRETO_JWT), t);
+        }
+    }
+
+    @Test
     void toStringDeLaConfiguracionOcultaSecretoYContrasenaDeBootstrap() {
         var base = PropsTest.props(SECRETO_JWT, 30, 15, 10, 1800);
         var props = new SeguridadProperties(new Jwt(SECRETO_JWT, SECRETO_JWT, 30), base.sesion(), base.cors(), base.login(), base.mfa(),

@@ -39,13 +39,13 @@ public final class Dtos {
     }
 
     /** Con segundo factor pendiente: mfaRequerido=true, desafioId informado y SIN accessToken. */
-    public record LoginResponse(String accessToken, String tokenType, long expiresIn, boolean mfaRequerido, UUID desafioId) {
+    public record LoginResponse(String accessToken, String tokenType, long expiresIn, boolean mfaRequerido, UUID desafioId, String metodoMfa) {
         public static LoginResponse completo(String token, long expiresIn) {
-            return new LoginResponse(token, "Bearer", expiresIn, false, null);
+            return new LoginResponse(token, "Bearer", expiresIn, false, null, null);
         }
 
-        public static LoginResponse requiereMfa(UUID desafioId) {
-            return new LoginResponse(null, null, 0, true, desafioId);
+        public static LoginResponse requiereMfa(UUID desafioId, String metodo) {
+            return new LoginResponse(null, null, 0, true, desafioId, metodo);
         }
 
         @Override
@@ -57,7 +57,7 @@ public final class Dtos {
     /** Con la contrasena vencida o el cambio obligatorio: cambioPasswordRequerido=true y permisos=[]. passwordVenceEn es null si no rota. */
     public record PerfilResponse(UUID usuarioId, UUID organizacionId, String organizacion, String correo,
             String nombre, List<String> roles, List<String> permisos, boolean cambioPasswordRequerido,
-            java.time.Instant passwordVenceEn) {
+            java.time.Instant passwordVenceEn, boolean mfaInscripcionRequerida) {
     }
 
     public record CambioPasswordRequest(
@@ -105,6 +105,69 @@ public final class Dtos {
     }
 
     public record MetodosMfaDisponibles(boolean totp, boolean correo) {
+    }
+
+    /** Codigo de segundo factor: 6 digitos (TOTP/correo) o codigo de recuperacion XXXXX-XXXXX (guion opcional). */
+    static final String CODIGO_MFA = "\\d{6}|[A-Za-z2-7]{5}-?[A-Za-z2-7]{5}";
+
+    /** Respuesta UNICA de la inscripcion TOTP: el secreto y la URI no se vuelven a mostrar. */
+    public record InscripcionTotpResponse(UUID factorId, String secreto, String otpauthUri) {
+        @Override
+        public String toString() {
+            return "InscripcionTotpResponse[factorId=" + factorId + ", secreto=***, otpauthUri=***]";
+        }
+    }
+
+    public record ConfirmarTotpRequest(@NotNull UUID factorId, @NotBlank @Pattern(regexp = "\\d{6}") String codigo) {
+        @Override
+        public String toString() {
+            return "ConfirmarTotpRequest[factorId=" + factorId + ", codigo=***]";
+        }
+    }
+
+    /** Se entregan UNA sola vez; en BD solo queda su hash. */
+    public record CodigosRecuperacionResponse(List<String> codigosRecuperacion) {
+        @Override
+        public String toString() {
+            return "CodigosRecuperacionResponse[codigosRecuperacion=***]";
+        }
+    }
+
+    public record InscripcionCorreoResponse(UUID factorId, UUID desafioId) {
+    }
+
+    public record ConfirmarCorreoRequest(@NotNull UUID desafioId, @NotBlank @Pattern(regexp = "\\d{6}") String codigo) {
+        @Override
+        public String toString() {
+            return "ConfirmarCorreoRequest[desafioId=" + desafioId + ", codigo=***]";
+        }
+    }
+
+    /** Reautenticacion por contrasena MAS un codigo TOTP o de recuperacion vigente. */
+    public record OperacionMfaRequest(@NotBlank @Size(max = 128) @Pattern(regexp = SIN_NUL) String passwordActual,
+            @NotBlank @Pattern(regexp = CODIGO_MFA) String codigo) {
+        @Override
+        public String toString() {
+            return "OperacionMfaRequest[passwordActual=***, codigo=***]";
+        }
+    }
+
+    /** codigo es obligatorio si el usuario tiene un TOTP activo (y el factor a revocar no es un pendiente). */
+    public record RevocarFactorRequest(@NotBlank @Size(max = 128) @Pattern(regexp = SIN_NUL) String passwordActual,
+            @Pattern(regexp = CODIGO_MFA) String codigo) {
+        @Override
+        public String toString() {
+            return "RevocarFactorRequest[passwordActual=***, codigo=***]";
+        }
+    }
+
+    public record FactorMfaResponse(UUID id, String tipo, String estado, java.time.Instant creadoAt, java.time.Instant confirmadoAt,
+            java.time.Instant ultimoUsoAt) {
+    }
+
+    /** Estado MFA del propio usuario, sin secretos. disponibles = del despliegue; permitidos = de la politica de la organizacion. */
+    public record MfaEstadoResponse(boolean mfaObligatorio, MetodosMfaDisponibles disponibles, MetodosMfaDisponibles permitidos,
+            List<FactorMfaResponse> factores, int codigosRecuperacionDisponibles) {
     }
 
     public record PoliticaAutenticacionResponse(boolean rotacionHabilitada, int rotacionIntervaloValor, String rotacionIntervaloUnidad,

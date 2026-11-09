@@ -12,7 +12,7 @@ import jakarta.persistence.Table;
 
 /**
  * Tabla configuracion_organizacion (1:1 con organizaciones). Solo se mapean las columnas que administra este modulo:
- * preferencias (JSONB, usado por el MFA: mfa_correo) y modelo_riesgo_predeterminado_id NO se mapean, por lo que Hibernate
+ * preferencias (JSONB; el MFA ya NO lo usa: ver factores_mfa y politicas_autenticacion) y modelo_riesgo_predeterminado_id NO se mapean, por lo que Hibernate
  * nunca las lee ni las escribe. updated_at lo mantiene el trigger de la BD. logo_ruta_privada nunca sale por la API.
  */
 @Entity

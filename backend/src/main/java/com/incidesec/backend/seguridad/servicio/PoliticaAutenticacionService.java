@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -20,6 +19,7 @@ import com.incidesec.backend.organizaciones.repositorio.ConfiguracionOrganizacio
 import com.incidesec.backend.seguridad.config.SeguridadProperties;
 import com.incidesec.backend.seguridad.entidad.PoliticaAutenticacion;
 import com.incidesec.backend.seguridad.entidad.Usuario;
+import com.incidesec.backend.seguridad.mfa.MfaDisponibilidad;
 import com.incidesec.backend.seguridad.repositorio.OrganizacionRepository;
 import com.incidesec.backend.seguridad.repositorio.PoliticaAutenticacionRepository;
 import com.incidesec.backend.seguridad.repositorio.UsuarioRepository;
@@ -52,14 +52,12 @@ public class PoliticaAutenticacionService {
     private final LimitadorLogin limitador;
     private final int maxIntentosReautenticacion;
     private final TransactionTemplate tx;
-    private final boolean totpDisponible;
-    private final boolean correoDisponible;
+    /** UNICA fuente de disponibilidad de metodos de segundo factor (la misma que usa MfaService). */
+    private final MfaDisponibilidad disponibilidad;
 
     public PoliticaAutenticacionService(PoliticaAutenticacionRepository politicas, ConfiguracionOrganizacionRepository configuraciones,
             UsuarioRepository usuarios, OrganizacionRepository organizaciones, PasswordEncoder encoder, AuditoriaService auditoria,
-            LimitadorLogin limitador, SeguridadProperties props, PlatformTransactionManager tm,
-            @Value("${incidesec.seguridad.mfa.totp-disponible:false}") boolean totpDisponible,
-            @Value("${incidesec.seguridad.mfa.correo-disponible:false}") boolean correoDisponible) {
+            LimitadorLogin limitador, SeguridadProperties props, PlatformTransactionManager tm, MfaDisponibilidad disponibilidad) {
         this.politicas = politicas;
         this.configuraciones = configuraciones;
         this.usuarios = usuarios;
@@ -69,8 +67,7 @@ public class PoliticaAutenticacionService {
         this.limitador = limitador;
         this.maxIntentosReautenticacion = props.login().maxIntentosCuenta();
         this.tx = new TransactionTemplate(tm);
-        this.totpDisponible = totpDisponible;
-        this.correoDisponible = correoDisponible;
+        this.disponibilidad = disponibilidad;
     }
 
     /** Politica vigente de la organizacion (la por defecto virtual si no hay fila). No inserta nada. */
@@ -195,10 +192,10 @@ public class PoliticaAutenticacionService {
 
     /** MFA obligatorio exige un metodo operativo; un metodo solo se permite si esta disponible en el despliegue. */
     private void validarMfa(ActualizarPoliticaRequest req) {
-        if (req.mfaObligatorio() && !totpDisponible && !correoDisponible) {
+        if (req.mfaObligatorio() && !disponibilidad.totp() && !disponibilidad.correo()) {
             throw new ApiException(HttpStatus.CONFLICT, "MFA_NO_DISPONIBLE", "El segundo factor aun no esta disponible en este despliegue.");
         }
-        if ((req.totpPermitido() && !totpDisponible) || (req.correoOtpPermitido() && !correoDisponible)) {
+        if ((req.totpPermitido() && !disponibilidad.totp()) || (req.correoOtpPermitido() && !disponibilidad.correo())) {
             throw new ApiException(HttpStatus.CONFLICT, "METODO_MFA_NO_DISPONIBLE", "El metodo de segundo factor indicado no esta disponible.");
         }
         if (req.mfaObligatorio() && !req.totpPermitido() && !req.correoOtpPermitido()) {
@@ -235,7 +232,7 @@ public class PoliticaAutenticacionService {
         return new PoliticaAutenticacionResponse(p.isRotacionHabilitada(), p.getRotacionIntervaloValor(), p.getRotacionIntervaloUnidad(),
                 p.getRotacionActivadaAt(), p.getLongitudMinima(), p.isExigirMayusculas(), p.isExigirMinusculas(), p.isExigirNumeros(),
                 p.isExigirSimbolos(), p.isBloquearReutilizacion(), p.getHistorialCantidad(), p.isMfaObligatorio(), p.isTotpPermitido(),
-                p.isCorreoOtpPermitido(), personalizada, new MetodosMfaDisponibles(totpDisponible, correoDisponible),
+                p.isCorreoOtpPermitido(), personalizada, new MetodosMfaDisponibles(disponibilidad.totp(), disponibilidad.correo()),
                 usuarios.contarActivos(org), usuarios.contarActivosSinFechaDeCambio(org), personalizada ? p.getUpdatedAt() : null);
     }
 }

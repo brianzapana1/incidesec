@@ -4,7 +4,6 @@ import java.time.Duration;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
@@ -16,7 +15,6 @@ import com.incidesec.backend.seguridad.config.SeguridadProperties;
  * SPRING_MAIL_USERNAME, SPRING_MAIL_PASSWORD). El codigo solo viaja en el cuerpo; no se registra en logs.
  */
 @Component
-@ConditionalOnProperty(prefix = "incidesec.mfa", name = "enabled", havingValue = "true")
 public class SmtpMfaMailer implements MfaMailer {
 
     private final JavaMailSender sender;
@@ -24,10 +22,8 @@ public class SmtpMfaMailer implements MfaMailer {
 
     @Autowired
     public SmtpMfaMailer(ObjectProvider<JavaMailSender> sender, SeguridadProperties props) {
+        // Sin SMTP configurado el bean existe igual (MfaDisponibilidad impide declarar disponible el correo sin remitente real).
         this.sender = sender.getIfAvailable();
-        if (this.sender == null) {
-            throw new IllegalStateException("MFA habilitado pero no hay SMTP configurado: defina SPRING_MAIL_HOST (y SPRING_MAIL_PORT).");
-        }
         this.remitente = props.mfa().remitente();
     }
 
@@ -39,12 +35,15 @@ public class SmtpMfaMailer implements MfaMailer {
 
     @Override
     public void enviar(String correoDestino, String codigo, Duration vigencia) {
+        if (sender == null) {
+            throw new MfaEnvioException("No hay servidor SMTP configurado", null);
+        }
         SimpleMailMessage m = new SimpleMailMessage();
         m.setFrom(remitente);
         m.setTo(correoDestino);
         m.setSubject("IncideSec: codigo de verificacion");
         m.setText("Su codigo de verificacion es: " + codigo + "\n\nVence en " + vigencia.toMinutes()
-                + " minutos y solo puede usarse una vez.\nSi usted no intento iniciar sesion, ignore este mensaje y avise al administrador.");
+                + " minutos y solo puede usarse una vez.\nSi usted no inicio esta operacion, ignore este mensaje y avise al administrador.");
         try {
             sender.send(m);
         } catch (RuntimeException e) {

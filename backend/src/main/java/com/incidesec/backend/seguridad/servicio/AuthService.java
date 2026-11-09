@@ -3,7 +3,6 @@ package com.incidesec.backend.seguridad.servicio;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -38,7 +37,7 @@ public class AuthService {
     private final EmisorSesion emisor;
     private final AuditoriaService auditoria;
     private final LimitadorLogin limitador;
-    private final Optional<MfaService> mfa;
+    private final MfaService mfa;
     private final SeguridadProperties.Login limites;
     private final PoliticaAutenticacionService politicas;
     /** Hash valido de una clave aleatoria: iguala el tiempo de respuesta cuando el usuario no existe. */
@@ -46,7 +45,7 @@ public class AuthService {
 
     public AuthService(OrganizacionRepository organizaciones, UsuarioRepository usuarios, SesionService sesiones,
             PasswordEncoder encoder, EmisorSesion emisor, AuditoriaService auditoria, LimitadorLogin limitador,
-            Optional<MfaService> mfa, SeguridadProperties props, PoliticaAutenticacionService politicas) {
+            MfaService mfa, SeguridadProperties props, PoliticaAutenticacionService politicas) {
         this.politicas = politicas;
         this.organizaciones = organizaciones;
         this.usuarios = usuarios;
@@ -114,10 +113,9 @@ public class AuthService {
         limitador.reiniciar(claveCuentaIp);
         limitador.reiniciar(claveCuenta);
         limitador.liberar(claveIpOrg);
-        if (mfa.isPresent() && mfa.get().requerido(org.getId())) {
-            return mfa.get().iniciar(org, usuario);
-        }
-        return emisor.emitir(org, usuario);
+        // Con un factor usable NO se emite sesion: solo un desafio. Si la politica exige MFA y no hay factor, la sesion que se
+        // emite queda restringida a inscribirlo (la autoridad la decide SesionJwtConverter en cada peticion).
+        return mfa.iniciarLogin(org, usuario).orElseGet(() -> emisor.emitir(org, usuario));
     }
 
     /**
@@ -148,10 +146,11 @@ public class AuthService {
     @Transactional(readOnly = true)
     public PerfilResponse perfil(UsuarioAutenticado p, List<String> permisos) {
         String nombreOrg = organizaciones.findByIdAndDeletedAtIsNull(p.organizacionId()).map(Organizacion::getNombre).orElse("");
-        var estado = usuarios.findByIdAndOrganizacionIdAndDeletedAtIsNull(p.usuarioId(), p.organizacionId())
-                .map(u -> politicas.estadoPassword(u, Instant.now()))
+        var usuario = usuarios.findByIdAndOrganizacionIdAndDeletedAtIsNull(p.usuarioId(), p.organizacionId());
+        var estado = usuario.map(u -> politicas.estadoPassword(u, Instant.now()))
                 .orElse(new PoliticaAutenticacionService.EstadoPassword(false, null));
+        boolean mfaPendiente = !estado.cambioRequerido() && usuario.map(mfa::inscripcionRequerida).orElse(false);
         return new PerfilResponse(p.usuarioId(), p.organizacionId(), nombreOrg, p.correo(), p.nombre(),
-                usuarios.rolesDe(p.organizacionId(), p.usuarioId()), permisos, estado.cambioRequerido(), estado.venceEn());
+                usuarios.rolesDe(p.organizacionId(), p.usuarioId()), permisos, estado.cambioRequerido(), estado.venceEn(), mfaPendiente);
     }
 }

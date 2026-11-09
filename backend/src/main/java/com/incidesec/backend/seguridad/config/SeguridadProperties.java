@@ -45,13 +45,17 @@ public record SeguridadProperties(
             @DefaultValue("30") int maxIntentosCuentaGlobal, @DefaultValue("100") int maxAuditoriaFallos) {
     }
 
-    /** Segundo factor por correo. Apagado por defecto: requiere la tabla desafios_verificacion (migracion aprobada). */
-    public record Mfa(@DefaultValue("false") boolean enabled, String secret, @DefaultValue("10") long ttlMinutos,
+    /**
+     * Segundo factor. secret: Base64 de >= 32 bytes (HMAC de codigos de correo y de recuperacion). totpKey: Base64 de
+     * EXACTAMENTE 32 bytes (AES-256-GCM del secreto TOTP), distinta de las demas claves. Ambas solo por variable de entorno.
+     * La disponibilidad por despliegue (incidesec.seguridad.mfa.*-disponible) la resuelve MfaDisponibilidad.
+     */
+    public record Mfa(String secret, String totpKey, @DefaultValue("10") long ttlMinutos,
             @DefaultValue("5") int maxIntentos, @DefaultValue("3") int maxReenvios,
             @DefaultValue("30") long intervaloReenvioSegundos, @DefaultValue("noreply@incidesec.local") String remitente) {
         @Override
         public String toString() {
-            return "Mfa[enabled=" + enabled + ", secret=***, ttlMinutos=" + ttlMinutos + "]";
+            return "Mfa[secret=***, totpKey=***, ttlMinutos=" + ttlMinutos + "]";
         }
     }
 

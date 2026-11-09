@@ -39,7 +39,8 @@ class SesionJwtConverterTest {
     OrganizacionRepository organizaciones = mock(OrganizacionRepository.class);
     SesionService sesionService = mock(SesionService.class);
     PoliticaAutenticacionService politicas = mock(PoliticaAutenticacionService.class);
-    SesionJwtConverter conv = new SesionJwtConverter(sesiones, usuarios, organizaciones, sesionService, politicas);
+    com.incidesec.backend.seguridad.mfa.MfaService mfa = mock(com.incidesec.backend.seguridad.mfa.MfaService.class);
+    SesionJwtConverter conv = new SesionJwtConverter(sesiones, usuarios, organizaciones, sesionService, politicas, mfa);
 
     UUID orgId = UUID.randomUUID(), usuarioId = UUID.randomUUID(), sesionId = UUID.randomUUID();
     Usuario usuario;

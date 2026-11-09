@@ -53,9 +53,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         // /me, /logout y /password no exigen PERM_; el resto rechaza la sesion con la clave pendiente (403).
                         .requestMatchers("/api/auth/me", "/api/auth/logout", "/api/auth/password").authenticated()
-                        .anyRequest().access((auth, ctx) -> new AuthorizationDecision(auth.get() instanceof SesionAuthentication s
-                                && s.isAuthenticated() && s.getAuthorities().stream()
-                                        .noneMatch(x -> SesionJwtConverter.CAMBIO_PASSWORD_PENDIENTE.equals(x.getAuthority())))))
+                        // Inscripcion de MFA y su estado: tambien para la sesion restringida por MFA obligatorio, NO para la de
+                        // contrasena pendiente. Regenerar codigos y revocar factores caen en anyRequest (solo sesion normal).
+                        .requestMatchers("/api/auth/mfa/totp/**", "/api/auth/mfa/correo/**", "/api/auth/mfa/factores")
+                        .access((auth, ctx) -> decision(auth.get(), SesionJwtConverter.CAMBIO_PASSWORD_PENDIENTE))
+                        .anyRequest().access((auth, ctx) -> decision(auth.get(), SesionJwtConverter.CAMBIO_PASSWORD_PENDIENTE,
+                                SesionJwtConverter.MFA_INSCRIPCION_PENDIENTE)))
                 .exceptionHandling(e -> e.authenticationEntryPoint(noAutenticado).accessDeniedHandler(denegado))
                 .oauth2ResourceServer(o -> o
                         .bearerTokenResolver(resolvedorSinRutasPublicas())
@@ -63,6 +66,12 @@ public class SecurityConfig {
                         .authenticationEntryPoint(noAutenticado)
                         .accessDeniedHandler(denegado));
         return http.build();
+    }
+
+    /** Autenticado con sesion de la aplicacion y SIN ninguna de las autoridades restringidas indicadas. */
+    private static AuthorizationDecision decision(org.springframework.security.core.Authentication auth, String... restringidas) {
+        return new AuthorizationDecision(auth instanceof SesionAuthentication s && s.isAuthenticated()
+                && s.getAuthorities().stream().noneMatch(x -> List.of(restringidas).contains(x.getAuthority())));
     }
 
     /** En las rutas publicas se ignora Authorization: un token caducado o revocado no debe impedir iniciar sesion de nuevo. */

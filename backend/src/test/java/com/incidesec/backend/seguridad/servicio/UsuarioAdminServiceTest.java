@@ -39,7 +39,8 @@ class UsuarioAdminServiceTest {
     AuditoriaService auditoria = mock(AuditoriaService.class);
     OrganizacionRepository organizaciones = mock(OrganizacionRepository.class);
     PoliticaAutenticacionService politicas = mock(PoliticaAutenticacionService.class);
-    UsuarioAdminService servicio = new UsuarioAdminService(usuarios, roles, sesiones, organizaciones, encoder, auditoria, politicas);
+    UsuarioAdminService servicio = new UsuarioAdminService(usuarios, roles, sesiones, organizaciones, encoder, auditoria, politicas,
+            mock(com.incidesec.backend.seguridad.mfa.FactorMfaRepositorio.class), mock(com.incidesec.backend.seguridad.mfa.DesafioRepositorio.class));
 
     UUID orgId = UUID.randomUUID();
     UsuarioAutenticado actor = new UsuarioAutenticado(UUID.randomUUID(), orgId, UUID.randomUUID(), "admin@x.example", "Admin");
