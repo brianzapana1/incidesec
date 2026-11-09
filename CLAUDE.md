@@ -28,7 +28,7 @@ seguridad para MYPES y PYMES bolivianas.
 ## Frontend (`frontend/`)
 - Comandos: `pnpm dev` (proxy `/api` -> `localhost:8080`), `pnpm exec tsc -b`, `pnpm lint`, `pnpm test`, `pnpm build`. TypeScript se mantiene en 6.0 (typescript-eslint no soporta 7).
 - Arquitectura por funcionalidad (`src/app`, `features/<x>/{api,components,hooks,pages,schemas}`, `shared`, `i18n`, `styles`). HTTP solo en `api/` y `shared/api/http.ts`; sin `fetch` en componentes; no inventar endpoints; el riesgo oficial lo calcula el backend.
-- Token Bearer solo en memoria; en `localStorage`/`sessionStorage` solo preferencias NO sensibles de interfaz (idioma, tema claro/oscuro, barra lateral expandida/contraída); prohibido guardar JWT, contraseñas, secretos o datos privados.
+- La sesión viaja en una cookie HttpOnly (sesión opaca; el frontend nunca ve el token) con `credentials: 'include'` y la cabecera `X-XSRF-TOKEN` en peticiones no seguras; en `localStorage`/`sessionStorage` solo preferencias NO sensibles de interfaz (idioma, tema claro/oscuro, barra lateral expandida/contraída); prohibido guardar tokens, contraseñas, secretos, códigos MFA o datos privados.
 - Ningún texto visible fuera de `src/i18n/locales` (`es.ts` base, `en.ts` tipado por él); cambiar de idioma o tema nunca recarga. Colores solo por tokens (`styles/tokens.css`).
 - Los modelos de riesgo no aprobados no se presentan como aprobados en la interfaz.
 
