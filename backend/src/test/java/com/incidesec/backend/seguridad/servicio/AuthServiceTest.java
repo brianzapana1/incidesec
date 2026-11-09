@@ -113,7 +113,7 @@ class AuthServiceTest {
         ArgumentCaptor<List<Cupo>> cupos = ArgumentCaptor.forClass(List.class);
         verify(limitador).reservarTodos(cupos.capture());
         assertEquals(3, cupos.getValue().size());
-        assertEquals(20, cupos.getValue().get(0).maximo()); // IP + organizacion
+        assertEquals(100, cupos.getValue().get(0).maximo()); // IP + organizacion
         assertEquals(5, cupos.getValue().get(1).maximo());  // cuenta + IP
         assertEquals(30, cupos.getValue().get(2).maximo()); // cuenta global
     }
@@ -126,6 +126,26 @@ class AuthServiceTest {
         ArgumentCaptor<List<Cupo>> cupos = ArgumentCaptor.forClass(List.class);
         verify(limitador, times(2)).reservarTodos(cupos.capture());
         assertEquals(cupos.getAllValues().get(0), cupos.getAllValues().get(1));
+    }
+
+    @Test
+    void unaIpCompartidaConVeinteFallosDeOtrasCuentasNoImpideEntrarAOtraCuentaConClaveCorrecta() {
+        // Limitador REAL con los topes por defecto (5 por cuenta+IP, 100 por IP, 30 por cuenta): 4 cuentas x 5 fallos = 20 desde la misma IP.
+        var real = new LimitadorLogin(PropsTest.props());
+        AuthService s = new AuthService(organizaciones, usuarios, sesiones, encoder, emisor, auditoria, real, mfa, PropsTest.props(), politicas);
+        String ip = "10.9.9.9";
+        for (int c = 0; c < 4; c++) {
+            String correo = "otro" + c + "@empresa.example";
+            when(usuarios.buscarPorCorreo(orgId, correo)).thenReturn(Optional.empty());
+            for (int i = 0; i < 5; i++) {
+                ApiException e = assertThrows(ApiException.class, () -> s.login(req(correo, "mala"), ip));
+                assertEquals(HttpStatus.UNAUTHORIZED, e.getEstado());
+            }
+            // el tope por cuenta+IP sigue bloqueando a esa cuenta
+            assertEquals(HttpStatus.TOO_MANY_REQUESTS, assertThrows(ApiException.class, () -> s.login(req(correo, "mala"), ip)).getEstado());
+        }
+        ResultadoLogin ok = s.login(req("ana@empresa.example", "clave-ok"), ip);
+        assertEquals("tok-opaco", ok.token());
     }
 
     @Test

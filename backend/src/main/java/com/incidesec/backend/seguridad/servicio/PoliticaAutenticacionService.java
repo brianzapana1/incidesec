@@ -19,6 +19,8 @@ import com.incidesec.backend.organizaciones.repositorio.ConfiguracionOrganizacio
 import com.incidesec.backend.seguridad.config.SeguridadProperties;
 import com.incidesec.backend.seguridad.entidad.PoliticaAutenticacion;
 import com.incidesec.backend.seguridad.entidad.Usuario;
+import com.incidesec.backend.seguridad.mfa.FactorMfa;
+import com.incidesec.backend.seguridad.mfa.FactorMfaRepositorio;
 import com.incidesec.backend.seguridad.mfa.MfaDisponibilidad;
 import com.incidesec.backend.seguridad.repositorio.OrganizacionRepository;
 import com.incidesec.backend.seguridad.repositorio.PoliticaAutenticacionRepository;
@@ -54,10 +56,13 @@ public class PoliticaAutenticacionService {
     private final TransactionTemplate tx;
     /** UNICA fuente de disponibilidad de metodos de segundo factor (la misma que usa MfaService). */
     private final MfaDisponibilidad disponibilidad;
+    private final FactorMfaRepositorio factores;
 
     public PoliticaAutenticacionService(PoliticaAutenticacionRepository politicas, ConfiguracionOrganizacionRepository configuraciones,
             UsuarioRepository usuarios, OrganizacionRepository organizaciones, PasswordEncoder encoder, AuditoriaService auditoria,
-            LimitadorLogin limitador, SeguridadProperties props, PlatformTransactionManager tm, MfaDisponibilidad disponibilidad) {
+            LimitadorLogin limitador, SeguridadProperties props, PlatformTransactionManager tm, MfaDisponibilidad disponibilidad,
+            FactorMfaRepositorio factores) {
+        this.factores = factores;
         this.politicas = politicas;
         this.configuraciones = configuraciones;
         this.usuarios = usuarios;
@@ -122,6 +127,12 @@ public class PoliticaAutenticacionService {
         Optional<PoliticaAutenticacion> fila = politicas.findById(org);
         boolean nueva = fila.isEmpty();
         PoliticaAutenticacion p = fila.orElseGet(() -> new PoliticaAutenticacion(org));
+        // No se retira un metodo mientras existan factores ACTIVO de ese tipo en la organizacion (el mensaje no lista usuarios).
+        if ((p.isTotpPermitido() && !req.totpPermitido() && factores.contarActivosPorTipo(org, FactorMfa.TOTP) > 0)
+                || (p.isCorreoOtpPermitido() && !req.correoOtpPermitido() && factores.contarActivosPorTipo(org, FactorMfa.CORREO) > 0)) {
+            throw new ApiException(HttpStatus.CONFLICT, "METODO_MFA_EN_USO",
+                    "No se puede retirar un metodo de segundo factor que la organizacion tiene en uso.");
+        }
         Instant ahora = Instant.now();
 
         List<String> agregados = new ArrayList<>();

@@ -33,6 +33,7 @@ class SesionConcurrenciaIT extends IntegracionBase {
 
     @Autowired EmisorSesion emisor;
     @Autowired PlatformTransactionManager tm;
+    @Autowired com.incidesec.backend.seguridad.repositorio.SesionRepository repoSesiones;
 
     private int sesiones(UUID usuario) {
         return jdbc.queryForObject("SELECT count(*) FROM sesiones WHERE usuario_id = ?", Integer.class, usuario);
@@ -40,6 +41,22 @@ class SesionConcurrenciaIT extends IntegracionBase {
 
     private Organizacion org(UUID id) {
         return organizaciones.findByIdAndDeletedAtIsNull(id).orElseThrow();
+    }
+
+    @Test
+    void rotarEsCompareAndSetSobreElHashAnterior_laSegundaRotacionConElMismoHashNoActualiza() throws Exception {
+        UsuarioPrueba u = crearUsuario(crearOrg());
+        String viejo = com.incidesec.backend.seguridad.servicio.TokenService.hash(token(u));
+        UUID id = jdbc.queryForObject("SELECT id FROM sesiones WHERE token_hash = ?", UUID.class, viejo);
+        String h1 = com.incidesec.backend.seguridad.servicio.TokenService.hash(com.incidesec.backend.seguridad.servicio.TokenService.generar());
+        String h2 = com.incidesec.backend.seguridad.servicio.TokenService.hash(com.incidesec.backend.seguridad.servicio.TokenService.generar());
+        assertEquals(1, transaccion(() -> repoSesiones.rotar(id, u.orgId(), viejo, h1)));
+        assertEquals(0, transaccion(() -> repoSesiones.rotar(id, u.orgId(), viejo, h2)), "la peticion paralela ya roto: no se pisa");
+        assertEquals(h1, jdbc.queryForObject("SELECT token_hash FROM sesiones WHERE id = ?", String.class, id));
+    }
+
+    private <T> T transaccion(java.util.function.Supplier<T> s) {
+        return new TransactionTemplate(tm).execute(st -> s.get());
     }
 
     @Test

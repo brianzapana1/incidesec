@@ -87,6 +87,7 @@ class MfaFuncionalIT extends IntegracionBase {
     @Autowired DesafioRepositorio desafios;
     @Autowired FactorMfaRepositorio factores;
     @Autowired MfaCripto cripto;
+    @Autowired org.springframework.transaction.PlatformTransactionManager tm;
 
     @BeforeEach
     void limpiarBuzon() throws Exception {
@@ -685,6 +686,89 @@ class MfaFuncionalIT extends IntegracionBase {
         assertFalse(desafios.reemplazarCodigo(b, "h", ahora.plus(vig), ahora.plusSeconds(1), ahora, vig));
         desafios.invalidarTodos(org.id(), u.id(), ahora);
         assertNotNull(desafios.buscar(b).orElseThrow().invalidadoAt());
+    }
+
+    @Test
+    void dosRegeneracionesSimultaneasDeCodigosDejanExactamenteUnJuegoVigente() throws Exception {
+        OrgPrueba org = crearOrg();
+        UsuarioPrueba u = crearUsuario(org);
+        UUID factor = UUID.randomUUID();
+        Instant ahora = Instant.now();
+        factores.crearPendiente(factor, org.id(), u.id(), "CORREO", null, ahora);
+        assertTrue(factores.activar(org.id(), u.id(), factor, ahora));
+        var tx = new org.springframework.transaction.support.TransactionTemplate(tm);
+        CountDownLatch t1DentroDelBloqueo = new CountDownLatch(1);
+        CountDownLatch t2Termino = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> f1 = pool.submit(() -> tx.executeWithoutResult(s -> {
+                factores.reemplazarCodigos(org.id(), u.id(), factor, List.of("a1", "a2", "a3"), ahora);
+                t1DentroDelBloqueo.countDown();
+                // T1 retiene su transaccion hasta que T2 haya terminado (sin bloqueo de fila) o este esperando el bloqueo en PostgreSQL.
+                long limite = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+                while (t2Termino.getCount() > 0 && System.nanoTime() < limite && jdbc.queryForObject(
+                        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'", Integer.class) == 0) {
+                    Thread.onSpinWait();
+                }
+            }));
+            Future<?> f2 = pool.submit(() -> {
+                try {
+                    t1DentroDelBloqueo.await();
+                    tx.executeWithoutResult(s -> factores.reemplazarCodigos(org.id(), u.id(), factor, List.of("b1", "b2", "b3"), ahora));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    t2Termino.countDown();
+                }
+            });
+            f1.get();
+            f2.get();
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(3, factores.contarCodigosDisponibles(org.id(), u.id()), "exactamente un juego vigente");
+        assertEquals(3, jdbc.queryForObject("SELECT count(*) FROM codigos_recuperacion_mfa WHERE usuario_id = ? AND revocado_at IS NULL AND usado_at IS NULL "
+                + "AND codigo_hash LIKE 'b%'", Integer.class, u.id()), "el vigente es el del ultimo en entrar");
+    }
+
+    private ResultActions ponerPolitica(String token, UsuarioPrueba u, boolean totp) throws Exception {
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("rotacionHabilitada", false);
+        m.put("rotacionIntervaloValor", 90);
+        m.put("rotacionIntervaloUnidad", "DIAS");
+        m.put("longitudMinima", 15);
+        m.put("exigirMayusculas", false);
+        m.put("exigirMinusculas", false);
+        m.put("exigirNumeros", false);
+        m.put("exigirSimbolos", false);
+        m.put("bloquearReutilizacion", false);
+        m.put("historialCantidad", 3);
+        m.put("mfaObligatorio", false);
+        m.put("totpPermitido", totp);
+        m.put("correoOtpPermitido", false);
+        m.put("passwordActual", u.password());
+        return mvc.perform(MockMvcRequestBuilders.put("/api/seguridad/politica").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(m)));
+    }
+
+    @Test
+    void noSePuedeRetirarUnMetodoConFactoresActivosPeroSiSinFactores() throws Exception {
+        OrgPrueba org = crearOrg();
+        politica(org, false, true, false);
+        UsuarioPrueba op = usuario(org, "OPER", Permisos.SEGURIDAD_CONFIGURAR);
+        UsuarioPrueba objetivo = usuario(org, "OBJ");
+        activarTotp(objetivo, token(objetivo));
+
+        ponerPolitica(token(op), op, false).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("METODO_MFA_EN_USO"));
+        assertTrue(jdbc.queryForObject("SELECT totp_permitido FROM politicas_autenticacion WHERE organizacion_id = ?", Boolean.class, org.id()),
+                "la politica no cambia");
+
+        // Otra organizacion sin factores activos: retirar el metodo si se permite (los factores de la primera no la afectan).
+        OrgPrueba libre = crearOrg();
+        politica(libre, false, true, false);
+        UsuarioPrueba opLibre = usuario(libre, "OPER", Permisos.SEGURIDAD_CONFIGURAR);
+        ponerPolitica(token(opLibre), opLibre, false).andExpect(status().isOk());
+        assertFalse(jdbc.queryForObject("SELECT totp_permitido FROM politicas_autenticacion WHERE organizacion_id = ?", Boolean.class, libre.id()));
     }
 
     @Test

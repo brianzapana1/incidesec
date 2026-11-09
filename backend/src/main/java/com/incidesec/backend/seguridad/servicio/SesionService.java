@@ -54,7 +54,7 @@ public class SesionService {
         Sesion s = sesiones.findById(sesionId).filter(x -> x.getOrganizacionId().equals(organizacionId) && x.estaActiva(ahora)).orElse(null);
         if (s == null) return java.util.Optional.empty();
         String nuevo = TokenService.generar();
-        if (sesiones.rotar(sesionId, organizacionId, TokenService.hash(nuevo)) == 0) return java.util.Optional.empty();
+        if (sesiones.rotar(sesionId, organizacionId, s.getTokenHash(), TokenService.hash(nuevo)) == 0) return java.util.Optional.empty();
         long vida = Math.max(0, Duration.between(ahora, techoAbsoluto(s.getCreadaAt())).toSeconds());
         return java.util.Optional.of(new TokenRotado(nuevo, vida));
     }

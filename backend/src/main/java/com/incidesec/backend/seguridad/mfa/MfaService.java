@@ -50,7 +50,6 @@ import com.incidesec.backend.seguridad.web.dto.Dtos.MfaEstadoResponse;
 public class MfaService {
 
     private static final Logger log = LoggerFactory.getLogger(MfaService.class);
-    private static final int MAX_VERIFICACIONES_POR_IP = 30;
     private static final int MAX_DESAFIOS_POR_VENTANA = 5;
     /** Verificaciones por USUARIO y ventana: no se reinicia por login ni por desafio nuevo, solo tras verificar bien. */
     private static final int MAX_VERIFICACIONES_POR_USUARIO = 10;
@@ -72,6 +71,7 @@ public class MfaService {
     private final TransactionTemplate tx;
     private final Duration vigencia;
     private final int maxIntentos;
+    private final int maxVerificacionesIp;
     private final int maxReenvios;
     private final Duration intervaloReenvio;
 
@@ -94,6 +94,7 @@ public class MfaService {
         this.tx = new TransactionTemplate(tm);
         this.vigencia = Duration.ofMinutes(props.mfa().ttlMinutos());
         this.maxIntentos = props.mfa().maxIntentos();
+        this.maxVerificacionesIp = props.mfa().maxVerificacionesIp();
         this.maxReenvios = props.mfa().maxReenvios();
         this.intervaloReenvio = Duration.ofSeconds(props.mfa().intervaloReenvioSegundos());
     }
@@ -166,7 +167,7 @@ public class MfaService {
 
     public ResultadoLogin verificar(UUID desafioId, String codigo, String ip) {
         if (!disp.alguno()) throw noDisponible();
-        if (limitador.reservar("mfa:" + ip, MAX_VERIFICACIONES_POR_IP) > 0) {
+        if (limitador.reservar("mfa:" + ip, maxVerificacionesIp) > 0) {
             throw demasiados();
         }
         Instant ahora = Instant.now();
@@ -250,7 +251,7 @@ public class MfaService {
     /** Responde igual (429) exista o no el desafio, para no permitir su enumeracion. Solo para factores CORREO. */
     public void reenviar(UUID desafioId, String ip) {
         if (!disp.correo()) throw noDisponible();
-        if (limitador.reservar("mfa:" + ip, MAX_VERIFICACIONES_POR_IP) > 0) {
+        if (limitador.reservar("mfa:" + ip, maxVerificacionesIp) > 0) {
             throw demasiados();
         }
         Instant ahora = Instant.now();

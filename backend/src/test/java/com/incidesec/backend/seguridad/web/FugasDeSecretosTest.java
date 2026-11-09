@@ -44,7 +44,7 @@ class FugasDeSecretosTest {
                 new com.incidesec.backend.seguridad.web.dto.Dtos.RevocarFactorRequest(CLAVE, recuperacion).toString(),
                 new MfaController.VerificarRequest(id, codigo).toString(),
                 new com.incidesec.backend.seguridad.mfa.FactorMfa(id, id, id, "TOTP", new byte[] { 1, 2, 3 }, "v1", "ACTIVO", null, null, null, null).toString(),
-                new SeguridadProperties.Mfa(SECRETO_JWT, SECRETO_JWT, 10, 5, 3, 30, "a@b.example").toString());
+                new SeguridadProperties.Mfa(SECRETO_JWT, SECRETO_JWT, 10, 5, 3, 30, "a@b.example", 100).toString());
         for (String t : textos) {
             assertFalse(t.contains(secreto) || t.contains(codigo) || t.contains(recuperacion) || t.contains(CLAVE) || t.contains(SECRETO_JWT), t);
         }

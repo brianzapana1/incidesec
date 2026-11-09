@@ -73,6 +73,25 @@ class SesionCookiesTest {
     }
 
     @Test
+    void conSecureElNombreDebeLlevarElPrefijoHost() {
+        var e = assertThrows(IllegalStateException.class, () -> SesionCookies.validar(p(true, "incidesec_sid", false, false, LOCAL), false));
+        assertTrue(e.getMessage().contains("__Host-"), e.getMessage());
+        assertEquals("__Host-otra", SesionCookies.validar(p(true, "__Host-otra", false, false, LOCAL), false));
+    }
+
+    @Test
+    void inactividadOTtlNoPositivosImpidenElArranque() {
+        for (long v : new long[] { 0, -5 }) {
+            var inactividad = new Sesion(v, false, 30, 480, false, false, new Cookie(true, null));
+            var e1 = assertThrows(IllegalStateException.class, () -> SesionCookies.validar(PropsTest.props(inactividad, LOCAL), false));
+            assertTrue(e1.getMessage().contains("inactividad-segundos"), e1.getMessage());
+            var ttl = new Sesion(1800, false, 30, v, false, false, new Cookie(true, null));
+            var e2 = assertThrows(IllegalStateException.class, () -> SesionCookies.validar(PropsTest.props(ttl, LOCAL), false));
+            assertTrue(e2.getMessage().contains("ttl-minutos"), e2.getMessage());
+        }
+    }
+
+    @Test
     void bearerSoloConElPerfilTest() {
         assertThrows(IllegalStateException.class, () -> SesionCookies.validar(p(true, null, false, true, LOCAL), false));
         assertEquals("__Host-incidesec_sid", SesionCookies.validar(p(true, null, false, true, LOCAL), true));

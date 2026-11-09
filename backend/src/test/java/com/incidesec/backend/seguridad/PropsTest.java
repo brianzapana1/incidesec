@@ -35,8 +35,8 @@ public final class PropsTest {
     }
 
     private static SeguridadProperties props(Sesion sesion, List<String> origenes, long ventanaMinutos, int maxClaves) {
-        return new SeguridadProperties(sesion, new Cors(origenes), new Login(5, 20, ventanaMinutos, maxClaves, 30, 100),
-                new Mfa("c2VjcmV0by1tZmEtZGUtcHJ1ZWJhcy1zaW4tdXNvLXJlYWw=", null, 10, 5, 3, 0, "noreply@test.local"),
+        return new SeguridadProperties(sesion, new Cors(origenes), new Login(5, 100, ventanaMinutos, maxClaves, 30, 100),
+                new Mfa("c2VjcmV0by1tZmEtZGUtcHJ1ZWJhcy1zaW4tdXNvLXJlYWw=", null, 10, 5, 3, 0, "noreply@test.local", 100),
                 new Bootstrap(false, null, null, null, null, null, null), 4);
     }
 }

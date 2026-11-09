@@ -36,7 +36,7 @@ class MfaDisponibilidadTest {
 
     private static SeguridadProperties props(String secreto, String totpKey) {
         return new SeguridadProperties(new Sesion(1800, false, 30, 480, false, false, new Cookie(true, null)), new Cors(List.of()),
-                new Login(5, 20, 15, 10000, 30, 100), new Mfa(secreto, totpKey, 10, 5, 3, 30, "n@x.test"),
+                new Login(5, 100, 15, 10000, 30, 100), new Mfa(secreto, totpKey, 10, 5, 3, 30, "n@x.test", 100),
                 new Bootstrap(false, null, null, null, null, null, null), 4);
     }
 

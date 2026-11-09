@@ -18,10 +18,10 @@ public interface SesionRepository extends JpaRepository<Sesion, UUID> {
 
     Optional<Sesion> findByTokenHash(String tokenHash);
 
-    /** Rotacion atomica del identificador: el hash anterior deja de existir en la misma sentencia. */
+    /** Rotacion atomica compare-and-set: solo si el hash vigente sigue siendo el anterior (0 filas = otra peticion ya roto). */
     @Modifying
-    @Query("update Sesion s set s.tokenHash = :nuevo where s.id = :id and s.organizacionId = :org and s.revocadaAt is null")
-    int rotar(@Param("id") UUID id, @Param("org") UUID organizacionId, @Param("nuevo") String nuevoHash);
+    @Query("update Sesion s set s.tokenHash = :nuevo where s.id = :id and s.organizacionId = :org and s.revocadaAt is null and s.tokenHash = :anterior")
+    int rotar(@Param("id") UUID id, @Param("org") UUID organizacionId, @Param("anterior") String hashAnterior, @Param("nuevo") String nuevoHash);
 
     @Modifying
     @Query("update Sesion s set s.revocadaAt = :ahora where s.id = :id and s.organizacionId = :org and s.revocadaAt is null")

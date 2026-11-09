@@ -38,9 +38,15 @@ public record SeguridadProperties(
      * (tope contra ataques distribuidos). maxIntentosIp: fallos por (IP + organizacion).
      * maxAuditoriaFallos: filas LOGIN_FALLIDO por organizacion y ventana (el exceso se agrega en un solo evento).
      */
-    public record Login(@DefaultValue("5") int maxIntentosCuenta, @DefaultValue("20") int maxIntentosIp,
+    public record Login(@DefaultValue("5") int maxIntentosCuenta, @DefaultValue("100") int maxIntentosIp,
             @DefaultValue("15") long ventanaMinutos, @DefaultValue("10000") int maxClaves,
             @DefaultValue("30") int maxIntentosCuentaGlobal, @DefaultValue("100") int maxAuditoriaFallos) {
+        /** maxIntentosIp es un tope de ROCIADO masivo: tras un NAT o proxy muchos usuarios legitimos comparten IP. */
+        public Login {
+            if (maxIntentosCuenta < 1 || maxIntentosIp < 1 || maxIntentosCuentaGlobal < 1) {
+                throw new IllegalStateException("incidesec.login.max-intentos-* debe ser al menos 1.");
+            }
+        }
     }
 
     /**
@@ -50,7 +56,8 @@ public record SeguridadProperties(
      */
     public record Mfa(String secret, String totpKey, @DefaultValue("10") long ttlMinutos,
             @DefaultValue("5") int maxIntentos, @DefaultValue("3") int maxReenvios,
-            @DefaultValue("30") long intervaloReenvioSegundos, @DefaultValue("noreply@incidesec.local") String remitente) {
+            @DefaultValue("30") long intervaloReenvioSegundos, @DefaultValue("noreply@incidesec.local") String remitente,
+            @DefaultValue("100") int maxVerificacionesIp) {
         @Override
         public String toString() {
             return "Mfa[secret=***, totpKey=***, ttlMinutos=" + ttlMinutos + "]";

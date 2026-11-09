@@ -59,6 +59,12 @@ public class SesionCookies {
         if (s.ttlMinutos() <= 0) {
             throw new IllegalStateException("incidesec.sesion.ttl-minutos debe ser mayor que 0.");
         }
+        if (s.inactividadSegundos() <= 0) {
+            throw new IllegalStateException("incidesec.sesion.inactividad-segundos debe ser mayor que 0.");
+        }
+        if (secure && !n.startsWith("__Host-")) {
+            throw new IllegalStateException("Con incidesec.sesion.cookie.secure=true el nombre de la cookie debe empezar por __Host-.");
+        }
         if (!secure && !s.modoLocal()) {
             throw new IllegalStateException(
                     "incidesec.sesion.cookie.secure=false solo se permite con incidesec.sesion.modo-local=true (desarrollo en http://localhost).");

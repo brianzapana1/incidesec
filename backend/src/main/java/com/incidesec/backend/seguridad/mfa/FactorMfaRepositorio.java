@@ -91,8 +91,12 @@ public class FactorMfaRepositorio {
 
     // ---- codigos de recuperacion ----
 
-    /** Revoca los codigos vigentes del usuario y guarda los nuevos (solo hashes). Llamar dentro de una transaccion. */
+    /**
+     * Revoca los codigos vigentes del usuario y guarda los nuevos (solo hashes). Llamar dentro de una transaccion: el bloqueo de la
+     * fila del factor (FOR UPDATE) serializa dos regeneraciones simultaneas, de modo que queda exactamente UN juego vigente.
+     */
     public void reemplazarCodigos(UUID org, UUID usuario, UUID factorId, List<String> hashes, Instant ahora) {
+        jdbc.query("SELECT id FROM factores_mfa WHERE organizacion_id = ? AND usuario_id = ? AND id = ? FOR UPDATE", (rs, n) -> 1, org, usuario, factorId);
         revocarCodigos(org, usuario, ahora);
         for (String h : hashes) {
             jdbc.update("INSERT INTO codigos_recuperacion_mfa (organizacion_id, usuario_id, factor_id, codigo_hash, creado_at) VALUES (?, ?, ?, ?, ?)",
@@ -109,6 +113,11 @@ public class FactorMfaRepositorio {
     public boolean consumirCodigo(UUID org, UUID usuario, String hash, Instant ahora) {
         return jdbc.update("UPDATE codigos_recuperacion_mfa SET usado_at = ? WHERE organizacion_id = ? AND usuario_id = ? "
                 + "AND codigo_hash = ? AND usado_at IS NULL AND revocado_at IS NULL", ts(ahora), org, usuario, hash) == 1;
+    }
+
+    /** Factores ACTIVO de un tipo en toda la organizacion (solo conteo, aislado por organizacion). */
+    public int contarActivosPorTipo(UUID org, String tipo) {
+        return jdbc.queryForObject("SELECT count(*) FROM factores_mfa WHERE organizacion_id = ? AND tipo = ? AND estado = 'ACTIVO'", Integer.class, org, tipo);
     }
 
     public int contarCodigosDisponibles(UUID org, UUID usuario) {
