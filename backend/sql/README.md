@@ -10,6 +10,7 @@ El esquema vigente sigue siendo el de `docs/IncideSec_Esquema_Completo_34_Tablas
 | `privilegios_minimos_aplicacion.sql` | Trigger contra `TRUNCATE` de la auditoría y rol de aplicación con privilegios mínimos. | Preparado, **no aplicado** |
 
 | `organizacion/O01_permiso_organizacion_configurar_PROPUESTO.sql` | Inserta el permiso `ORGANIZACION_CONFIGURAR` en el catálogo (idempotente), verifica en solo lectura los ADMIN sin el permiso y deja **comentada** la concesión a un ADMIN de una organización concreta. Salvaguarda: aborta si la base no es `Incidesec_test`. Sin cambios de esquema | Preparado, **no ejecutado**; requiere aprobación y respaldo |
+| `organizacion/O02_conceder_permisos_admin_laboratorio_PROPUESTO.sql` | Concede `RIESGOS_LEER`, `RIESGOS_EVALUAR` y `ORGANIZACION_CONFIGURAR` solo al rol ADMIN de `lab-brian-a.example` y `lab-brian-b.example` (idempotente, con auditoría `PERMISOS_CONCEDIDOS_SQL`, verificación previa/posterior y ROLLBACK documentado; bloque `EVIDENCIAS_*` comentado). Salvaguarda: aborta si la base no es `Incidesec_test` | Preparado, **no ejecutado**; requiere autorización y respaldo |
 | `riesgos/` (R01–R06) | Carga controlada del modelo de riesgo 5×5, verificaciones de solo lectura, permisos `RIESGOS_*` y propuesta anti-`TRUNCATE` del historial. Ver `riesgos/README.md`. | Preparados, **no ejecutados**; criterios pendientes de aprobación |
 
 ## Cómo aplicar V35 (solo con aprobación y solo en `Incidesec_test`)

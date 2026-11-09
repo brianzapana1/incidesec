@@ -102,6 +102,11 @@ if (-not $env:INCIDESEC_JWT_SECRET) {
 $env:INCIDESEC_BOOTSTRAP_ENABLED = 'false'
 Write-Host '   valores cargados SOLO en este proceso; nada se imprime'
 
+# ---------- 2b. Almacen privado (logotipos y evidencias, fuera del repositorio) ----------
+Paso '2b. Almacen privado'
+. (Join-Path $PSScriptRoot 'almacen.ps1')
+Preparar-Almacen $PSScriptRoot -SoloVerificar:$SoloVerificar
+
 # ---------- 3. Herramientas ----------
 foreach ($t in 'java', 'mvn') { if (-not (Get-Command $t -ErrorAction SilentlyContinue)) { throw "No se encontro '$t' en el PATH (ver backend\README.md seccion 1)." } }
 

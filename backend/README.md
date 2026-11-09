@@ -25,6 +25,7 @@ API REST en **Java 21 + Spring Boot 4.1.2** con Spring Security, JWT y PostgreSQ
 | `INCIDESEC_JWT_SECRET_ANTERIOR` | clave anterior, solo durante una rotación (solo verifica) | no |
 | `INCIDESEC_CORS_ORIGINS` | orígenes permitidos, p. ej. `http://localhost:5173` | no |
 | `INCIDESEC_LOGO_DIR` | directorio **absoluto y privado** para logotipos de organización (fuera del repositorio y de cualquier carpeta pública). Vacío = la subida responde 503 `ALMACENAMIENTO_NO_CONFIGURADO`; una ruta relativa impide arrancar | no para arrancar; sí para subir logotipos |
+| `INCIDESEC_EVIDENCIAS_DIR` | directorio **absoluto y privado**, distinto de `INCIDESEC_LOGO_DIR`, para evidencias de incidentes (mismas reglas: fuera del repositorio y de carpetas públicas). Los lanzadores `scripts\iniciar.*` definen ambas por defecto en `%LOCALAPPDATA%\IncideSec\almacen\{logos,evidencias}` | no para arrancar; sí para el módulo de evidencias |
 | `INCIDESEC_MFA_ENABLED`, `INCIDESEC_MFA_SECRET`, `SPRING_MAIL_*` | segundo factor por correo (ver §7) | no (apagado) |
 | `INCIDESEC_BOOTSTRAP_*` | crear organización + administrador inicial (ver §5) | solo la primera vez |
 

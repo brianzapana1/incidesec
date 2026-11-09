@@ -31,3 +31,7 @@ Thumbs.db
 
 # Evidencias de pruebas con datos locales (versionar solo los informes resumidos)
 docs/pruebas/**/raw/
+
+# Capturas reales de pruebas manuales: pueden contener datos locales; no se versionan (conservar solo .gitkeep y registros)
+docs/pruebas/evidencias/capturas/*
+!docs/pruebas/evidencias/capturas/.gitkeep

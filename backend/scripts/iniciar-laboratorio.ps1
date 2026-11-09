@@ -100,6 +100,11 @@ if (-not $env:INCIDESEC_JWT_SECRET) {
     Write-Host '   Generada para ESTA sesion (los tokens dejan de valer al cambiarla). No se imprime.'
 } else { Write-Host '   Ya definida en el entorno.' }
 
+# ---------- 2b. Almacen privado ----------
+Paso '2b. Almacen privado (INCIDESEC_LOGO_DIR / INCIDESEC_EVIDENCIAS_DIR)'
+. (Join-Path $PSScriptRoot 'almacen.ps1')
+Preparar-Almacen $PSScriptRoot
+
 # ---------- 3. Verificacion JDBC ----------
 Paso '3. Verificacion JDBC de solo lectura (current_database)'
 $pg = Get-ChildItem (Join-Path $env:USERPROFILE '.m2\repository\org\postgresql\postgresql') -Recurse -Filter 'postgresql-*.jar' -ErrorAction SilentlyContinue |
