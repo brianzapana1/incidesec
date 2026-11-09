@@ -112,6 +112,8 @@ Nota: el perfil `test` solo selecciona las variables `INCIDESEC_TEST_DB_*` y usa
 
 Las variables `password*` están marcadas como *secret*. No exporte el entorno con valores.
 
+> **Nota de dominios de laboratorio (2026-11-08, POR VERIFICAR):** los valores `lab-a.example` y `lab-b.example` de esta guía son los que usan por defecto `iniciar-laboratorio.ps1` y el bootstrap. El usuario indicó que su laboratorio usa `lab-brian-a.example` y `lab-brian-b.example`. Si es así, sustituya `dominio`, `correo`, `dominioB` y `correoB` por esos dominios. Los valores de esta guía no se han cambiado. **El procedimiento de permisos `RIESGOS_*` para esas organizaciones reales no se ha ejecutado.** No escriba contraseñas en esta guía.
+
 **Variables de colección (se rellenan solas, no las escriba):** `accessToken`, `accessTokenB`, `accessTokenSinPermisos`, `accessTokenNuevo` (tokens que devuelve cada login), `miUsuarioId`, `usuarioIdB`, `usuarioNuevoId`, `usuarioNuevoCorreo`, `usuarioNuevoPassword` (generada con un GUID), `rolPostmanId`, `rolPostmanCodigo`, `rolAdminId`, `correoBloqueo`, `correoBVisto`, `incidenteId`, `incidenteCodigo` (estas dos las fija la carpeta 8b al crear un incidente). La colección usa autenticación *Bearer* a nivel de colección con `{{accessToken}}`; las carpetas 5, 6 y 3 cambian al token que corresponda en cada petición. Por eso hay que ejecutar **en orden** y no una carpeta suelta sin haber hecho antes el login de la carpeta 1.
 
 **Carpetas `postman/` y `.postman/` en la raíz del repositorio**: las crea la aplicación Postman (workspace y *globals* vacíos). No contienen la colección de IncideSec ni deben usarse para guardar contraseñas.

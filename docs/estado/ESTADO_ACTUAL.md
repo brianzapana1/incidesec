@@ -1,6 +1,6 @@
 # ESTADO_ACTUAL — IncideSec
 
-Actualizado: 2026-11-08 (reconstruido leyendo el repositorio; se añadieron los módulos de incidentes y de riesgos, con pruebas ejecutadas hoy, ver §5).
+Actualizado: 2026-11-08 (reconstruido leyendo el repositorio; se añadieron los módulos de incidentes y de riesgos, con pruebas ejecutadas hoy, ver §5; y el hito de frontend, sin commit, ver §4 y §5).
 Entrega prioritaria: Etapa 3, jueves 2026-11-12 (pruebas unitarias, integración, regresión y usabilidad).
 
 Regla de lectura: "VALIDADO" solo aparece donde hay un informe con una ejecución real citada. "PROBADO" significa pruebas automatizadas ejecutadas con cifras citadas. Los números de seguridad son los del informe del 2026-11-07; los de incidentes se ejecutaron el 2026-11-08 (§5).
@@ -10,7 +10,7 @@ Sistema web de registro, evaluación de riesgo y seguimiento trazable de inciden
 
 ## 2. Arquitectura real (lo que existe en el repositorio)
 - Backend: Java 21, Spring Boot 4.1.2, Spring Security + OAuth2 Resource Server (JWT HS256), JPA/Hibernate, PostgreSQL (driver JDBC), Bean Validation, spring-boot-starter-mail. Monolito modular en capas, paquete raíz `com.incidesec.backend.seguridad`.
-- Frontend: `frontend/` (React + TypeScript + Vite + pnpm). Solo plantilla inicial (`App.tsx`, `main.tsx`, estilos): **no hay pantallas de IncideSec**.
+- Frontend: `frontend/` (React 19 + TypeScript + Vite 8 + pnpm + Tailwind 4). Hito de 2026-11-08: login real, sesión con token solo en memoria, layout con rutas protegidas, temas, ES/EN e incidentes (listado, registro, detalle, estado, acciones). Probado con `fetch` simulado; no hay E2E ni pantallas de riesgos, usuarios, roles, auditoría ni evidencias. Detalle: `docs/arquitectura/GUIA_COMPLETA_FRONTEND.md`.
 - IA (Python/FastAPI), Postfix/Rspamd/Wazuh: **no existen en el repositorio** (solo planificados en `CLAUDE.md`).
 - Base de datos: esquema integrado de 34 tablas (`docs/IncideSec_Esquema_Completo_34_Tablas.sql`).
 
@@ -29,7 +29,7 @@ backend/sql/                      V35 (MFA), rollback y privilegios mínimos: PR
 backend/tools/VerificarEsquema.java        verificación JDBC de solo lectura
 backend/postman/                  colección (99 peticiones en 12 carpetas) y entorno sin secretos
 docs/{estado,arquitectura,pruebas}/        documentación viva
-frontend/                         plantilla Vite
+frontend/                         aplicación React (login, layout, incidentes; ver `docs/arquitectura/GUIA_COMPLETA_FRONTEND.md`)
 ```
 
 ## 4. Módulos y estado
@@ -50,7 +50,10 @@ Leyenda: DISEÑADO · IMPLEMENTADO · PROBADO · VALIDADO · PENDIENTE.
 | Incidentes (registro, estados, responsable, historial) | IMPLEMENTADO y PROBADO (no VALIDADO: sin Postman ni HTTP real del módulo) | `IncidentesIT` (16), `IncidenteServiceTest` (16), `EstadoIncidenteTest` (3); guía `docs/arquitectura/GUIA_COMPLETA_MODULO_INCIDENTES.md` |
 | Evidencias de incidentes, eliminación lógica, filtros avanzados | PENDIENTE | tablas `evidencias` y `activos` existen en el esquema; sin código |
 | Evaluación de riesgo y matriz 5x5 (RF-07, RF-08): modelo, evaluación, vigente, historial, incidentes por nivel | IMPLEMENTADO y PROBADO (automatizado). **No VALIDADO**: Postman `8d` no ejecutada; sin modelo real cargado (SQL preparado, no ejecutado); umbrales no aprobados; permisos `RIESGOS_*` pendientes de bootstrap; sin HTTP real del módulo | `RiesgoServiceTest` (13), `RiesgosIT` (19), cierre 2026-11-08 (`docs/pruebas/2026-11-08/reportes/cierre-riesgos/`); guía `docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md`; informe `docs/pruebas/2026-11-08/INFORME_CIERRE_RIESGOS.md` |
-| Correo (Postfix/Rspamd), Wazuh, IA, reportes, frontend funcional | PENDIENTE | — |
+| Frontend: login, sesión en memoria, layout, rutas protegidas, temas, ES/EN | IMPLEMENTADO y PROBADO (fetch simulado). **No VALIDADO**: login exitoso contra backend real no comprobado; sin E2E ni usabilidad | `frontend/src/features/auth/*`, `frontend/src/shared/api/http.ts`; `auth.test.tsx` (27), `prefs.test.tsx` (7); `docs/arquitectura/GUIA_COMPLETA_FRONTEND.md` |
+| Frontend: incidentes (listado, registro, detalle, estado, historial, acciones) | IMPLEMENTADO y PROBADO (fetch simulado). **No VALIDADO** | `incidents.test.tsx` (14); `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md` |
+| Frontend: asignación de responsable, evaluación de riesgo, administración, evidencias, señales, Wazuh, reportes, auditoría, IA | PENDIENTE (sin pantalla o sin backend) | `docs/estado/PLAN_TRABAJO_PENDIENTE.md` §2 |
+| Correo (Postfix/Rspamd), Wazuh, IA, reportes | PENDIENTE | — |
 
 ## 5. Pruebas
 Cifras vigentes (2026-11-08, cierre del módulo de riesgos, tras las correcciones; detalle en `docs/pruebas/2026-11-08/INFORME_CIERRE_RIESGOS.md`):
@@ -69,7 +72,12 @@ Historial de la misma fecha, anterior al cierre (superado por lo anterior):
 Seguridad (informe `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`, commit `49b4ed8`, sin cambios):
 - Unitarias 117, integración 90, 0 fallos. Dos pasadas completas seguidas (regresión). HTTP real: 23/23 (`docs/pruebas/2026-11-07/evidencias/http_real.txt`).
 - Reportes: `docs/pruebas/2026-11-07/reportes/` (seguridad) y `docs/pruebas/2026-11-08/reportes/` (136 unitarias + 106 integración, incluye incidentes).
-- Pendiente: pruebas de usabilidad (no hay frontend) y reejecución antes del 2026-11-12 si cambia código.
+- Pendiente: pruebas de usabilidad con usuarios (la interfaz existe, pero no hay pruebas con usuarios) y reejecución antes del 2026-11-12 si cambia código.
+
+Frontend (hito de 2026-11-08, sin commit; Vitest + Testing Library con `fetch` simulado, sin backend real):
+- `pnpm test`: **53 pruebas** en 4 archivos (`auth.test.tsx` 27, `incidents.test.tsx` 14, `shared/prefs.test.tsx` 7, `shared/lib/errores.test.ts` 5); todas pasan en la ejecución del agente principal. Cifras de Vitest, no sumables a las de `mvn`.
+- `pnpm exec tsc -b` sin errores; `pnpm exec eslint .` sin problemas; `pnpm build` correcto (JS 578.6 kB, 179.9 kB gzip, aviso de fragmento mayor de 500 kB).
+- Sin cobertura medida, sin E2E, sin capturas. Detalle y comandos: `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md`.
 
 ## 6. PostgreSQL y migraciones
 - `incidesec_dev`: desarrollo, **solo lectura para pruebas**. El informe declara 0 filas de identidad/auditoría escritas. `Incidesec_test` (mayúscula inicial): única base donde se escribe (pruebas, laboratorio, bootstrap).
@@ -94,7 +102,7 @@ Seguridad (informe `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`, 
 - Arranque: `.\scripts\iniciar.cmd dev|lab` (ver `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`). Verificado con `-SoloVerificar` en solo lectura: `lab` -> `base=Incidesec_test`, `dev` -> `base=incidesec_dev` (corregido tras detectar que `dev` apuntaba antes a `Incidesec_test`). `dev` arranca sin escribir, pero login/POST escriben en `incidesec_dev`: usar `lab` para pruebas. El arranque completo no se ejecutó.
 
 ## 9. Git
-- Rama `main`. Commits recientes: `7dfb4be` (docs del módulo de riesgos), `57b96b0` (módulo de riesgos), `34c9c48` (arranque: `dev`/`lab`), `45285c3` (arranque), `d1d7fa3` (incidentes, agente documentador y guía), `68a389e` (docs de continuidad), `49b4ed8` (módulo de seguridad), `fb45bb3` (base). Sin push registrado. Las correcciones del cierre de riesgos y de la expiración de sesión (2026-11-08) están **sin commit** (árbol de trabajo); su hash se registrará al commitear.
+- Rama `main`. Commits recientes: `7dfb4be` (docs del módulo de riesgos), `57b96b0` (módulo de riesgos), `34c9c48` (arranque: `dev`/`lab`), `45285c3` (arranque), `d1d7fa3` (incidentes, agente documentador y guía), `68a389e` (docs de continuidad), `49b4ed8` (módulo de seguridad), `fb45bb3` (base). Sin push registrado. El frontend del hito de 2026-11-08 también está **sin commit** (`frontend/src/` nuevo; la plantilla de Vite `App.tsx`, `App.css`, `index.css` y assets figura como eliminada). Las correcciones del cierre de riesgos y de la expiración de sesión (2026-11-08) están **sin commit** (árbol de trabajo); su hash se registrará al commitear.
 - Sin seguimiento a propósito: `.postman/` y `postman/` (carpetas creadas por la app Postman).
 - Agente `.claude/agents/documentador-incidesec.md`: frontmatter válido (`name`, `description`, `model: haiku`, `effort: medium`, `tools`), listado como disponible por Claude Code tras reiniciar la sesión. Su invocación por nombre se comprueba al abrir una sesión nueva; en esta sesión la documentación la actualizó directamente Claude principal.
 
@@ -108,9 +116,11 @@ Seguridad (informe `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`, 
 - Riesgos (RF-07/RF-08): los umbrales de nivel **no están aprobados** (los tests usan un fixture de prueba); no hay alta de modelos en la API (carga por SQL aprobado, pendiente); evaluar incidentes `CERRADO`/`FALSO_POSITIVO` se permite (decisión pendiente); la evaluación no es idempotente; `ddl-auto=validate` no comprueba las tablas de riesgos (JDBC). Sin prueba de concurrencia real. Scripts de carga en `backend/sql/riesgos/` preparados y no ejecutados.
 - Bootstrap (hallazgo H1 del auditor, ALTO, pendiente de decisión): `BootstrapRunner` compara con `incidesec.bootstrap.bd-permitida` (configurable con `INCIDESEC_BOOTSTRAP_BD_PERMITIDA`); `iniciar-laboratorio.ps1` no la define. Una configuración errónea permitiría escribir en otra base.
 - Riesgos residuales completos: informe final §10.
+- Frontend: el token vive solo en memoria, así que al recargar la página se pierde la sesión (decisión D42). Sin aviso previo de vencimiento. Sin E2E, sin pruebas de contraste ni de usabilidad. El login exitoso contra el backend real no está comprobado. El MFA del frontend espera un backend con MFA activo (hoy apagado). Sin CSP. Sin *code splitting*. Lista completa: `docs/arquitectura/GUIA_COMPLETA_FRONTEND.md` §21.
 
 ## 11. Próximo objetivo concreto
 0. Nueva sesión: comprobar que `documentador-incidesec` se invoca por nombre; si no, revisar `/agents`.
+0b. Frontend: comprobar un login exitoso con una cuenta de laboratorio (procedimiento en `docs/arquitectura/GUIA_FRONTEND_AUTENTICACION.md` §7; sin guardar contraseñas en el repositorio) y registrar el commit del hito. Las tareas detalladas están en `docs/estado/PLAN_TRABAJO_PENDIENTE.md`.
 1. Autorizar el re-bootstrap en Incidesec_test (`.\scripts\iniciar.cmd lab -Bootstrap`) si los ADMIN no tienen `INCIDENTES_*` ni `RIESGOS_*`; decidir si seguimiento y evaluación de riesgo se permiten en incidentes cerrados.
 2. Reimportar la colección en Postman, ejecutar `8b`/`8c` y guardar resumen y capturas en `docs/pruebas/2026-11-08/postman/` (sin tokens); rellenar la tabla de `GUIA_POSTMAN_WINDOWS.md` §5.1. Esto convierte el módulo de incidentes en VALIDADO.
 3. Antes del 2026-11-12: decidir si se aprueba V35 en `Incidesec_test` (cierra la validación del MFA).
@@ -118,7 +128,8 @@ Seguridad (informe `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`, 
 5. Riesgos: aprobar criterios y umbrales con fundamentación y calibración (sin esto no hay VALIDADO); aprobar y ejecutar el SQL de carga (`backend/sql/riesgos/`, con respaldo); reimportar la colección y ejecutar `8d` en Postman (precondiciones: bootstrap y modelo vigente); decidir `CERRADO`/`FALSO_POSITIVO`, idempotencia y el hallazgo H1 del bootstrap; registrar el hash del commit del cierre.
 
 ## 12. Documentos de referencia
-- `CLAUDE.md`, `docs/estado/DECISIONES_TECNICAS.md`
+- `CLAUDE.md`, `docs/estado/DECISIONES_TECNICAS.md`, `docs/estado/PLAN_TRABAJO_PENDIENTE.md`
+- `docs/arquitectura/GUIA_COMPLETA_FRONTEND.md`, `docs/arquitectura/GUIA_FRONTEND_AUTENTICACION.md`, `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md`
 - `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` (arranque, Maven/Spring, secretos, VPS)
 - `docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md`, `docs/arquitectura/GUIA_COMPLETA_MODULO_INCIDENTES.md`, `docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md`, `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`
 - `docs/academico/MATRIZ_TRAZABILIDAD.md` (requisitos, estado por ID y pendientes)

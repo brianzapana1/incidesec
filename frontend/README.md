@@ -1,75 +1,106 @@
-# React + TypeScript + Vite
+# Frontend de IncideSec
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Aplicación web en React 19 + TypeScript + Vite 8 + Tailwind CSS 4, gestionada con pnpm. Consume la API REST de Spring Boot (`backend/`).
 
-Currently, two official plugins are available:
+Documentación completa: `docs/arquitectura/GUIA_COMPLETA_FRONTEND.md`. Autenticación y sesión: `docs/arquitectura/GUIA_FRONTEND_AUTENTICACION.md`.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Estado
 
-## React Compiler
+Implementado y probado con pruebas automatizadas que simulan la API (`fetch` simulado). **No está validado** contra el backend real con un inicio de sesión exitoso, y no hay pruebas E2E ni de usabilidad con usuarios.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Inicio de sesión (dominio, correo y contraseña), con mostrar u ocultar contraseña.
+- Diseño con tokens de color, modo claro, oscuro y sistema.
+- Idioma español e inglés sin recargar la página.
+- Menú según permisos, cajón en móvil, páginas 403, 404 y de error.
+- Incidentes: listado con filtro y paginación, registro, detalle, cambio de estado e historial de acciones.
+- Módulos sin pantalla (riesgos, usuarios, roles, auditoría) muestran "Módulo en desarrollo".
 
-## Expanding the ESLint configuration
+## Requisitos
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+- Node.js y pnpm (la versión mínima de Node no está fijada en el proyecto: POR VERIFICAR).
+- Backend de laboratorio en marcha (ver más abajo).
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+## Comandos
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+Ejecutar desde `frontend/` (PowerShell):
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```powershell
+pnpm install          # instala según pnpm-lock.yaml
+pnpm dev              # http://localhost:5173 (puerto fijo, strictPort)
+pnpm test             # pruebas Vitest (jsdom, fetch simulado)
+pnpm test:watch       # pruebas en modo vigilancia
+pnpm lint             # ESLint
+pnpm build            # tsc -b && vite build (comprueba tipos y genera dist/)
+pnpm preview          # sirve dist/ para revisar la compilación
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+## Ejecutar con el backend de laboratorio
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+1. En `backend/`, arrancar el backend de laboratorio (base `Incidesec_test`):
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+   ```powershell
+   .\scripts\iniciar.cmd lab
+   ```
+
+   Los secretos se leen de variables de entorno o del almacén cifrado del script (ver `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`). No escriba contraseñas en archivos.
+
+2. En `frontend/`, ejecutar `pnpm dev` y abrir `http://localhost:5173`.
+
+Las peticiones a `/api` se reenvían al backend mediante el proxy de Vite. No hace falta cambiar CORS.
+
+**No use el backend `dev` (`incidesec_dev`) para probar acciones que escriben datos:** el inicio de sesión y las altas escriben en esa base.
+
+## Variables de entorno (opcionales, no sensibles)
+
+| Variable | Dónde se usa | Por defecto | Para qué sirve |
+|---|---|---|---|
+| `VITE_API_PROXY` | `vite.config.ts` (se lee del entorno del proceso) | `http://localhost:8080` | Dirección del backend al que `pnpm dev` reenvía `/api` |
+| `VITE_API_URL` | `src/shared/api/http.ts` (se incluye al compilar) | vacío (mismo origen) | Prefijo de la API en la compilación de producción |
+
+No existe archivo `.env` en el repositorio y no debe crearse uno con secretos. Las variables `VITE_*` quedan visibles en el código compilado.
+
+## Sesión (importante)
+
+- El token de sesión vive **solo en memoria** del navegador. No se guarda en `localStorage`, `sessionStorage` ni la URL.
+- **Al recargar la página se pierde la sesión:** hay que volver a iniciar sesión.
+- Si el servidor rechaza la sesión (401), la aplicación cierra la sesión local y pide iniciar sesión de nuevo.
+- Solo se guardan dos preferencias en el navegador: el idioma (`incidesec.lang`) y el tema (`incidesec.theme`).
+
+## Estructura
 
 ```
+frontend/
+├── index.html              script inline que aplica tema e idioma antes del primer render
+├── vite.config.ts          alias @, proxy /api y configuración de Vitest
+├── src/
+│   ├── main.tsx            punto de entrada (router + providers)
+│   ├── app/                providers, rutas, guardas, cliente de consultas y layout
+│   ├── features/
+│   │   ├── auth/           login, MFA, sesión (AuthProvider), esquemas Zod
+│   │   ├── shell/          inicio, menú, páginas 403/404/error, módulos en desarrollo
+│   │   └── incidents/      listado, registro, detalle, estados y acciones
+│   ├── shared/
+│   │   ├── api/http.ts     cliente HTTP único (fetch), token en memoria
+│   │   ├── lib/            errores traducidos y formato de fechas
+│   │   ├── theme/          ThemeProvider (claro, oscuro, sistema)
+│   │   ├── ui/             Button, Field, Alert
+│   │   └── components/     selector de idioma, de tema, logotipo
+│   ├── i18n/               español (base), inglés tipado contra el español
+│   ├── styles/             tokens de color y estilos globales
+│   └── test/               preparación y auxiliares de las pruebas
+└── public/favicon.svg
+```
+
+## Pruebas
+
+`pnpm test` ejecuta 53 pruebas en 4 archivos: `auth.test.tsx`, `incidents.test.tsx`, `shared/prefs.test.tsx` y `shared/lib/errores.test.ts`. Detalle y resultados: `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md`.
+
+Las pruebas no llaman al backend real. No cubren el inicio de sesión exitoso contra el servidor, la usabilidad ni la compatibilidad entre navegadores.
+
+## Idioma
+
+Los textos están en `src/i18n/locales/es.ts` (idioma base) y `en.ts`. El tipo de `en.ts` se deriva de `es.ts`: si falta una clave en inglés, `pnpm exec tsc -b` falla.
+
+## Tecnologías
+
+React 19, TypeScript, Vite 8, Tailwind CSS 4, React Router 7, TanStack Query 5, React Hook Form, Zod 4, i18next, lucide-react, Vitest 5 con Testing Library. Las fuentes (Schibsted Grotesk y JetBrains Mono) están incluidas localmente.
