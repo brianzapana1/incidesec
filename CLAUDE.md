@@ -22,6 +22,7 @@ seguridad para MYPES y PYMES bolivianas.
 - Conventional Commits: `tipo(alcance): descripción` (`feat`, `fix`, `test`, `docs`, `refactor`, `chore`). Commit local al cerrar un hito aprobado (código, pruebas, auditoría y documentación verificados), nunca por archivo suelto ni con errores bloqueantes.
 - Antes: `git status`, `git diff`, `git diff --check`, `git diff --staged`. Agregar solo archivos del hito (no `git add .`); nunca secretos ni `.postman/`/`postman/`. Sin `git push` automático, sin reescribir commits, sin `reset --hard` ni `clean -fd`. Informar hash y finalidad.
 - Hito funcional: Claude principal implementa → `pruebas-incidesec` → `auditor-incidesec` → `documentador-incidesec` (guía, Postman, ESTADO_ACTUAL, DECISIONES, `docs/academico/MATRIZ_TRAZABILIDAD.md`). Claude verifica a los agentes; no declarar aprobado lo que no se ejecutó.
+- Cierre de hito que afecte backend, dependencias, configuración, scripts o empaquetado: `pruebas-incidesec` comprueba compilación, unitarias, integración pertinente, JAR ejecutable (`EmpaquetadoIT`) y ARRANQUE REAL con `backend\scripts\probar-arranque.ps1` (HTTP 401 de IncideSec, proceso vivo, sin errores al iniciar). Si el entorno impide la prueba de arranque se informa "NO EJECUTADA", nunca como aprobada; `BUILD SUCCESS` o la existencia del JAR no prueban que el backend arranque. Obligatoria antes de declarar una versión lista para demostración; no por cambios solo de documentación.
 - `docs/academico/REFERENCIA_ACADEMICA_INCIDESEC.md` solo cambia por un cambio académico confirmado por el usuario; las discrepancias código/documento se registran, no se ocultan.
 
 ## Frontend (`frontend/`)
@@ -64,7 +65,8 @@ Un módulo nuevo repite esta estructura dentro de su propio paquete.
 mvn -B -ntp test                          # unitarias (*Test), sin PostgreSQL
 mvn -B -ntp verify -Pintegracion          # integración (*IT) contra Incidesec_test
 mvn -B -ntp -DskipTests package           # jar en target\backend-0.0.1-SNAPSHOT.jar
-.\scripts\iniciar.cmd dev|lab [-SoloVerificar] [-Bootstrap solo lab]   # arranque cotidiano (ver docs/arquitectura/GUIA_ARRANQUE_LOCAL.md)
+.\scripts\iniciar.cmd dev|lab [-SoloVerificar] [-Bootstrap solo lab]   # arranque cotidiano (ver docs/arquitectura/GUIA_ARRANQUE_LOCAL.md); lab valida/reconstruye el JAR ejecutable y solo anuncia "DISPONIBLE" tras confirmar HTTP
+.\scripts\probar-arranque.ps1 [-Puerto 18080]                          # prueba de arranque del JAR (código 0 = verificado)
 .\scripts\iniciar-laboratorio.ps1 [-Bootstrap] [-Reconstruir] [-Puerto 8080]   # servidor de laboratorio (lo usa iniciar.ps1)
 ```
 `iniciar.ps1` guarda los secretos cifrados con DPAPI fuera del repo (`%LOCALAPPDATA%\IncideSec`), apunta `dev` a `incidesec_dev` (solo arranque/lectura; no usarlo para pruebas que escriban) y `lab` a `Incidesec_test`, y nunca ejecuta bootstrap sin `-Bootstrap` explícito (autorizado por el usuario).

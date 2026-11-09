@@ -17,13 +17,14 @@ param(
     [switch]$Bootstrap,
     [switch]$Reconstruir,
     [int]$Puerto = 8080,
-    [string]$DominioA = 'lab-a.example',
-    [string]$DominioB = 'lab-b.example'
+    [string]$DominioA = 'lab-brian-a.example',
+    [string]$DominioB = 'lab-brian-b.example'
 )
 $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent
 $jar = Join-Path $backend 'target\backend-0.0.1-SNAPSHOT.jar'
 $logDir = $env:TEMP
+. (Join-Path $PSScriptRoot 'jar.ps1')   # Test-JarEjecutable, Asegurar-Jar, Esperar-Servidor
 
 function Paso($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
 
@@ -46,15 +47,11 @@ function Parar-Servidor {
 function Arrancar-Y-Esperar($etiqueta) {
     $out = Join-Path $logDir "incidesec-lab-$etiqueta.out.log"
     $err = Join-Path $logDir "incidesec-lab-$etiqueta.err.log"
-    Start-Process java -ArgumentList @('-jar', "`"$jar`"", '--spring.profiles.active=test', "--server.port=$Puerto") `
-        -RedirectStandardOutput $out -RedirectStandardError $err -WindowStyle Hidden | Out-Null
-    for ($i = 0; $i -lt 120; $i++) {
-        Start-Sleep -Seconds 1
-        try { Invoke-WebRequest "http://localhost:$Puerto/api/auth/me" -UseBasicParsing -ErrorAction Stop | Out-Null }
-        catch { if ($_.Exception.Response) { return $out } }
-    }
-    $causa = Select-String -Path $out, $err -Pattern 'Bootstrap abortado|APPLICATION FAILED|Caused by|Error' -ErrorAction SilentlyContinue | Select-Object -First 3
-    throw "El servidor no arranco. Revise $out y $err. $($causa | ForEach-Object { $_.Line })"
+    $script:proceso = Start-Process (Obtener-Java) -ArgumentList @('-jar', "`"$jar`"", '--spring.profiles.active=test', "--server.port=$Puerto") `
+        -RedirectStandardOutput $out -RedirectStandardError $err -WindowStyle Hidden -PassThru
+    # Solo vuelve cuando el proceso sigue vivo Y responde HTTP con el formato de IncideSec; falla si Java termina o si responde otro servicio.
+    Esperar-Servidor $script:proceso $Puerto $out $err 120
+    return $out
 }
 
 function Ejecutar-Bootstrap($dominio, $nombre, $correo, $clave) {
@@ -118,11 +115,11 @@ $salida | Select-Object -First 5 | ForEach-Object { Write-Host "   $_" }
 
 # ---------- 4. Jar ----------
 Paso '4. Aplicacion'
-if ($Reconstruir -or -not (Test-Path $jar)) {
-    Write-Host '   Compilando (mvn -DskipTests package)...'
-    Push-Location $backend; try { & mvn -B -ntp -q -DskipTests package; if ($LASTEXITCODE -ne 0) { throw 'Fallo la compilacion.' } } finally { Pop-Location }
+if (Get-NetTCPConnection -LocalPort $Puerto -State Listen -ErrorAction SilentlyContinue) {
+    throw "El puerto $Puerto ya esta en uso (¿otro IncideSec en ejecucion? Detengalo antes: Windows bloquea su JAR y impide reconstruirlo)."
 }
-if (Get-NetTCPConnection -LocalPort $Puerto -State Listen -ErrorAction SilentlyContinue) { throw "El puerto $Puerto ya esta en uso." }
+# Valida manifiesto y estructura del JAR; si falta, es un JAR ordinario, esta danado u obsoleto (o con -Reconstruir) lo reconstruye con Maven.
+Asegurar-Jar $backend $jar -Reconstruir:$Reconstruir
 
 # ---------- 5. Bootstrap de laboratorio (opcional) ----------
 $correoA = "admin@$DominioA"; $correoB = "admin@$DominioB"; $correoSP = "sinpermisos@$DominioA"
@@ -151,8 +148,20 @@ if ($Bootstrap) {
 # ---------- 6. Arranque final (bootstrap APAGADO) ----------
 Paso '6. Arranque de Spring Boot (bootstrap apagado)'
 $env:INCIDESEC_BOOTSTRAP_ENABLED = 'false'
-Write-Host "   Servidor en http://localhost:$Puerto  (Ctrl+C para detenerlo)"
-Write-Host '   Variables para el entorno de Postman (las contrasenas son las que usted eligio):'
-Write-Host "     baseUrl=http://localhost:$Puerto  dominio=$DominioA  correo=$correoA"
-Write-Host "     dominioB=$DominioB  correoB=$correoB  correoSinPermisos=$correoSP"
-& java -jar $jar --spring.profiles.active=test "--server.port=$Puerto"
+$salidaFinal = 0
+try {
+    $out = Arrancar-Y-Esperar 'servidor'   # no se anuncia nada hasta confirmar proceso vivo + respuesta HTTP de IncideSec
+    Write-Host "   Servidor DISPONIBLE en http://localhost:$Puerto (PID $($script:proceso.Id); Ctrl+C para detenerlo). Logs: $out"
+    Write-Host '   Variables para el entorno de Postman (las contrasenas son las que usted eligio):'
+    Write-Host "     baseUrl=http://localhost:$Puerto  dominio=$DominioA  correo=$correoA"
+    Write-Host "     dominioB=$DominioB  correoB=$correoB  correoSinPermisos=$correoSP"
+    while (-not $script:proceso.HasExited) { Start-Sleep -Seconds 1 }
+    $salidaFinal = $script:proceso.ExitCode
+    if ($salidaFinal -ne 0) {
+        Write-Host "   Java termino con codigo $salidaFinal. Ultimas lineas:"
+        Ultimas-Lineas @($out, ($out -replace '\.out\.log$', '.err.log')) 12 | ForEach-Object { Write-Host "     $_" }
+    }
+} finally {
+    Detener-Proceso $script:proceso
+}
+exit $salidaFinal

@@ -39,7 +39,7 @@ if ($OlvidarSecretos) {
 # ---------- 1. Configuracion no sensible ----------
 Paso '1. Configuracion'
 $cfg = @{ DbHost = 'localhost'; DbPort = 5432; DbName = 'Incidesec_test'; DbNameDev = 'incidesec_dev'; DbUser = 'postgres'
-          Puerto = 8080; DominioA = 'lab-a.example'; DominioB = 'lab-b.example' }
+          Puerto = 8080; DominioA = 'lab-brian-a.example'; DominioB = 'lab-brian-b.example' }
 $archivoCfg = Join-Path $backend 'config\local.psd1'
 if (Test-Path $archivoCfg) {
     (Import-PowerShellDataFile $archivoCfg).GetEnumerator() | ForEach-Object { $cfg[$_.Key] = $_.Value }
@@ -134,4 +134,5 @@ if ($Modo -eq 'lab') {
     Paso '4. Desarrollo (mvn spring-boot:run, Ctrl+C para detener)'
     Push-Location $backend
     try { & mvn -B -ntp spring-boot:run "-Dspring-boot.run.arguments=--server.port=$Puerto" } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }   # propaga el fallo de arranque a herramientas automatizadas
 }
