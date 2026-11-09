@@ -392,7 +392,9 @@ Configuración, línea por línea:
 4. El rol ADMIN es inmutable por API (`ROL_PROTEGIDO`), y el código `ADMIN` está reservado.
 5. La organización conserva siempre ≥ 1 administrador activo (`exigirOtroAdminActivo`, 409 `ULTIMO_ADMIN`); las operaciones que cambian administradores bloquean la fila de la organización (`organizaciones.bloquear`, `SELECT ... FOR UPDATE`) para evitar carreras.
 6. No se puede desactivar la propia cuenta (409 `AUTODESACTIVACION`).
-Pruebas: `PoliticaPrivilegiosIT` (13), `UsuarioAdminServiceTest` (18), `RolAdminServiceTest` (8).
+7. (2026-11-09) Cada intento de conceder o retirar permisos no poseídos se registra como `ESCALADA_DENEGADA` (motivo `ELEVACION_NO_PERMITIDA`) en transacción propia, de modo que sobrevive al rollback.
+Pruebas: `PoliticaPrivilegiosIT` (13), `UsuarioAdminServiceTest` (18), `RolAdminServiceTest` (8), `RbacModulosNuevosIT` (5; 2026-11-09, comunicado).
+Detalle del RBAC (permisos efectivos, catálogo de 18, relectura en frontend, O02): `docs/arquitectura/GUIA_COMPLETA_RBAC_PERMISOS.md`.
 
 ---
 
@@ -574,6 +576,8 @@ La clave del MFA debe ser distinta de la del JWT (si no, el arranque se rechaza;
 
 ## K. Administración y auditoría
 
+> Actualización 2026-11-09: los permisos efectivos, el catálogo de 18 permisos y la relectura en la interfaz están en `docs/arquitectura/GUIA_COMPLETA_RBAC_PERMISOS.md`. Esa guía también explica la auditoría con detalle (`agregados`/`retirados`) y `ESCALADA_DENEGADA`.
+
 - **Crear usuarios** (`POST /api/admin/usuarios`, permiso `USUARIOS_CREAR`): `AdminController.crear` → `UsuarioAdminService.crear` (`@Transactional`): normaliza correo, `PoliticaPassword.validar` (400 `PASSWORD_NO_VALIDA`), correo duplicado en la organización (409 `CORREO_DUPLICADO`; el mismo correo sí puede existir en otra organización), roles pedidos deben pertenecer a la organización (si no, 404), `exigirPuedeAsignar`, `INSERT usuarios` con hash BCrypt, `INSERT usuario_roles`, auditoría `USUARIO_CREADO` en la misma transacción.
 - **Activar/desactivar** (`PATCH .../estado`, `USUARIOS_EDITAR`): desactivar revoca todas las sesiones del usuario al instante y audita `SESIONES_REVOCADAS:n`.
 - **Asignar roles** (`PUT .../roles`, `ROLES_ASIGNAR`): reemplaza el conjunto de roles.
@@ -582,7 +586,7 @@ La clave del MFA debe ser distinta de la del JWT (si no, el arranque se rechaza;
 - **Consulta de auditoría** (`GET /api/admin/auditoria`, `AUDITORIA_LEER`): paginada (máx. 100), filtros `accion`, `entidad`, `actorId`, `entidadId`, `desde`, `hasta` validados con listas blancas y SQL parametrizado; siempre `WHERE organizacion_id = :org`.
 - **Último administrador**: `contarAdminsActivos(org, excluir)` + bloqueo de la organización: no se puede desactivar ni degradar al único admin activo (409 `ULTIMO_ADMIN`); `PoliticaPrivilegiosIT.dosAdminsQueSeDesactivanALaVezNuncaDejanLaOrganizacionSinAdmin` prueba la concurrencia.
 - **Consumo desde el frontend (hito de administración, 2026-11-08, sin commit)**: `frontend/src/features/admin` llama a `GET` y `POST /api/admin/usuarios`, `PATCH .../usuarios/{id}/estado`, `PUT .../usuarios/{id}/roles`, `GET` y `POST /api/admin/roles`, `PUT /api/admin/roles/{id}` (renombrar), `PUT .../roles/{id}/permisos`, `GET /api/admin/permisos` y `GET /api/admin/auditoria`. No se añadieron endpoints ni cambió la autorización. La interfaz solo oculta menús y acciones (espejo de UX); `@PreAuthorize` decide. Permisos reales usados por la interfaz: `ROLES_GESTIONAR` para crear rol y cambiar permisos (no existe `ROLES_CREAR`), `ROLES_LEER` para listar.
-- **Campo `despues` (hallazgo M9 del auditor del frontend)**: el único escritor de `eventos_auditoria` es `AuditoriaService.guardar`, que pasa el motivo por `json()` con la lista blanca `[A-Za-z0-9_,:. -]{1,300}` y lo guarda como `{"motivo":"..."}`. Esto está verificado en código. **POR VERIFICAR:** no se ha comprobado sobre las filas reales de `Incidesec_test`.
+- **Campo `despues` (hallazgo M9 del auditor del frontend)**: el escritor general de `eventos_auditoria` es `AuditoriaService.guardar`, que pasa el motivo por `json()` con la lista blanca `[A-Za-z0-9_,:. -]{1,300}` y lo guarda como `{"motivo":"..."}`. Desde 2026-11-09 hay un segundo escritor, `AuditoriaService.registrarCambio`, que guarda `{"ref":..., "agregados":[...], "retirados":[...]}` solo con códigos controlados (regex sin comillas ni barras) para roles y usuarios (`d3a5244`; D84). Esto está verificado en código. **POR VERIFICAR:** no se ha comprobado sobre las filas reales de `Incidesec_test`.
 - **Aislamiento**: ver E.6.
 
 ---

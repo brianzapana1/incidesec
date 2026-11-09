@@ -145,7 +145,7 @@ SEC ..> CTRL : cadena de filtros y CORS
 | `backend/src/main/java/com/incidesec/backend/organizaciones/servicio/AlmacenPrivado.java` | `AlmacenPrivado` (utilidad estática) | Comprobación común de directorios privados al arrancar: fuera del repositorio git y sin carpetas públicas | `validarFueraDeRepositorioYPublico` | — | `LogoAlmacen.validarBase`, `EvidenciaAlmacen.validarBase` | — | Solo arranque | D71 |
 | `backend/src/test/java/com/incidesec/backend/organizaciones/LogoSanitizadorTest.java` | `LogoSanitizadorTest` (7) | Unitaria: JPEG sin EXIF conserva la imagen; PNG sin datos tras IEND; WebP sin EXIF/XMP ni datos tras RIFF; cabeceras válidas pero corruptas rechazadas; WebP animado o sin imagen rechazado; dimensiones excesivas y WebP con VP8/VP8L incoherente con VP8X o truncado, rechazados (`7cc94c5`) | — | `LogoSanitizador` | `mvn test` | — | — | Sin BD |
 | `backend/sql/organizacion/O01_permiso_organizacion_configurar_PROPUESTO.sql` | Script SQL | Inserta el permiso en el catálogo y, con descomentado manual, concede el permiso al ADMIN de una organización | — | — | Nadie (no ejecutado) | `permisos` W; `rol_permisos` W (opcional) | Transacción con salvaguarda `Incidesec_test` | Ver §6 y §13 (no ejecutar junto con O02) |
-| `backend/sql/organizacion/O02_conceder_permisos_admin_laboratorio_PROPUESTO.sql` | Script SQL | Inserta 5 permisos en el catálogo (`RIESGOS_LEER`, `RIESGOS_EVALUAR`, `ORGANIZACION_CONFIGURAR`, `EVIDENCIAS_LEER`, `EVIDENCIAS_GESTIONAR`) y los concede al ADMIN de `lab-brian-a.example` y `lab-brian-b.example`; audita con `PERMISOS_CONCEDIDOS_SQL` | — | — | Nadie (no ejecutado; requiere autorización final) | `permisos` W; `rol_permisos` W; `eventos_auditoria` W | Transacción; salvaguarda `Incidesec_test`; `ON CONFLICT DO NOTHING` | Sustituye a O01 para el laboratorio (D78); ver §13 |
+| `backend/sql/organizacion/O02_conceder_permisos_admin_laboratorio_PROPUESTO.sql` | Script SQL | Inserta 5 permisos en el catálogo (`RIESGOS_LEER`, `RIESGOS_EVALUAR`, `ORGANIZACION_CONFIGURAR`, `EVIDENCIAS_LEER`, `EVIDENCIAS_GESTIONAR`) y los concede al ADMIN de `lab-brian-a.example` y `lab-brian-b.example`; audita con `PERMISOS_CONCEDIDOS_SQL` | — | — | **Ejecutado el 2026-11-09** en `Incidesec_test` (autorización acotada; respaldo previo; aserciones; 10 relaciones y 2 eventos; verificado en solo lectura). El encabezado del SQL sigue diciendo «PREPARADO, NO EJECUTADO» (obsoleto) | `permisos` W; `rol_permisos` W; `eventos_auditoria` W | Transacción; salvaguarda `Incidesec_test`; `ON CONFLICT DO NOTHING` | Sustituye a O01 para el laboratorio (D78); ver §13 |
 
 Archivos tocados fuera del módulo (commit `bb6a221`): `seguridad/Permisos.java` (permiso nuevo; el catálogo tenía 16 entradas en ese commit y hoy tiene 18, D75), `seguridad/config/SecurityConfig.java` (bean CORS renombrado y `DELETE`), `resources/application.properties` (directorio de logotipos y límites multipart).
 
@@ -162,7 +162,7 @@ Archivos tocados fuera del módulo (commit `bb6a221`): `seguridad/Permisos.java`
 - **Eliminación:** la fila sigue a la organización (`ON DELETE RESTRICT`). El módulo no elimina filas.
 - **Logotipo:** las columnas `logo_*` se rellenan o se ponen a `NULL` juntas (`asignarLogo` y `quitarLogo`).
 - **Permisos (tablas `permisos` y `rol_permisos`):** el permiso `ORGANIZACION_CONFIGURAR` debe existir en el catálogo y estar concedido a un rol. Ver §13 (SQL O02).
-- **Estado del esquema en la base de laboratorio:** la tabla existe (según el esquema de 34 tablas). Que el permiso exista en `Incidesec_test` **POR VERIFICAR**: el script O02 no se ha ejecutado. El bootstrap actual concede el catálogo completo solo al ADMIN que crea (ver §13).
+- **Estado del esquema en la base de laboratorio:** la tabla existe (según el esquema de 34 tablas). Estado tras O02 (2026-11-09): el permiso `ORGANIZACION_CONFIGURAR` existe en `Incidesec_test` y está concedido al ADMIN de `lab-brian-a.example` y `lab-brian-b.example` (ADMIN con 18 permisos, verificado en solo lectura). Otras organizaciones no lo tienen. El bootstrap actual concede el catálogo completo solo al ADMIN que crea (ver §13).
 
 ---
 
@@ -410,7 +410,7 @@ mvn -B -ntp verify -Pintegracion                  # integración; exige INCIDESE
 - Ningún HTTP real del módulo ni Postman.
 - Concurrencia real con hilos (dos PUT simultáneos, dos subidas simultáneas): **no probada**.
 - Eficacia del saneado frente a archivos hostiles (carga útil oculta, polyglots reales) más allá de los casos de `LogoSanitizadorTest`: no probada con un corpus de archivos maliciosos (POR VERIFICAR). Según el informe de 2026-11-09 (§5), tampoco hay prueba de JPEG en CMYK. La coherencia WebP VP8/VP8L con VP8X tiene prueba unitaria desde `7cc94c5`, pero no por la API.
-- Permiso `ORGANIZACION_CONFIGURAR` concedido a un ADMIN real de `Incidesec_test`: no probado (O02 no ejecutado).
+- Permiso `ORGANIZACION_CONFIGURAR` concedido a un ADMIN real de `Incidesec_test` (A y B, O02 2026-11-09): verificado en solo lectura en la base; el flujo HTTP real con ese ADMIN no está probado (ni en Postman ni en navegador).
 - Navegador real, accesibilidad automatizada, E2E, viewport.
 - Comportamiento exacto de una subida mayor de 12 MB en el logotipo: no verificado por prueba (POR VERIFICAR).
 - No existe prueba unitaria de `ConfiguracionOrganizacionService` (la cobertura es de integración).
@@ -446,7 +446,7 @@ Las peticiones del módulo están en la carpeta `Organizacion (configuracion y l
 **Preparar la base de laboratorio (`Incidesec_test`), solo con autorización:**
 1. Verificar la base: `SELECT current_database();` debe devolver `Incidesec_test`.
 2. Respaldo verificable (`pg_dump -Fc` y `pg_restore --list`), según `backend/sql/README.md`.
-3. Revisar y aprobar `backend/sql/organizacion/O02_conceder_permisos_admin_laboratorio_PROPUESTO.sql` (sustituye a O01, D78). Inserta 5 permisos en el catálogo (idempotente) y concede `ORGANIZACION_CONFIGURAR`, `RIESGOS_LEER`, `RIESGOS_EVALUAR`, `EVIDENCIAS_LEER` y `EVIDENCIAS_GESTIONAR` al ADMIN de `lab-brian-a.example` y `lab-brian-b.example`, sin tocar otras organizaciones.
+3. `backend/sql/organizacion/O02_conceder_permisos_admin_laboratorio_PROPUESTO.sql` (sustituye a O01, D78): **ejecutado el 2026-11-09** en A y B. Inserta 5 permisos en el catálogo (idempotente) y concede `ORGANIZACION_CONFIGURAR`, `RIESGOS_LEER`, `RIESGOS_EVALUAR`, `EVIDENCIAS_LEER` y `EVIDENCIAS_GESTIONAR` al ADMIN de `lab-brian-a.example` y `lab-brian-b.example`, sin tocar otras organizaciones.
 4. Ejecutar solo con aprobación explícita. **No ejecutado** a la fecha de esta guía.
 
 **Alternativa:** `.\scripts\iniciar-laboratorio.ps1 -Bootstrap` concede el catálogo completo (incluido `ORGANIZACION_CONFIGURAR`) al ADMIN que se crea en el bootstrap. Las organizaciones ya existentes no reciben el permiso nuevo. Requiere autorización explícita.
@@ -468,7 +468,7 @@ Las peticiones del módulo están en la carpeta `Organizacion (configuracion y l
 - La autorización se evalúa después de parsear el cuerpo multipart (hasta 12 MB). Un usuario sin permiso que no envía `archivo` recibe 400 y no 403.
 - Tamaños superiores a 512 KB: responde 413 `ARCHIVO_DEMASIADO_GRANDE` desde el controlador. Por encima de 12 MB lo responde el contenedor, y `GlobalExceptionHandler` lo mapea también a 413 `ARCHIVO_DEMASIADO_GRANDE` (cubierto por código, no por una prueba de logotipo).
 - Concurrencia no probada con hilos.
-- El permiso `ORGANIZACION_CONFIGURAR` no está concedido a ningún rol real hasta ejecutar O02 o un bootstrap autorizado (ver §13).
+- El permiso `ORGANIZACION_CONFIGURAR` solo está concedido al ADMIN de laboratorio A y B (O02, 2026-11-09). Otras organizaciones necesitan O02 o un procedimiento aprobado (ver §13).
 
 **Del auditor de frontend (documentados):**
 - B2: los botones con `hover:brightness-110` pueden bajar el contraste cerca del límite de 4.5:1.
@@ -480,7 +480,7 @@ Las peticiones del módulo están en la carpeta `Organizacion (configuracion y l
 - La trampa de foco y el resto del diálogo móvil se verifican solo en jsdom.
 
 **Pendientes del módulo:**
-- Ejecutar O02 con autorización final (el respaldo de `Incidesec_test` ya existe); reimportar la colección Postman y ejecutarla.
+- O02 ya ejecutado (2026-11-09). Pendiente: reimportar la colección Postman y ejecutar la carpeta `Organizacion`; probar en navegador (`docs/pruebas/GUIA_PRUEBA_MANUAL_NAVEGADOR.md` pasos 2 a 4 y R3).
 - Definir la ubicación de `INCIDESEC_LOGO_DIR` en cada entorno.
 - Pruebas de concurrencia, HTTP real y navegador.
 - Lista blanca de idioma o de zonas, si se decide.
@@ -515,7 +515,7 @@ Las peticiones del módulo están en la carpeta `Organizacion (configuracion y l
 - [ ] Colección Postman actualizada y **ejecutada** (actualizada: sí; ejecutada: no)
 - [x] Sin secretos en archivos, logs ni capturas (verificado en la documentación del módulo)
 - [x] Esquema respetado (sin tablas ni columnas nuevas; `preferencias` y `modelo_riesgo_predeterminado_id` no mapeados)
-- [ ] Permiso `ORGANIZACION_CONFIGURAR` concedido en la base de laboratorio (O02 pendiente de autorización final)
+- [x] Permiso `ORGANIZACION_CONFIGURAR` concedido al ADMIN de A y B en la base de laboratorio (O02 ejecutado 2026-11-09; verificado en solo lectura)
 - [ ] HTTP real del módulo y validación con criterio académico
 - [x] `docs/estado/ESTADO_ACTUAL.md` actualizado
 - [x] `docs/estado/DECISIONES_TECNICAS.md` actualizado (D57 a D66, D73; D54 y D59 superadas)

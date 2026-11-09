@@ -26,7 +26,7 @@ Abreviaturas: `org` = organización (empresa cliente); `PK` clave primaria; `FK`
 - Reportes e indicadores agregados (RF de reportes, pendiente).
 - Idempotencia de la evaluación: un doble envío crea dos evaluaciones (hallazgo #11 del auditor, aceptado).
 - Decisión de producto sobre evaluar incidentes `CERRADO` o `FALSO_POSITIVO`: hoy **sí se permite** (hallazgo #12, pendiente).
-- Frontend (`frontend/` es solo plantilla), inteligencia artificial, Wazuh y correo.
+- Inteligencia artificial, Wazuh y correo. (La pantalla de riesgos existe desde 2026-11-09; ver §8.5.)
 
 ---
 
@@ -226,7 +226,7 @@ Referencia: `docs/IncideSec_Esquema_Completo_34_Tablas.sql`, secciones **13** (`
 
 **`eventos_auditoria` (W).** Vía `AuditoriaService.registrarAtomico`, acción `RIESGO_EVALUADO`, entidad `evaluacion_riesgo`, motivo `NIVEL:<nivel>,P:<n>,I:<n>`. El motivo solo contiene caracteres del literal que admite `AuditoriaService.json` (`[A-Za-z0-9_,:. -]`).
 
-**`permisos` (W, solo vía bootstrap).** Las filas `RIESGOS_LEER` y `RIESGOS_EVALUAR` se insertan con `BootstrapService` al ejecutar el bootstrap. Hoy **no existen en la BD de laboratorio**: el bootstrap está pendiente de autorización (sección 13).
+**`permisos` (W, solo vía bootstrap).** Las filas `RIESGOS_LEER` y `RIESGOS_EVALUAR` se insertan con `BootstrapService` al ejecutar el bootstrap. Estado de laboratorio (2026-11-09): el bootstrap no se ha ejecutado, pero el SQL controlado O02 concedió `RIESGOS_LEER` y `RIESGOS_EVALUAR` al rol ADMIN de `lab-brian-a.example` y `lab-brian-b.example` (D80). Otras organizaciones no los tienen salvo procedimiento aprobado (sección 13).
 
 **Eliminación lógica.** `riesgos` no borra nada. Un incidente con `deleted_at` no se puede evaluar ni aparece en el listado por nivel.
 
@@ -316,6 +316,23 @@ Un incidente cuya evaluación más reciente tiene otro nivel no aparece aunque t
 
 ---
 
+### 8.5 Pantalla de riesgos (frontend, 2026-11-09)
+
+Archivos: `frontend/src/features/riesgos/` (`pages/RiesgosPage.tsx`, `components/MatrizRiesgo.tsx`, `components/RiesgoPanel.tsx` en el detalle del incidente, `components/NivelBadge.tsx`, `api/riesgosApi.ts`, `hooks/useRiesgos.ts`, `schemas/riesgoSchema.ts`, `utils/riesgo.ts`). Ruta `/riesgos` protegida con `RequirePermission RIESGOS_LEER`.
+
+- **Modelo:** código, versión, descripción, vigencia y criterios, desde `GET /api/riesgos/modelo`.
+- **Matriz 5×5 accesible:** nivel en texto y con icono, no solo en color (`GET /api/riesgos/matriz`).
+- **Incidentes por nivel:** el backend exige el parámetro `nivel` (`BAJO`, `MEDIO`, `ALTO`, `CRITICO`); la pantalla usa `CRITICO` por defecto. Requiere `RIESGOS_LEER` y `INCIDENTES_LEER`.
+- **Evaluación vigente:** un 404 `NO_EVALUADO` se muestra como «Sin evaluación todavía». Historial paginado.
+- **Formulario de evaluación:** solo con `RIESGOS_EVALUAR`.
+- **Modelo no configurado:** 409 `MODELO_NO_CONFIGURADO` se muestra como estado vacío («No hay un modelo de riesgo configurado para esta organización»). También hay textos en `i18n` (clave `risk`) para `MODELO_AMBIGUO`, `MODELO_INCOMPLETO` y `MODELO_INCOHERENTE`; no se han visto en navegador.
+- **Nota fija:** el nivel oficial lo calcula el servidor; los criterios definitivos están sujetos a aprobación académica. La interfaz no presenta ningún modelo como aprobado.
+- **Estado real en laboratorio:** el modelo 5×5 **no está cargado** (R01–R06 sin ejecutar), así que la pantalla muestra el estado vacío. No hay evaluaciones reales que validar.
+- **Pruebas:** `riesgos.test.tsx` (14, Vitest con `fetch` simulado). Sin navegador. Recorrido manual R5 en `docs/pruebas/GUIA_PRUEBA_MANUAL_NAVEGADOR.md`.
+- Decisión: D85. Permisos y relectura: `docs/arquitectura/GUIA_COMPLETA_RBAC_PERMISOS.md`.
+
+---
+
 ## 9. Seguridad
 
 - **Autenticación.** JWT del módulo de seguridad; cada petición revalida la sesión en BD (decisión D6).
@@ -371,7 +388,7 @@ Nunca contra `incidesec_dev`: `RiesgosIT` hereda de `IntegracionBase`, que usa l
 - Concurrencia real con varios hilos (la serialización por `FOR UPDATE` está en el código, no hay prueba de carrera).
 - Ya probados en el cierre (`RiesgosIT`, 19): tipos erróneos (`"abc"`, `2.5`), UUID mal formado, JSON mal formado, nivel en minúsculas, incidente eliminado.
 - No probados: 26 celdas (imposible por la PK y los `CHECK` de 1 a 5, según el esquema), `TRUNCATE` (R06 no aplicado) y `ADMIN` tras bootstrap.
-- Que `ADMIN` reciba `RIESGOS_*` tras el bootstrap (se lee en el código, `BootstrapService` asigna todo el catálogo; no se ejecutó).
+- Que `ADMIN` reciba `RIESGOS_*` tras el bootstrap (se lee en el código, `BootstrapService` asigna todo el catálogo; el bootstrap no se ejecutó). En laboratorio A y B, `RIESGOS_*` se concedieron por O02 (2026-11-09; verificado en solo lectura).
 - Umbrales del nivel: no hay criterio aprobado que probar.
 
 ---
@@ -404,7 +421,7 @@ Peticiones (orden de la carpeta):
 Variables: solo las ya existentes en la colección: `baseUrl`, `accessToken`, `accessTokenB`, `accessTokenSinPermisos` (las rellena el login, como en `8c`) e `incidenteId` (la fija `8b` al crear un incidente). No se añade ninguna variable nueva.
 
 **Precondiciones bloqueantes:**
-1. Bootstrap con `-Bootstrap` para que el ADMIN tenga `RIESGOS_LEER` y `RIESGOS_EVALUAR` (autorización explícita pendiente).
+1. Permisos `RIESGOS_LEER` y `RIESGOS_EVALUAR`: concedidos al ADMIN de laboratorio A y B por O02 (2026-11-09). Otras organizaciones: procedimiento aprobado (no bootstrap masivo).
 2. Un modelo vigente con 25 celdas cargado en la organización A por SQL aprobado (pendiente). Sin él, 1 a 6 y 7 dan 409 `MODELO_NO_CONFIGURADO`.
 3. Ejecutar `8b` antes para fijar `incidenteId`.
 
@@ -438,7 +455,7 @@ Variables: solo las ya existentes en la colección: `baseUrl`, `accessToken`, `a
 | Umbrales y criterios del modelo | Los niveles BAJO/MEDIO/ALTO/CRITICO por celda **no están aprobados**. Los tests usan el fixture `≤4 BAJO, ≤9 MEDIO, ≤16 ALTO, resto CRITICO`, que **no es decisión aprobada**. Los criterios descriptivos de P e I tampoco están redactados. | Fundamentación metodológica (escala, matriz de referencia) y validación con el responsable del proyecto; texto de criterios. |
 | Carga del modelo | No hay alta de modelos en la API. Scripts preparados en `backend/sql/riesgos/` (no ejecutados). | Aprobación de umbrales y del SQL, y respaldo; decidir si el modelo es común o por organización (REFERENCIA §9; el esquema permite ambas). |
 | ¿Evaluar incidentes `CERRADO` o `FALSO_POSITIVO`? | Hoy se permite (hallazgo #12). | Decisión de producto. Si se prohíbe, `RiesgoRepositorio.bloquearIncidente` debe filtrar estado (cambio de código). |
-| Bootstrap | Los ADMIN creados antes no tienen `RIESGOS_*` (hallazgo #4). | Autorización explícita para `iniciar-laboratorio.ps1 -Bootstrap`. |
+| Bootstrap | Los ADMIN creados antes no tienen `RIESGOS_*` (hallazgo #4). Para laboratorio, resuelto por O02 (2026-11-09) en A y B. | Otras organizaciones: procedimiento aprobado. |
 | Base permitida del bootstrap (H1, ALTO del auditor) | `BootstrapRunner` compara con `incidesec.bootstrap.bd-permitida`, configurable. No es de riesgos, pero afecta al procedimiento de permisos. | Decidir si queda constante (`Incidesec_test`) o configurable. |
 | Privilegios mínimos y `TRUNCATE` | El trigger no cubre `TRUNCATE` (hallazgo #5). | Aprobar `backend/sql/privilegios_minimos_aplicacion.sql` con respaldo. |
 
@@ -449,7 +466,7 @@ Variables: solo las ya existentes en la colección: `baseUrl`, `accessToken`, `a
 | 1 | Permiso doble en `porNivel` | Corregido (`RIESGOS_LEER` y `INCIDENTES_LEER`) |
 | 2 | Concurrencia en evaluaciones | Corregido (`FOR UPDATE` + `clock_timestamp`); sin prueba de carrera |
 | 3 | Modelo ambiguo | Corregido (`MODELO_AMBIGUO`) |
-| 4 | Bootstrap y permisos | Pendiente de autorización |
+| 4 | Bootstrap y permisos | Laboratorio A y B resuelto con O02 (2026-11-09). Otras organizaciones: pendiente de procedimiento |
 | 5 | `TRUNCATE` sin cobertura | Pendiente: R06 preparado (`backend/sql/riesgos/R06_proteger_evaluaciones_truncate_PROPUESTA.sql`), no ejecutado; requiere aprobación. Privilegios mínimos sin aplicar |
 | 6 | Sin alta de modelos | Aceptado (carga por SQL aprobado) |
 | 8 | Justificación solo de controles | Corregido (`trim()` y 400) |
@@ -468,7 +485,7 @@ Hallazgo 7 y 15 no figuran en la lista del auditor entregada al redactar esta gu
 - Lista y total se leen en `REPEATABLE_READ`, pero no hay prueba de concurrencia que lo demuestre.
 - Sin prueba de carrera real: la serialización está en código, no demostrada con hilos.
 - Sin HTTP real ni Postman: el módulo no está VALIDADO.
-- Trabajo futuro: reportes e indicadores, alta de modelos con auditoría, evidencias vinculadas a riesgo, frontend.
+- Trabajo futuro: reportes e indicadores, alta de modelos con auditoría, evidencias vinculadas a riesgo, edición de la matriz desde la interfaz (hoy solo se lee).
 
 ---
 

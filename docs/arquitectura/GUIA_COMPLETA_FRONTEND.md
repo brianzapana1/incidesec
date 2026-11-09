@@ -24,7 +24,7 @@ Leyenda: **DISEÑADO** (está previsto en documentos), **IMPLEMENTADO** (existe 
 - Botón «Volver» en el detalle y en el registro de incidentes.
 - Configuración de organización (`/organizacion`, IMPLEMENTADO y PROBADO con `fetch` simulado): nombre visible, logotipo privado (subir, reemplazar, retirar), colores con contraste AA, modo, idioma y zona horaria predeterminados. Sin `ORGANIZACION_CONFIGURAR` la pantalla es de solo lectura. Detalle y diagramas en `docs/arquitectura/GUIA_COMPLETA_MODULO_ORGANIZACION.md`; decisiones D57 a D61 y D64.
 
-**Qué NO incluye (PENDIENTE o no iniciado):** asignación de responsable (requiere elegir un usuario), evaluación y matriz de riesgo en pantalla, señales de correo, alertas de Wazuh, reportes, políticas, integraciones y asistente de IA. Las evidencias sí tienen panel (ver §5 y `GUIA_COMPLETA_MODULO_EVIDENCIAS.md`), pero sin prueba en navegador. La personalización por organización ya tiene pantalla (ver lista de "Qué incluye" y §17.6). Los módulos sin pantalla muestran "Módulo en desarrollo" sin datos.
+**Qué NO incluye (PENDIENTE o no iniciado):** asignación de responsable y edición de incidente (sin pantalla; los endpoints existen), señales de correo, alertas de Wazuh, reportes, políticas, integraciones y asistente de IA. Las evidencias sí tienen panel (ver §5 y `GUIA_COMPLETA_MODULO_EVIDENCIAS.md`), pero sin prueba en navegador. La personalización por organización ya tiene pantalla (ver lista de "Qué incluye" y §17.6). Desde 2026-11-09 la evaluación y la matriz de riesgo tienen pantalla (`/riesgos`), sin modelo aprobado cargado y sin validar en navegador (ver §8 y `GUIA_COMPLETA_MODULO_RIESGOS.md` §8.5). Los módulos sin pantalla siguen sin datos.
 
 ---
 
@@ -38,7 +38,7 @@ El texto de los requisitos RF-01 a RF-13 y de los RNF no está en el repositorio
 | RF-02 Usuarios, roles y permisos | `features/admin/*` (usuarios, roles y auditoría) sobre `AdminController`; los permisos también ocultan menús y pantallas (`navigation.ts`, `RequirePermission`) | IMPLEMENTADO · PROBADO (fetch simulado) · no VALIDADO contra backend real | `admin.test.tsx` (28 contando los casos de `it.each`) y `auth.test.tsx` (menú por permisos, 403) |
 | Incidentes (registro, estados, historial) | `features/incidents/*` | IMPLEMENTADO · PROBADO (fetch simulado) · no VALIDADO | `incidents.test.tsx` (14 pruebas) |
 | Asignación de responsable (sección 9 del alcance, ID por confirmar) | No implementado en la UI | PENDIENTE | — |
-| RF-07 y RF-08 (evaluación y matriz de riesgo) | No hay pantalla. El backend sí tiene endpoints (`riesgos/*`), la UI muestra "Módulo en desarrollo" | PENDIENTE | — |
+| RF-07 y RF-08 (evaluación y matriz de riesgo) | Pantalla `/riesgos` (2026-11-09): matriz 5×5, incidentes por nivel, evaluación vigente, historial y formulario. Sin modelo cargado muestra el estado «No hay un modelo de riesgo configurado» | IMPLEMENTADO · PROBADO (`riesgos.test.tsx`, fetch simulado) · no VALIDADO (modelo no cargado, sin navegador) | `features/riesgos/*`; `docs/arquitectura/GUIA_COMPLETA_RBAC_PERMISOS.md` |
 | RNF-07 usabilidad para PYMES (confirmado por el usuario; redacción exacta por verificar) | Diseño con textos claros, errores traducidos, estados vacíos sin datos inventados, navegación por teclado | PARCIAL: sin pruebas de usabilidad con usuarios | Pruebas de componente; ver `INFORME_FRONTEND_HITO1.md` |
 | RNF-08 compatibilidad y diseño responsive (confirmado por el usuario; redacción exacta por verificar) | Barra lateral en escritorio (colapsable) y cajón en móvil (diálogo modal); tablas con desplazamiento horizontal; encabezado de ancho estable con selectores de idioma y tema | PARCIAL: sin pruebas en navegadores ni en anchos reales | Sin evidencia de viewport; la estabilidad del encabezado se comprueba por clases en jsdom |
 
@@ -201,10 +201,13 @@ Todas las rutas son relativas a `frontend/`. Hay **65 archivos en `src/`** (`.ts
 | `src/features/auth/components/LoginForm.tsx` | `LoginForm` | Formulario de login con mostrar u ocultar contraseña y errores traducidos | `enviar` (`handleSubmit`), `msg()` | React Hook Form, `zodResolver`, `loginSchema`, `useAuth`, `mensajeDeError`, `Field`, `Button`, `Alert` | `LoginPage` | POST login vía `iniciarSesion` |
 | `src/features/auth/components/MfaStep.tsx` | `MfaStep` | Paso de segundo factor: código de 6 dígitos, reenviar, volver | `enviar`, `reenviar` | React Hook Form, `mfaSchema`, `authApi.reenviarMfa`, `useAuth` | `LoginPage` | POST mfa/verificar (vía `completarMfa`) y POST mfa/reenviar (directo, ver §21) |
 | `src/features/auth/components/LifecyclePanel.tsx` | `LifecyclePanel` | Panel de marca del login: ciclo de vida de un incidente dibujado una vez | — | `Logo`, `i18n` | `LoginPage` | — |
+| `src/features/auth/permisos.ts` | `PERM` (18 códigos exactos), `CACHE_POR_PERMISO`, `descartarCacheNoAutorizada`, `validarPerfil` | Constantes y reglas de permisos efectivos en la interfaz (2026-11-09) | `validarPerfil`, `descartarCacheNoAutorizada` | — | `AuthProvider`, páginas y `RequirePermission` | — |
+| `src/features/auth/rbac.test.tsx` | Pruebas | 17 pruebas: segregación de menú y rutas, relectura de permisos, descarte de caché, perfil inválido, 401 con token anterior | — | `test/helpers.tsx` | Vitest | fetch simulado |
+| `src/features/riesgos/*` | Módulo de riesgos (UI) | `RiesgosPage`, `MatrizRiesgo`, `RiesgoPanel`, `NivelBadge`, `api/riesgosApi.ts`, `hooks/useRiesgos.ts`, `schemas`, `utils/riesgo.ts`, `riesgos.test.tsx` (14) | — | `shared/api`, `i18n` (clave `risk`) | `routes.tsx`, `IncidentDetailPage` | fetch simulado |
 | `src/features/auth/auth.test.tsx` | Pruebas | 27 pruebas: login, errores, MFA, destino seguro, rutas protegidas, menú, 403/404, logout y 401 | — | `test/helpers.tsx` | Vitest | fetch simulado |
 | `src/features/shell/navigation.ts` | `NAVEGACION`, `MODULOS_PENDIENTES`, `ItemNav` | Menú: qué ítems existen, su permiso y si ya tienen pantalla | — | `lucide-react` | `AppLayout`, `HomePage` | — |
 | `src/features/shell/pages/HomePage.tsx` | `HomePage` | Inicio con datos reales de la sesión y estado de los módulos | `HomePage()`, `Fila`, `Estado` (internos) | `useAuth`, `NAVEGACION`, `MODULOS_PENDIENTES` | `routes.tsx` | — |
-| `src/features/shell/pages/ComingSoonPage.tsx` | `ComingSoonPage` | Marcador honesto "Módulo en desarrollo" | `ComingSoonPage({clave})` | `i18n` | `routes.tsx` | — |
+| `src/features/shell/pages/ComingSoonPage.tsx` | `ComingSoonPage` | Marcador honesto "Módulo en desarrollo". **Sin uso desde 2026-11-09** (`/riesgos` usa `RiesgosPage`); se conserva como archivo | `ComingSoonPage({clave})` | `i18n` | — (sin importar en `routes.tsx`) | — |
 | `src/features/shell/pages/ForbiddenPage.tsx` | `ForbiddenPage` | Página 403 | — | `Link` | `guards.tsx`, `routes.tsx` | — |
 | `src/features/shell/pages/NotFoundPage.tsx` | `NotFoundPage` | Página 404 | — | `Link` | `routes.tsx` | — |
 | `src/features/shell/pages/ErrorPage.tsx` | `ErrorPage` | Pantalla de error de render (`errorElement`) | — | `i18n` | `routes.tsx` | — |
@@ -269,7 +272,7 @@ Verificado contra los controladores: `seguridad/web/AuthController.java`, `segur
 
 No usado: `GET /api/admin/roles/{id}`. Los códigos de estado son los de `UsuarioAdminService`, `RolAdminService` y `AuditoriaConsultaService`.
 
-Fuera de la UI (sin pantalla, DISEÑADO o IMPLEMENTADO en backend): `PUT /api/incidentes/{id}/responsable` (requiere elegir usuario), `PATCH /api/incidentes/{id}` y `/api/riesgos/*`.
+Fuera de la UI (sin pantalla, IMPLEMENTADO en backend): `PUT /api/incidentes/{id}/responsable` (requiere elegir usuario) y `PATCH /api/incidentes/{id}` (edición). Los endpoints de riesgos sí tienen pantalla desde 2026-11-09.
 
 ---
 
@@ -284,7 +287,7 @@ Tabla de `src/app/routes.tsx` (`rutas`). Todas las rutas hijas de `RequireAuth` 
 | `/incidentes` | `RequirePermission INCIDENTES_LEER` | `IncidentListPage` | Sí |
 | `/incidentes/nuevo` | `RequirePermission INCIDENTES_CREAR` | `IncidentFormPage` | No (se enlaza desde el listado) |
 | `/incidentes/:id` | `RequirePermission INCIDENTES_LEER` | `IncidentDetailPage` | No |
-| `/riesgos` | `RequirePermission RIESGOS_LEER` | `ComingSoonPage clave="risks"` | Sí, con permiso (en desarrollo) |
+| `/riesgos` | `RequirePermission RIESGOS_LEER` | `RiesgosPage` | Sí, con permiso (2026-11-09) |
 | `/usuarios` | `RequirePermission USUARIOS_LEER` | `UsersPage` | Sí, con permiso |
 | `/roles` | `RequirePermission ROLES_LEER` | `RolesPage` | Sí, con permiso |
 | `/auditoria` | `RequirePermission AUDITORIA_LEER` | `AuditPage` | Sí, con permiso |
@@ -295,6 +298,7 @@ Notas:
 - `errorElement: <ErrorPage />` está en la raíz de login y en el grupo protegido, así un fallo de render muestra la pantalla de error.
 - `RequirePermission` oculta la pantalla sin cambiar la URL. Es **solo experiencia de usuario**: cada endpoint lo impone Spring Security con `@PreAuthorize`.
 - `RequireAuth` sin perfil redirige a `/login` con `state.desde` (ruta interna actual).
+- **Permisos (2026-11-09):** el menú usa permisos exactos (Incidentes `INCIDENTES_LEER`, Riesgos `RIESGOS_LEER`, Usuarios `USUARIOS_LEER`, Roles `ROLES_LEER`, Auditoría `AUDITORIA_LEER`); Organización es visible a todos los autenticados y su edición exige `ORGANIZACION_CONFIGURAR`. Las acciones (crear incidente, cambiar estado, seguimiento, evidencias, riesgos, organización) se ocultan sin permiso. No existen en la interfaz los botones «Editar incidente» ni «Asignar responsable» (brecha; ver §21). Detalle en `docs/arquitectura/GUIA_COMPLETA_RBAC_PERMISOS.md` §7.
 
 ---
 
@@ -304,6 +308,7 @@ Notas:
 |---|---|---|
 | Sesión (perfil, sesión vencida) | `AuthProvider` (React state) | `perfil`, `sesionVencida` |
 | Token Bearer | Módulo `shared/api/http.ts` (variable en memoria) | `sesionToken` |
+| Permisos efectivos | `AuthProvider` (perfil con `permisos`, releído de `/api/auth/me`) | Se relee tras mutaciones de administración, tras un 403 (límite 5 s), al volver a la pestaña (más de 30 s) y cada 120 s; lo no autorizado se descarta de la caché por módulo (D82–D83) |
 | Datos del servidor | Caché de TanStack Query | listas, detalle, acciones |
 | Preferencias | `localStorage` (solo preferencias de interfaz) | `incidesec.lang`, `incidesec.theme`, `incidesec.sidebar` (D56; la regla de `CLAUDE.md` admite preferencias no sensibles de interfaz desde `b5e6436`, D65). No se guarda nada de la organización: su idioma y tema son predeterminados de sesión (D60) |
 | Estado de formulario | React Hook Form | valores, errores, `isSubmitting` |
@@ -396,7 +401,7 @@ Principio: **nunca se muestra el texto del servidor** (que está en español té
 
 Códigos con clave i18n: `CREDENCIALES_INVALIDAS`, `NO_AUTENTICADO`, `ACCESO_DENEGADO`, `NO_ENCONTRADO`, `VALIDACION_FALLIDA`, `SOLICITUD_INVALIDA`, `CONFLICTO`, `TRANSICION_INVALIDA`, `INCIDENTE_CERRADO`, `FILTRO_INVALIDO`, `ESTADO_INVALIDO`, `TIPO_RESERVADO`, `MFA_INVALIDO`, `MFA_ENVIO_FALLIDO`, `ERROR_INTERNO`, y de administración `CORREO_DUPLICADO`, `PASSWORD_NO_VALIDA`, `AUTODESACTIVACION`, `ULTIMO_ADMIN`, `ELEVACION_NO_PERMITIDA`, `ROL_DUPLICADO`, `ROL_PROTEGIDO`.
 
-Sin clave (caen al mensaje genérico): `RESPONSABLE_SIN_ACCESO`, `MODELO_NO_CONFIGURADO`, `MODELO_INCOHERENTE`, `MODELO_AMBIGUO` y los códigos de riesgos (no hay pantallas para ellos). Códigos de administración del backend que no tengan clave: POR VERIFICAR contra la lista de `UsuarioAdminService` y `RolAdminService`.
+Sin clave (caen al mensaje genérico): `RESPONSABLE_SIN_ACCESO`. `MODELO_NO_CONFIGURADO` tiene clave propia desde 2026-11-09 (estado vacío en la pantalla de riesgos); `MODELO_AMBIGUO`, `MODELO_INCOHERENTE` y `MODELO_INCOMPLETO` tienen texto en `i18n` (clave `risk`); no se han visto en navegador. Códigos de administración del backend que no tengan clave: POR VERIFICAR contra la lista de `UsuarioAdminService` y `RolAdminService`.
 
 Otros manejos: `ErrorPage` para fallos de render; en listados, error con botón "Reintentar" (con `retry` de TanStack Query: una vez, solo red o 5xx).
 
@@ -644,13 +649,15 @@ OS --> FE: 200
 | `src/features/admin/admin.test.tsx` | Componente + integración (fetch simulado) | Acceso 403 por ruta sin permiso (3 casos), menú por permisos, listado y filtros de usuarios, alta sin `organizacionId`, errores traducidos (`ULTIMO_ADMIN`, `ROL_DUPLICADO`, `FILTRO_INVALIDO`), activar, asignar roles, propia fila, confirmación al desactivar, roles no otorgables, permisos de rol, auditoría con filtros y rango; barra lateral (contraer, persistir y expandir); diálogo móvil con Escape; completitud de etiquetas ES y EN; validación del código de rol con placeholder ADMIN | 25 (contando `it.each`; recuento estático del 2026-11-09) | Ídem | Ídem |
 | `src/shared/lib/errores.test.ts` | Unitaria | Mensaje traducido por código (no el del servidor), 429, 5xx, 4xx desconocido, red, transiciones espejo | 5 | Ídem | Ídem |
 | `src/features/organizacion/organizacion.test.tsx` | Componente + integración (fetch simulado) | Pantalla de configuración: lectura, solo lectura sin permiso, guardado y errores traducidos (400, 403, 404), 401 que cierra sesión, reintento, cambio de idioma sin perder datos, logotipo (subida, errores 413, 422, 503 y 403), contraste y paridad de `tokens.css?raw` | 28 | Comunicado por el agente principal (2026-11-09) | `docs/pruebas/2026-11-09/INFORME_ORGANIZACION_Y_PULIDO_FRONTEND.md` (cita 20 en su ejecución anterior) |
-| **Total** | | | **135** (8 archivos) | **135**, todas pasan, según `docs/pruebas/2026-11-09/INFORME_EVIDENCIAS_Y_SANEADO_LOGOS.md` §3.3 (2026-11-09; incluye `evidencias.test.tsx` con 17). Cifra anterior: 118 en 7 archivos (110 del informe de pruebas más 8 de correcciones). Las filas «Ídem» de la columna Informe citan el informe del hito anterior (53 pruebas) | |
+| `src/features/auth/rbac.test.tsx` | Componente + integración (fetch simulado) | Segregación de menú y rutas, acciones ocultas, relectura de permisos, descarte de caché, perfil inválido, 401 con token anterior | 17 | Comunicado por el agente principal (2026-11-09) | — |
+| `src/features/riesgos/riesgos.test.tsx` | Componente + integración (fetch simulado) | Pantalla de riesgos: matriz, incidentes por nivel, evaluación vigente (404 «sin evaluación»), historial, formulario con `RIESGOS_EVALUAR`, `MODELO_NO_CONFIGURADO` | 14 | Ídem | — |
+| **Total (2026-11-09, hito RBAC y riesgos UI)** | | | **166** (10 archivos) | **166**, todas pasan (comunicado por el agente principal; informe de `pruebas-incidesec` POR VERIFICAR). Cifra anterior: 135 en 8 archivos (`INFORME_EVIDENCIAS_Y_SANEADO_LOGOS.md` §3.3). Antes: 118 en 7 archivos (110 del informe de pruebas más 8 de correcciones). Las filas «Ídem» de la columna Informe citan el informe del hito anterior (53 pruebas) | |
 
 ### 18.2 Comandos (desde `frontend/`, PowerShell)
 
 ```powershell
 pnpm install
-pnpm test          # vitest run: 135 pruebas en 8 archivos (comunicadas el 2026-11-09), jsdom, fetch simulado
+pnpm test          # vitest run: 166 pruebas en 10 archivos (2026-11-09, comunicado por el agente principal; antes 135 en 8), jsdom, fetch simulado
 pnpm exec tsc -b   # compilación de tipos (incluye el control de paridad es/en)
 pnpm exec eslint . # lint
 pnpm build         # tsc -b && vite build
@@ -735,7 +742,8 @@ Numeración del auditor de la ronda de login e incidentes (solo lectura, 2026-11
 | P1 | Pérdida de sesión al recargar (decisión D42) | Usabilidad | Solo revisitable con cookies HttpOnly o refresh token en backend (decisión de arquitectura) |
 | P2 | Sin code splitting: bundle 615.20 kB (cifra comunicada el 2026-11-09; no reejecutada) | Rendimiento | `React.lazy` por módulo |
 | P3 | Sin paridad es/en en ejecución, sin E2E, sin axe, sin contraste automático | Calidad | Pruebas nuevas |
-| P4 | Sin pantallas: riesgos, evidencias, correo, Wazuh, reportes, IA, personalización por organización | Alcance | Ver `docs/estado/PLAN_TRABAJO_PENDIENTE.md` |
+| P4 | Sin pantallas: correo, Wazuh, reportes, IA; sin pantalla para editar incidente ni asignar responsable (endpoints existen) | Alcance | Ver `docs/estado/PLAN_TRABAJO_PENDIENTE.md` |
+| P5 | Relectura de permisos periódica, no instantánea: la interfaz puede mostrar un permiso ya revocado hasta la siguiente relectura (el servidor lo rechaza). Sin E2E ni navegador de esta función | Experiencia y verificación | Pruebas en navegador (`docs/pruebas/GUIA_PRUEBA_MANUAL_NAVEGADOR.md` R1–R10) |
 
 ---
 
@@ -791,7 +799,7 @@ Residual: `NuevoUsuario` envía `rolIds: []` si `/roles` falla, porque el select
 ## 23. Checklist de cierre
 
 - [x] Guía completa en `docs/arquitectura/` (esta guía)
-- [x] Pruebas unitarias y de componente ejecutadas (135 en 8 archivos, todas pasan, según el informe de evidencias de 2026-11-09;  `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md` cita 53 del hito anterior)
+- [x] Pruebas unitarias y de componente ejecutadas: **166 en 10 archivos**, todas pasan (hito RBAC y riesgos UI, 2026-11-09; cifra comunicada por el agente principal, pendiente de informe de `pruebas-incidesec`). Cifra anterior: 135 en 8 archivos (informe de evidencias de 2026-11-09); `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md` cita 53 del hito anterior
 - [ ] Informe de pruebas del hito de administración en `docs/pruebas/2026-11-08/` (PENDIENTE)
 - [ ] Pruebas contra backend real con login exitoso (PENDIENTE: credenciales de laboratorio no verificadas por el agente)
 - [ ] E2E y pruebas de usabilidad (PENDIENTE)

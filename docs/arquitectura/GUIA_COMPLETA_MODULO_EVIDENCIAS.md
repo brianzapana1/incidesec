@@ -113,7 +113,7 @@ ALM --> DISCO
 | `evidencias/EvidenciasIT.java` | `EvidenciasIT` (14 pruebas, `@Tag integration`) | Integración HTTP sobre `Incidesec_test` | — | `IntegracionBase` | Failsafe | `evidencias`, `incidentes`, `acciones_seguimiento`, `eventos_auditoria` (W de prueba) | Escritura de datos de prueba | Verifica el contrato HTTP completo |
 | `evidencias/EvidenciaValidadorTest.java` | Unitaria (4 métodos `@Test`) | Firmas, texto UTF-8, extensión, vacío, tamaño, nombre seguro | — | — | Surefire | — | — | Sin BD |
 | `evidencias/EvidenciaAlmacenTest.java` | Unitaria (4 métodos `@Test`) | Directorio relativo rechazado, ruta manipulada, escritura y lectura en directorio temporal | — | — | Surefire | — | — | Sin BD |
-| `backend/sql/organizacion/O02_conceder_permisos_admin_laboratorio_PROPUESTO.sql` | Script SQL (no ejecutado) | Concede `EVIDENCIAS_LEER` y `EVIDENCIAS_GESTIONAR` (junto con otros permisos) al ADMIN de dos organizaciones de laboratorio | — | — | Nadie (no ejecutado) | `permisos`, `rol_permisos` (W) | Transacción con salvaguarda `Incidesec_test` | Sin este permiso, el ADMIN de laboratorio no ve ni gestiona evidencias (ver §8 y §13) |
+| `backend/sql/organizacion/O02_conceder_permisos_admin_laboratorio_PROPUESTO.sql` | Script SQL (ejecutado el 2026-11-09 en `Incidesec_test`; encabezado del archivo obsoleto) | Concede `EVIDENCIAS_LEER` y `EVIDENCIAS_GESTIONAR` (junto con otros permisos) al ADMIN de dos organizaciones de laboratorio | — | — | Nadie (no ejecutado) | `permisos`, `rol_permisos` (W) | Transacción con salvaguarda `Incidesec_test` | Sin este permiso, el ADMIN de laboratorio no ve ni gestiona evidencias (ver §8 y §13) |
 | `frontend/src/features/evidencias/api/evidenciasApi.ts` | `evidenciasApi` | Único punto HTTP del módulo en el frontend | `listar`, `subir`, `descargar`, `cambiarEstado` | `peticion` de `shared/api/http.ts` | `useEvidencias.ts` | — | — | HTTP solo en `api/` (CLAUDE.md) |
 | `frontend/src/features/evidencias/hooks/useEvidencias.ts` | Hooks de React Query | Listado, subida y cambio de estado con invalidación de caché | `useEvidencias`, `useSubirEvidencia`, cambio de estado | `evidenciasApi` | `EvidenciasPanel` | — | — | Estado de servidor sin copiarlo a estado local |
 | `frontend/src/features/evidencias/components/EvidenciasPanel.tsx` | `EvidenciasPanel` | Lista, alta, descarga con verificación local de SHA-256 y cambio de estado | `huella` (SHA-256 con `crypto.subtle`), manejadores de descarga y de estado | hooks, `evidenciasApi`, permisos | `IncidentDetailPage.tsx` | — | — | Pantalla del módulo |
@@ -311,7 +311,7 @@ mvn -B -ntp verify -Pintegracion          # integración contra Incidesec_test (
 - Prueba manual en navegador (subida real, descarga y verificación visual). Ver `docs/pruebas/GUIA_PRUEBA_MANUAL_NAVEGADOR.md`.
 - Concurrencia real (dos altas, dos cambios de estado simultáneos).
 - Archivos de gran tamaño en disco real; comportamiento con 10 MB exactos en navegador.
-- Permiso `EVIDENCIAS_*` concedido al ADMIN de laboratorio (O02 preparado, no ejecutado). Los roles de `Incidesec_test` no se comprobaron: las pruebas crean roles temporales (informe §5, punto 8).
+- Permiso `EVIDENCIAS_*` concedido al ADMIN de laboratorio A y B (O02 ejecutado el 2026-11-09; verificado en solo lectura). Sin HTTP real ni navegador todavía; la relectura de permisos de la interfaz puede requerir reiniciar sesión (`docs/arquitectura/GUIA_COMPLETA_RBAC_PERMISOS.md` §7.3). Los roles de `Incidesec_test` no se comprobaron: las pruebas crean roles temporales (informe §5, punto 8).
 - Inicio de sesión con `lab-brian-a` y `lab-brian-b`: no usado (informe §5, punto 7).
 - Cuota por organización: no existe prueba ni se verificó si la funcionalidad existe (informe §5, punto 9).
 - Fuente de verdad del informe: `docs/pruebas/2026-11-09/INFORME_EVIDENCIAS_Y_SANEADO_LOGOS.md` §5 (lista completa de lo no probado).
@@ -338,7 +338,7 @@ La carpeta `Evidencias` ya está en la colección (`backend/postman/IncideSec.po
 
 1. Definir `INCIDESEC_EVIDENCIAS_DIR` (absoluta, fuera del repositorio). Los lanzadores `scripts\iniciar.cmd lab` e `iniciar-laboratorio.ps1` la definen por defecto en `%LOCALAPPDATA%\IncideSec\almacen\evidencias` (`backend/scripts/almacen.ps1`).
 2. Permiso del ADMIN de laboratorio: `EVIDENCIAS_LEER` y `EVIDENCIAS_GESTIONAR`. Opciones:
-   - **SQL O02** `backend/sql/organizacion/O02_conceder_permisos_admin_laboratorio_PROPUESTO.sql`: **PREPARADO, NO EJECUTADO**. Requiere respaldo verificable y aprobación explícita. Solo `Incidesec_test`; transacción; auditoría `PERMISOS_CONCEDIDOS_SQL`; rollback documentado.
+   - **SQL O02** `backend/sql/organizacion/O02_conceder_permisos_admin_laboratorio_PROPUESTO.sql`: **EJECUTADO el 2026-11-09** en `Incidesec_test` (respaldo previo; aserciones; el ADMIN de A y B tiene `EVIDENCIAS_LEER` y `EVIDENCIAS_GESTIONAR`, verificado en solo lectura). Solo `Incidesec_test`; transacción; auditoría `PERMISOS_CONCEDIDOS_SQL`; rollback documentado.
    - **Bootstrap** (`iniciar-laboratorio.ps1 -Bootstrap`): concede el catálogo completo, pero solo al ADMIN que crea. **Requiere autorización explícita.**
    - La API `PUT /api/admin/roles/{id}/permisos` **no sirve** para el rol ADMIN (`ROL_PROTEGIDO`).
 3. Sin el permiso, el ADMIN de laboratorio recibe 403 en evidencias.
@@ -401,7 +401,7 @@ La carpeta `Evidencias` ya está en la colección (`backend/postman/IncideSec.po
 - [ ] Colección Postman actualizada y ejecutada (actualizada: **no**; ejecutada: **no**)
 - [x] Sin secretos en archivos, logs ni capturas (verificado en la documentación del módulo)
 - [x] Esquema respetado (sin columnas ni relaciones inventadas)
-- [ ] Permiso `EVIDENCIAS_*` concedido al ADMIN de laboratorio (O02 preparado, no ejecutado)
+- [x] Permiso `EVIDENCIAS_*` concedido al ADMIN de laboratorio A y B (O02 ejecutado el 2026-11-09; verificado en solo lectura)
 - [ ] Prueba manual en navegador y HTTP real
 - [x] `docs/estado/ESTADO_ACTUAL.md` actualizado
 - [x] `docs/estado/DECISIONES_TECNICAS.md` actualizado (D67 a D75)

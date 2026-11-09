@@ -1,13 +1,13 @@
 # Procedimiento de respaldo y concesión de permisos de laboratorio
 
-Fecha de preparación: 2026-11-09; actualizado el mismo día. Estado: **respaldo de `Incidesec_test` EJECUTADO** (sin restauración de prueba); **O02 PREPARADO, NO EJECUTADO** (requiere autorización final del usuario). Contra `Incidesec_test` solo se han ejecutado `pg_dump`, consultas `SELECT` y `EXPLAIN` en sesión de solo lectura; no se ha escrito en la base.
+Fecha de preparación: 2026-11-09; actualizado el mismo día. Estado (actualizado el 2026-11-09, tras el encargo de O02): **respaldos de `Incidesec_test` EJECUTADOS** (dos, §6.3; sin restauración de prueba); **O02 EJECUTADO el 2026-11-09** en una única transacción con aserciones (§8). El encabezado del archivo SQL sigue diciendo «PREPARADO, NO EJECUTADO»: está obsoleto y queda pendiente de actualizar (no se editó el SQL). Esta guía se conserva como procedimiento; §2 y §6.6 describen la autorización y el orden, no un estado pendiente.
 
 ## 1. Herramientas PostgreSQL
 
 | Herramienta | Resultado de la búsqueda (2026-11-09) |
 |---|---|
 | `psql.exe`, `pg_dump.exe`, `pg_restore.exe`, `pg_ctl.exe` (PostgreSQL 18.3) | **ENCONTRADAS** en `D:\Program Files\bin` (servicio `postgresql-x64-18`, en ejecución). No están en el `PATH`. La búsqueda previa en `C:\Program Files\PostgreSQL` no las halló: la ruta correcta es la de `D:`. pgAdmin 4 en `D:\Program Files\pgAdmin 4`. |
-| Respaldos de `Incidesec_test` | **Creado el 2026-11-09**: `C:\Users\zapan\AppData\Local\IncideSec\respaldos\Incidesec_test_20261109_022051.dump` (fuera del repositorio). Ver §6.3 y §6.4. |
+| Respaldos de `Incidesec_test` | **Creados el 2026-11-09**: `C:\Users\zapan\AppData\Local\IncideSec\respaldos\Incidesec_test_20261109_022051.dump` y `Incidesec_test_20261109_030822.dump` (ambos fuera del repositorio). Ver §6.3 y §6.4. |
 
 Ruta verificada el 2026-11-09: `D:\Program Files\bin` (PostgreSQL 18.3, servicio `postgresql-x64-18`). Defínala una vez por sesión:
 
@@ -21,7 +21,7 @@ $PGBIN = 'D:\Program Files\bin'
 | Acción | Estado (2026-11-09) |
 |---|---|
 | Respaldo con credenciales (`pg_dump`; la contraseña solo vive en la sesión) | **Hecho** (autorizado en el encargo del 2026-11-09) |
-| Ejecución de `O02` (escribe en `Incidesec_test`) | **Pendiente de autorización final.** `O01` no se ejecutará: lo cubre O02 |
+| Ejecución de `O02` (escribe en `Incidesec_test`) | **EJECUTADO el 2026-11-09** con autorización acotada del usuario (§8). `O01` no se ejecutó: lo cubre O02 |
 | Restauración de prueba (base temporal distinta) | **No realizada**; requiere autorización |
 | Arranque o reinicio del servidor `lab` | Arranque real sin `-Bootstrap` ejecutado el 2026-11-09 y detenido después. `-Bootstrap` requiere autorización explícita |
 
@@ -100,7 +100,9 @@ git -C $repo check-ignore -v $dump; git -C $repo status --short   # el dump no d
 
 El `.gitignore` actual no menciona `*.dump`; al estar fuera del repositorio no hace falta, pero no lo copie dentro.
 
-**Resultado del respaldo del 2026-11-09:** 2 331 817 bytes; `pg_restore --list` legible con 285 entradas, de ellas 34 `TABLE DATA` (incluye `configuracion_organizacion`, `eventos_auditoria`, `evidencias`, `permisos` y `rol_permisos`); SHA-256 `912DFD9D4463952D947A7EECBCE920BCF87934FF4123238A2354E021C188EDC0`. El archivo no está en Git. La contraseña no se imprimió (`PGPASSWORD` solo en el proceso).
+**Resultado del respaldo del 2026-11-09 (primero, `…_022051.dump`):** 2 331 817 bytes; `pg_restore --list` legible con 285 entradas, de ellas 34 `TABLE DATA` (incluye `configuracion_organizacion`, `eventos_auditoria`, `evidencias`, `permisos` y `rol_permisos`); SHA-256 `912DFD9D4463952D947A7EECBCE920BCF87934FF4123238A2354E021C188EDC0`. El archivo no está en Git. La contraseña no se imprimió (`PGPASSWORD` solo en el proceso).
+
+**Segundo respaldo del 2026-11-09 (previo a O02, `…_030822.dump`):** 2 475 196 bytes; `pg_restore --list` con 285 entradas y 34 tablas con datos; SHA-256 `31434D1446C994EA05B5872F005AAE598EA97498939F3124F19F0192639BAD3D`. Está fuera de Git. El primero sigue en la misma carpeta. **Restauración de prueba no realizada** para ninguno de los dos.
 
 ### 6.5 Restauración de prueba (solo en base temporal distinta; **no ejecutada**)
 
@@ -113,7 +115,7 @@ $tmp = 'incidesec_restore_tmp'                           # nunca Incidesec_test 
 & "$PGBIN\psql.exe" -h $host_ -U $usr -d postgres -c "DROP DATABASE $tmp"
 ```
 
-### 6.6 Ejecutar O02 (requiere autorización final; **no ejecutado**)
+### 6.6 Ejecutar O02 (**ejecutado el 2026-11-09**; ver §8)
 
 ```powershell
 & "$PGBIN\psql.exe" -h $host_ -U $usr -d $bd -v ON_ERROR_STOP=1 -f 'C:\Users\zapan\OneDrive\Desktop\Taller de grado II\InsideSec\backend\sql\organizacion\O02_conceder_permisos_admin_laboratorio_PROPUESTO.sql'
@@ -135,5 +137,31 @@ Luego cerrar sesión y volver a entrar en el navegador (el perfil de la sesión 
 - Ubicación de los clientes PostgreSQL: resuelta (`D:\Program Files\bin`, 2026-11-09).
 - Existencia de `lab-brian-a.example` y `lab-brian-b.example` y de su rol ADMIN: verificada en solo lectura (2026-11-09).
 - Si `O01` se aplicó alguna vez: **POR VERIFICAR** (no se ha consultado su rastro). O02 lo cubre de forma idempotente.
-- Restauración de prueba del respaldo: **no realizada** (POR VERIFICAR hasta ejecutarla en una base temporal distinta).
+- Restauración de prueba de los respaldos: **no realizada** (POR VERIFICAR hasta ejecutarla en una base temporal distinta).
 - Códigos `EVIDENCIAS_*`: existen en `Permisos.java` y en O02; el módulo de evidencias ya está implementado.
+- Encabezado de `O02_…PROPUESTO.sql` («PREPARADO, NO EJECUTADO»): **obsoleto**; pendiente de actualizar por el agente principal.
+- Reinicio del servidor `lab` para cargar el código de `d3a5244`: **pendiente** (el servidor en ejecución usa el código anterior).
+
+## 8. Ejecución de O02 (2026-11-09)
+
+Autorización: encargo del usuario del 2026-11-09, acotado a O02 con respaldo previo.
+
+Precondiciones comprobadas en solo lectura: base `Incidesec_test`; organizaciones `lab-brian-a.example` y `lab-brian-b.example` vigentes; roles ADMIN vigentes; los 5 permisos ya existían en el catálogo; relaciones faltantes 10 (2 roles × 5); cada ADMIN con 13 permisos.
+
+Ejecución: el contenido de `O02_conceder_permisos_admin_laboratorio_PROPUESTO.sql` se envolvió en una copia temporal fuera del repositorio con aserciones. Antes del `COMMIT` se exige: `rol_permisos` aumenta exactamente en el número de faltantes (10); `eventos_auditoria` aumenta en el número de roles afectados (2); `organizaciones`, `usuarios`, `roles`, `permisos` y `usuario_roles` sin cambio; ninguna escritura en `rol_permisos` ni `eventos_auditoria` de otras organizaciones; cada relación prevista existe. Cualquier fallo revierte todo.
+
+Incidencia: el primer intento no llegó a ejecutar. Los `NOTICE` de `psql` por stderr abortaron el script de PowerShell antes del `COMMIT`; la transacción quedó revertida y se comprobó en solo lectura que nada había cambiado. Se repitió con el manejo de salida corregido.
+
+Resultado del segundo intento: `NOTICE` «relaciones faltantes previas: 10, roles afectados: 2»; aserciones correctas; `COMMIT`.
+
+Verificación posterior (solo lectura):
+- El ADMIN de `lab-brian-a.example` y el de `lab-brian-b.example` tienen 18 permisos cada uno (13 previos más 5).
+- 2 eventos `PERMISOS_CONCEDIDOS_SQL` (actor nulo, motivo `O02 laboratorio`, los 5 códigos).
+- `admin@lab-brian-a.example` y `admin@lab-brian-b.example`: 18 permisos efectivos.
+- `sinpermisos@lab-brian-a.example`: sin cambios. **No está sin permisos**: tiene el rol ANALISTA con 10 permisos (lista en `docs/arquitectura/GUIA_COMPLETA_RBAC_PERMISOS.md` §10). Para un caso de cero permisos hace falta un usuario adicional creado por la API administrativa; **no se creó ninguno**.
+
+Otros datos: no se crearon organizaciones, usuarios ni roles; no se tocaron contraseñas ni `incidesec_dev`; no se ejecutó bootstrap ni R01–R06 ni O01. Otras 32 organizaciones de pruebas automáticas (`lab-a-*`, `lab-b-*`, `it-*`) con `ORGANIZACION_CONFIGURAR` no se modificaron (garantizado por las aserciones).
+
+Reversión (si fuera necesaria): `DELETE` puntual de las 10 filas de `rol_permisos` añadidas (bloque comentado al final del script). La auditoría no se borra.
+
+Pendiente tras O02: cerrar sesión y entrar de nuevo, o esperar la relectura de permisos de la interfaz (§6.7); reiniciar el servidor `lab` para cargar `d3a5244`.

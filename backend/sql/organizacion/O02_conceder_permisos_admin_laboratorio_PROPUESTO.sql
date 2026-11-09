@@ -1,5 +1,5 @@
 -- INCIDESEC | O02 CONCEDER PERMISOS AL ROL ADMIN DE LABORATORIO (lab-brian-a.example, lab-brian-b.example)
--- ESTADO: PREPARADO, NO EJECUTADO. Requiere autorizacion expresa y respaldo verificable previo
+-- ESTADO: EJECUTADO el 2026-11-09 en Incidesec_test (con respaldo previo verificado y aserciones; ver docs/pruebas/PROCEDIMIENTO_RESPALDO_Y_PERMISOS_LABORATORIO.md §8). Es idempotente: volver a ejecutarlo no duplica nada.
 -- (ver docs/pruebas/PROCEDIMIENTO_RESPALDO_Y_PERMISOS_LABORATORIO.md). No modifica el esquema: solo datos.
 -- Motivo: la API no puede asignar permisos al rol ADMIN (ROL_PROTEGIDO en RolAdminService) y el bootstrap
 -- concede TODO el catalogo; esta via SQL concede solo los codigos listados, solo a esas dos organizaciones.
