@@ -75,6 +75,26 @@ class LogoSanitizadorTest {
         assertEquals("ARCHIVO_INVALIDO", e.getCodigo());
     }
 
+    private static final Imagen WEBP = new Imagen("image/webp", "webp", 1, 1);
+
+    @Test
+    void webpConLienzoDistintoDeLaImagenOConDimensionesExcesivasSeRechaza() {
+        byte[] lienzoMal = ImagenesPrueba.webpConMetadatos(40, 30, "x");
+        lienzoMal[24] = (byte) (lienzoMal[24] + 5); // ancho del lienzo VP8X (offset 12 + 12) distinto del de VP8L
+        assertEquals("ARCHIVO_INVALIDO", assertThrows(ApiException.class, () -> LogoSanitizador.sanear(lienzoMal, WEBP)).getCodigo());
+        byte[] grande = ImagenesPrueba.webpConMetadatos(3000, 30, "x"); // VP8L admite 16384; el tope de la aplicacion es 2048
+        assertEquals("DIMENSIONES_NO_PERMITIDAS", assertThrows(ApiException.class, () -> LogoSanitizador.sanear(grande, WEBP)).getCodigo());
+    }
+
+    @Test
+    void webpSinTrozoDeImagenOConTrozoTruncadoSeRechaza() {
+        byte[] sinImagen = ImagenesPrueba.webpConMetadatos(10, 10, "x");
+        sinImagen[32] = 'Z'; // renombra el trozo VP8L (inicia en 12 + 18): ya no hay trozo de imagen
+        assertEquals("ARCHIVO_INVALIDO", assertThrows(ApiException.class, () -> LogoSanitizador.sanear(sinImagen, WEBP)).getCodigo());
+        byte[] truncado = java.util.Arrays.copyOf(ImagenesPrueba.webpConMetadatos(10, 10, "x"), 25);
+        assertEquals("ARCHIVO_INVALIDO", assertThrows(ApiException.class, () -> LogoSanitizador.sanear(truncado, WEBP)).getCodigo());
+    }
+
     @Test
     void rechazaWebpAnimadoOSinImagen() {
         byte[] webp = ImagenesPrueba.webpConMetadatos(10, 10, "x");

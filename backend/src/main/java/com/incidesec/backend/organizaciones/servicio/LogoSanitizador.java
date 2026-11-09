@@ -54,8 +54,22 @@ public final class LogoSanitizador {
 
     private static byte[] recodificar(byte[] original, LogoValidador.Imagen imagen, String formato) {
         try {
-            BufferedImage bi = ImageIO.read(new ByteArrayInputStream(original));
-            if (bi == null || bi.getWidth() != imagen.ancho() || bi.getHeight() != imagen.alto()) throw invalido();
+            BufferedImage bi;
+            // Las dimensiones que declara el propio decodificador se comprueban ANTES de reservar memoria para los pixeles.
+            try (var iis = ImageIO.createImageInputStream(new ByteArrayInputStream(original))) {
+                Iterator<javax.imageio.ImageReader> lectores = ImageIO.getImageReaders(iis);
+                if (iis == null || !lectores.hasNext()) throw invalido();
+                javax.imageio.ImageReader lector = lectores.next();
+                try {
+                    lector.setInput(iis, true, true);
+                    int w = lector.getWidth(0), h = lector.getHeight(0);
+                    if (w > LogoValidador.MAX_LADO || h > LogoValidador.MAX_LADO || w != imagen.ancho() || h != imagen.alto()) throw invalido();
+                    bi = lector.read(0);
+                } finally {
+                    lector.dispose();
+                }
+            }
+            if (bi == null) throw invalido();
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             if (formato.equals("png")) {
                 if (!ImageIO.write(bi, "png", out)) throw invalido();
@@ -101,6 +115,7 @@ public final class LogoSanitizador {
         int fin = (int) Math.min(declarado, b.length); // lo que haya despues del RIFF declarado se descarta
         ByteArrayOutputStream cuerpo = new ByteArrayOutputStream();
         boolean imagen = false;
+        int[] lienzo = null; // ancho y alto declarados por VP8X
         int pos = 12;
         while (pos + 8 <= fin) {
             String id = cuatro(b, pos);
@@ -113,12 +128,20 @@ public final class LogoSanitizador {
                 case "VP8 ", "VP8L" -> {
                     if (imagen) throw invalido();
                     imagen = true;
+                    int[] d = dimensionesTrozo(b, pos + 8, (int) len, id);
+                    if (d[0] < 1 || d[1] < 1 || d[0] > LogoValidador.MAX_LADO || d[1] > LogoValidador.MAX_LADO) {
+                        throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "DIMENSIONES_NO_PERMITIDAS",
+                                "El logotipo no puede superar " + LogoValidador.MAX_LADO + " x " + LogoValidador.MAX_LADO + " pixeles.");
+                    }
+                    if (lienzo != null && (lienzo[0] != d[0] || lienzo[1] != d[1])) throw invalido(); // el lienzo VP8X debe coincidir con la imagen
                     escribir(cuerpo, b, pos, len);
                 }
                 case "VP8X" -> {
                     if (len < 10) throw invalido();
                     if ((b[pos + 8] & 0x02) != 0) throw new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "TIPO_NO_PERMITIDO",
                             "No se admiten WebP animados.");
+                    lienzo = new int[] { 1 + ((b[pos + 12] & 0xFF) | ((b[pos + 13] & 0xFF) << 8) | ((b[pos + 14] & 0xFF) << 16)),
+                            1 + ((b[pos + 15] & 0xFF) | ((b[pos + 16] & 0xFF) << 8) | ((b[pos + 17] & 0xFF) << 16)) };
                     byte[] copia = new byte[(int) len];
                     System.arraycopy(b, pos + 8, copia, 0, (int) len);
                     copia[0] = (byte) (copia[0] & ~(0x20 | 0x08 | 0x04)); // sin ICC, EXIF ni XMP
@@ -138,6 +161,18 @@ public final class LogoSanitizador {
         out.writeBytes("WEBP".getBytes(StandardCharsets.US_ASCII));
         out.writeBytes(c);
         return out.toByteArray();
+    }
+
+    /** Ancho y alto del trozo de imagen VP8 (con perdida) o VP8L (sin perdida); [0,0] si la cabecera no es valida. */
+    private static int[] dimensionesTrozo(byte[] b, int datos, int len, String id) {
+        if (id.equals("VP8L")) {
+            if (len < 5 || (b[datos] & 0xFF) != 0x2F) throw invalido();
+            int w = 1 + ((b[datos + 1] & 0xFF) | ((b[datos + 2] & 0x3F) << 8));
+            int h = 1 + (((b[datos + 2] & 0xFF) >> 6) | ((b[datos + 3] & 0xFF) << 2) | ((b[datos + 4] & 0x0F) << 10));
+            return new int[] { w, h };
+        }
+        if (len < 10 || (b[datos + 3] & 0xFF) != 0x9D || (b[datos + 4] & 0xFF) != 0x01 || (b[datos + 5] & 0xFF) != 0x2A) throw invalido();
+        return new int[] { ((b[datos + 6] & 0xFF) | ((b[datos + 7] & 0xFF) << 8)) & 0x3FFF, ((b[datos + 8] & 0xFF) | ((b[datos + 9] & 0xFF) << 8)) & 0x3FFF };
     }
 
     private static void escribir(ByteArrayOutputStream out, byte[] b, int pos, long len) {
