@@ -1,6 +1,6 @@
 # Guía completa del frontend de IncideSec
 
-Fecha: 2026-11-09 · Commits de referencia: `b5e6436` (cajón móvil, tokens, storage), `4422a9a` (identidad visual y pantalla de organización); base `c5cddb0` · Estado global: **implementado y probado de forma automatizada con `fetch` simulado; no validado** contra el backend real ni con usuarios.
+Fecha: 2026-11-09 · Commits de referencia: `b5e6436` (cajón móvil, tokens, storage), `4422a9a` (identidad visual y pantalla de organización), `6444a41` (panel de evidencias en el detalle del incidente); base `c5cddb0` · Estado global: **implementado y probado de forma automatizada con `fetch` simulado; no validado** contra el backend real ni con usuarios.
 
 Esta guía sigue la estructura de `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`, adaptada a una aplicación de interfaz: no hay tablas propias (los datos viven en el backend), así que las secciones de modelo de datos y Postman se explican como "No aplica" con su motivo.
 
@@ -17,13 +17,14 @@ Leyenda: **DISEÑADO** (está previsto en documentos), **IMPLEMENTADO** (existe 
 - Segundo factor (MFA) solo como flujo preparado: aparece únicamente si el login responde `mfaRequerido=true`.
 - Diseño propio con tokens de color, modo claro y oscuro; cabecera con organización y usuario; selector de tema y de idioma en un menú accesible (`MenuSelector`).
 - Idioma español e inglés sin recargar la página.
+- Detalle de incidente: panel de evidencias (lista real, alta con `EVIDENCIAS_GESTIONAR`, descarga con Bearer y verificación local de SHA-256, cambio de estado de conservación). Sin navegador probado (`GUIA_COMPLETA_MODULO_EVIDENCIAS.md`).
 - Menú lateral según permisos: barra lateral colapsable en escritorio (preferencia `incidesec.sidebar`, decisión D56) y cajón móvil como diálogo modal; páginas 403, 404 y de error.
 - Incidentes: listado con filtro de estado y paginación en la URL, registro, detalle, cambio de estado e historial con registro de acciones.
 - Administración (RF-02 y consulta de auditoría de RNF-04): usuarios (listado con búsqueda y filtro de estado en el cliente, alta, activar o desactivar con confirmación, roles), roles y permisos (alta, renombrar, permisos) y consulta de auditoría con filtros, sobre el `/api/admin` existente.
 - Botón «Volver» en el detalle y en el registro de incidentes.
 - Configuración de organización (`/organizacion`, IMPLEMENTADO y PROBADO con `fetch` simulado): nombre visible, logotipo privado (subir, reemplazar, retirar), colores con contraste AA, modo, idioma y zona horaria predeterminados. Sin `ORGANIZACION_CONFIGURAR` la pantalla es de solo lectura. Detalle y diagramas en `docs/arquitectura/GUIA_COMPLETA_MODULO_ORGANIZACION.md`; decisiones D57 a D61 y D64.
 
-**Qué NO incluye (PENDIENTE o no iniciado):** asignación de responsable (requiere elegir un usuario), evaluación y matriz de riesgo en pantalla, evidencias, señales de correo, alertas de Wazuh, reportes, políticas, integraciones y asistente de IA. La personalización por organización ya tiene pantalla (ver lista de "Qué incluye" y §17.6). Los módulos sin pantalla muestran "Módulo en desarrollo" sin datos.
+**Qué NO incluye (PENDIENTE o no iniciado):** asignación de responsable (requiere elegir un usuario), evaluación y matriz de riesgo en pantalla, señales de correo, alertas de Wazuh, reportes, políticas, integraciones y asistente de IA. Las evidencias sí tienen panel (ver §5 y `GUIA_COMPLETA_MODULO_EVIDENCIAS.md`), pero sin prueba en navegador. La personalización por organización ya tiene pantalla (ver lista de "Qué incluye" y §17.6). Los módulos sin pantalla muestran "Módulo en desarrollo" sin datos.
 
 ---
 
@@ -34,7 +35,7 @@ El texto de los requisitos RF-01 a RF-13 y de los RNF no está en el repositorio
 | Requisito | Cobertura en el frontend | Estado | Evidencia |
 |---|---|---|---|
 | RF-01 Autenticación (login, sesión, logout) | `features/auth/*`, `shared/api/http.ts`, `app/guards.tsx` | IMPLEMENTADO · PROBADO (fetch simulado) · no VALIDADO contra backend real con contraseña | `auth.test.tsx` (27 pruebas de auth + sesión + rutas) |
-| RF-02 Usuarios, roles y permisos | `features/admin/*` (usuarios, roles y auditoría) sobre `AdminController`; los permisos también ocultan menús y pantallas (`navigation.ts`, `RequirePermission`) | IMPLEMENTADO · PROBADO (fetch simulado) · no VALIDADO contra backend real | `admin.test.tsx` (25 contando `it.each`) y `auth.test.tsx` (menú por permisos, 403) |
+| RF-02 Usuarios, roles y permisos | `features/admin/*` (usuarios, roles y auditoría) sobre `AdminController`; los permisos también ocultan menús y pantallas (`navigation.ts`, `RequirePermission`) | IMPLEMENTADO · PROBADO (fetch simulado) · no VALIDADO contra backend real | `admin.test.tsx` (28 contando los casos de `it.each`) y `auth.test.tsx` (menú por permisos, 403) |
 | Incidentes (registro, estados, historial) | `features/incidents/*` | IMPLEMENTADO · PROBADO (fetch simulado) · no VALIDADO | `incidents.test.tsx` (14 pruebas) |
 | Asignación de responsable (sección 9 del alcance, ID por confirmar) | No implementado en la UI | PENDIENTE | — |
 | RF-07 y RF-08 (evaluación y matriz de riesgo) | No hay pantalla. El backend sí tiene endpoints (`riesgos/*`), la UI muestra "Módulo en desarrollo" | PENDIENTE | — |
@@ -182,11 +183,14 @@ Todas las rutas son relativas a `frontend/`. Hay **65 archivos en `src/`** (`.ts
 | `src/features/admin/schemas/adminSchemas.ts` | `usuarioSchema`, `rolSchema`, `nombreRolSchema` | Validación de formularios de usuario y rol (ver §14) | — | `zod` | `UsersPage`, `RolesPage` | — |
 | `src/features/admin/types.ts` | `Usuario`, `Rol`, `Permiso`, `EventoAuditoria`, `Pagina<T>`, `CrearUsuario`, `FiltroAuditoria` | Contratos de administración | — | — | `adminApi`, páginas | — |
 | `src/features/admin/components/PermisosPicker.tsx` | `PermisosPicker` | Selector de permisos de un rol; solo ofrece los que el actor posee (`otorgables`); muestra etiqueta, descripción traducida y código técnico (texto secundario) | `PermisosPicker({catalogo, seleccion, alCambiar, otorgables, deshabilitado})` | React, `permisosEtiquetas.ts` | `RolesPage` | — |
-| `src/features/admin/permisosEtiquetas.ts` | `moduloDe`, `etiquetaPermiso`, `descripcionPermiso`, `etiquetaConModulo` | Etiquetas y descripciones traducidas de cada permiso (`admin.perm.<CODIGO>.{label,desc}`, 15 en ES y EN). Un código sin traducción cae al código y a la descripción de la API. Chips «Módulo: Etiqueta» | `etiquetaConModulo(t, codigo)` | `i18next` (`TFunction`) | `PermisosPicker`, `RolesPage` | — |
+| `src/features/admin/permisosEtiquetas.ts` | `moduloDe`, `etiquetaPermiso`, `descripcionPermiso`, `etiquetaConModulo` | Etiquetas y descripciones traducidas de cada permiso (`admin.perm.<CODIGO>.{label,desc}`, una entrada por permiso del catálogo en ES y EN, incluidos `EVIDENCIAS_*` y `ORGANIZACION_CONFIGURAR`). Un código sin traducción cae al código y a la descripción de la API. Chips «Módulo: Etiqueta» | `etiquetaConModulo(t, codigo)` | `i18next` (`TFunction`) | `PermisosPicker`, `RolesPage` | — |
 | `src/features/admin/pages/UsersPage.tsx` | `UsersPage` (y `NuevoUsuario`, `FilaUsuario` internos) | Listado con búsqueda y filtro de estado (cliente), alta, activar o desactivar con confirmación, asignación de roles; reglas espejo | `MAX_ROLES = 8`, `otorgable(r, perfil)`, `useRoles(tienePermiso('ROLES_LEER'))` | `useAdmin`, `useAuth`, `Field`, `Button`, `Alert` | `routes.tsx` | GET usuarios, roles; POST usuario; PATCH estado; PUT roles |
 | `src/features/admin/pages/RolesPage.tsx` | `RolesPage` | Roles con sus permisos (chips «Módulo: Etiqueta», código en `title`); alta de rol con ayudas y placeholders (ADMIN, ADMINISTRADOR); renombrar con ayuda; reemplazar permisos; ADMIN sin botón de edición | — | `useAdmin`, `PermisosPicker` | `routes.tsx` | GET roles y permisos; POST rol; PUT rol; PUT permisos |
 | `src/features/admin/pages/AuditPage.tsx` | `AuditPage` | Eventos paginados (20 por página) con filtros de acción, entidad y fechas; el actor se muestra truncado | — | `useAuditoria`, `fechaHora` | `routes.tsx` | GET auditoría |
-| `src/features/admin/admin.test.tsx` | Pruebas | 22 casos (contando `it.each`): acceso 403, menú, usuarios, roles, auditoría, errores traducidos | — | `test/helpers.tsx` | Vitest | fetch simulado |
+| `src/features/admin/admin.test.tsx` | Pruebas | 28 casos (contando los de `it.each`): acceso 403, menú, usuarios, roles, auditoría, errores traducidos | — | `test/helpers.tsx` | Vitest | fetch simulado |
+| `src/features/evidencias/api/evidenciasApi.ts`, `hooks/useEvidencias.ts`, `types.ts` | Datos | Cliente de evidencias (`/api/incidentes/{id}/evidencias`), hooks de lectura, alta y estado, tipos | `evidenciasApi.listar/subir/descargar/cambiarEstado` | `shared/api/http.ts` (`blob`, `FormData`), React Query | `EvidenciasPanel` | — | Sin HTTP real | Ver `GUIA_COMPLETA_MODULO_EVIDENCIAS.md` §5 |
+| `src/features/evidencias/components/EvidenciasPanel.tsx` | `EvidenciasPanel` | Lista, alta, descarga con Bearer y verificación local de SHA-256 (`crypto.subtle`), cambio de estado con fecha de retención; oculta el alta sin `EVIDENCIAS_GESTIONAR` o con incidente cerrado | `EvidenciasPanel({incidenteId, cerrado})` | `useEvidencias`, `evidenciasApi`, permisos de sesión | `IncidentDetailPage.tsx` | — | Pantalla | — |
+| `src/features/evidencias/evidencias.test.tsx` | Pruebas | 17 casos (11 `it` y 6 de `it.each`): permisos, lista, alta, validación en cliente, incidente cerrado, descarga e integridad, estado, idioma | — | `test/helpers.tsx` | Vitest | fetch simulado |
 | `src/shared/components/Logo.tsx` | `Logo`, `Marca` | Logotipo SVG y marca con nombre de la aplicación; `Marca({reducida})` deja solo el escudo y el nombre queda en `sr-only` | `Logo({className})`, `Marca({reducida})` | `i18n` (en `Marca`) | `LoginPage`, `AppLayout`, `LifecyclePanel` | — |
 | `src/features/auth/types.ts` | `LoginRequest`, `LoginResponse`, `Perfil` | Contratos de los DTO de autenticación | — | — | `authApi`, `AuthProvider`, `test/helpers.tsx` | — |
 | `src/features/auth/api/authApi.ts` | `authApi` | Llamadas de autenticación | `login`, `perfil`, `logout`, `verificarMfa`, `reenviarMfa` | `peticion` | `AuthProvider`, `MfaStep` | POST login (público), GET me, POST logout, POST mfa/verificar y mfa/reenviar |
@@ -640,13 +644,13 @@ OS --> FE: 200
 | `src/features/admin/admin.test.tsx` | Componente + integración (fetch simulado) | Acceso 403 por ruta sin permiso (3 casos), menú por permisos, listado y filtros de usuarios, alta sin `organizacionId`, errores traducidos (`ULTIMO_ADMIN`, `ROL_DUPLICADO`, `FILTRO_INVALIDO`), activar, asignar roles, propia fila, confirmación al desactivar, roles no otorgables, permisos de rol, auditoría con filtros y rango; barra lateral (contraer, persistir y expandir); diálogo móvil con Escape; completitud de etiquetas ES y EN; validación del código de rol con placeholder ADMIN | 25 (contando `it.each`; recuento estático del 2026-11-09) | Ídem | Ídem |
 | `src/shared/lib/errores.test.ts` | Unitaria | Mensaje traducido por código (no el del servidor), 429, 5xx, 4xx desconocido, red, transiciones espejo | 5 | Ídem | Ídem |
 | `src/features/organizacion/organizacion.test.tsx` | Componente + integración (fetch simulado) | Pantalla de configuración: lectura, solo lectura sin permiso, guardado y errores traducidos (400, 403, 404), 401 que cierra sesión, reintento, cambio de idioma sin perder datos, logotipo (subida, errores 413, 422, 503 y 403), contraste y paridad de `tokens.css?raw` | 28 | Comunicado por el agente principal (2026-11-09) | `docs/pruebas/2026-11-09/INFORME_ORGANIZACION_Y_PULIDO_FRONTEND.md` (cita 20 en su ejecución anterior) |
-| **Total** | | | **118** (7 archivos) | **118 pasan** según la ejecución comunicada el 2026-11-09 (110 del informe de pruebas, más 8 de las últimas correcciones en `organizacion.test.tsx` y `admin.test.tsx`). Las filas «Ídem» de la columna Informe citan el informe del hito anterior (53 pruebas) | |
+| **Total** | | | **135** (8 archivos) | **135**, todas pasan, según `docs/pruebas/2026-11-09/INFORME_EVIDENCIAS_Y_SANEADO_LOGOS.md` §3.3 (2026-11-09; incluye `evidencias.test.tsx` con 17). Cifra anterior: 118 en 7 archivos (110 del informe de pruebas más 8 de correcciones). Las filas «Ídem» de la columna Informe citan el informe del hito anterior (53 pruebas) | |
 
 ### 18.2 Comandos (desde `frontend/`, PowerShell)
 
 ```powershell
 pnpm install
-pnpm test          # vitest run: 118 pruebas en 7 archivos (comunicadas el 2026-11-09), jsdom, fetch simulado
+pnpm test          # vitest run: 135 pruebas en 8 archivos (comunicadas el 2026-11-09), jsdom, fetch simulado
 pnpm exec tsc -b   # compilación de tipos (incluye el control de paridad es/en)
 pnpm exec eslint . # lint
 pnpm build         # tsc -b && vite build
@@ -661,6 +665,7 @@ Resultados comunicados (2026-11-08): `tsc -b` sin errores; `eslint .` sin proble
 - Sin E2E (Playwright no instalado), sin capturas de pantalla, sin pruebas de contraste automatizadas, sin axe, sin pruebas de usabilidad con usuarios, sin pruebas de viewport ni de navegadores.
 - MFA solo con `fetch` simulado; el backend tiene el MFA apagado.
 - Sin cobertura medida (no se ejecutó con cobertura).
+- Evidencias: sin prueba contra `/api/incidentes/{id}/evidencias` real ni en navegador. La verificación local del SHA-256 usa `crypto.subtle`, que solo existe en contextos seguros (HTTPS o `localhost`); si no está disponible, `huella` devuelve `null` y el panel avisa de que no se pudo verificar (código en `EvidenciasPanel.tsx`, función `huella`). Comprobar en el despliegue real.
 - Administración: sin prueba contra `/api/admin` real; la paginación de usuarios no existe en la API; el cajón móvil es un `<dialog>` modal (commit `b5e6436`) y se prueba en jsdom: foco inicial, Tab contenido, Escape y retorno del foco; no hay verificación en navegador; el alta con `/roles` fallido no tiene prueba (residual de §17.5).
 - Encabezado: la estabilidad de los selectores se comprueba por clases de ancho fijo y orden en jsdom, no por píxeles.
 
@@ -786,7 +791,7 @@ Residual: `NuevoUsuario` envía `rolIds: []` si `/roles` falla, porque el select
 ## 23. Checklist de cierre
 
 - [x] Guía completa en `docs/arquitectura/` (esta guía)
-- [x] Pruebas unitarias y de componente ejecutadas (87 según el agente principal, hito de 2026-11-09; `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md` cita 53 del hito anterior)
+- [x] Pruebas unitarias y de componente ejecutadas (135 en 8 archivos, todas pasan, según el informe de evidencias de 2026-11-09;  `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md` cita 53 del hito anterior)
 - [ ] Informe de pruebas del hito de administración en `docs/pruebas/2026-11-08/` (PENDIENTE)
 - [ ] Pruebas contra backend real con login exitoso (PENDIENTE: credenciales de laboratorio no verificadas por el agente)
 - [ ] E2E y pruebas de usabilidad (PENDIENTE)

@@ -21,7 +21,7 @@ Esta guía sigue `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`. Sustituye al cont
 **Qué NO incluye (PENDIENTE o no aplica):**
 - Preferencias JSONB (`preferencias`), que pertenecen al MFA (`mfa_correo`): el módulo no las lee ni las escribe.
 - Modelo de riesgo predeterminado (`modelo_riesgo_predeterminado_id`): no se mapea ni se expone.
-- Un logotipo re-codificado o saneado (el archivo se guarda tal cual, ver §9 y §14).
+- Un logotipo con metadatos de cámara o GPS conservados: el saneado los elimina antes de guardar (D73). No se garantiza protección frente a archivos hostiles construidos a propósito (ver §11 y §14).
 - Temas personalizados con CSS arbitrario: no existe ningún campo de CSS libre.
 - Tematizar semántica de riesgo, alertas, errores, advertencias o éxito: quedan fuera por diseño.
 
@@ -31,7 +31,7 @@ Esta guía sigue `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`. Sustituye al cont
 
 | Requisito (RF/RNF) | Cobertura (clases/endpoints) | Estado | Evidencia |
 |---|---|---|---|
-| Personalización por organización (nombre, colores, modo, idioma, logo). **ID académico no confirmado** (ID por confirmar con documento académico) | `ConfiguracionOrganizacionService`, `OrganizacionController`, `LogoAlmacen`, `LogoValidador`, `features/organizacion/*` | IMPLEMENTADO · PROBADO (automatizado) · **NO VALIDADO** | `OrganizacionIT` (14), `LogoValidadorTest` (5), `LogoAlmacenTest` (1), `organizacion.test.tsx` (28) |
+| Personalización por organización (nombre, colores, modo, idioma, logo). **ID académico no confirmado** (ID por confirmar con documento académico) | `ConfiguracionOrganizacionService`, `OrganizacionController`, `LogoAlmacen`, `LogoValidador`, `features/organizacion/*` | IMPLEMENTADO · PROBADO (automatizado) · **NO VALIDADO** | `OrganizacionIT` (15), `LogoValidadorTest` (5), `LogoSanitizadorTest` (5), `LogoAlmacenTest` (2), `organizacion.test.tsx` (28) |
 | RNF-01 Control de acceso y aislamiento por organización | Organización tomada del principal; ningún endpoint recibe `organizacionId`; 404 en recursos ajenos | PROBADO (integración); no VALIDADO: sin HTTP real del módulo | `OrganizacionIT.elClienteNoPuedeElegirOrganizacionYUnaNoAfectaALaOtra`, `unaOrganizacionNoVeNiHeredaElLogoDeOtra` |
 | RNF-04 Auditoría trazable | `AuditoriaService.registrarAtomico` en tres acciones | IMPLEMENTADO · PROBADO | `OrganizacionIT.subirReemplazarLeerYRetirarLogoConAuditoriaHashYSinFugaDeRutas`, `adminAutorizadoActualizaYQuedaAuditadoConElUsuario` |
 | RNF-07 Usabilidad para PYMES (confirmado por el usuario; redacción no verificada) | Pantalla con textos traducidos, estados de carga, guardado y error, vista previa, contraste mostrado | PARCIAL · sin pruebas con usuarios | `organizacion.test.tsx`; sin usabilidad |
@@ -48,14 +48,14 @@ El texto de los RF y RNF no consta en el repositorio (ver `docs/academico/MATRIZ
 - **Bloqueo pesimista.** `OrganizacionRepository.bloquear` ejecuta `SELECT ... FOR UPDATE` sobre la fila de la organización antes de escribir. Serializa los cambios de configuración y de logotipo.
 - **Auditoría atómica.** `AuditoriaService.registrarAtomico` escribe el evento en la misma transacción que el cambio: si la auditoría falla, el cambio se revierte.
 - **Efectos sobre archivos tras commit.** El archivo anterior se borra solo cuando la transacción confirma (`TransactionSynchronization.afterCompletion`). Si hay rollback, se borra el archivo nuevo para no dejar huérfanos.
-- **Multipart.** Spring recibe el archivo como `MultipartFile`; la aplicación lo lee a `byte[]` con un límite de 1 MB de petición.
+- **Multipart.** Spring recibe el archivo como `MultipartFile`; la aplicación lo lee a `byte[]`. Límites: 11 MB por archivo y 12 MB por petición (`application.properties`); el logotipo validado tiene como máximo 512 KB (`LogoValidador.MAX_BYTES`).
 
 ---
 
 ## 4. Arquitectura
 
 - `web`: `OrganizacionController` (rutas `/api/organizacion/*`) y `web/dto/OrganizacionDtos` (records `ConfiguracionResponse` y `ActualizarConfiguracionRequest`).
-- `servicio`: `ConfiguracionOrganizacionService` (lógica transaccional), `LogoAlmacen` (disco privado) y `LogoValidador` (validación por contenido, sin estado).
+- `servicio`: `ConfiguracionOrganizacionService` (lógica transaccional), `LogoAlmacen` (disco privado), `LogoValidador` (validación por contenido, sin estado), `LogoSanitizador` (eliminación de metadatos, D73) y `AlmacenPrivado` (comprobación de directorio al arrancar, compartida con evidencias; D71).
 - `entidad` y `repositorio`: `ConfiguracionOrganizacion` (JPA) y `ConfiguracionOrganizacionRepository`.
 - Reutiliza `seguridad`: `UsuarioAutenticado` (principal), `OrganizacionRepository` (bloqueo y nombre de respaldo), `AuditoriaService`, `ApiException`, `Permisos`.
 - Frontend: `features/organizacion/*` más `shared/api/http.ts` (soporte de `FormData`, `DELETE` y `blob`) y `shared/theme/*` (predeterminado sin persistir).
@@ -140,10 +140,13 @@ SEC ..> CTRL : cadena de filtros y CORS
 | `frontend/src/features/organizacion/organizacion.test.tsx` | Pruebas Vitest | Pantalla y contraste | — | Testing Library, fetch simulado | `pnpm test` | — | — | Ver §11 |
 | `backend/src/test/java/com/incidesec/backend/organizaciones/OrganizacionIT.java` | `OrganizacionIT` (14) | Integración HTTP sobre `Incidesec_test` | — | `IntegracionBase` | `mvn verify -Pintegracion` | `configuracion_organizacion`, `eventos_auditoria` | Lectura y escritura de prueba | Ver §11 |
 | `backend/src/test/java/com/incidesec/backend/organizaciones/LogoValidadorTest.java` | `LogoValidadorTest` (5) | Unitaria del validador | — | `LogoValidador` | `mvn test` | — | — | Sin BD |
-| `backend/src/test/java/com/incidesec/backend/organizaciones/LogoAlmacenTest.java` | `LogoAlmacenTest` (1) | Unitaria: directorio relativo rechazado y vacío permitido | — | `LogoAlmacen` | `mvn test` | — | — | Sin BD |
+| `backend/src/test/java/com/incidesec/backend/organizaciones/LogoAlmacenTest.java` | `LogoAlmacenTest` (2) | Unitaria: rechaza directorio relativo (el vacío se permite) y rechaza directorios dentro del repositorio o bajo carpetas públicas | — | `LogoAlmacen`, `AlmacenPrivado` | `mvn test` | — | — | Sin BD |
+| `backend/src/main/java/com/incidesec/backend/organizaciones/servicio/LogoSanitizador.java` | `LogoSanitizador` (utilidad estática) | Elimina metadatos y datos anexos: PNG y JPEG se recodifican con ImageIO; WebP se reconstruye con solo los trozos de imagen; animados rechazados | `sanear` | `LogoValidador.Imagen`, `ApiException`, ImageIO | `ConfiguracionOrganizacionService.subirLogo` | — | — | Privacidad (EXIF, GPS, polyglots); D73 |
+| `backend/src/main/java/com/incidesec/backend/organizaciones/servicio/AlmacenPrivado.java` | `AlmacenPrivado` (utilidad estática) | Comprobación común de directorios privados al arrancar: fuera del repositorio git y sin carpetas públicas | `validarFueraDeRepositorioYPublico` | — | `LogoAlmacen.validarBase`, `EvidenciaAlmacen.validarBase` | — | Solo arranque | D71 |
+| `backend/src/test/java/com/incidesec/backend/organizaciones/LogoSanitizadorTest.java` | `LogoSanitizadorTest` (5) | Unitaria: JPEG sin EXIF conserva la imagen; PNG sin datos tras IEND; WebP sin EXIF/XMP ni datos tras RIFF; cabeceras válidas pero corruptas rechazadas; WebP animado o sin imagen rechazado | — | `LogoSanitizador` | `mvn test` | — | — | Sin BD |
 | `backend/sql/organizacion/O01_permiso_organizacion_configurar_PROPUESTO.sql` | Script SQL | Inserta el permiso en el catálogo y, con descomentado manual, concede el permiso al ADMIN de una organización | — | — | Nadie (no ejecutado) | `permisos` W; `rol_permisos` W (opcional) | Transacción con salvaguarda `Incidesec_test` | Ver §6 y §13 |
 
-Archivos tocados fuera del módulo (commit `bb6a221`): `seguridad/Permisos.java` (permiso nuevo, catálogo de 16), `seguridad/config/SecurityConfig.java` (bean CORS renombrado y `DELETE`), `resources/application.properties` (directorio de logotipos y límites multipart).
+Archivos tocados fuera del módulo (commit `bb6a221`): `seguridad/Permisos.java` (permiso nuevo; el catálogo tenía 16 entradas en ese commit y hoy tiene 18, D75), `seguridad/config/SecurityConfig.java` (bean CORS renombrado y `DELETE`), `resources/application.properties` (directorio de logotipos y límites multipart).
 
 ---
 
@@ -247,13 +250,14 @@ end
 
 ### 8.3 Subir logotipo (POST)
 1. Permiso `ORGANIZACION_CONFIGURAR` (`@PreAuthorize`). Nota: Spring resuelve la parte `archivo` antes de evaluar el método, así que un usuario sin permiso que no adjunta archivo recibe 400, no 403 (comportamiento esperado de Spring, **POR VERIFICAR** con una prueba; ver §14).
-2. `subirLogo` del controlador: si `archivo.getSize()` supera 512 KB, 413 `ARCHIVO_DEMASIADO_GRANDE`. Lee los bytes (`getBytes`).
+2. `subirLogo` del controlador: si `archivo.getSize()` supera 512 KB, 413 `ARCHIVO_DEMASIADO_GRANDE`. Lee los bytes (`getBytes`). Por encima de 12 MB, el contenedor responde 413 antes (`GlobalExceptionHandler`).
 3. `ConfiguracionOrganizacionService.subirLogo`: si `LogoAlmacen.configurado()` es falso, 503 `ALMACENAMIENTO_NO_CONFIGURADO`.
 4. `LogoValidador.analizar(datos)`: firma PNG, JPEG o WebP; si no coincide, 415 `TIPO_NO_PERMITIDO`; lee ancho y alto de la cabecera; si supera 2048 px, 422 `DIMENSIONES_NO_PERMITIDAS`.
-5. `organizaciones.bloquear(org)`; carga la fila y guarda la ruta anterior.
-6. `LogoAlmacen.guardar`: crea `{base}/{orgId}/`, escribe un temporal `.tmp-*.part`, lo mueve a `{orgId}/{uuid}.{ext}` (movimiento atómico si el sistema lo permite) y devuelve la ruta **relativa** generada por el servidor.
-7. Registra en la sincronización de transacción: en commit borra el archivo anterior; en rollback borra el archivo nuevo.
-8. `asignarLogo(ruta, mime, sha256)`, `saveAndFlush`, auditoría `LOGO_ORGANIZACION_ACTUALIZADO` con `tipo:{ext},bytes:{n}`.
+5. `LogoSanitizador.sanear(datos, original)` (D73): PNG y JPEG se decodifican y recodifican con ImageIO sin metadatos; WebP se reconstruye con solo los trozos de imagen y se rechazan los animados. Si el resultado supera 512 KB, 413. `LogoValidador.analizar` se repite sobre el archivo saneado.
+6. `organizaciones.bloquear(org)`; carga la fila y guarda la ruta anterior.
+7. `LogoAlmacen.guardar`: crea `{base}/{orgId}/`, escribe un temporal `.tmp-*.part`, lo mueve a `{orgId}/{uuid}.{ext}` (movimiento atómico si el sistema lo permite) y devuelve la ruta **relativa** generada por el servidor. El SHA-256 que se guarda es el del archivo saneado.
+8. Registra en la sincronización de transacción: en commit borra el archivo anterior; en rollback borra el archivo nuevo.
+9. `asignarLogo(ruta, mime, sha256)`, `saveAndFlush`, auditoría `LOGO_ORGANIZACION_ACTUALIZADO` con `tipo:{ext},bytes:{n}`.
 
 ```plantuml
 @startuml
@@ -352,9 +356,9 @@ end
 - **Decisión de permiso único:** `ORGANIZACION_CONFIGURAR` controla tanto la configuración como el logotipo (D57). Leer la propia configuración no exige permiso (D58).
 - **Aislamiento:** la organización sale de `UsuarioAutenticado.organizacionId()` (la sesión en BD). Ningún endpoint, DTO ni consulta recibe `organizacionId`. La tabla usa `organizacion_id` como clave primaria, y PostgreSQL impone las FK compuestas.
 - **Validación de entradas:** colores por regex, zona horaria contra `ZoneId`, nombre sin caracteres de control ni de formato, idioma por patrón. El logotipo se valida por contenido (firma y cabecera), nunca por nombre ni por `Content-Type` del cliente.
-- **Logotipo privado:** almacenamiento fuera del repositorio y de carpetas públicas, **por responsabilidad del despliegue** (la aplicación solo exige ruta absoluta). Nombre generado por el servidor (`{orgId}/{uuid}.{ext}`). Ruta relativa en la BD. Re-resolución y comprobación de prefijo en cada lectura y borrado (anti path traversal). Verificación de SHA-256 al leer.
+- **Logotipo privado:** almacenamiento fuera del repositorio y de carpetas públicas. La aplicación exige ruta absoluta y, al arrancar, comprueba (`AlmacenPrivado`, D71) que no esté dentro del repositorio git ni bajo carpetas públicas; la protección del sistema operativo sigue siendo responsabilidad del despliegue. Saneado antes de guardar (D73). Nombre generado por el servidor (`{orgId}/{uuid}.{ext}`). Ruta relativa en la BD. Re-resolución y comprobación de prefijo en cada lectura y borrado (anti path traversal). Verificación de SHA-256 al leer.
 - **Entrega segura del archivo:** `Content-Type` fijo de la lista blanca, `nosniff`, CSP `default-src 'none'; sandbox`, `Cache-Control: private, no-cache` y `ETag` con el hash.
-- **Límite de tamaño:** 1 MB por petición multipart (`spring.servlet.multipart.max-file-size` y `max-request-size`); 512 KB para el archivo validado.
+- **Límite de tamaño:** 11 MB por archivo y 12 MB por petición multipart (`spring.servlet.multipart.max-file-size=11MB` y `max-request-size=12MB`); 512 KB para el logotipo validado y saneado. Por encima del contenedor, 413 `ARCHIVO_DEMASIADO_GRANDE` (`GlobalExceptionHandler`).
 - **CORS:** lista blanca por propiedad `incidesec.cors.origins` (variable `INCIDESEC_CORS_ORIGINS`). Desde `bb6a221` el bean se llama `corsConfigurationSource` (Spring Security solo detecta ese nombre) y permite `DELETE`. Antes, la lista blanca no se aplicaba (ver D62).
 - **Auditoría:** `CONFIGURACION_ORGANIZACION_ACTUALIZADA` (motivo `campos:...`), `LOGO_ORGANIZACION_ACTUALIZADO` (motivo `tipo:...,bytes:...`), `LOGO_ORGANIZACION_RETIRADO`. Todas atómicas con la operación. Ningún motivo incluye rutas, correos ni contenido del logotipo.
 - **Secretos:** el módulo no maneja secretos. `INCIDESEC_LOGO_DIR` es una ruta, no un secreto.
@@ -367,8 +371,8 @@ end
 | Propiedad / variable | Valor por defecto | Efecto si falta |
 |---|---|---|
 | `incidesec.organizacion.logo-directorio` = `${INCIDESEC_LOGO_DIR:}` (`application.properties`) | vacío | La subida responde **503 `ALMACENAMIENTO_NO_CONFIGURADO`**. La configuración de colores y nombre funciona igual. La lectura de un logotipo existente también falla con 503 |
-| Ruta de `INCIDESEC_LOGO_DIR` | — | **Debe ser absoluta**: si es relativa, el arranque falla (`IllegalStateException` en `LogoAlmacen.validarBase`). Debe quedar **fuera del repositorio y de cualquier carpeta publicada** (no lo comprueba la aplicación, POR VERIFICAR en cada despliegue) |
-| `spring.servlet.multipart.max-file-size` y `max-request-size` | `1MB` | Peticiones mayores se rechazan por Spring (ver §14 sobre el código de respuesta) |
+| Ruta de `INCIDESEC_LOGO_DIR` | — | **Debe ser absoluta**: si es relativa, el arranque falla (`IllegalStateException` en `LogoAlmacen.validarBase`). Debe quedar **fuera del repositorio y de cualquier carpeta publicada**: desde 2026-11-09 la aplicación lo comprueba al arrancar (`AlmacenPrivado`, D71), con la limitación de que la comprobación del repositorio requiere un `.git` en el árbol de ejecución (POR VERIFICAR en cada despliegue) |
+| `spring.servlet.multipart.max-file-size` y `max-request-size` | `11MB` y `12MB` | Peticiones mayores: 413 `ARCHIVO_DEMASIADO_GRANDE` (`GlobalExceptionHandler`) |
 | `incidesec.cors.origins` (`INCIDESEC_CORS_ORIGINS`) | `http://localhost:5173` | Solo afecta a navegadores de otro origen. Con el proxy de Vite no aplica |
 
 Ejemplo de preparación en PowerShell, solo para la sesión y sin guardar la ruta en el repositorio (ruta de ejemplo, debe elegirla quien despliega):
@@ -383,9 +387,10 @@ $env:INCIDESEC_LOGO_DIR = 'C:\IncideSec\almacen-privado\logos'   # absoluta, fue
 
 | Clase | Tipo | Qué verifica | N | Resultado y fecha | Informe |
 |---|---|---|---|---|---|
-| `LogoValidadorTest` | Unitaria | Aceptación de PNG, JPEG y WebP por contenido y lectura de dimensiones; rechazo de SVG, HTML y otros formatos aunque digan ser imagen; vacío, tamaño y dimensiones excesivas; cabeceras truncadas; la extensión y el `Content-Type` del cliente no influyen | 5 | Ejecutada 2026-11-09, OK | `docs/pruebas/2026-11-09/INFORME_ORGANIZACION_Y_PULIDO_FRONTEND.md` §3.1 |
-| `LogoAlmacenTest` | Unitaria | Rechaza directorio relativo; permite vacío (no configurado) | 1 | Ejecutada 2026-11-09, OK | Ídem |
-| `OrganizacionIT` | Integración (`integration`, `Incidesec_test`) | Sin token (401); sin fila (valores de plataforma); lectura sin permiso; PUT con permiso y auditoría con usuario; nombre vacío; conservación de `preferencias` (MFA); validaciones; aislamiento entre organizaciones; CORS con DELETE; fila con ruta sin hash; subida, reemplazo, lectura y retirada con auditoría y sin fuga de rutas; rechazo de SVG/HTML y archivos grandes; logo ajeno; ruta manipulada o archivo alterado | 14 | Ejecutada 2026-11-09, OK | Ídem §4.1 |
+| `LogoValidadorTest` | Unitaria | Aceptación de PNG, JPEG y WebP por contenido y lectura de dimensiones; rechazo de SVG, HTML y otros formatos aunque digan ser imagen; vacío, tamaño y dimensiones excesivas; cabeceras truncadas; la extensión y el `Content-Type` del cliente no influyen | 5 | Ejecutada 2026-11-09 (cifra del informe de organización) | `docs/pruebas/2026-11-09/INFORME_ORGANIZACION_Y_PULIDO_FRONTEND.md` §3.1 |
+| `LogoSanitizadorTest` | Unitaria | Saneado: JPEG sin EXIF conserva imagen y dimensiones; PNG sin datos tras IEND; WebP sin EXIF/XMP ni datos tras RIFF; rechazo de cabeceras válidas pero corruptas; rechazo de WebP animado o sin imagen | 5 | Añadida en el hito de evidencias (2026-11-09). Ejecutada: 0 fallos en el informe | `docs/pruebas/2026-11-09/INFORME_EVIDENCIAS_Y_SANEADO_LOGOS.md` §3.1 y §4.3 |
+| `LogoAlmacenTest` | Unitaria | Rechaza directorio relativo (vacío permitido); rechaza directorios dentro del repositorio o bajo carpetas públicas | 2 | Ídem | Ídem |
+| `OrganizacionIT` | Integración (`integration`, `Incidesec_test`) | Sin token (401); sin fila (valores de plataforma); lectura sin permiso; PUT con permiso y auditoría con usuario; nombre vacío; conservación de `preferencias` (MFA); validaciones; aislamiento entre organizaciones; CORS con DELETE; fila con ruta sin hash; subida, reemplazo, lectura y retirada con auditoría y sin fuga de rutas; rechazo de SVG/HTML y archivos grandes; logo ajeno; ruta manipulada o archivo alterado | 15 (recuento estático; 14 en el informe de 2026-11-09) | Cifra comunicada; el informe de 2026-11-09 cita 14 | Ídem §4.1 |
 | `organizacion.test.tsx` | Componente (Vitest, `fetch` simulado) | Pantalla, permisos de solo lectura, validación, traducción de errores 400/403/404, 401 que cierra sesión, reintento, cambio de idioma sin perder datos, errores de subida, contraste, identidad y `--brand` | 28 | Comunicado por el agente principal 2026-11-09 (`pnpm test` 118/118). Recuento del informe: 20 (antes de correcciones) | Ídem §4.2 |
 | `admin.test.tsx` (barra lateral y diálogo móvil) | Componente | Relacionado con el hito de pulido (no es del módulo) | 28 | Ídem | Ídem §4.3 |
 
@@ -396,15 +401,15 @@ mvn -B -ntp verify -Pintegracion                  # integración; exige INCIDESE
 ```
 **Frontend (desde `frontend/`):** `pnpm exec tsc -b`, `pnpm lint`, `pnpm test`, `pnpm build`.
 
-**Resultados citados (2026-11-09):** backend `mvn test` 157 OK; `verify -Pintegracion` 139 OK (`OrganizacionIT` 14); frontend `tsc -b` y `lint` sin errores, `pnpm test` 118/118 en 7 archivos, `pnpm build` correcto (bundle JS ~637 kB, aviso de más de 500 kB). Cifras comunicadas por el agente principal y por `pruebas-incidesec`; el documentador no las reejecutó.
+**Resultados citados (2026-11-09):** backend `mvn test` 157 OK; `verify -Pintegracion` 139 OK (`OrganizacionIT` 14); frontend `tsc -b` y `lint` sin errores, `pnpm test` 118/118 en 7 archivos, `pnpm build` correcto (bundle JS ~637 kB, aviso de más de 500 kB). Cifras comunicadas por el agente principal y por `pruebas-incidesec`; el documentador no las reejecutó. **Hito posterior (evidencias y saneado, 2026-11-09, informe `docs/pruebas/2026-11-09/INFORME_EVIDENCIAS_Y_SANEADO_LOGOS.md`):** unitarias 171, integración 154 (`OrganizacionIT` 15), frontend 135 en 8 archivos; 0 fallos, 0 errores y 0 omitidas en las tres suites.
 
 **Qué NO se probó:**
 - Ningún HTTP real del módulo ni Postman.
 - Concurrencia real con hilos (dos PUT simultáneos, dos subidas simultáneas): **no probada**.
-- Logotipos con EXIF o con carga útil oculta dentro de un PNG/JPEG válido: no probado; no se re-codifica.
+- Eficacia del saneado frente a archivos hostiles (carga útil oculta, polyglots reales) más allá de los casos de `LogoSanitizadorTest`: no probada con un corpus de archivos maliciosos (POR VERIFICAR). Según el informe de 2026-11-09 (§5), tampoco hay prueba de JPEG en CMYK ni de WebP con dimensiones de VP8X incoherentes, y el caso WebP solo se prueba a nivel unitario, no por la API.
 - Permiso `ORGANIZACION_CONFIGURAR` concedido a un ADMIN real de `Incidesec_test`: no probado (O01 no ejecutado).
 - Navegador real, accesibilidad automatizada, E2E, viewport.
-- Comportamiento exacto de una subida mayor de 1 MB: no verificado por prueba.
+- Comportamiento exacto de una subida mayor de 12 MB en el logotipo: no verificado por prueba (POR VERIFICAR).
 - No existe prueba unitaria de `ConfiguracionOrganizacionService` (la cobertura es de integración).
 
 ---
@@ -454,11 +459,11 @@ Las peticiones del módulo están en la carpeta `Organizacion (configuracion y l
 ## 14. Limitaciones, riesgos y pendientes
 
 **Del auditor de backend (no corregidas, aceptadas o pendientes):**
-- El logotipo se guarda **tal cual**: sin re-codificar ni quitar metadatos EXIF. Mitigado con `Content-Type` fijo, `nosniff` y CSP `sandbox` (D59). Pendiente de decisión.
-- El directorio de logotipos solo se valida como ruta absoluta; que esté fuera del repositorio y de carpetas públicas depende del despliegue (POR VERIFICAR en cada entorno).
+- El logotipo se **sanea** antes de guardarse (D73; sustituye la decisión pendiente de D59). Quedan los hallazgos M5 y M6 del auditor de backend: `ImageIO` decodifica antes de revisar dimensiones, y en WebP las dimensiones de VP8/VP8L no se revalidan si VP8X va primero (pendientes).
+- El directorio de logotipos se valida al arrancar (absoluto, fuera del repositorio git y sin carpetas públicas; D71). Limitación: la comprobación del repositorio requiere un `.git` en el árbol de ejecución (POR VERIFICAR en cada despliegue).
 - `idioma` sin lista blanca (patrón BCP-47 solamente).
-- La autorización se evalúa después de parsear el cuerpo multipart (hasta 1 MB). Un usuario sin permiso que no envía `archivo` recibe 400 y no 403.
-- Tamaños entre 512 KB y 1 MB: responde 413 `ARCHIVO_DEMASIADO_GRANDE`. Por encima de 1 MB lo gestiona Spring (`SOLICITUD_INVALIDA` según el manejador genérico; POR VERIFICAR el código exacto).
+- La autorización se evalúa después de parsear el cuerpo multipart (hasta 12 MB). Un usuario sin permiso que no envía `archivo` recibe 400 y no 403.
+- Tamaños superiores a 512 KB: responde 413 `ARCHIVO_DEMASIADO_GRANDE` desde el controlador. Por encima de 12 MB lo responde el contenedor, y `GlobalExceptionHandler` lo mapea también a 413 `ARCHIVO_DEMASIADO_GRANDE` (cubierto por código, no por una prueba de logotipo).
 - Concurrencia no probada con hilos.
 - El permiso `ORGANIZACION_CONFIGURAR` no está concedido a ningún rol real hasta ejecutar O01 o un bootstrap autorizado (ver §13).
 
@@ -476,7 +481,7 @@ Las peticiones del módulo están en la carpeta `Organizacion (configuracion y l
 - Definir la ubicación de `INCIDESEC_LOGO_DIR` en cada entorno.
 - Pruebas de concurrencia, HTTP real y navegador.
 - Lista blanca de idioma o de zonas, si se decide.
-- Re-codificación del logotipo o eliminación de metadatos, si se decide.
+- Hallazgos M5 y M6 del auditor (dimensiones en VP8/VP8L y orden de `ImageIO`); prueba con corpus de archivos maliciosos (POR VERIFICAR).
 
 ---
 
@@ -510,4 +515,4 @@ Las peticiones del módulo están en la carpeta `Organizacion (configuracion y l
 - [ ] Permiso `ORGANIZACION_CONFIGURAR` concedido en la base de laboratorio (O01 pendiente de aprobación)
 - [ ] HTTP real del módulo y validación con criterio académico
 - [x] `docs/estado/ESTADO_ACTUAL.md` actualizado
-- [x] `docs/estado/DECISIONES_TECNICAS.md` actualizado (D57 a D66)
+- [x] `docs/estado/DECISIONES_TECNICAS.md` actualizado (D57 a D66, D73; D54 y D59 superadas)

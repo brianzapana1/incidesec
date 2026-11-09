@@ -15,7 +15,7 @@ cd "C:\Users\zapan\OneDrive\Desktop\Taller de grado II\InsideSec\backend"
 ```
 Detalle del arranque, dónde se guardan los secretos y qué hace cada paso: `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`. Las secciones 1 y 2 siguientes describen el método manual anterior, que sigue siendo válido.
 
-**Importante: Postman no se sincroniza solo.** Una colección importada antes conserva su versión antigua. La versión actual (110 peticiones, con la carpeta `8d` de riesgos y la carpeta `Organizacion` añadida el 2026-11-09) hay que reimportarla. Una colección importada antes del 2026-11-09 no contiene las peticiones de organización. Tras cada cambio en `backend/postman/`, vuelva a importar `IncideSec.postman_collection.json` (Import → reemplazar) y el entorno si cambió.
+**Importante: Postman no se sincroniza solo.** Una colección importada antes conserva su versión antigua. La versión actual (117 peticiones, con las carpetas `8d` de riesgos, `Organizacion` y `Evidencias`, estas dos añadidas el 2026-11-09) hay que reimportarla; la colección no se sincroniza sola. Una colección importada antes del 2026-11-09 no contiene las peticiones de organización. Tras cada cambio en `backend/postman/`, vuelva a importar `IncideSec.postman_collection.json` (Import → reemplazar) y el entorno si cambió.
 
 ## 1. Variables de entorno (en la misma ventana de PowerShell que arrancará el servidor)
 
@@ -122,7 +122,7 @@ Las variables `password*` están marcadas como *secret*. No exporte el entorno c
 
 Ejecute la colección en orden (*Run collection*) o petición por petición.
 
-La colección tiene **110 peticiones en 13 carpetas**, todas con `pm.test` (las carpetas 1 a 9 son las de seguridad, con 54 peticiones; `8b` y `8c` son de incidentes, con 27; `8d` es de riesgos, con 18; `Organizacion` es de configuración y logotipo, con 11, ver §4.5). El recuento de 110 es el de las peticiones añadidas al JSON; la validación del JSON **POR VERIFICAR** con `JSON.parse` antes de importar:
+La colección tiene **117 peticiones en 14 carpetas** (con la carpeta `Evidencias` de 7 peticiones, §4.6), todas con `pm.test` (las carpetas 1 a 9 son las de seguridad, con 54 peticiones; `8b` y `8c` son de incidentes, con 27; `8d` es de riesgos, con 18; `Organizacion` es de configuración y logotipo, con 11, ver §4.5). El recuento de 110 es el de las peticiones añadidas al JSON; la validación del JSON **POR VERIFICAR** con `JSON.parse` antes de importar:
 
 | Carpeta | Qué comprueba | Esperado |
 |---|---|---|
@@ -180,7 +180,7 @@ Recorrido mínimo a mano (login → perfil → permisos → logout), sin correr 
 | Paso | Petición | Esperado |
 |---|---|---|
 | 1 | `POST {{baseUrl}}/api/auth/login` con dominio, correo y clave del admin A | 200, `accessToken`, `tokenType: Bearer`, `expiresIn: 28800` |
-| 2 | `GET {{baseUrl}}/api/auth/me` con `Authorization: Bearer <token>` | 200, roles `ADMIN`, 7 permisos antes del re-bootstrap, 13 tras el bootstrap con incidentes o 15 tras el bootstrap con incidentes y riesgos (catálogo actual de 15), sin hash ni token |
+| 2 | `GET {{baseUrl}}/api/auth/me` con `Authorization: Bearer <token>` | 200, roles `ADMIN`, 7 permisos antes del re-bootstrap, 13 tras el bootstrap con incidentes o 15 tras el bootstrap con incidentes y riesgos (cifras de hitos anteriores); el catálogo actual tiene 18 permisos (incluidos `ORGANIZACION_CONFIGURAR` y `EVIDENCIAS_*`, D75), así que un ADMIN recién creado por el bootstrap actual debería tener 18 (POR VERIFICAR con una ejecución), sin hash ni token |
 | 3 | `GET {{baseUrl}}/api/admin/usuarios` con el token del admin | 200 |
 | 4 | El mismo `GET` con el token del usuario sin permisos | 403 `ACCESO_DENEGADO` |
 | 5 | `POST {{baseUrl}}/api/auth/logout` | 204 |
@@ -232,6 +232,24 @@ Se ejecuta después de `1.` (usa `{{accessToken}}`, y `{{accessTokenSinPermisos}
 
 Estado: **no ejecutada** (2026-11-09). Registro de resultados en §5.1.
 
+### 4.6 Evidencias de incidentes (carpeta `Evidencias` incluida; no ejecutada en Postman)
+
+La colección del repositorio (117 peticiones) incluye la carpeta `Evidencias` (antes de `9. Logout`) con estas peticiones, más dos negativas (403 sin permiso y 404 entre organizaciones), todas con `{{baseUrl}}` y `{{accessToken}}` (ADMIN con `EVIDENCIAS_GESTIONAR` y `EVIDENCIAS_LEER`):
+
+| # | Petición (prevista) | Resultado esperado |
+|---|---|---|
+| 1 | `POST /api/incidentes/{{incidenteId}}/evidencias` con `form-data`, parte `archivo` de tipo *File* (adjuntar un PDF, PNG, TXT o similar pequeño; sin ruta local fija en la colección) | 201 |
+| 2 | `GET /api/incidentes/{{incidenteId}}/evidencias` | 200 (lista) |
+| 3 | `GET /api/incidentes/{{incidenteId}}/evidencias/{{evidenciaId}}` | 200 |
+| 4 | `GET /api/incidentes/{{incidenteId}}/evidencias/{{evidenciaId}}/archivo` | 200; cabecera `X-Evidencia-Sha256` |
+| 5 | `PATCH /api/incidentes/{{incidenteId}}/evidencias/{{evidenciaId}}/estado` con `{"estado":"RETENIDA","retencionHasta":"<fecha futura ISO-8601>"}` | 200 |
+
+**Precondiciones:** servidor con `INCIDESEC_EVIDENCIAS_DIR` definido (ruta absoluta fuera del repositorio); el ADMIN con `EVIDENCIAS_LEER` y `EVIDENCIAS_GESTIONAR` (script O02 aprobado y ejecutado, o bootstrap autorizado); un incidente **no cerrado** (`{{incidenteId}}`, fijada en `8b`). `{{evidenciaId}}` sería una variable nueva que la petición 1 debe fijar; hoy no existe en el entorno.
+
+**Casos negativos previstos (no están en la colección):** 409 `INCIDENTE_CERRADO` al subir a un incidente cerrado; 415 `TIPO_NO_PERMITIDO`; 413 `ARCHIVO_DEMASIADO_GRANDE`; 404 entre organizaciones; 503 `ALMACENAMIENTO_NO_CONFIGURADO` sin directorio.
+
+**Estado:** **no ejecutada**. Pendiente: añadir la carpeta, validar el JSON, reimportar la colección completa (Postman no se sincroniza solo) y registrar el resultado en §5.1. Detalle del módulo: `docs/arquitectura/GUIA_COMPLETA_MODULO_EVIDENCIAS.md` §12.
+
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 
 1. Cree la carpeta `docs\pruebas\<fecha>\postman\`.
@@ -250,7 +268,7 @@ Estado: **no ejecutada** (2026-11-09). Registro de resultados en §5.1.
 | Automatizadas ejecutadas | Seguridad 117 unitarias + 90 integración; con incidentes 136 unitarias + 106 integración; 0 fallos (2026-11-08, anterior a riesgos); cierre de riesgos (tras las correcciones): unitarias 151/0 y suite completa de integración 125/0 (`RiesgosIT` 19/19); la ejecución de 118 con 1 fallo (`InactividadRealIT`) es anterior a la corrección | `docs/pruebas/2026-11-08/reportes/cierre-riesgos/` |
 | Manuales reportadas por el usuario | El usuario informó (2026-11-08) haber probado el módulo de incidentes con Postman. No indicó carpetas, cantidades ni resultados | Sin evidencia en el repositorio |
 | Respaldadas por capturas o export | Ninguna | `docs/pruebas/2026-11-08/postman/` no existe |
-| Pendientes | Ejecución completa de las 110 peticiones con resumen (incluida `Organizacion`); HTTP real de incidentes y riesgos; usabilidad | — |
+| Pendientes | Ejecución completa de las peticiones con resumen (incluida `Organizacion`); añadir y ejecutar la carpeta de evidencias (§4.6); HTTP real de incidentes, riesgos y evidencias; usabilidad | — |
 
 Mientras no se registren resultados, el módulo de incidentes sigue en **PROBADO** (automatizadas) y no pasa a VALIDADO. Complete esta tabla al terminar:
 
@@ -260,7 +278,8 @@ Mientras no se registren resultados, el módulo de incidentes sigue en **PROBADO
 | _pendiente_ | | 8c | 10 | | | |
 | _pendiente_ | | 8d | 18 | | | |
 | _pendiente_ | | organizacion | 11 | | | |
-| _pendiente_ | | colección completa | 110 | | | |
+| _pendiente_ | | evidencias (no añadida a la colección) | 5 | | | |
+| _pendiente_ | | colección completa | 117 (con la carpeta Evidencias) | | | |
 
 Cobertura de permisos en la colección: `8b` usa el ADMIN con `INCIDENTES_LEER/CREAR/EDITAR/CAMBIAR_ESTADO/ASIGNAR/SEGUIMIENTO`; `8c` prueba 403 sin permisos (usuario sin rol), 404 entre organizaciones A/B y 404 de id inexistente. Los JSON de ejemplo se contrastaron el 2026-11-08 con los DTO de `IncidenteDtos` (campos `titulo`, `descripcion`, `estado`, `detalle`, `responsableId`, `tipo`).
 

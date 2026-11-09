@@ -76,14 +76,18 @@ Todas bajo `/api`. Con `Authorization: Bearer <accessToken>` salvo las públicas
 | `GET /organizacion/configuracion` | autenticado | Nombre visible, colores, modo, idioma y zona horaria de la organización (valores de plataforma si no hay fila) |
 | `PUT /organizacion/configuracion` | `ORGANIZACION_CONFIGURAR` | Sustituye la configuración (colores `#RRGGBB`, modo `CLARO`/`OSCURO`/`SISTEMA`, zona horaria IANA) |
 | `GET /organizacion/logo` | autenticado | Bytes del logotipo privado (PNG, JPEG o WebP) con `Content-Type` fijo y CSP sandbox |
-| `POST /organizacion/logo` (multipart `archivo`), `DELETE /organizacion/logo` | `ORGANIZACION_CONFIGURAR` | Subir (máx. 512 KB, 2048×2048 px, validación por contenido) o retirar el logotipo. Requiere `INCIDESEC_LOGO_DIR` |
+| `POST /organizacion/logo` (multipart `archivo`), `DELETE /organizacion/logo` | `ORGANIZACION_CONFIGURAR` | Subir (máx. 512 KB, 2048×2048 px, validación por contenido y saneado de metadatos) o retirar el logotipo. Requiere `INCIDESEC_LOGO_DIR` |
 | `GET /admin/auditoria?pagina&tamano&accion&entidad&actorId&entidadId&desde&hasta` | `AUDITORIA_LEER` | Eventos de la propia organización |
 | `GET /riesgos/modelo`, `GET /riesgos/matriz` | `RIESGOS_LEER` | Modelo vigente y sus 25 celdas (409 si no hay modelo, es ambiguo o está incompleto) |
 | `POST /riesgos/incidentes/{id}/evaluaciones` | `RIESGOS_EVALUAR` | Evaluar un incidente con probabilidad e impacto (1 a 5); el nivel sale de la matriz guardada en BD. Responde 201 |
 | `GET /riesgos/incidentes/{id}/evaluacion-vigente`, `GET /riesgos/incidentes/{id}/evaluaciones` | `RIESGOS_LEER` | Evaluación vigente e historial paginado |
 | `GET /riesgos/incidentes?nivel=BAJO\|MEDIO\|ALTO\|CRITICO` | `RIESGOS_LEER` **y** `INCIDENTES_LEER` | Incidentes cuya evaluación vigente tiene ese nivel |
+| `POST /incidentes/{id}/evidencias` (multipart `archivo`) | `EVIDENCIAS_GESTIONAR` | Registrar una evidencia (201). Validación por contenido, máx. 10 MB; 409 si el incidente está cerrado; 503 sin `INCIDESEC_EVIDENCIAS_DIR` |
+| `GET /incidentes/{id}/evidencias`, `GET /incidentes/{id}/evidencias/{eid}` | `EVIDENCIAS_LEER` | Listado (sin paginación) y detalle, sin ruta privada |
+| `GET /incidentes/{id}/evidencias/{eid}/archivo` | `EVIDENCIAS_LEER` | Descarga como adjunto `application/octet-stream` con `X-Evidencia-Sha256`; verifica SHA-256 y tamaño; cada descarga queda auditada |
+| `PATCH /incidentes/{id}/evidencias/{eid}/estado` | `EVIDENCIAS_GESTIONAR` | Cambiar `VIGENTE`, `RETENIDA` o `ARCHIVADA`; fecha de retención solo con `RETENIDA` y futura |
 
-Los endpoints de incidentes (`/incidentes`, permisos `INCIDENTES_*`) se documentan en `../docs/arquitectura/GUIA_COMPLETA_MODULO_INCIDENTES.md` §7. Los permisos `RIESGOS_*` solo llegan a la BD con el bootstrap, que está pendiente de autorización.
+Los endpoints de incidentes (`/incidentes`, permisos `INCIDENTES_*`) se documentan en `../docs/arquitectura/GUIA_COMPLETA_MODULO_INCIDENTES.md` §7. Los de evidencias, en `../docs/arquitectura/GUIA_COMPLETA_MODULO_EVIDENCIAS.md` §7. Los permisos `RIESGOS_*` y `EVIDENCIAS_*` solo llegan a la BD con el bootstrap o con el script O02 (no ejecutado).
 
 Errores: JSON `{codigo, mensaje, timestamp, correlacion}`. `401` no autenticado, `403` sin permiso, `404` recurso inexistente **o de otra organización**, `409` conflicto, `429` demasiados intentos (cabecera `Retry-After`).
 
@@ -100,6 +104,8 @@ Errores: JSON `{codigo, mensaje, timestamp, correlacion}`. `401` no autenticado,
 | `mfa` | Desafíos, envío SMTP, verificación del código |
 | `web`, `web/dto` | Controladores REST, DTO y manejo uniforme de errores |
 
+Otros paquetes de `src/main/java/com/incidesec/backend/`: `incidentes` (registro, estados e historial), `riesgos` (RF-07 y RF-08), `organizaciones` (configuración y logotipo privado; `LogoSanitizador`, `LogoValidador`, `LogoAlmacen`, `AlmacenPrivado`) y `evidencias` (`EvidenciaController`, `EvidenciaService`, `EvidenciaValidador`, `EvidenciaAlmacen`; tabla `evidencias`).
+
 ## 9. Seguridad: lo esencial
 - Contraseñas con BCrypt (coste 12 en producción; el perfil `test` lo baja a 4 y **no arranca** fuera de `Incidesec_test`).
 - JWT HS256 firmado por Spring Security; solo se guarda el **hash** del token. Una sesión se revoca al instante (logout, desactivar usuario).
@@ -110,4 +116,4 @@ Errores: JSON `{codigo, mensaje, timestamp, correlacion}`. `401` no autenticado,
 - Auditoría append-only en PostgreSQL (trigger); consulta paginada con permiso propio.
 
 ## 10. Estado y limitaciones
-Resultados reales y clasificación completa: [`../docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`](../docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md). Limitaciones principales: el limitador de intentos es de una sola instancia; el MFA espera la migración; la colección Postman no se ha ejecutado en Postman. Riesgos (RF-07 y RF-08, guía [`../docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md`](../docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md)): implementados y probados de forma automatizada; los umbrales del nivel no están aprobados y la carpeta `8d` no se ha ejecutado.
+Resultados reales y clasificación completa: [`../docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`](../docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md). Limitaciones principales: el limitador de intentos es de una sola instancia; el MFA espera la migración; la colección Postman no se ha ejecutado en Postman y **no contiene todavía la carpeta de evidencias**. Evidencias (2026-11-09): sin procedencia u origen en el esquema, sin cuota ni paginación, archivo completo en memoria (10 MB), sin prueba HTTP real ni en navegador; detalle en `../docs/arquitectura/GUIA_COMPLETA_MODULO_EVIDENCIAS.md` §14. Riesgos (RF-07 y RF-08, guía [`../docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md`](../docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md)): implementados y probados de forma automatizada; los umbrales del nivel no están aprobados y la carpeta `8d` no se ha ejecutado.

@@ -273,7 +273,7 @@ Reglas: `NUEVO → EN_REVISION | FALSO_POSITIVO`; `EN_REVISION → EN_TRATAMIENT
 4. Si es el mismo responsable, responde 200 sin escribir. Si cambia: `historial` `ASIGNACION` (`responsable: anterior -> nuevo`) y `INCIDENTE_ASIGNADO`.
 
 ### 8.6 Registrar acción de seguimiento y consultar historial
-1. `registrarAccion`: `buscar` (404). `tipo` por defecto `SEGUIMIENTO`. Si el tipo está en `TIPOS_RESERVADOS` (`CREACION`, `ACTUALIZACION`, `CAMBIO_ESTADO`, `ASIGNACION`) → 400 `TIPO_RESERVADO`.
+1. `registrarAccion`: `buscar` (404). `tipo` por defecto `SEGUIMIENTO`. Si el tipo está en `TIPOS_RESERVADOS` (`CREACION`, `ACTUALIZACION`, `CAMBIO_ESTADO`, `ASIGNACION`, y desde el hito de evidencias `EVIDENCIA_REGISTRADA`, `EVIDENCIA_ESTADO`) → 400 `TIPO_RESERVADO`. Ver `GUIA_COMPLETA_MODULO_EVIDENCIAS.md` §8.
 2. Fila en `acciones_seguimiento` con el `detalle` (≤ 4000) y `INCIDENTE_ACCION_REGISTRADA` en auditoría. **No se comprueba si el incidente está cerrado** (ver §14).
 3. `listarAcciones`: `buscar` y consulta paginada por organización e incidente, de la más reciente a la más antigua.
 

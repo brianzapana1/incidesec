@@ -44,6 +44,23 @@ No se usa `.env`: así lo fija `CLAUDE.md` y evita que un archivo de texto plano
 
 Mensajes ante fallos: base distinta de `Incidesec_test` ("no permitido…"), `java` o `mvn` ausentes en el PATH, driver PostgreSQL no encontrado (ejecutar `mvn -DskipTests package` una vez), contraseña errónea o PostgreSQL apagado ("La base efectiva no es Incidesec_test o no hay conexión…"), secreto que no se puede descifrar (`-OlvidarSecretos`).
 
+## 2.1 Directorios de almacenamiento privado (logotipos y evidencias; 2026-11-09)
+
+| Variable | Valor por defecto que fija el lanzador | Efecto si falta en el servidor |
+|---|---|---|
+| `INCIDESEC_LOGO_DIR` | `%LOCALAPPDATA%\IncideSec\almacen\logos` | La subida de logotipos responde 503 `ALMACENAMIENTO_NO_CONFIGURADO`; el resto funciona |
+| `INCIDESEC_EVIDENCIAS_DIR` | `%LOCALAPPDATA%\IncideSec\almacen\evidencias` | Alta y descarga de evidencias responden 503; listado y detalle funcionan |
+
+- Deben ser **rutas absolutas**, **fuera del repositorio git** y **sin carpetas públicas** (nombres como `static`, `public`, `www`, `htdocs`). Y deben ser **distintas**. La aplicación comprueba las dos primeras condiciones al arrancar (`AlmacenPrivado`, D71); la de distinción la valida el script `backend/scripts/almacen.ps1`.
+- `iniciar.ps1` e `iniciar-laboratorio.ps1` cargan `scripts/almacen.ps1`, que define las variables por defecto si no están definidas en la sesión, valida la ruta y muestra la configuración. Con `-SoloVerificar` solo muestra y valida; no arranca.
+- **Estado:** `almacen.ps1` se validó solo con el analizador de sintaxis de PowerShell. **El arranque con estos directorios no se ha ejecutado** (POR VERIFICAR).
+- Ejemplo manual, solo para la sesión:
+  ```powershell
+  $env:INCIDESEC_LOGO_DIR      = 'C:\IncideSec\almacen-privado\logos'
+  $env:INCIDESEC_EVIDENCIAS_DIR = 'C:\IncideSec\almacen-privado\evidencias'
+  ```
+- Los archivos no se borran desde la API de evidencias. Los logotipos reemplazados o retirados sí se borran tras confirmar la transacción.
+
 ## 3. Cómo funciona el arranque (con ejemplos del proyecto)
 
 **3.1 Qué pasa con `mvn spring-boot:run`.** Maven lee `backend/pom.xml`, descarga dependencias a `~/.m2`, compila `src/main/java` a `target/classes` y, mediante `spring-boot-maven-plugin`, lanza una JVM con `BackendApplication.main`. Sin pasos de empaquetado. Con `mvn package` se genera el jar autocontenido `target/backend-0.0.1-SNAPSHOT.jar`.
