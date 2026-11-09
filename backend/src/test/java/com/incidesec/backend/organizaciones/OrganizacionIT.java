@@ -1,6 +1,5 @@
 package com.incidesec.backend.organizaciones;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -133,7 +132,7 @@ class OrganizacionIT extends IntegracionBase {
     void actualizarExigePermisoYNoLoOtorgaALosLectores() throws Exception {
         Actor lector = actor(crearOrg(), Permisos.INCIDENTES_LEER);
         guardar(lector, valido()).andExpect(status().isForbidden());
-        subir(lector, "l.png", "image/png", LogoValidadorTest.png(10, 10)).andExpect(status().isForbidden());
+        subir(lector, "l.png", "image/png", ImagenesPrueba.png(10, 10)).andExpect(status().isForbidden());
         mvc.perform(delete("/api/organizacion/logo").header("Authorization", "Bearer " + lector.token())).andExpect(status().isForbidden());
         leer(lector).andExpect(status().isOk()).andExpect(jsonPath("$.personalizada").value(false));
     }
@@ -231,7 +230,7 @@ class OrganizacionIT extends IntegracionBase {
     @Test
     void subirReemplazarLeerYRetirarLogoConAuditoriaHashYSinFugaDeRutas() throws Exception {
         Actor a = admin();
-        byte[] png = LogoValidadorTest.png(200, 100);
+        byte[] png = ImagenesPrueba.png(200, 100);
         String respuesta = subir(a, "../../etc/passwd.png", "image/png", png).andExpect(status().isOk())
                 .andExpect(jsonPath("$.tieneLogo").value(true)).andExpect(jsonPath("$.logoVersion").isString())
                 .andExpect(jsonPath("$.logoRutaPrivada").doesNotExist()).andReturn().getResponse().getContentAsString();
@@ -246,10 +245,15 @@ class OrganizacionIT extends IntegracionBase {
                 .andExpect(header().string("Content-Security-Policy", "default-src 'none'; sandbox"))
                 .andExpect(header().string("Content-Disposition", "inline; filename=\"logo\"")).andExpect(header().exists("ETag"))
                 .andReturn().getResponse().getContentAsByteArray();
-        assertArrayEquals(png, bajado);
+        // Se sirve el archivo SANEADO (re-codificado): no es byte a byte el original, pero su hash es el almacenado y coincide con logoVersion.
+        var decodificada = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bajado));
+        assertEquals(200, decodificada.getWidth());
+        assertEquals(100, decodificada.getHeight());
+        String hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bajado));
+        assertEquals(hash, jdbc.queryForObject("SELECT logo_sha256 FROM configuracion_organizacion WHERE organizacion_id = ?", String.class, a.org().id()).trim());
 
         // Reemplazo por JPEG: queda un solo archivo y cambia el tipo
-        subir(a, "nuevo.jpg", "image/jpeg", LogoValidadorTest.jpeg(300, 300)).andExpect(status().isOk());
+        subir(a, "nuevo.jpg", "image/jpeg", ImagenesPrueba.jpeg(300, 300)).andExpect(status().isOk());
         assertEquals(1, archivos(a.org().id()));
         descargar(a).andExpect(header().string("Content-Type", "image/jpeg"));
         assertEquals(2, auditoria(a.org().id(), "LOGO_ORGANIZACION_ACTUALIZADO"));
@@ -262,24 +266,37 @@ class OrganizacionIT extends IntegracionBase {
     }
 
     @Test
+    void elLogoGuardadoNoConservaExifNiDatosAnexos() throws Exception {
+        Actor a = admin();
+        subir(a, "foto.jpg", "image/jpeg", ImagenesPrueba.jpegConExif(100, 60, "GPS-SECRETO-16.5S")).andExpect(status().isOk());
+        String ruta = jdbc.queryForObject("SELECT logo_ruta_privada FROM configuracion_organizacion WHERE organizacion_id = ?", String.class, a.org().id());
+        assertFalse(new String(Files.readAllBytes(LOGOS.resolve(ruta)), StandardCharsets.ISO_8859_1).contains("GPS-SECRETO"));
+        subir(a, "poli.png", "image/png", ImagenesPrueba.pngConDatosAnexos(50, 50, "<script>x</script>")).andExpect(status().isOk());
+        String ruta2 = jdbc.queryForObject("SELECT logo_ruta_privada FROM configuracion_organizacion WHERE organizacion_id = ?", String.class, a.org().id());
+        assertFalse(new String(Files.readAllBytes(LOGOS.resolve(ruta2)), StandardCharsets.ISO_8859_1).contains("<script>"));
+        subir(a, "roto.png", "image/png", LogoValidadorTest.png(30, 30)).andExpect(status().isBadRequest()); // solo cabecera, no decodifica
+        assertEquals(1, archivos(a.org().id()));
+    }
+
+    @Test
     void rechazaSvgHtmlDisfrazadosVaciosYDemasiadoGrandes() throws Exception {
         Actor a = admin();
         subir(a, "logo.png", "image/png", "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>".getBytes(StandardCharsets.UTF_8))
                 .andExpect(status().isUnsupportedMediaType()).andExpect(jsonPath("$.codigo").value("TIPO_NO_PERMITIDO"));
         subir(a, "logo.png", "image/png", "<html><script>1</script></html>".getBytes(StandardCharsets.UTF_8)).andExpect(status().isUnsupportedMediaType());
-        subir(a, "logo.svg", "image/svg+xml", LogoValidadorTest.png(10, 10)).andExpect(status().isOk()); // el contenido manda, no el nombre
+        subir(a, "logo.svg", "image/svg+xml", ImagenesPrueba.png(10, 10)).andExpect(status().isOk()); // el contenido manda, no el nombre
         subir(a, "vacio.png", "image/png", new byte[0]).andExpect(status().isBadRequest());
         byte[] grande = new byte[600 * 1024];
-        System.arraycopy(LogoValidadorTest.png(10, 10), 0, grande, 0, 33);
+        System.arraycopy(ImagenesPrueba.png(10, 10), 0, grande, 0, 33);
         subir(a, "grande.png", "image/png", grande).andExpect(status().isContentTooLarge());
-        subir(a, "ancho.png", "image/png", LogoValidadorTest.png(5000, 10)).andExpect(status().isUnprocessableContent());
+        subir(a, "ancho.png", "image/png", ImagenesPrueba.png(5000, 10)).andExpect(status().isUnprocessableContent());
         assertEquals(1, archivos(a.org().id())); // solo el valido; los rechazados no dejan archivos
     }
 
     @Test
     void unaOrganizacionNoVeNiHeredaElLogoDeOtra() throws Exception {
         Actor a = admin(), b = admin();
-        subir(a, "a.png", "image/png", LogoValidadorTest.png(64, 64)).andExpect(status().isOk());
+        subir(a, "a.png", "image/png", ImagenesPrueba.png(64, 64)).andExpect(status().isOk());
         descargar(b).andExpect(status().isNotFound());
         leer(b).andExpect(jsonPath("$.tieneLogo").value(false));
         // Aunque la fila de B apuntara al archivo de A, la ruta no pasa la comprobacion de pertenencia
@@ -294,10 +311,10 @@ class OrganizacionIT extends IntegracionBase {
     @Test
     void rutaManipuladaOArchivoAlteradoNoSeSirven() throws Exception {
         Actor a = admin();
-        subir(a, "a.png", "image/png", LogoValidadorTest.png(64, 64)).andExpect(status().isOk());
+        subir(a, "a.png", "image/png", ImagenesPrueba.png(64, 64)).andExpect(status().isOk());
         String ruta = jdbc.queryForObject("SELECT logo_ruta_privada FROM configuracion_organizacion WHERE organizacion_id = ?", String.class, a.org().id());
         // Integridad: el contenido en disco ya no coincide con el SHA-256
-        Files.write(LOGOS.resolve(ruta), LogoValidadorTest.png(65, 65));
+        Files.write(LOGOS.resolve(ruta), ImagenesPrueba.png(65, 65));
         descargar(a).andExpect(status().isInternalServerError()).andExpect(jsonPath("$.codigo").value("LOGO_NO_DISPONIBLE"));
         // Path traversal en la columna
         jdbc.update("UPDATE configuracion_organizacion SET logo_ruta_privada = ? WHERE organizacion_id = ?", "../../secreto.png", a.org().id());

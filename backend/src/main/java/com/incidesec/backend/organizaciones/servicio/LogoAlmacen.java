@@ -45,7 +45,7 @@ public class LogoAlmacen {
         if (!p.isAbsolute()) {
             throw new IllegalStateException("incidesec.organizacion.logo-directorio debe ser una ruta absoluta");
         }
-        return p.normalize();
+        return AlmacenPrivado.validarFueraDeRepositorioYPublico(p.normalize(), "incidesec.organizacion.logo-directorio");
     }
 
     public boolean configurado() {

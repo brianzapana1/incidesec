@@ -104,6 +104,9 @@ public class ConfiguracionOrganizacionService {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ALMACENAMIENTO_NO_CONFIGURADO",
                     "El almacenamiento de logotipos no esta configurado.");
         }
+        LogoValidador.Imagen original = LogoValidador.analizar(datos);
+        // Se guarda (y se hashea) el archivo SANEADO, sin EXIF ni datos anexos; se vuelve a analizar el resultado.
+        datos = LogoSanitizador.sanear(datos, original);
         LogoValidador.Imagen imagen = LogoValidador.analizar(datos);
         organizaciones.bloquear(org);
         ConfiguracionOrganizacion c = repo.findById(org).orElseGet(() -> new ConfiguracionOrganizacion(org));
