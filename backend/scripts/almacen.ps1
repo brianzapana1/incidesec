@@ -8,21 +8,40 @@ function Preparar-Almacen([string]$RaizScripts, [switch]$SoloVerificar) {
     $base = Join-Path $env:LOCALAPPDATA 'IncideSec\almacen'
     $dirs = [ordered]@{ INCIDESEC_LOGO_DIR = (Join-Path $base 'logos'); INCIDESEC_EVIDENCIAS_DIR = (Join-Path $base 'evidencias') }
     $publicas = '\\(wwwroot|public|public_html|htdocs|www|static|inetpub)(\\|$)'
+    $origenes = @{}
     foreach ($n in @($dirs.Keys)) {
         $ruta = [Environment]::GetEnvironmentVariable($n)
         $origen = 'variable ya definida'
         if (-not $ruta) { $ruta = $dirs[$n]; $origen = 'por defecto' }
-        if (-not [IO.Path]::IsPathRooted($ruta) -or $ruta -notmatch '^[A-Za-z]:\') { throw "$n debe ser una ruta absoluta con unidad (valor: '$ruta')." }
+        # Unidad + separador ("C:\..." o "C:/..."), sin expresion regular: "C:" a secas o "C:dir" (relativa a la unidad) se rechazan.
+        $conUnidad = $ruta.Length -ge 3 -and [char]::IsLetter($ruta[0]) -and $ruta[1] -eq ':' -and ($ruta[2] -eq '\' -or $ruta[2] -eq '/')
+        if (-not $conUnidad -or -not [IO.Path]::IsPathRooted($ruta)) { throw "$n debe ser una ruta absoluta con unidad (valor: '$ruta')." }
         $ruta = [IO.Path]::GetFullPath($ruta).TrimEnd('\')
         if ($ruta -ieq $repo -or $ruta.StartsWith($repo + '\', [StringComparison]::OrdinalIgnoreCase)) { throw "$n ($ruta) esta dentro del repositorio ($repo). Use una ruta fuera de el." }
         if ($ruta -imatch $publicas) { throw "$n ($ruta) parece una carpeta web publica. Use un directorio privado." }
+        if (Test-Path -LiteralPath $ruta -PathType Leaf) { throw "$n ($ruta) es un archivo; debe ser un directorio." }
         $dirs[$n] = $ruta
+        $origenes[$n] = $origen
+    }
+    # Distintas ANTES de crear nada.
+    if ($dirs.INCIDESEC_LOGO_DIR -ieq $dirs.INCIDESEC_EVIDENCIAS_DIR) { throw 'INCIDESEC_LOGO_DIR e INCIDESEC_EVIDENCIAS_DIR deben ser directorios distintos.' }
+    if ($dirs.INCIDESEC_LOGO_DIR.StartsWith($dirs.INCIDESEC_EVIDENCIAS_DIR + '\', [StringComparison]::OrdinalIgnoreCase) -or
+        $dirs.INCIDESEC_EVIDENCIAS_DIR.StartsWith($dirs.INCIDESEC_LOGO_DIR + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'INCIDESEC_LOGO_DIR e INCIDESEC_EVIDENCIAS_DIR no pueden estar anidados uno dentro del otro.'
+    }
+    foreach ($n in $dirs.Keys) {
+        $ruta = $dirs[$n]
         if (-not (Test-Path -LiteralPath $ruta -PathType Container)) {
-            if ($SoloVerificar) { Write-Host "   $n = $ruta ($origen; NO existe, se creara al arrancar)" ; continue }
+            if ($SoloVerificar) { Write-Host "   $n = $ruta ($($origenes[$n]); NO existe, se creara al arrancar)"; continue }
             New-Item -ItemType Directory -Force $ruta | Out-Null
         }
-        Write-Host "   $n = $ruta ($origen)"
+        if (-not $SoloVerificar) {
+            # Escritura efectiva con un archivo de prueba propio (se borra enseguida): detecta permisos insuficientes antes de arrancar.
+            $sonda = Join-Path $ruta (".sonda-" + [guid]::NewGuid().ToString('N'))
+            try { [IO.File]::WriteAllBytes($sonda, [byte[]]@(0)); Remove-Item -LiteralPath $sonda -Force }
+            catch { throw "$n ($ruta) no permite escritura al usuario actual." }
+        }
+        Write-Host "   $n = $ruta ($($origenes[$n]))"
     }
-    if ($dirs.INCIDESEC_LOGO_DIR -ieq $dirs.INCIDESEC_EVIDENCIAS_DIR) { throw 'INCIDESEC_LOGO_DIR e INCIDESEC_EVIDENCIAS_DIR deben ser directorios distintos.' }
     foreach ($n in $dirs.Keys) { Set-Item "Env:$n" $dirs[$n] }
 }
