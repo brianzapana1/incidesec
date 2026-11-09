@@ -31,21 +31,30 @@ No es SIEM, SOC, DLP, antivirus ni antispam propio. Sin contención automática 
 Investigación descriptiva y aplicada. Técnicas: revisión documental, análisis de escenarios representativos, matriz de riesgo, pruebas funcionales, pruebas no funcionales, evaluación específica de IA. No hubo entrevistas, encuestas ni observación de campo propias.
 
 ## 6. Base de datos
-Modelo relacional integrado de 34 tablas, 394 atributos y 80 claves foráneas (estado inicial documentado). La estructura física vigente la determinan el código y `docs/IncideSec_Esquema_Completo_34_Tablas.sql`. No reintroducir bases V1/V2 separadas.
+Modelo relacional integrado de 34 tablas, 394 atributos y 80 claves foráneas (estado inicial documentado). La estructura física vigente la determinan el código y `docs/IncideSec_Esquema_Completo_34_Tablas.sql`. No reintroducir bases V1/V2 separadas. El PDF de Taller II cita un diccionario de 18 tablas: el repositorio refleja 34; corregir el Word (pendiente, no modificado desde aquí). `configuracion_organizacion` (1:1 con `organizaciones`) es la base prevista de la personalización por empresa: está en el esquema, sin implementar; el MFA ya la lee para `preferencias->>'mfa_correo'`.
 
 ## 7. Requisitos de riesgo confirmados
 - **RF-07 Evaluación de riesgo por probabilidad e impacto**: valorar un incidente con probabilidad e impacto, obtener su clasificación, registrar justificación, evaluador y fecha, y conservar reevaluaciones históricas.
 - **RF-08 Generación de matriz de riesgo**: representar las 25 combinaciones, mostrar niveles, permitir consultar resultados y conservar la versión del modelo usada.
+- **E07 Evaluación y reevaluación mediante escenarios** (confirmado por el usuario, en forma resumida): evaluar y reevaluar mediante escenarios. Análisis por escenarios: no identificado en el código (POR VERIFICAR).
+- **RNF-07 Usabilidad para PYMES** y **RNF-08 Compatibilidad y diseño responsive** (confirmados por el usuario, en forma resumida; redacción exacta no verificada).
 
 Modelo: probabilidad 1–5, impacto 1–5, R = P × I, clasificaciones BAJO/MEDIO/ALTO/CRÍTICO, modelo configurable y versionado, criterios descriptivos, historial de reevaluaciones, decisión humana. **Los umbrales definitivos requieren fundamentación y validación: no están aprobados** y no deben presentarse como decisión tomada.
 
+**Caracterización de la matriz (confirmada por el usuario):** modelo semicuantitativo, configurable y versionado por organización, orientado por principios de ISO 31000:2018 y técnicas de IEC 31010:2019. Estas normas no imponen umbrales numéricos: los umbrales de este proyecto son una decisión del proyecto y están pendientes de fundamentación. Los rangos 1–4, 5–9, 10–16 y 17–25 (BAJO, MEDIO, ALTO, CRÍTICO, en ese orden) **no están aprobados**. Pendiente de examinar: combinaciones de impacto severo y la diferencia entre riesgo inherente y riesgo residual. El código no implementa dos evaluaciones y no debe presentarse como si lo hiciera.
+
 ## 8. Correspondencia con secciones del documento
 1.6 Objetivos · 1.8 Límites y alcances · 1.9 Metodología · 2.5 Riesgo tecnológico · 3.2 Requerimientos · 3.4 Diseño UML/C4 · 3.5 Base de datos · 3.6 Validación y pruebas · 3.7 Costos · 3.8 Desarrollo del prototipo.
+Confirmados por el usuario para riesgos: 1.9.3.3 Matriz de riesgo y validación; 2.5.2 Probabilidad, impacto y consecuencias de incidentes ya ocurridos; 2.5.4 Matriz 5x5 y R = P x I.
 Los apartados 3.6, 3.7 y 3.8 necesitan documentación adicional respaldada por resultados reales.
 
 ## 9. Pendiente de contrastar con el usuario
-- Redacción exacta de RF-01…RF-13 y RNF (solo RF-07 y RF-08 están resumidos arriba).
+- Redacción exacta de RF-01…RF-13 y de los RNF. Confirmados en forma resumida por el usuario: RF-07, RF-08, E07, RNF-07, RNF-08 y los apartados 1.9.3.3, 2.5.2 y 2.5.4. El PDF no se ha revisado para contrastarlos.
 - Umbrales de nivel (BAJO/MEDIO/ALTO/CRÍTICO) y texto de los criterios descriptivos de probabilidad e impacto.
 - Si el modelo se define por organización (así lo impone el esquema: `modelos_riesgo.organizacion_id`) o es uno común.
 - Contenido y resultados esperados de 3.6, 3.7 y 3.8.
-- Discrepancias código/documento detectadas: ninguna registrada todavía.
+- Discrepancias código/documento registradas (no se ajusta este archivo al código):
+  1. El PDF de Taller II cita un diccionario de 18 tablas; el esquema integrado y el código usan 34. Pendiente corregir el Word.
+  2. RF-01 aparece en la matriz para autenticación y para MFA; confirmar el ID académico del MFA.
+  3. Personalización por organización: sin implementación (solo tabla y contrato propuesto). Si el documento la exige, falta; POR VERIFICAR en el PDF.
+  4. Modo oscuro y ES/EN: no confirmados en el documento; el código los implementa como requisitos adicionales.

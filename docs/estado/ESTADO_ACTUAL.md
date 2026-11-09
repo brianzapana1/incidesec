@@ -1,6 +1,6 @@
 # ESTADO_ACTUAL — IncideSec
 
-Actualizado: 2026-11-08 (reconstruido leyendo el repositorio; se añadieron los módulos de incidentes y de riesgos, con pruebas ejecutadas hoy, ver §5; y el hito de frontend, sin commit, ver §4 y §5).
+Actualizado: 2026-11-08 (reconstruido leyendo el repositorio; incidentes y riesgos con pruebas ejecutadas hoy, ver §5; hitos de frontend (login e incidentes; administración, selector de idioma y tema, botón Volver) con cambios sin commit, ver §4, §5 y §9).
 Entrega prioritaria: Etapa 3, jueves 2026-11-12 (pruebas unitarias, integración, regresión y usabilidad).
 
 Regla de lectura: "VALIDADO" solo aparece donde hay un informe con una ejecución real citada. "PROBADO" significa pruebas automatizadas ejecutadas con cifras citadas. Los números de seguridad son los del informe del 2026-11-07; los de incidentes se ejecutaron el 2026-11-08 (§5).
@@ -10,7 +10,7 @@ Sistema web de registro, evaluación de riesgo y seguimiento trazable de inciden
 
 ## 2. Arquitectura real (lo que existe en el repositorio)
 - Backend: Java 21, Spring Boot 4.1.2, Spring Security + OAuth2 Resource Server (JWT HS256), JPA/Hibernate, PostgreSQL (driver JDBC), Bean Validation, spring-boot-starter-mail. Monolito modular en capas, paquete raíz `com.incidesec.backend.seguridad`.
-- Frontend: `frontend/` (React 19 + TypeScript + Vite 8 + pnpm + Tailwind 4). Hito de 2026-11-08: login real, sesión con token solo en memoria, layout con rutas protegidas, temas, ES/EN e incidentes (listado, registro, detalle, estado, acciones). Probado con `fetch` simulado; no hay E2E ni pantallas de riesgos, usuarios, roles, auditoría ni evidencias. Detalle: `docs/arquitectura/GUIA_COMPLETA_FRONTEND.md`.
+- Frontend: `frontend/` (React 19 + TypeScript + Vite 8 + pnpm + Tailwind 4). Login real, sesión con token solo en memoria, layout con rutas protegidas, temas claro/oscuro, ES/EN, incidentes (listado, registro, detalle, estado, acciones) y administración de usuarios, roles y consulta de auditoría sobre `/api/admin` (pantallas sobre endpoints existentes). Probado con `fetch` simulado; no hay E2E, ni pantallas de riesgos, evidencias o personalización por organización. Detalle: `docs/arquitectura/GUIA_COMPLETA_FRONTEND.md`.
 - IA (Python/FastAPI), Postfix/Rspamd/Wazuh: **no existen en el repositorio** (solo planificados en `CLAUDE.md`).
 - Base de datos: esquema integrado de 34 tablas (`docs/IncideSec_Esquema_Completo_34_Tablas.sql`).
 
@@ -29,7 +29,7 @@ backend/sql/                      V35 (MFA), rollback y privilegios mínimos: PR
 backend/tools/VerificarEsquema.java        verificación JDBC de solo lectura
 backend/postman/                  colección (99 peticiones en 12 carpetas) y entorno sin secretos
 docs/{estado,arquitectura,pruebas}/        documentación viva
-frontend/                         aplicación React (login, layout, incidentes; ver `docs/arquitectura/GUIA_COMPLETA_FRONTEND.md`)
+frontend/                         aplicación React (login, layout, incidentes, administración; ver `docs/arquitectura/GUIA_COMPLETA_FRONTEND.md`)
 ```
 
 ## 4. Módulos y estado
@@ -50,9 +50,12 @@ Leyenda: DISEÑADO · IMPLEMENTADO · PROBADO · VALIDADO · PENDIENTE.
 | Incidentes (registro, estados, responsable, historial) | IMPLEMENTADO y PROBADO (no VALIDADO: sin Postman ni HTTP real del módulo) | `IncidentesIT` (16), `IncidenteServiceTest` (16), `EstadoIncidenteTest` (3); guía `docs/arquitectura/GUIA_COMPLETA_MODULO_INCIDENTES.md` |
 | Evidencias de incidentes, eliminación lógica, filtros avanzados | PENDIENTE | tablas `evidencias` y `activos` existen en el esquema; sin código |
 | Evaluación de riesgo y matriz 5x5 (RF-07, RF-08): modelo, evaluación, vigente, historial, incidentes por nivel | IMPLEMENTADO y PROBADO (automatizado). **No VALIDADO**: Postman `8d` no ejecutada; sin modelo real cargado (SQL preparado, no ejecutado); umbrales no aprobados; permisos `RIESGOS_*` pendientes de bootstrap; sin HTTP real del módulo | `RiesgoServiceTest` (13), `RiesgosIT` (19), cierre 2026-11-08 (`docs/pruebas/2026-11-08/reportes/cierre-riesgos/`); guía `docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md`; informe `docs/pruebas/2026-11-08/INFORME_CIERRE_RIESGOS.md` |
-| Frontend: login, sesión en memoria, layout, rutas protegidas, temas, ES/EN | IMPLEMENTADO y PROBADO (fetch simulado). **No VALIDADO**: login exitoso contra backend real no comprobado; sin E2E ni usabilidad | `frontend/src/features/auth/*`, `frontend/src/shared/api/http.ts`; `auth.test.tsx` (27), `prefs.test.tsx` (7); `docs/arquitectura/GUIA_COMPLETA_FRONTEND.md` |
-| Frontend: incidentes (listado, registro, detalle, estado, historial, acciones) | IMPLEMENTADO y PROBADO (fetch simulado). **No VALIDADO** | `incidents.test.tsx` (14); `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md` |
-| Frontend: asignación de responsable, evaluación de riesgo, administración, evidencias, señales, Wazuh, reportes, auditoría, IA | PENDIENTE (sin pantalla o sin backend) | `docs/estado/PLAN_TRABAJO_PENDIENTE.md` §2 |
+| Frontend: login, sesión en memoria, layout, rutas protegidas, temas claro/oscuro, ES/EN | IMPLEMENTADO y PROBADO (fetch simulado). **No VALIDADO**: login exitoso contra backend real no comprobado; sin E2E ni usabilidad. La opción «Sistema» se retiró de la interfaz (valor guardado `system` se resuelve una vez) | `frontend/src/features/auth/*`, `frontend/src/shared/api/http.ts`, `frontend/src/shared/theme/*`; `auth.test.tsx` (27), `prefs.test.tsx` (11); `docs/arquitectura/GUIA_COMPLETA_FRONTEND.md` |
+| Frontend: incidentes (listado, registro, detalle, estado, historial, acciones) | IMPLEMENTADO y PROBADO (fetch simulado). **No VALIDADO** | `incidents.test.tsx` (16); `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md` (cita 53 pruebas del hito anterior) |
+| Frontend: administración de usuarios, roles y consulta de auditoría | IMPLEMENTADO y PROBADO (fetch simulado). **No VALIDADO**: sin backend real ni E2E. Limitaciones de API: usuarios sin paginación ni filtros (filtros en cliente), sin edición de nombre o correo, sin cambio de contraseña | `frontend/src/features/admin/*`; `admin.test.tsx` (22 contando `it.each`); `GUIA_COMPLETA_FRONTEND.md` §17.5 |
+| Frontend: selector de idioma y tema en menú, encabezado de ancho fijo, botón Volver | IMPLEMENTADO y PROBADO (jsdom). **No VALIDADO visualmente**: sin medición de píxeles ni navegador real | `shared/components/MenuSelector.tsx`, `shared/ui/BackButton.tsx`; `prefs.test.tsx`, `BackButton.test.tsx` (3) |
+| Personalización por organización (nombre visible, colores, modo, idioma, logo) | DISEÑADO como contrato propuesto (no aprobado). **No implementado**: la tabla `configuracion_organizacion` existe y el MFA la lee, pero no hay entidad, servicio ni endpoint. El frontend no la usa | `GUIA_COMPLETA_FRONTEND.md` §17.6; `PLAN_TRABAJO_PENDIENTE.md` §2 |
+| Frontend: asignación de responsable, evaluación de riesgo, evidencias, señales, Wazuh, reportes, IA | PENDIENTE (sin pantalla o sin backend) | `docs/estado/PLAN_TRABAJO_PENDIENTE.md` §2 |
 | Correo (Postfix/Rspamd), Wazuh, IA, reportes | PENDIENTE | — |
 
 ## 5. Pruebas
@@ -75,15 +78,16 @@ Seguridad (informe `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`, 
 - Pendiente: pruebas de usabilidad con usuarios (la interfaz existe, pero no hay pruebas con usuarios) y reejecución antes del 2026-11-12 si cambia código.
 
 Frontend (hito de 2026-11-08, sin commit; Vitest + Testing Library con `fetch` simulado, sin backend real):
-- `pnpm test`: **53 pruebas** en 4 archivos (`auth.test.tsx` 27, `incidents.test.tsx` 14, `shared/prefs.test.tsx` 7, `shared/lib/errores.test.ts` 5); todas pasan en la ejecución del agente principal. Cifras de Vitest, no sumables a las de `mvn`.
-- `pnpm exec tsc -b` sin errores; `pnpm exec eslint .` sin problemas; `pnpm build` correcto (JS 578.6 kB, 179.9 kB gzip, aviso de fragmento mayor de 500 kB).
-- Sin cobertura medida, sin E2E, sin capturas. Detalle y comandos: `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md`.
+- `pnpm test` (hito de administración y controles, 2026-11-08): **84 pruebas** en 6 archivos según el agente principal (`admin.test.tsx` 22 contando los casos de `it.each`; `auth.test.tsx` 27; `incidents.test.tsx` 16; `shared/prefs.test.tsx` 11; `shared/ui/BackButton.test.tsx` 3; `shared/lib/errores.test.ts` 5). **POR VERIFICAR:** un recuento estático de las llamadas `it(` da 25 en `auth.test.tsx` (no 27) y 82 en total; reejecutar `pnpm test` y citar el recuento exacto por archivo. Cifras de Vitest, no sumables a las de `mvn`.
+- `pnpm exec tsc -b`, `pnpm exec eslint .` y `pnpm build` sin errores según el agente principal (hito de administración). Tamaño del bundle del hito anterior: 578.6 kB (179.9 kB gzip); **no re-medido en este hito (POR VERIFICAR)**.
+- Sin cobertura medida, sin E2E, sin capturas. Detalle y comandos del hito anterior: `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md` (no hay informe del hito de administración todavía).
 
 ## 6. PostgreSQL y migraciones
 - `incidesec_dev`: desarrollo, **solo lectura para pruebas**. El informe declara 0 filas de identidad/auditoría escritas. `Incidesec_test` (mayúscula inicial): única base donde se escribe (pruebas, laboratorio, bootstrap).
 - Esquema vigente según el informe: 34 tablas / 394 columnas / 80 FK. **No verificado de nuevo hoy** (verificarlo exige conectarse a PostgreSQL).
 - Migraciones: ninguna aplicada. `backend/sql/V35__desafios_verificacion.sql` (tabla `desafios_verificacion`, 35 tablas / 406 columnas) está preparada y **no aplicada** según el informe; necesita aprobación y respaldo verificable.
 - El código usa `spring.jpa.hibernate.ddl-auto=validate`: nunca crea ni altera tablas.
+- `configuracion_organizacion` (1:1 con `organizaciones`) existe en el esquema. Hoy la lee el MFA (`JdbcDesafioRepositorio`: `preferencias->>'mfa_correo'`) y no tiene entidad, servicio ni endpoint de personalización. Cualquier escritura futura debe conservar `preferencias`.
 - Scripts de carga del modelo de riesgo en `backend/sql/riesgos/` (R01 a R06): **preparados, no ejecutados y no probados contra PostgreSQL** (`psql` no instalado). Requieren aprobación de umbrales y respaldo previo.
 
 ## 7. MFA
@@ -102,7 +106,7 @@ Frontend (hito de 2026-11-08, sin commit; Vitest + Testing Library con `fetch` s
 - Arranque: `.\scripts\iniciar.cmd dev|lab` (ver `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`). Verificado con `-SoloVerificar` en solo lectura: `lab` -> `base=Incidesec_test`, `dev` -> `base=incidesec_dev` (corregido tras detectar que `dev` apuntaba antes a `Incidesec_test`). `dev` arranca sin escribir, pero login/POST escriben en `incidesec_dev`: usar `lab` para pruebas. El arranque completo no se ejecutó.
 
 ## 9. Git
-- Rama `main`. Commits recientes: `7dfb4be` (docs del módulo de riesgos), `57b96b0` (módulo de riesgos), `34c9c48` (arranque: `dev`/`lab`), `45285c3` (arranque), `d1d7fa3` (incidentes, agente documentador y guía), `68a389e` (docs de continuidad), `49b4ed8` (módulo de seguridad), `fb45bb3` (base). Sin push registrado. El frontend del hito de 2026-11-08 también está **sin commit** (`frontend/src/` nuevo; la plantilla de Vite `App.tsx`, `App.css`, `index.css` y assets figura como eliminada). Las correcciones del cierre de riesgos y de la expiración de sesión (2026-11-08) están **sin commit** (árbol de trabajo); su hash se registrará al commitear.
+- Rama `main`. Commits recientes: `7dfb4be` (docs del módulo de riesgos), `57b96b0` (módulo de riesgos), `34c9c48` (arranque: `dev`/`lab`), `45285c3` (arranque), `d1d7fa3` (incidentes, agente documentador y guía), `68a389e` (docs de continuidad), `49b4ed8` (módulo de seguridad), `fb45bb3` (base). Sin push registrado. Discrepancia a verificar con `git log`: el estado de git al inicio de este hito muestra HEAD `c5cddb0` y los commits `ec94f59` (diseño, temas, i18n, cliente HTTP), `1b2f34f` (login, layout, incidentes) y `c5cddb0` (docs del frontend), que este documento no recogía. Los cambios de administración, selector por menú, botón Volver y correcciones del auditor están **sin commit** (`frontend/src/` con archivos nuevos; la plantilla de Vite `App.tsx`, `App.css`, `index.css` y assets figura como eliminada). Las correcciones del cierre de riesgos y de la expiración de sesión (2026-11-08) están **sin commit** (árbol de trabajo); su hash se registrará al commitear.
 - Sin seguimiento a propósito: `.postman/` y `postman/` (carpetas creadas por la app Postman).
 - Agente `.claude/agents/documentador-incidesec.md`: frontmatter válido (`name`, `description`, `model: haiku`, `effort: medium`, `tools`), listado como disponible por Claude Code tras reiniciar la sesión. Su invocación por nombre se comprueba al abrir una sesión nueva; en esta sesión la documentación la actualizó directamente Claude principal.
 
@@ -117,6 +121,8 @@ Frontend (hito de 2026-11-08, sin commit; Vitest + Testing Library con `fetch` s
 - Bootstrap (hallazgo H1 del auditor, ALTO, pendiente de decisión): `BootstrapRunner` compara con `incidesec.bootstrap.bd-permitida` (configurable con `INCIDESEC_BOOTSTRAP_BD_PERMITIDA`); `iniciar-laboratorio.ps1` no la define. Una configuración errónea permitiría escribir en otra base.
 - Riesgos residuales completos: informe final §10.
 - Frontend: el token vive solo en memoria, así que al recargar la página se pierde la sesión (decisión D42). Sin aviso previo de vencimiento. Sin E2E, sin pruebas de contraste ni de usabilidad. El login exitoso contra el backend real no está comprobado. El MFA del frontend espera un backend con MFA activo (hoy apagado). Sin CSP. Sin *code splitting*. Lista completa: `docs/arquitectura/GUIA_COMPLETA_FRONTEND.md` §21.
+- Administración (frontend): usuarios sin paginación ni filtros en la API (búsqueda y estado en cliente); sin endpoint para editar nombre o correo ni para cambiar contraseña; auditoría sin campo de resultado y sin filtros de actor o entidad en pantalla. Hallazgos de la auditoría pendientes en `GUIA_COMPLETA_FRONTEND.md` §21.1. El detalle de auditoría (`despues`) se muestra tal cual: en backend el único escritor admite solo motivos literales (`AuditoriaService.json`), pero no se ha verificado sobre filas reales de BD.
+- Personalización por organización: solo contrato propuesto (`GUIA_COMPLETA_FRONTEND.md` §17.6). No aprobado, no implementado, no validado.
 
 ## 11. Próximo objetivo concreto
 0. Nueva sesión: comprobar que `documentador-incidesec` se invoca por nombre; si no, revisar `/agents`.
@@ -126,6 +132,7 @@ Frontend (hito de 2026-11-08, sin commit; Vitest + Testing Library con `fetch` s
 3. Antes del 2026-11-12: decidir si se aprueba V35 en `Incidesec_test` (cierra la validación del MFA).
 4. Siguiente módulo: evidencias de incidentes (tabla `evidencias`, revisar SQL definitivo antes), con guía según `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`.
 5. Riesgos: aprobar criterios y umbrales con fundamentación y calibración (sin esto no hay VALIDADO); aprobar y ejecutar el SQL de carga (`backend/sql/riesgos/`, con respaldo); reimportar la colección y ejecutar `8d` en Postman (precondiciones: bootstrap y modelo vigente); decidir `CERRADO`/`FALSO_POSITIVO`, idempotencia y el hallazgo H1 del bootstrap; registrar el hash del commit del cierre.
+6. Frontend: decidir el contrato de personalización por organización (`GUIA_COMPLETA_FRONTEND.md` §17.6) antes de cualquier endpoint; cerrar los hallazgos pendientes de §21.1; reejecutar `pnpm test` con recuento exacto por archivo; registrar el hash de los commits de frontend cuando el usuario apruebe el hito.
 
 ## 12. Documentos de referencia
 - `CLAUDE.md`, `docs/estado/DECISIONES_TECNICAS.md`, `docs/estado/PLAN_TRABAJO_PENDIENTE.md`

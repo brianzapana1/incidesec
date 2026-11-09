@@ -427,7 +427,7 @@ Fuente: `docs/IncideSec_Esquema_Completo_34_Tablas.sql`.
 **Eliminación lógica**: `deleted_at` (no se borra la fila). Las consultas incluyen `deleted_at IS NULL`; los índices únicos parciales permiten reutilizar un correo tras eliminarlo.
 **Auditoría**: append-only (trigger). Limitación conocida: el trigger no cubre `TRUNCATE`; el SQL `privilegios_minimos_aplicacion.sql` lo corrige pero no está aplicado.
 **Triggers de `updated_at`** (`trg_usuarios_updated`, etc.) actualizan la fecha automáticamente.
-**Tabla relacionada**: `configuracion_organizacion` (columna `preferencias` JSONB) guarda la bandera `mfa_correo` por organización (solo la lee el MFA).
+**Tabla relacionada**: `configuracion_organizacion` (columna `preferencias` JSONB) guarda la bandera `mfa_correo` por organización (solo la lee el MFA). Una personalización por organización futura (`GUIA_COMPLETA_FRONTEND.md` §17.6, solo propuesta) debe actualizar sus propias columnas y conservar `preferencias->>'mfa_correo'`.
 **Entidades JPA**: `organizacion_id` se mapea como columna simple (`@Column(updatable=false)`); las FK compuestas no se mapean porque las impone PostgreSQL.
 
 ---
@@ -581,6 +581,8 @@ La clave del MFA debe ser distinta de la del JWT (si no, el arranque se rechaza;
 - **Auditoría**: `AuditoriaService` escribe; acciones presentes en el código: `LOGIN_EXITOSO`, `LOGIN_FALLIDO`, `LOGIN_FALLIDO_LIMITADO`, `LOGOUT`, `USUARIO_CREADO`, `USUARIO_ACTIVADO`, `USUARIO_DESACTIVADO`, `ROLES_ASIGNADOS`, `ROL_CREADO`, `ROL_RENOMBRADO`, `ROL_PERMISOS_ACTUALIZADOS`, `BOOTSTRAP`, y las `MFA_*`. El campo `despues` solo admite motivos literales (`[A-Za-z0-9_,:. -]{1,300}`): no se puede inyectar JSON ni guardar datos libres del cliente. Los fallos de login masivos se acotan a 100 filas por organización y ventana más un resumen, porque la tabla no se puede purgar.
 - **Consulta de auditoría** (`GET /api/admin/auditoria`, `AUDITORIA_LEER`): paginada (máx. 100), filtros `accion`, `entidad`, `actorId`, `entidadId`, `desde`, `hasta` validados con listas blancas y SQL parametrizado; siempre `WHERE organizacion_id = :org`.
 - **Último administrador**: `contarAdminsActivos(org, excluir)` + bloqueo de la organización: no se puede desactivar ni degradar al único admin activo (409 `ULTIMO_ADMIN`); `PoliticaPrivilegiosIT.dosAdminsQueSeDesactivanALaVezNuncaDejanLaOrganizacionSinAdmin` prueba la concurrencia.
+- **Consumo desde el frontend (hito de administración, 2026-11-08, sin commit)**: `frontend/src/features/admin` llama a `GET` y `POST /api/admin/usuarios`, `PATCH .../usuarios/{id}/estado`, `PUT .../usuarios/{id}/roles`, `GET` y `POST /api/admin/roles`, `PUT /api/admin/roles/{id}` (renombrar), `PUT .../roles/{id}/permisos`, `GET /api/admin/permisos` y `GET /api/admin/auditoria`. No se añadieron endpoints ni cambió la autorización. La interfaz solo oculta menús y acciones (espejo de UX); `@PreAuthorize` decide. Permisos reales usados por la interfaz: `ROLES_GESTIONAR` para crear rol y cambiar permisos (no existe `ROLES_CREAR`), `ROLES_LEER` para listar.
+- **Campo `despues` (hallazgo M9 del auditor del frontend)**: el único escritor de `eventos_auditoria` es `AuditoriaService.guardar`, que pasa el motivo por `json()` con la lista blanca `[A-Za-z0-9_,:. -]{1,300}` y lo guarda como `{"motivo":"..."}`. Esto está verificado en código. **POR VERIFICAR:** no se ha comprobado sobre las filas reales de `Incidesec_test`.
 - **Aislamiento**: ver E.6.
 
 ---

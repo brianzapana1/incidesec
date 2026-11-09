@@ -1,6 +1,6 @@
 # PLAN_TRABAJO_PENDIENTE — IncideSec
 
-Actualizado: 2026-11-08 (tras el hito "frontend: diseño, temas, i18n, login real, layout/rutas protegidas e incidentes").
+Actualizado: 2026-11-08 (tras el hito "frontend: diseño, temas, i18n, login real, layout/rutas protegidas e incidentes", y el hito de administración, selector de idioma y tema por menú, y botón Volver; cambios sin commit).
 Entrega prioritaria: Etapa 3, jueves 2026-11-12 (pruebas unitarias, integración, regresión y usabilidad). Revisión académica: 2026-11-09.
 
 **Leyenda de estado:** `pendiente` (no iniciado) · `en curso` · `hecho parcial` (existe código o documentación, con límites) · `hecho` (con evidencia citada).
@@ -41,13 +41,15 @@ Regla de lectura: "VALIDADO" solo cuando hay ejecución real citada y criterio a
 |---|---|---|---|---|---|
 | Login y sesiones (token en memoria, 401, logout, destino seguro) | Alta | hecho parcial (PROBADO con `fetch` simulado; login exitoso contra backend real no comprobado) | Credenciales de laboratorio y verificación manual (ver `GUIA_FRONTEND_AUTENTICACION.md` §7) | `features/auth`, `shared/api/http.ts` | `auth.test.tsx` (27) |
 | Sesión tras recargar la página | Media | pendiente de decisión (requiere cookies HttpOnly o refresh token en backend) | Decisión de arquitectura del backend | `shared/api/http.ts` | `DECISIONES_TECNICAS` D42 |
-| Temas (claro, oscuro, sistema) | Media | hecho parcial (PROBADO; sin prueba de contraste automatizada) | Herramienta de contraste (B7, B8 de la guía) | `shared/theme`, `styles/tokens.css` | `prefs.test.tsx` (7) |
+| Temas (claro y oscuro; «Sistema» retirado de la interfaz) | Media | hecho parcial (PROBADO con jsdom; un valor guardado `system` se resuelve una vez; sin prueba de contraste automatizada) | Herramienta de contraste (B7, B8 de la guía) | `shared/theme`, `styles/tokens.css` | `prefs.test.tsx` (11) |
+| Selector de idioma y tema por menú, encabezado de ancho fijo, botón Volver | Media | hecho parcial (PROBADO con jsdom; sin medición de píxeles ni navegador real) | Playwright o equivalente para verificar maquetación | `shared/components/MenuSelector.tsx`, `shared/ui/BackButton.tsx` | `prefs.test.tsx`, `BackButton.test.tsx` (3) |
 | Internacionalización ES/EN | Media | hecho parcial (paridad comprobada por tipo; sin prueba en ejecución) | Pruebas de paridad en runtime | `i18n/` | `prefs.test.tsx`; `tsc -b` |
 | Navegación y permisos (menú, 403, 404, error) | Alta | hecho parcial (PROBADO; sin E2E) | — | `app/`, `features/shell` | `auth.test.tsx` (menú y rutas) |
 | Responsive (escritorio y cajón móvil) | Media | hecho parcial (IMPLEMENTADO; sin pruebas de viewport ni de navegadores) | Playwright o equivalente | `app/layouts/AppLayout.tsx` | — |
 | Dashboard (inicio con datos reales de sesión y estado de módulos) | Media | hecho parcial (sin indicadores: dependen de reportes) | Reportes (backend) | `features/shell/pages/HomePage.tsx` | `auth.test.tsx` (inicio) |
-| Administración de usuarios | Media | pendiente (backend RF-02 existe; sin pantalla) | Diseño de pantallas; listado de usuarios para asignar responsable | `features/users` (no existe) | — |
-| Administración de roles y permisos | Media | pendiente (backend existe; sin pantalla) | Igual que usuarios | `features/roles` (no existe) | — |
+| Administración de usuarios (listado, alta, activar o desactivar, roles) | Media | hecho parcial (IMPLEMENTADO y PROBADO con fetch simulado; sin paginación ni filtros en API; sin edición de nombre, correo ni contraseña en API; sin validación con backend real) | Verificación con backend lab y cuenta con `USUARIOS_*` y `ROLES_*` | `features/admin` | `admin.test.tsx` (22 contando `it.each`) |
+| Administración de roles y permisos (crear, renombrar, permisos) | Media | hecho parcial (IMPLEMENTADO y PROBADO con fetch simulado; sin validación con backend real) | Igual que usuarios | `features/admin` | `admin.test.tsx` |
+| Personalización por organización (nombre visible, colores, modo, idioma, logo) | Media | pendiente (contrato propuesto en `GUIA_COMPLETA_FRONTEND.md` §17.6, no aprobado; sin API, entidad ni permiso `ORGANIZACION_CONFIGURAR`, que no existe) | Contrato backend aprobado; decisión del usuario; sin migración (tabla existente) | backend `seguridad` o nuevo módulo (decidir) y `features/settings` (no existe) | `configuracion_organizacion` en el esquema; la usa el MFA |
 | Incidentes: listado, registro, detalle, cambio de estado, historial y acciones | Alta | hecho parcial (IMPLEMENTADO y PROBADO con `fetch` simulado; no VALIDADO contra backend real) | Verificación con backend lab y cuenta con `INCIDENTES_*` | `features/incidents` | `incidents.test.tsx` (14) |
 | Incidentes: asignación de responsable | Media | pendiente (requiere elegir un usuario) | Listado de usuarios accesible con permiso (POR VERIFICAR) | `features/incidents` | — |
 | Evaluación de riesgo y matriz 5×5 en pantalla | Alta | pendiente (backend RF-07/RF-08 PROBADO automatizado; la UI no debe mostrar un modelo como aprobado) | Aprobación de umbrales (§1) y modelo cargado | `features/risks` (no existe) | `MATRIZ_TRAZABILIDAD` (RF-07, RF-08) |
@@ -55,7 +57,7 @@ Regla de lectura: "VALIDADO" solo cuando hay ejecución real citada y criterio a
 | Señales de correo (bandeja de señales) | Baja | pendiente (sin backend) | Gateway Postfix/Rspamd (§3) | — | — |
 | Alertas de Wazuh | Baja | pendiente (sin backend) | Integración Wazuh (§3) | — | — |
 | Reportes e indicadores | Media | pendiente (sin backend) | Reportes (§1) | — | — |
-| Auditoría (consulta en pantalla) | Media | pendiente (backend `GET /api/admin/auditoria` existe) | Diseño de pantalla | `features/audit` (no existe) | `RolesAuditoriaIT` (backend) |
+| Auditoría (consulta en pantalla con filtros de acción, entidad y fechas) | Media | hecho parcial (IMPLEMENTADO y PROBADO con fetch simulado; sin filtros de actor ni de entidad en pantalla; detalle mostrado sin redacción adicional) | Verificación con backend lab | `features/admin/pages/AuditPage.tsx` | `admin.test.tsx`; `RolesAuditoriaIT` (backend) |
 | Políticas e integraciones (pantallas) | Baja | pendiente (sin diseño) | Alcance | — | — |
 | Asistente de IA (pantalla) | Baja | pendiente (sin servicio) | Servicio IA (§3) | — | `MATRIZ_TRAZABILIDAD` (IA) |
 | Calidad: contraste automatizado, axe, E2E Playwright, paridad es/en en ejecución, CSP, code splitting (bundle 578.6 kB), limpieza de claves i18n sin uso | Media | pendiente | Herramientas de prueba | `frontend/` | `GUIA_COMPLETA_FRONTEND.md` §21 |
@@ -81,7 +83,7 @@ Regla de lectura: "VALIDADO" solo cuando hay ejecución real citada y criterio a
 | Unitarias backend (`mvn -B -ntp test`) | Alta | hecho (151 ejecutadas, 0 fallos, 2026-11-08) | — | backend | `docs/pruebas/2026-11-08/reportes/cierre-riesgos/consola/unit-mvn-test.txt` |
 | Integración backend (`mvn -B -ntp verify -Pintegracion`, `Incidesec_test`) | Alta | hecho (125 ejecutadas, 0 fallos, 2026-11-08) | — | backend | `docs/pruebas/2026-11-08/reportes/cierre-riesgos/consola/integracion-completa.txt` |
 | Regresión completa tras los cambios del frontend | Alta | pendiente (los cambios son solo de frontend; reejecutar la suite backend si cambia código Java) | — | backend | — |
-| Frontend: pruebas de componente y unitarias (`pnpm test`, 53) | Alta | hecho parcial (53 pasan en una ejecución; falta una segunda corrida registrada) | — | `frontend/` | `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md` |
+| Frontend: pruebas de componente y unitarias (`pnpm test`) | Alta | hecho parcial (84 pasan en una ejecución del agente principal, hito de administración; falta segunda corrida y recuento exacto por archivo, POR VERIFICAR: el recuento estático da 82) | — | `frontend/` | Sin informe del hito de administración; el informe `INFORME_FRONTEND_HITO1.md` cita 53 (hito anterior) |
 | Frontend: análisis de tipos, lint y build (`tsc -b`, `eslint .`, `pnpm build`) | Alta | hecho (sin errores; bundle 578.6 kB) | — | `frontend/` | `INFORME_FRONTEND_HITO1.md` |
 | Pruebas de integración de la interfaz con backend real (login exitoso, incidentes) | Alta | pendiente | Credenciales de laboratorio; cuenta con permisos | `frontend/` + backend lab | — |
 | HTTP real del módulo de incidentes | Alta | pendiente | Re-bootstrap | `incidentes` | `ESTADO_ACTUAL` §11 |
@@ -98,7 +100,9 @@ Regla de lectura: "VALIDADO" solo cuando hay ejecución real citada y criterio a
 | Actividad | Prioridad | Estado | Dependencia | Módulo | Evidencia |
 |---|---|---|---|---|---|
 | Estado vigente (`ESTADO_ACTUAL.md`) con el hito de frontend | Alta | hecho | — | `docs/estado/` | Este hito |
-| Decisiones técnicas del frontend (D42 a D49) | Alta | hecho | — | `docs/estado/DECISIONES_TECNICAS.md` | Este hito |
+| Decisiones técnicas del frontend (D42 a D55) | Alta | hecho | — | `docs/estado/DECISIONES_TECNICAS.md` | Hitos de frontend (D50 a D55 añadidas) |
+| Guía del frontend con diagramas (selectores, administración, contrato propuesto de personalización) | Alta | hecho | — | `docs/arquitectura/GUIA_COMPLETA_FRONTEND.md` | Este hito |
+| Informe de pruebas del hito de administración y controles en `docs/pruebas/2026-11-08/` | Alta | pendiente (no creado; el principal decide) | Recuento exacto de `pnpm test` | `docs/pruebas/2026-11-08/` | — |
 | Guía completa del frontend y guía de autenticación | Alta | hecho | — | `docs/arquitectura/GUIA_COMPLETA_FRONTEND.md`, `GUIA_FRONTEND_AUTENTICACION.md` | Este hito |
 | `frontend/README.md` con instrucciones reales | Media | hecho | — | `frontend/` | Este hito |
 | Matriz de trazabilidad con RNF-07 y RNF-08 (IDs propuestos) y cobertura del frontend | Alta | hecho parcial (IDs por confirmar en el documento académico) | Revisión académica (§6) | `docs/academico/MATRIZ_TRAZABILIDAD.md` | Este hito |
@@ -116,12 +120,14 @@ Regla de lectura: "VALIDADO" solo cuando hay ejecución real citada y criterio a
 |---|---|---|---|---|---|
 | Contrastar la redacción de RF-01 a RF-13 y de los RNF con las implementaciones | Alta | pendiente (el documento de 418 páginas no está en el repositorio) | Acceso al PDF por el usuario | `docs/academico/` | `REFERENCIA_ACADEMICA_INCIDESEC.md` §9 |
 | Revisar diagramas UML/C4 con estructuras antiguas (capítulo 3.4) | Alta | pendiente | Revisión académica del 9-11 | Documento | `REFERENCIA_ACADEMICA_INCIDESEC.md` §8 |
-| Evidencias para 3.6 (validación y pruebas): reportes de pruebas, Postman, usabilidad | Alta | parcial (hay informes automatizados; falta usabilidad, E2E y Postman) | Pruebas pendientes (§4) | Documento | `INFORME_CIERRE_RIESGOS.md`; `INFORME_FRONTEND_HITO1.md` |
+| Evidencias para 3.6 (validación y pruebas): reportes de pruebas, Postman, usabilidad | Alta | parcial. Evidencia disponible: unitarias 151 y de integración 125 (`mvn`, 2026-11-08, `Incidesec_test`); HTTP real 23/23 de seguridad (2026-11-07); frontend con `fetch` simulado (84 según el agente principal, POR VERIFICAR). Límites: sin usabilidad con usuarios, sin E2E, sin Postman ejecutada, sin HTTP real del frontend ni de incidentes y riesgos | Pruebas pendientes (§4) | Documento | `INFORME_CIERRE_RIESGOS.md`; `INFORME_CIERRE_FINAL_SEGURIDAD.md`; `INFORME_FRONTEND_HITO1.md` |
 | Costos (3.7) | Media | pendiente: no hay datos de costos en el repositorio y no se inventan | Datos del usuario | Documento | `REFERENCIA_ACADEMICA_INCIDESEC.md` §8 |
-| Implementación real del prototipo (3.8): descripción, capturas y limitaciones | Alta | pendiente (capturas no existen aún) | Capturas del frontend con backend real; decisión sobre datos de demostración | Documento | `GUIA_COMPLETA_FRONTEND.md` |
+| Implementación real del prototipo (3.8): descripción, capturas y limitaciones | Alta | parcial: **descripción de implementación disponible** (login, layout, incidentes, administración, selectores, botón Volver; módulos de seguridad, incidentes y riesgos en backend). Capturas no existen. Limitaciones en `GUIA_COMPLETA_FRONTEND.md` §21 y `ESTADO_ACTUAL` §10 | Capturas del frontend con backend real; decisión sobre datos de demostración | Documento | `GUIA_COMPLETA_FRONTEND.md`; `GUIA_COMPLETA_MODULO_*.md` |
 | Umbrales y criterios del modelo de riesgo con fundamentación | Alta | pendiente | Ver §1 | Documento y `docs/academico/PROPUESTA_MODELO_RIESGO.md` | — |
 | Identificadores RF y RNF (RF-01 aparece para autenticación y MFA) | Alta | pendiente | Documento académico | `MATRIZ_TRAZABILIDAD` §3 | — |
 | Requisitos adicionales pedidos por el usuario (modo oscuro, ES/EN): decidir si se incorporan al documento | Media | pendiente | Decisión del usuario | Documento | `MATRIZ_TRAZABILIDAD` (RNF-07, RNF-08) |
+| Apartado 3.4.4 | Alta | pendiente: el contenido del apartado no consta en el repositorio (POR VERIFICAR qué debe cubrir) | Documento de grado | Documento | `REFERENCIA_ACADEMICA_INCIDESEC.md` §8 |
+| Conclusiones | Alta | pendiente: depende de 3.6, 3.7 y de las observaciones 1, 5 y 7 de §9 | Documento de grado | Documento | — |
 
 ---
 
@@ -161,3 +167,29 @@ Decisiones que el usuario debe tomar antes del 9-11 (las que bloquean la demostr
 - Se actualiza al cerrar cada hito, junto con `ESTADO_ACTUAL.md`.
 - Una actividad solo pasa a `hecho` con evidencia citada (informe con fecha, fichero o ejecución real).
 - No se añaden porcentajes de avance sin definir antes el criterio.
+
+---
+
+## 9. Observaciones de la relatora (7)
+
+Estado según evidencia del repositorio, no según documentos escritos. Los textos de las observaciones no constan en el repositorio: solo se registran título y prioridad indicados por el usuario.
+
+| # | Observación | Prioridad | Estado según evidencia | Evidencia | Acción pendiente |
+|---|---|---|---|---|---|
+| 1 | Coherencia de alcance e implementación | Crítica | **Parcial.** Implementado en backend: identidad, usuarios, roles y auditoría (validado según informe 2026-11-07); incidentes y riesgos (probados, no validados). Implementado en frontend: login, incidentes, administración (probado con `fetch` simulado). **No implementado:** correo entrante, Wazuh, IA, reportes, evidencias, personalización por organización | `docs/academico/MATRIZ_TRAZABILIDAD.md`; `ESTADO_ACTUAL` §4 | Ajustar el texto del documento a lo implementado o marcar explícitamente lo diseñado |
+| 2 | Contextualización documental de MYPES y PYMES | Alta | **Pendiente.** El documento de grado no está en el repositorio; el contexto solo consta en `REFERENCIA_ACADEMICA_INCIDESEC.md` §1 | `docs/academico/REFERENCIA_ACADEMICA_INCIDESEC.md` §1, §9 | Aportar el texto del capítulo de contexto y contrastarlo con el repositorio |
+| 3 | Integración de correo y Wazuh | Crítica | **Pendiente.** Sin código del gateway (Postfix y Rspamd) ni de Wazuh. Tablas `senales`, `senales_correo`, `senales_wazuh` solo en el esquema. El SMTP del código es saliente y solo para MFA (probado con GreenMail; sin entrega a buzón real) | `ESTADO_ACTUAL` §4; `MATRIZ_TRAZABILIDAD` (señales, Wazuh) | Decidir si se implementa en el plazo o se presenta como diseño; preparar infraestructura de laboratorio |
+| 4 | Metodología y evidencia de validación | Alta | **Parcial.** Hay pruebas automatizadas (backend: 151 unitarias y 125 de integración el 2026-11-08; frontend: 84 con `fetch` simulado, POR VERIFICAR). Faltan: usabilidad con usuarios, E2E, HTTP real de incidentes y riesgos, ejecución de Postman, validación de umbrales | §4 y §5 de este plan; `ESTADO_ACTUAL` §5 | Ejecutar y registrar la usabilidad (Etapa 3), Postman `8b`, `8c`, `8d`, y pruebas HTTP reales |
+| 5 | Fundamentación y evaluación de IA | Crítica | **Pendiente.** El servicio de IA no existe en el repositorio (sin Python, FastAPI, dataset ni métricas). La metodología menciona "evaluación específica de IA" sin evidencia | `REFERENCIA_ACADEMICA_INCIDESEC.md` §3, §5 | Definir alcance mínimo, dataset y métricas antes de implementar; no declarar resultados |
+| 6 | Evaluación y priorización de riesgos | Alta | **Parcial.** RF-07 y RF-08 implementados y probados en backend (`RiesgoServiceTest` 13, `RiesgosIT` 19), sin modelo aprobado cargado ni pantalla. Pendiente: fundamentación de la matriz con referencia a ISO 31000:2018 e IEC 31010:2019 (como marco de principios y técnicas; las normas no fijan umbrales); umbrales 1–4, 5–9, 10–16 y 17–25 sin aprobar; examen de combinaciones de impacto severo; diferencia entre riesgo inherente y residual (el código no implementa dos evaluaciones); escenarios (E07) | `REFERENCIA_ACADEMICA_INCIDESEC.md` §7; `MATRIZ_TRAZABILIDAD` §1 | Aprobar criterios y umbrales con fundamentación; decidir el tratamiento de inherente frente a residual |
+| 7 | Seguridad y tratamiento de evidencias | Crítica | **Parcial.** Seguridad de identidad validada según informe 2026-11-07 (JWT con revalidación en BD, sesión revocable, aislamiento por organización, auditoría append-only, límite de intentos en memoria). MFA apagado y sin validar en BD (V35 sin aplicar). **Evidencias: sin código** (la tabla `evidencias` existe, sin almacenamiento privado ni verificación de SHA-256 en código). Detalle de auditoría: el único escritor admite motivos literales (`AuditoriaService.json`), no verificado sobre filas reales. Límites: `TRUNCATE` sin cubrir y limitador de una instancia | `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`; `GUIA_COMPLETA_MODULO_SEGURIDAD.md` §K | Diseñar evidencias con almacenamiento privado (SQL revisado antes); aprobar V35 y privilegios mínimos con respaldo |
+
+### 9.1 Apartados académicos a completar
+
+| Apartado | Estado según evidencia | Evidencia disponible |
+|---|---|---|
+| 3.4.4 | Pendiente: contenido no consta en el repositorio (POR VERIFICAR) | — |
+| 3.6 Validación y pruebas | Parcial, con límites (ver fila de §6) | Unitarias 151 y de integración 125 (`mvn`, 2026-11-08); HTTP real 23/23 de seguridad (2026-11-07); frontend 84 con `fetch` simulado (POR VERIFICAR) |
+| 3.7 Costos | Pendiente; no hay datos de costos en el repositorio y no se inventan | — |
+| 3.8 Desarrollo del prototipo | Descripción de implementación disponible; capturas pendientes | `GUIA_COMPLETA_FRONTEND.md`; guías de módulos de seguridad, incidentes y riesgos |
+| Conclusiones | Pendiente; depende de 3.6, 3.7 y de las observaciones 1, 5 y 7 | — |
