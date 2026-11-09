@@ -242,7 +242,7 @@ describe('logotipo de la organizacion', () => {
   it.each([
     [413, 'ARCHIVO_DEMASIADO_GRANDE', 'El archivo supera el tamaño máximo (512 KB).'],
     [422, 'DIMENSIONES_NO_PERMITIDAS', 'La imagen supera las dimensiones máximas (2048 × 2048 píxeles).'],
-    [503, 'ALMACENAMIENTO_NO_CONFIGURADO', 'El almacenamiento de logotipos no está configurado en el servidor. Contacte al administrador del sistema.'],
+    [503, 'ALMACENAMIENTO_NO_CONFIGURADO', 'El almacenamiento de archivos no está configurado en el servidor. Contacte al administrador del sistema.'],
     [403, 'ACCESO_DENEGADO', 'No tiene permiso para realizar esta acción.'],
   ])('traduce el rechazo %i del servidor al subir', async (estado, codigo, texto) => {
     const { usuario } = await entrar(EDITOR, {

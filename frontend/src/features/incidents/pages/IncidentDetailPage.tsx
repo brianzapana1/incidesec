@@ -10,6 +10,7 @@ import { fechaHora } from '@/shared/lib/format'
 import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
+import { EvidenciasPanel } from '@/features/evidencias/components/EvidenciasPanel'
 import { StateBadge } from '../components/StateBadge'
 import { useChangeState, useIncident, useIncidentActions, useRegisterAction } from '../hooks/useIncidents'
 import { accionSchema, type AccionForm } from '../schemas/incidentSchemas'
@@ -81,6 +82,8 @@ export default function IncidentDetailPage() {
               </ol>
             )}
           </section>
+
+          <EvidenciasPanel incidenteId={id} cerrado={esFinal(i.estado)} />
 
           {tienePermiso('INCIDENTES_SEGUIMIENTO') && <AccionForm id={id} />}
         </div>

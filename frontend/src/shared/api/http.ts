@@ -60,7 +60,7 @@ export async function peticion<T>(ruta: string, op: Opciones = {}): Promise<T> {
   const url = new URL(BASE + ruta, window.location.origin)
   for (const [k, v] of Object.entries(op.query ?? {})) if (v !== undefined && v !== '') url.searchParams.set(k, String(v))
   const multipart = typeof FormData !== 'undefined' && op.cuerpo instanceof FormData
-  const headers: Record<string, string> = { Accept: op.blob ? 'image/*, application/json' : 'application/json' }
+  const headers: Record<string, string> = { Accept: op.blob ? '*/*' : 'application/json' }
   if (op.cuerpo !== undefined && !multipart) headers['Content-Type'] = 'application/json'
   if (!op.publica && token) headers.Authorization = `Bearer ${token}`
 

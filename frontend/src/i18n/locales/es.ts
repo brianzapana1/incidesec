@@ -42,7 +42,8 @@ const es = {
     TIPO_NO_PERMITIDO: 'Formato no permitido. Use PNG, JPG o WebP.',
     ARCHIVO_DEMASIADO_GRANDE: 'El archivo supera el tamaño máximo (512 KB).',
     DIMENSIONES_NO_PERMITIDAS: 'La imagen supera las dimensiones máximas (2048 × 2048 píxeles).',
-    ALMACENAMIENTO_NO_CONFIGURADO: 'El almacenamiento de logotipos no está configurado en el servidor. Contacte al administrador del sistema.',
+    ALMACENAMIENTO_NO_CONFIGURADO: 'El almacenamiento de archivos no está configurado en el servidor. Contacte al administrador del sistema.',
+    EVIDENCIA_NO_DISPONIBLE: 'La evidencia no está disponible o su integridad no pudo verificarse.',
     ALMACENAMIENTO_FALLIDO: 'No se pudo guardar el logotipo. Intente de nuevo.',
     LOGO_NO_DISPONIBLE: 'El logotipo no está disponible.',
     ERROR_INTERNO: 'El servidor tuvo un problema. Intente de nuevo en unos minutos.',
@@ -118,7 +119,22 @@ const es = {
     states: { NUEVO: 'Nuevo', EN_REVISION: 'En revisión', EN_TRATAMIENTO: 'En tratamiento', CERRADO: 'Cerrado', FALSO_POSITIVO: 'Falso positivo' },
     actionTypes: {
       CREACION: 'Creación', ACTUALIZACION: 'Actualización', CAMBIO_ESTADO: 'Cambio de estado', ASIGNACION: 'Asignación', SEGUIMIENTO: 'Seguimiento',
+      EVIDENCIA_REGISTRADA: 'Evidencia registrada', EVIDENCIA_ESTADO: 'Evidencia: cambio de estado',
     },
+  },
+  evid: {
+    title: 'Evidencias', add: 'Agregar evidencia', empty: 'Este incidente aún no tiene evidencias.',
+    help: 'PDF, imágenes (PNG, JPG, WebP), capturas de red (pcap) o texto (txt, log, csv, json, eml), hasta 10 MB. El archivo se conserva sin modificar y se verifica con su huella SHA-256.',
+    closedNote: 'El incidente está cerrado: reábralo para agregar evidencias.',
+    uploaded: 'Evidencia registrada.', badSize: 'El archivo supera los 10 MB.', badEmpty: 'El archivo está vacío.',
+    uploadedBy: 'Subida por {{name}}', size: 'Tamaño', type: 'Tipo', sha: 'Huella SHA-256', date: 'Registrada', retention: 'Retención hasta',
+    download: 'Descargar', downloadOf: 'Descargar {{name}}',
+    verified: 'Descarga completada. La huella SHA-256 coincide con la registrada.',
+    mismatch: 'Atención: la huella SHA-256 del archivo descargado NO coincide con la registrada.',
+    notVerified: 'Descarga completada. Este navegador no pudo calcular la huella para verificarla.',
+    states: { VIGENTE: 'Vigente', RETENIDA: 'Retenida', ARCHIVADA: 'Archivada' },
+    setState: 'Estado de conservación', apply: 'Aplicar', retentionDate: 'Retener hasta', retentionHelp: 'Opcional. Debe ser una fecha futura.',
+    stateChanged: 'Estado actualizado.', unknownUser: 'usuario no disponible',
   },
   org: {
     title: 'Organización', subtitle: 'Identidad visual y preferencias predeterminadas de su organización.',
@@ -143,7 +159,7 @@ const es = {
   },
   admin: {
     actions: 'Acciones',
-    modules: { USUARIOS: 'Usuarios', ROLES: 'Roles', AUDITORIA: 'Auditoría', INCIDENTES: 'Incidentes', RIESGOS: 'Riesgos', ORGANIZACION: 'Organización' },
+    modules: { USUARIOS: 'Usuarios', ROLES: 'Roles', AUDITORIA: 'Auditoría', INCIDENTES: 'Incidentes', RIESGOS: 'Riesgos', ORGANIZACION: 'Organización', EVIDENCIAS: 'Evidencias' },
     perm: {
       INCIDENTES_LEER: { label: 'Leer', desc: 'Ver los incidentes de la organización y su detalle.' },
       INCIDENTES_CREAR: { label: 'Crear', desc: 'Registrar nuevos incidentes.' },
@@ -160,6 +176,8 @@ const es = {
       USUARIOS_CREAR: { label: 'Crear', desc: 'Crear cuentas de usuario.' },
       USUARIOS_EDITAR: { label: 'Editar', desc: 'Activar o desactivar cuentas de usuario.' },
       AUDITORIA_LEER: { label: 'Leer', desc: 'Consultar el registro de auditoría.' },
+      EVIDENCIAS_LEER: { label: 'Leer', desc: 'Consultar y descargar las evidencias de los incidentes.' },
+      EVIDENCIAS_GESTIONAR: { label: 'Gestionar', desc: 'Registrar evidencias y cambiar su estado de conservación.' },
       ORGANIZACION_CONFIGURAR: { label: 'Configurar', desc: 'Modificar el nombre visible, los colores, las preferencias y el logotipo de la organización.' },
     },
     users: {

@@ -45,7 +45,8 @@ const en: Recursos = {
     TIPO_NO_PERMITIDO: 'Format not allowed. Use PNG, JPG or WebP.',
     ARCHIVO_DEMASIADO_GRANDE: 'The file exceeds the maximum size (512 KB).',
     DIMENSIONES_NO_PERMITIDAS: 'The image exceeds the maximum dimensions (2048 × 2048 pixels).',
-    ALMACENAMIENTO_NO_CONFIGURADO: 'Logo storage is not configured on the server. Contact the system administrator.',
+    ALMACENAMIENTO_NO_CONFIGURADO: 'File storage is not configured on the server. Contact the system administrator.',
+    EVIDENCIA_NO_DISPONIBLE: 'The evidence is not available or its integrity could not be verified.',
     ALMACENAMIENTO_FALLIDO: 'The logo could not be saved. Try again.',
     LOGO_NO_DISPONIBLE: 'The logo is not available.',
     ERROR_INTERNO: 'The server had a problem. Try again in a few minutes.',
@@ -121,7 +122,22 @@ const en: Recursos = {
     states: { NUEVO: 'New', EN_REVISION: 'Under review', EN_TRATAMIENTO: 'In treatment', CERRADO: 'Closed', FALSO_POSITIVO: 'False positive' },
     actionTypes: {
       CREACION: 'Creation', ACTUALIZACION: 'Update', CAMBIO_ESTADO: 'Status change', ASIGNACION: 'Assignment', SEGUIMIENTO: 'Follow-up',
+      EVIDENCIA_REGISTRADA: 'Evidence registered', EVIDENCIA_ESTADO: 'Evidence: status change',
     },
+  },
+  evid: {
+    title: 'Evidence', add: 'Add evidence', empty: 'This incident has no evidence yet.',
+    help: 'PDF, images (PNG, JPG, WebP), network captures (pcap) or text (txt, log, csv, json, eml), up to 10 MB. The file is kept unmodified and checked with its SHA-256 fingerprint.',
+    closedNote: 'The incident is closed: reopen it to add evidence.',
+    uploaded: 'Evidence registered.', badSize: 'The file exceeds 10 MB.', badEmpty: 'The file is empty.',
+    uploadedBy: 'Uploaded by {{name}}', size: 'Size', type: 'Type', sha: 'SHA-256 fingerprint', date: 'Registered', retention: 'Retain until',
+    download: 'Download', downloadOf: 'Download {{name}}',
+    verified: 'Download complete. The SHA-256 fingerprint matches the registered one.',
+    mismatch: 'Warning: the SHA-256 fingerprint of the downloaded file does NOT match the registered one.',
+    notVerified: 'Download complete. This browser could not compute the fingerprint to verify it.',
+    states: { VIGENTE: 'Current', RETENIDA: 'Retained', ARCHIVADA: 'Archived' },
+    setState: 'Preservation status', apply: 'Apply', retentionDate: 'Retain until', retentionHelp: 'Optional. Must be a future date.',
+    stateChanged: 'Status updated.', unknownUser: 'user not available',
   },
   org: {
     title: 'Organization', subtitle: 'Visual identity and default preferences for your organization.',
@@ -146,7 +162,7 @@ const en: Recursos = {
   },
   admin: {
     actions: 'Actions',
-    modules: { USUARIOS: 'Users', ROLES: 'Roles', AUDITORIA: 'Audit', INCIDENTES: 'Incidents', RIESGOS: 'Risks', ORGANIZACION: 'Organization' },
+    modules: { USUARIOS: 'Users', ROLES: 'Roles', AUDITORIA: 'Audit', INCIDENTES: 'Incidents', RIESGOS: 'Risks', ORGANIZACION: 'Organization', EVIDENCIAS: 'Evidence' },
     perm: {
       INCIDENTES_LEER: { label: 'Read', desc: 'View the organization’s incidents and their details.' },
       INCIDENTES_CREAR: { label: 'Create', desc: 'Register new incidents.' },
@@ -163,6 +179,8 @@ const en: Recursos = {
       USUARIOS_CREAR: { label: 'Create', desc: 'Create user accounts.' },
       USUARIOS_EDITAR: { label: 'Edit', desc: 'Activate or deactivate user accounts.' },
       AUDITORIA_LEER: { label: 'Read', desc: 'Query the audit log.' },
+      EVIDENCIAS_LEER: { label: 'Read', desc: 'View and download incident evidence.' },
+      EVIDENCIAS_GESTIONAR: { label: 'Manage', desc: 'Register evidence and change its preservation status.' },
       ORGANIZACION_CONFIGURAR: { label: 'Configure', desc: 'Change the organization’s display name, colors, preferences and logo.' },
     },
     users: {
