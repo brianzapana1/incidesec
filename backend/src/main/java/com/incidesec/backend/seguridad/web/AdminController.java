@@ -30,6 +30,7 @@ import com.incidesec.backend.seguridad.web.dto.Dtos.PermisosRolRequest;
 import com.incidesec.backend.seguridad.web.dto.Dtos.AsignarRolesRequest;
 import com.incidesec.backend.seguridad.web.dto.Dtos.CrearUsuarioRequest;
 import com.incidesec.backend.seguridad.web.dto.Dtos.EstadoRequest;
+import com.incidesec.backend.seguridad.web.dto.Dtos.ReautenticacionRequest;
 import com.incidesec.backend.seguridad.web.dto.Dtos.RolResponse;
 import com.incidesec.backend.seguridad.web.dto.Dtos.UsuarioResponse;
 
@@ -67,6 +68,15 @@ public class AdminController {
     public UsuarioResponse estado(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id,
             @Valid @RequestBody EstadoRequest req) {
         return servicio.cambiarEstado(actor, id, req.activo());
+    }
+
+    /** Exige el cambio de contrasena de otra cuenta (no fija ni revela ninguna): USUARIOS_EDITAR + SEGURIDAD_CONFIGURAR + reautenticacion. */
+    @PostMapping("/usuarios/{id}/exigir-cambio-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('PERM_USUARIOS_EDITAR') and hasAuthority('PERM_SEGURIDAD_CONFIGURAR')")
+    public void exigirCambioPassword(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id,
+            @Valid @RequestBody ReautenticacionRequest req) {
+        servicio.exigirCambioPassword(actor, id, req.passwordActual());
     }
 
     @PutMapping("/usuarios/{id}/roles")

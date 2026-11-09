@@ -118,6 +118,30 @@ public class UsuarioAdminService {
         return respuesta(u, usuarios.rolesDe(org, u.getId()));
     }
 
+    /**
+     * Marca la cuenta como pendiente de cambio obligatorio y revoca sus sesiones. NO establece ni revela ninguna contrasena.
+     * Requiere reautenticacion reciente del operador. Protegidos: uno mismo y cualquier administrador (su recuperacion es un
+     * procedimiento de mayor garantia, no esta operacion); un operador no administrador solo alcanza a quien no supere sus permisos.
+     */
+    @Transactional
+    public void exigirCambioPassword(UsuarioAutenticado actor, UUID usuarioId, String passwordActual) {
+        politicas.reautenticar(actor, passwordActual, "EXIGIR_CAMBIO_PASSWORD");
+        UUID org = actor.organizacionId();
+        organizaciones.bloquear(org);
+        Usuario u = usuarios.bloquear(usuarioId, org).orElseThrow(() -> ApiException.noEncontrado("Usuario"));
+        if (u.getId().equals(actor.usuarioId())) {
+            throw new ApiException(HttpStatus.CONFLICT, "AUTO_OPERACION", "No puede exigirse el cambio a su propia cuenta.");
+        }
+        if (esAdmin(org, u.getId())) {
+            throw prohibido(actor, "Un administrador no puede ser objeto de esta operacion.");
+        }
+        exigirPuedeAsignar(actor, u.getId(), List.of());
+        u.setCambioPasswordObligatorio(true);
+        usuarios.saveAndFlush(u);
+        int revocadas = sesiones.revocarTodasDe(u.getId(), org, Instant.now());
+        auditoria.registrarAtomico(org, actor.usuarioId(), "CAMBIO_PASSWORD_EXIGIDO", "usuario", u.getId(), "SESIONES_REVOCADAS:" + revocadas);
+    }
+
     @Transactional
     public UsuarioResponse asignarRoles(UsuarioAutenticado actor, UUID usuarioId, List<UUID> rolIds) {
         UUID org = actor.organizacionId();

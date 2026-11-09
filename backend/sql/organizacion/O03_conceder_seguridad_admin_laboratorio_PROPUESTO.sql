@@ -1,5 +1,6 @@
 -- INCIDESEC | O03 CONCEDER SEGURIDAD_LEER / SEGURIDAD_CONFIGURAR AL ROL ADMIN DE LABORATORIO (lab-brian-a.example, lab-brian-b.example)
--- ESTADO: PROPUESTO. NO EJECUTADO. Requiere autorizacion explicita, respaldo verificado reciente y revision previa.
+-- ESTADO: EJECUTADO el 2026-11-09 en Incidesec_test (autorizado por el usuario; respaldo verificado Incidesec_test_20261109_153212.dump, ensayo con ROLLBACK
+-- previo; efecto real: +4 filas en rol_permisos, +2 en eventos_auditoria, sin otros cambios). Idempotente: volver a ejecutarlo no duplica nada.
 -- Solo datos (sin cambios de esquema), solo Incidesec_test, solo esas dos organizaciones. Idempotente.
 -- Motivo: la API no puede asignar permisos al rol ADMIN (ROL_PROTEGIDO) y las BD existentes no reciben los permisos nuevos sin bootstrap.
 -- Efecto: el ADMIN de cada organizacion puede consultar (SEGURIDAD_LEER) y modificar (SEGURIDAD_CONFIGURAR) la politica de su propia organizacion.

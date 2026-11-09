@@ -59,6 +59,16 @@ class PoliticaPasswordTest {
     }
 
     @Test
+    void elMinimoDelSistemaEs15YNoLoBajaUnaFilaAntiguaConValor12() {
+        var antigua = com.incidesec.backend.seguridad.entidad.PoliticaAutenticacion.porDefecto(java.util.UUID.randomUUID());
+        antigua.setLongitudMinima(12); // fila guardada antes del minimo de 15
+        assertEquals(15, antigua.getLongitudMinima());
+        assertTrue(PoliticaPassword.motivos("Abcdefghijk-12", null, antigua).contains("LONGITUD")); // 14 caracteres
+        assertFalse(PoliticaPassword.motivos("Abcdefghijk-123", null, antigua).contains("LONGITUD")); // 15 caracteres
+        assertThrows(IllegalArgumentException.class, () -> PoliticaPassword.validar("Abcdefghijk-12", null));
+    }
+
+    @Test
     void losMinimosFijosNoSeRelajanConUnaPoliticaPermisiva() {
         var permisiva = com.incidesec.backend.seguridad.entidad.PoliticaAutenticacion.porDefecto(java.util.UUID.randomUUID());
         permisiva.setLongitudMinima(12);

@@ -35,7 +35,7 @@ public class PoliticaAutenticacion {
     private Instant rotacionActivadaAt;
 
     @Column(name = "longitud_minima", nullable = false)
-    private short longitudMinima = 12;
+    private short longitudMinima = 15; // minimo del sistema; la columna admite 12..128 (filas antiguas con 12 se elevan a 15 al leerse)
 
     @Column(name = "exigir_mayusculas", nullable = false)
     private boolean exigirMayusculas;
@@ -94,7 +94,8 @@ public class PoliticaAutenticacion {
     public void setRotacionIntervaloUnidad(String v) { this.rotacionIntervaloUnidad = v; }
     public Instant getRotacionActivadaAt() { return rotacionActivadaAt; }
     public void setRotacionActivadaAt(Instant v) { this.rotacionActivadaAt = v; }
-    public int getLongitudMinima() { return longitudMinima; }
+    /** Nunca por debajo del minimo del sistema (15), aunque la fila guarde un valor anterior. */
+    public int getLongitudMinima() { return Math.max(15, longitudMinima); }
     public void setLongitudMinima(int v) { this.longitudMinima = (short) v; }
     public boolean isExigirMayusculas() { return exigirMayusculas; }
     public void setExigirMayusculas(boolean v) { this.exigirMayusculas = v; }

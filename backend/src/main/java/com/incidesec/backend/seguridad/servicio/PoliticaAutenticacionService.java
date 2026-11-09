@@ -90,11 +90,12 @@ public class PoliticaAutenticacionService {
      * propia sin competir con el bloqueo de la organizacion.
      */
     public PoliticaAutenticacionResponse actualizar(UsuarioAutenticado actor, ActualizarPoliticaRequest req) {
-        reautenticar(actor, req.passwordActual());
+        reautenticar(actor, req.passwordActual(), "POLITICA_AUTENTICACION");
         return tx.execute(s -> aplicar(actor, req));
     }
 
-    private void reautenticar(UsuarioAutenticado actor, String password) {
+    /** Reautenticacion reciente por contrasena para operaciones sensibles (403, nunca 401; limitada por usuario). */
+    public void reautenticar(UsuarioAutenticado actor, String password, String contexto) {
         String clave = "reauth:" + actor.usuarioId();
         long espera = limitador.reservar(clave, maxIntentosReautenticacion);
         if (espera > 0) {
@@ -109,7 +110,7 @@ public class PoliticaAutenticacionService {
         }
         if (!ok) {
             auditoria.registrar(actor.organizacionId(), actor.usuarioId(), "REAUTENTICACION_FALLIDA", "usuario", actor.usuarioId(),
-                    "POLITICA_AUTENTICACION");
+                    contexto);
             // 403 y nunca 401: un 401 haria cerrar la sesion al frontend por una clave mal escrita.
             throw new ApiException(HttpStatus.FORBIDDEN, "REAUTENTICACION_REQUERIDA", "Confirme su contrasena actual para continuar.");
         }
@@ -119,6 +120,7 @@ public class PoliticaAutenticacionService {
     private PoliticaAutenticacionResponse aplicar(UsuarioAutenticado actor, ActualizarPoliticaRequest req) {
         UUID org = actor.organizacionId();
         organizaciones.bloquear(org);
+        validarLimites(req);
         validarMfa(req);
         Optional<PoliticaAutenticacion> fila = politicas.findById(org);
         boolean nueva = fila.isEmpty();
@@ -170,6 +172,25 @@ public class PoliticaAutenticacionService {
         auditoria.registrarCambio(org, actor.usuarioId(), "POLITICA_AUTENTICACION_ACTUALIZADA", "politica_autenticacion", org,
                 "politica", agregados, retirados);
         return respuesta(org, p, true);
+    }
+
+    /**
+     * Limites aprobados (M3). Rotacion activa: entre 7 dias y 3 anios segun la unidad (DIAS 7..1095, MESES 1..36, ANIOS 1..3);
+     * por debajo de 30 dias exige confirmacion reforzada (confirmarRotacionCorta=true). El minimo de longitud (15) lo impone el DTO.
+     */
+    private void validarLimites(ActualizarPoliticaRequest req) {
+        if (!req.rotacionHabilitada()) return;
+        int v = req.rotacionIntervaloValor();
+        int max = switch (req.rotacionIntervaloUnidad()) { case "DIAS" -> 1095; case "MESES" -> 36; default -> 3; };
+        int min = "DIAS".equals(req.rotacionIntervaloUnidad()) ? 7 : 1;
+        if (v < min || v > max) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "ROTACION_FUERA_DE_LIMITES",
+                    "El intervalo de renovacion debe estar entre 7 dias y 3 anios.");
+        }
+        if ("DIAS".equals(req.rotacionIntervaloUnidad()) && v < 30 && !Boolean.TRUE.equals(req.confirmarRotacionCorta())) {
+            throw new ApiException(HttpStatus.CONFLICT, "CONFIRMACION_REQUERIDA",
+                    "Un intervalo menor de 30 dias exige confirmacion reforzada.");
+        }
     }
 
     /** MFA obligatorio exige un metodo operativo; un metodo solo se permite si esta disponible en el despliegue. */

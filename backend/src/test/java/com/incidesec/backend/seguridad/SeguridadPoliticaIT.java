@@ -50,7 +50,7 @@ class SeguridadPoliticaIT extends IntegracionBase {
         m.put("rotacionHabilitada", false);
         m.put("rotacionIntervaloValor", 90);
         m.put("rotacionIntervaloUnidad", "DIAS");
-        m.put("longitudMinima", 12);
+        m.put("longitudMinima", 15);
         m.put("exigirMayusculas", false);
         m.put("exigirMinusculas", false);
         m.put("exigirNumeros", false);
@@ -105,7 +105,7 @@ class SeguridadPoliticaIT extends IntegracionBase {
     void sinFilaDevuelveLaPoliticaPorDefectoVirtualSinInsertar() throws Exception {
         Actor a = admin();
         con(a.token(), get("/api/seguridad/politica"), null).andExpect(status().isOk())
-                .andExpect(jsonPath("$.rotacionHabilitada").value(false)).andExpect(jsonPath("$.longitudMinima").value(12))
+                .andExpect(jsonPath("$.rotacionHabilitada").value(false)).andExpect(jsonPath("$.longitudMinima").value(15))
                 .andExpect(jsonPath("$.exigirMayusculas").value(false)).andExpect(jsonPath("$.bloquearReutilizacion").value(false))
                 .andExpect(jsonPath("$.historialCantidad").value(3)).andExpect(jsonPath("$.mfaObligatorio").value(false))
                 .andExpect(jsonPath("$.personalizada").value(false)).andExpect(jsonPath("$.metodosDisponibles.totp").value(false))
@@ -120,17 +120,17 @@ class SeguridadPoliticaIT extends IntegracionBase {
     @Test
     void actualizaPersisteYAuditaElDiffSinValoresSensibles() throws Exception {
         Actor a = admin();
-        Map<String, Object> c = con(con(cuerpo(a), "longitudMinima", 14), "exigirNumeros", true);
-        con(a.token(), put("/api/seguridad/politica"), c).andExpect(status().isOk()).andExpect(jsonPath("$.longitudMinima").value(14))
+        Map<String, Object> c = con(con(cuerpo(a), "longitudMinima", 16), "exigirNumeros", true);
+        con(a.token(), put("/api/seguridad/politica"), c).andExpect(status().isOk()).andExpect(jsonPath("$.longitudMinima").value(16))
                 .andExpect(jsonPath("$.exigirNumeros").value(true)).andExpect(jsonPath("$.personalizada").value(true))
                 .andExpect(jsonPath("$.actualizadaAt").isNotEmpty());
-        con(a.token(), get("/api/seguridad/politica"), null).andExpect(jsonPath("$.longitudMinima").value(14));
+        con(a.token(), get("/api/seguridad/politica"), null).andExpect(jsonPath("$.longitudMinima").value(16));
         assertEquals(1, filas(a.org().id()));
         assertEquals(a.usuario().id(), jdbc.queryForObject("SELECT actualizada_por FROM politicas_autenticacion WHERE organizacion_id = ?",
                 UUID.class, a.org().id()));
         String detalle = jdbc.queryForObject("SELECT despues::text FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'POLITICA_AUTENTICACION_ACTUALIZADA'",
                 String.class, a.org().id());
-        assertTrue(detalle.contains("longitudMinima:14") && detalle.contains("longitudMinima:12") && detalle.contains("exigirNumeros:true"), detalle);
+        assertTrue(detalle.contains("longitudMinima:16") && detalle.contains("longitudMinima:15") && detalle.contains("exigirNumeros:true"), detalle);
         assertFalse(detalle.contains(a.usuario().password()));
         // Mismo contenido otra vez: sin cambios, sin nueva auditoria
         con(a.token(), put("/api/seguridad/politica"), c).andExpect(status().isOk());
@@ -152,7 +152,7 @@ class SeguridadPoliticaIT extends IntegracionBase {
     @Test
     void valoresInvalidosDan400() throws Exception {
         Actor a = admin();
-        for (Map<String, Object> c : List.of(con(cuerpo(a), "longitudMinima", 11), con(cuerpo(a), "longitudMinima", 129),
+        for (Map<String, Object> c : List.of(con(cuerpo(a), "longitudMinima", 11), con(cuerpo(a), "longitudMinima", 14), con(cuerpo(a), "longitudMinima", 129),
                 con(cuerpo(a), "rotacionIntervaloUnidad", "XX"), con(cuerpo(a), "rotacionIntervaloValor", 0),
                 con(cuerpo(a), "rotacionIntervaloValor", 3651), con(cuerpo(a), "historialCantidad", 0), con(cuerpo(a), "historialCantidad", 11),
                 con(cuerpo(a), "rotacionHabilitada", null))) {
@@ -194,6 +194,32 @@ class SeguridadPoliticaIT extends IntegracionBase {
         assertTrue(activadaAt(a.org().id()).isAfter(primera)); // apagar y encender reinicia la transicion
     }
 
+    @Test
+    void limitesDeRotacionYConfirmacionReforzadaMenorDe30Dias() throws Exception {
+        Actor a = admin();
+        Map<String, Object> on = con(cuerpo(a), "rotacionHabilitada", true);
+        // Fuera de limites (7 dias .. 3 anios): 400 con codigo propio y sin escribir nada
+        for (Object[] caso : new Object[][] { { 6, "DIAS" }, { 1096, "DIAS" }, { 37, "MESES" }, { 4, "ANIOS" } }) {
+            con(a.token(), put("/api/seguridad/politica"), con(con(on, "rotacionIntervaloValor", caso[0]), "rotacionIntervaloUnidad", caso[1]))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.codigo").value("ROTACION_FUERA_DE_LIMITES"));
+        }
+        assertEquals(0, filas(a.org().id()));
+        // Menor de 30 dias: exige confirmacion reforzada
+        Map<String, Object> corta = con(on, "rotacionIntervaloValor", 7);
+        con(a.token(), put("/api/seguridad/politica"), corta).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("CONFIRMACION_REQUERIDA"));
+        con(a.token(), put("/api/seguridad/politica"), con(corta, "confirmarRotacionCorta", false)).andExpect(status().isConflict());
+        assertEquals(0, filas(a.org().id()));
+        con(a.token(), put("/api/seguridad/politica"), con(corta, "confirmarRotacionCorta", true)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.rotacionIntervaloValor").value(7));
+        // Limites validos sin confirmacion
+        con(a.token(), put("/api/seguridad/politica"), con(on, "rotacionIntervaloValor", 1095)).andExpect(status().isOk());
+        con(a.token(), put("/api/seguridad/politica"), con(con(on, "rotacionIntervaloValor", 1), "rotacionIntervaloUnidad", "MESES")).andExpect(status().isOk());
+        con(a.token(), put("/api/seguridad/politica"), con(con(on, "rotacionIntervaloValor", 3), "rotacionIntervaloUnidad", "ANIOS")).andExpect(status().isOk());
+        // Con la rotacion apagada no se validan los limites (valores guardados)
+        con(a.token(), put("/api/seguridad/politica"), con(cuerpo(a), "rotacionIntervaloValor", 3)).andExpect(status().isOk());
+    }
+
     // ---------- Aislamiento ----------
 
     @Test
@@ -203,7 +229,7 @@ class SeguridadPoliticaIT extends IntegracionBase {
         Map<String, Object> c = con(cuerpo(a), "longitudMinima", 30);
         c.put("organizacionId", b.org().id().toString()); // campo ajeno: se ignora, la organizacion sale de la sesion
         con(a.token(), put("/api/seguridad/politica"), c).andExpect(status().isOk());
-        con(b.token(), get("/api/seguridad/politica"), null).andExpect(jsonPath("$.longitudMinima").value(12))
+        con(b.token(), get("/api/seguridad/politica"), null).andExpect(jsonPath("$.longitudMinima").value(15))
                 .andExpect(jsonPath("$.personalizada").value(false));
         assertEquals(0, filas(b.org().id()));
         assertEquals(1, filas(a.org().id()));

@@ -75,7 +75,7 @@ public final class Dtos {
             @NotNull Boolean rotacionHabilitada,
             @NotNull @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(3650) Integer rotacionIntervaloValor,
             @NotNull @Pattern(regexp = "DIAS|MESES|ANIOS") String rotacionIntervaloUnidad,
-            @NotNull @jakarta.validation.constraints.Min(12) @jakarta.validation.constraints.Max(128) Integer longitudMinima,
+            @NotNull @jakarta.validation.constraints.Min(15) @jakarta.validation.constraints.Max(128) Integer longitudMinima,
             @NotNull Boolean exigirMayusculas,
             @NotNull Boolean exigirMinusculas,
             @NotNull Boolean exigirNumeros,
@@ -85,11 +85,22 @@ public final class Dtos {
             @NotNull Boolean mfaObligatorio,
             @NotNull Boolean totpPermitido,
             @NotNull Boolean correoOtpPermitido,
-            @NotBlank @Size(max = 128) @Pattern(regexp = SIN_NUL) String passwordActual) {
+            @NotBlank @Size(max = 128) @Pattern(regexp = SIN_NUL) String passwordActual,
+            /** Confirmacion reforzada: obligatoria (true) si la rotacion queda activa con un intervalo menor de 30 dias. */
+            Boolean confirmarRotacionCorta) {
 
         @Override
         public String toString() {
             return "ActualizarPoliticaRequest[passwordActual=***]";
+        }
+    }
+
+    /** Reautenticacion reciente del operador en operaciones sensibles. */
+    public record ReautenticacionRequest(@NotBlank @Size(max = 128) @Pattern(regexp = SIN_NUL) String passwordActual) {
+
+        @Override
+        public String toString() {
+            return "ReautenticacionRequest[passwordActual=***]";
         }
     }
 

@@ -18,6 +18,7 @@ import com.incidesec.backend.seguridad.entidad.Organizacion;
 import com.incidesec.backend.seguridad.entidad.Sesion;
 import com.incidesec.backend.seguridad.entidad.Usuario;
 import com.incidesec.backend.seguridad.repositorio.SesionRepository;
+import com.incidesec.backend.seguridad.repositorio.UsuarioRepository;
 
 /** Regresion: la ventana de inactividad no se recorta por el truncado a segundos de emitidoAt. */
 class EmisorSesionTest {
@@ -27,7 +28,8 @@ class EmisorSesionTest {
         TokenService tokens = mock(TokenService.class);
         SesionRepository repo = mock(SesionRepository.class);
         SesionService sesionService = new SesionService(repo, PropsTest.props(null, 480, 15, 100, 2)); // inactividad = 2 s
-        EmisorSesion emisor = new EmisorSesion(tokens, repo, sesionService, mock(AuditoriaService.class));
+        UsuarioRepository usuarios = mock(UsuarioRepository.class);
+        EmisorSesion emisor = new EmisorSesion(tokens, repo, sesionService, mock(AuditoriaService.class), usuarios);
 
         Instant truncado = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         when(tokens.emitir(any(), any(), any())).thenReturn(
@@ -37,6 +39,9 @@ class EmisorSesionTest {
         Usuario u = mock(Usuario.class);
         when(org.getId()).thenReturn(UUID.randomUUID());
         when(u.getId()).thenReturn(UUID.randomUUID());
+        when(u.estaVigente()).thenReturn(true);
+        when(u.getPasswordHash()).thenReturn("hash");
+        when(usuarios.bloquear(any(), any())).thenReturn(java.util.Optional.of(u)); // misma fila: hash sin cambios
 
         Instant antes = Instant.now();
         emisor.emitir(org, u);
