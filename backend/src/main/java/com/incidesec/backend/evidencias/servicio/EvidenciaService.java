@@ -74,12 +74,13 @@ public class EvidenciaService {
         String nombre = EvidenciaValidador.nombreSeguro(nombreCliente);
         EvidenciaValidador.Tipo tipo = EvidenciaValidador.analizar(datos, nombre);
         String ruta = almacen.guardar(org, incidenteId, datos);
-        alTerminar(confirmada -> {
-            if (!confirmada) almacen.borrar(org, incidenteId, ruta); // rollback: no dejar archivo huerfano
+        alTerminar(fin -> {
+            if (fin == TransactionSynchronization.STATUS_ROLLED_BACK) almacen.borrar(org, incidenteId, ruta); // rollback: no dejar archivo huerfano
         });
         String sha = sha256(datos);
         Evidencia e = evidencias.saveAndFlush(new Evidencia(org, incidenteId, actor.usuarioId(), nombre, ruta, tipo.mime(), datos.length, sha));
-        historial(actor, incidenteId, "EVIDENCIA_REGISTRADA", nombre + " (" + datos.length + " bytes, sha256 " + sha.substring(0, 12) + ")");
+        // El historial lo lee quien tiene INCIDENTES_LEER (sin EVIDENCIAS_LEER): solo el identificador, nunca el nombre del archivo.
+        historial(actor, incidenteId, "EVIDENCIA_REGISTRADA", "evidencia " + e.getId() + " (" + datos.length + " bytes)");
         auditoria.registrarAtomico(org, actor.usuarioId(), "EVIDENCIA_REGISTRADA", "evidencia", e.getId(),
                 "incidente:" + incidenteId + ",bytes:" + datos.length);
         return respuesta(e, actor);
@@ -97,16 +98,22 @@ public class EvidenciaService {
         return respuesta(evidencia(actor.organizacionId(), incidenteId, id), actor);
     }
 
-    @Transactional(readOnly = true)
+    /** Cada descarga queda auditada (cadena de custodia): quien, cuando y que evidencia; sin nombre ni ruta. */
+    @Transactional
     public Archivo descargar(UsuarioAutenticado actor, UUID incidenteId, UUID id) {
         UUID org = actor.organizacionId();
         Evidencia e = evidencia(org, incidenteId, id);
-        byte[] datos = almacen.leer(org, incidenteId, e.getRutaPrivada());
-        if (datos == null) throw ApiException.noEncontrado("Archivo de la evidencia");
+        byte[] datos = almacen.leer(org, incidenteId, e.getRutaPrivada(), EvidenciaValidador.MAX_BYTES);
+        // Un archivo ausente o alterado es perdida de datos o manipulacion: error de servidor, no "no encontrado".
+        if (datos == null) {
+            log.error("EVIDENCIA_ARCHIVO_AUSENTE org={} evidencia={}", org, id);
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "EVIDENCIA_NO_DISPONIBLE", "La evidencia no esta disponible.");
+        }
         if (!sha256(datos).equalsIgnoreCase(e.getSha256()) || datos.length != e.getTamanoBytes()) {
             log.error("EVIDENCIA_INTEGRIDAD_FALLIDA org={} evidencia={}", org, id);
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "EVIDENCIA_NO_DISPONIBLE", "La evidencia no esta disponible.");
         }
+        auditoria.registrarAtomico(org, actor.usuarioId(), "EVIDENCIA_DESCARGADA", "evidencia", id, "incidente:" + incidenteId);
         return new Archivo(datos, e.getNombreOriginal(), e.getSha256().toLowerCase());
     }
 
@@ -120,13 +127,14 @@ public class EvidenciaService {
         if (retencionHasta != null && !retencionHasta.isAfter(Instant.now())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "SOLICITUD_INVALIDA", "La fecha de retencion debe ser futura.");
         }
-        Instant nueva = estado.equals("RETENIDA") ? retencionHasta : null;
+        // PostgreSQL guarda microsegundos: se trunca para que la comparacion no vea cambios inexistentes.
+        Instant nueva = estado.equals("RETENIDA") && retencionHasta != null ? retencionHasta.truncatedTo(java.time.temporal.ChronoUnit.MICROS) : null;
         if (e.getEstado().equals(estado) && Objects.equals(e.getRetencionHasta(), nueva)) return respuesta(e, actor);
         String anterior = e.getEstado();
         e.setEstado(estado);
         e.setRetencionHasta(nueva);
         evidencias.saveAndFlush(e);
-        historial(actor, incidenteId, "EVIDENCIA_ESTADO", e.getNombreOriginal() + ": " + anterior + " -> " + estado);
+        historial(actor, incidenteId, "EVIDENCIA_ESTADO", "evidencia " + id + ": " + anterior + " -> " + estado);
         auditoria.registrarAtomico(org, actor.usuarioId(), "EVIDENCIA_ESTADO_CAMBIADO", "evidencia", id, "DE:" + anterior + ",A:" + estado);
         return respuesta(e, actor);
     }
@@ -159,11 +167,11 @@ public class EvidenciaService {
         }
     }
 
-    private static void alTerminar(java.util.function.Consumer<Boolean> accion) {
+    private static void alTerminar(java.util.function.IntConsumer accion) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int estado) {
-                accion.accept(estado == STATUS_COMMITTED);
+                accion.accept(estado);
             }
         });
     }

@@ -57,5 +57,9 @@ class EvidenciaValidadorTest {
         assertEquals("Acmeevil.txt", EvidenciaValidador.nombreSeguro("Acme\u202Eevil.txt"));
         assertEquals("ab.txt", EvidenciaValidador.nombreSeguro("a\u0007b<>.txt"));
         assertEquals(255, EvidenciaValidador.nombreSeguro("x".repeat(400)).length());
+        String emoji = "x".repeat(254) + "😀😀"; // el recorte no parte un par sustituto
+        String corto = EvidenciaValidador.nombreSeguro(emoji);
+        assertEquals(255, corto.codePointCount(0, corto.length()));
+        assertEquals(corto, new String(corto.getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.charset.StandardCharsets.UTF_8));
     }
 }

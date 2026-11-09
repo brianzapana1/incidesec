@@ -112,9 +112,9 @@ public class ConfiguracionOrganizacionService {
         ConfiguracionOrganizacion c = repo.findById(org).orElseGet(() -> new ConfiguracionOrganizacion(org));
         String anterior = c.getLogoRutaPrivada();
         String ruta = almacen.guardar(org, datos, imagen.extension());
-        alTerminarTransaccion(confirmada -> {
-            if (confirmada) almacen.borrar(org, anterior);
-            else almacen.borrar(org, ruta); // rollback: no dejar huerfano el archivo nuevo
+        alTerminarTransaccion(fin -> {
+            if (fin == TransactionSynchronization.STATUS_COMMITTED) almacen.borrar(org, anterior);
+            else if (fin == TransactionSynchronization.STATUS_ROLLED_BACK) almacen.borrar(org, ruta); // no dejar huerfano el archivo nuevo
         });
         c.asignarLogo(ruta, imagen.mime(), sha256(datos));
         c.setActualizadaPor(actor.usuarioId());
@@ -134,8 +134,8 @@ public class ConfiguracionOrganizacionService {
         c.quitarLogo();
         c.setActualizadaPor(actor.usuarioId());
         c = repo.saveAndFlush(c);
-        alTerminarTransaccion(confirmada -> {
-            if (confirmada) almacen.borrar(org, anterior);
+        alTerminarTransaccion(fin -> {
+            if (fin == TransactionSynchronization.STATUS_COMMITTED) almacen.borrar(org, anterior);
         });
         auditoria.registrarAtomico(org, actor.usuarioId(), "LOGO_ORGANIZACION_RETIRADO", "configuracion_organizacion", org, null);
         return respuesta(org, c);
@@ -188,11 +188,11 @@ public class ConfiguracionOrganizacionService {
         }
     }
 
-    private static void alTerminarTransaccion(java.util.function.Consumer<Boolean> accion) {
+    private static void alTerminarTransaccion(java.util.function.IntConsumer accion) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int estado) {
-                accion.accept(estado == STATUS_COMMITTED);
+                accion.accept(estado);
             }
         });
     }

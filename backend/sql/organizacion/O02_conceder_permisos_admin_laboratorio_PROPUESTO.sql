@@ -19,14 +19,11 @@ END $$;
 INSERT INTO permisos (codigo, descripcion) VALUES
   ('RIESGOS_LEER', 'Consultar modelo, matriz y evaluaciones de riesgo'),
   ('RIESGOS_EVALUAR', 'Registrar evaluaciones de riesgo de incidentes'),
-  ('ORGANIZACION_CONFIGURAR', 'Modificar nombre visible, colores, preferencias y logotipo de la organizacion')
+  ('ORGANIZACION_CONFIGURAR', 'Modificar nombre visible, colores, preferencias y logotipo de la organizacion'),
+  -- Modulo de evidencias (commit e90f0de): descripciones exactas de Permisos.java
+  ('EVIDENCIAS_LEER', 'Consultar y descargar evidencias de los incidentes'),
+  ('EVIDENCIAS_GESTIONAR', 'Registrar evidencias y cambiar su estado de conservacion')
 ON CONFLICT (codigo) DO NOTHING;
--- Descomentar cuando el modulo de evidencias este desplegado Y Permisos.java tenga estos codigos;
--- copiar ALLI las descripciones exactas (las de abajo son provisionales) y agregar los codigos a la lista del paso 3.
--- INSERT INTO permisos (codigo, descripcion) VALUES
---   ('EVIDENCIAS_LEER', '<copiar de Permisos.java>'),
---   ('EVIDENCIAS_GESTIONAR', '<copiar de Permisos.java>')
--- ON CONFLICT (codigo) DO NOTHING;
 
 -- 2) VERIFICACION PREVIA (solo lectura)
 SELECT o.dominio, o.deleted_at IS NULL AS vigente, r.id AS rol_id, r.codigo AS rol,
@@ -40,8 +37,7 @@ SELECT o.dominio, o.deleted_at IS NULL AS vigente, r.id AS rol_id, r.codigo AS r
 
 -- 3) CONCESION + AUDITORIA (solo filas realmente nuevas)
 WITH objetivo(codigo) AS (
-  VALUES ('RIESGOS_LEER'), ('RIESGOS_EVALUAR'), ('ORGANIZACION_CONFIGURAR')
-  -- , ('EVIDENCIAS_LEER'), ('EVIDENCIAS_GESTIONAR')   -- descomentar con el bloque del paso 1
+  VALUES ('RIESGOS_LEER'), ('RIESGOS_EVALUAR'), ('ORGANIZACION_CONFIGURAR'), ('EVIDENCIAS_LEER'), ('EVIDENCIAS_GESTIONAR')
 ),
 nuevos AS (
   INSERT INTO rol_permisos (organizacion_id, rol_id, permiso_id)
@@ -77,7 +73,7 @@ COMMIT;
 --  USING organizaciones o, roles r, permisos p
 --  WHERE rp.organizacion_id = o.id AND rp.rol_id = r.id AND rp.permiso_id = p.id
 --    AND lower(o.dominio) IN ('lab-brian-a.example', 'lab-brian-b.example') AND upper(r.codigo) = 'ADMIN'
---    AND p.codigo IN ('RIESGOS_LEER', 'RIESGOS_EVALUAR', 'ORGANIZACION_CONFIGURAR');
+--    AND p.codigo IN ('RIESGOS_LEER', 'RIESGOS_EVALUAR', 'ORGANIZACION_CONFIGURAR', 'EVIDENCIAS_LEER', 'EVIDENCIAS_GESTIONAR');
 -- NOTA: eventos_auditoria es append-only (trigger bloquea UPDATE/DELETE): los eventos PERMISOS_CONCEDIDOS_SQL
 -- permanecen; si se revierte, registrar un evento aparte (p. ej. 'PERMISOS_REVOCADOS_SQL') en lugar de borrarlos.
 -- Revocar permisos puede dejar al ADMIN sin acceso a pantallas; las sesiones vigentes lo reflejan en la siguiente peticion.

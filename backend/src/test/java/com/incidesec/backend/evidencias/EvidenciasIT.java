@@ -272,15 +272,50 @@ class EvidenciasIT extends IntegracionBase {
         assertFalse(cuerpo.contains("secreto") || cuerpo.contains(DIR.toString()));
         jdbc.update("UPDATE evidencias SET ruta_privada = ? WHERE id = ?", ruta, UUID.fromString(id));
         Files.delete(DIR.resolve(ruta));
-        leer(a, url).andExpect(status().isNotFound());
+        leer(a, url).andExpect(status().isInternalServerError()).andExpect(jsonPath("$.codigo").value("EVIDENCIA_NO_DISPONIBLE")); // ausente = perdida de datos, no 404
     }
 
     @Test
-    void elDirectorioDeEvidenciasNoSeMezclaConElDeLogotipos() throws Exception {
-        // Propiedades distintas: incidesec.evidencias.directorio vs incidesec.organizacion.logo-directorio
-        assertFalse(DIR.toString().isBlank());
+    void cadaDescargaQuedaAuditadaYElHistorialNoRevelaElNombreDelArchivo() throws Exception {
+        OrgPrueba org = crearOrg();
+        Actor gestor = actor(org, GESTOR);
+        Actor soloIncidentes = actor(org, Permisos.INCIDENTES_LEER);
+        String inc = incidente(gestor);
+        subir(gestor, inc, "nomina-confidencial.pdf", PDF).andExpect(status().isCreated());
+        String id = JSON.readTree(leer(gestor, "/api/incidentes/" + inc + "/evidencias").andReturn().getResponse().getContentAsString()).get(0).get("id").asString();
+        leer(gestor, "/api/incidentes/" + inc + "/evidencias/" + id + "/archivo").andExpect(status().isOk());
+        leer(gestor, "/api/incidentes/" + inc + "/evidencias/" + id + "/archivo").andExpect(status().isOk());
+        assertEquals(2, contar("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'EVIDENCIA_DESCARGADA' AND entidad_id = ? AND actor_id = ?",
+                org.id(), UUID.fromString(id), gestor.usuario().id()));
+        // Quien solo puede leer incidentes ve la accion en el historial, pero no el nombre ni la huella del archivo
+        String historial = leer(soloIncidentes, "/api/incidentes/" + inc + "/acciones").andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(historial.contains("EVIDENCIA_REGISTRADA"));
+        assertFalse(historial.contains("nomina") || historial.contains(sha(PDF).substring(0, 12)));
+        leer(soloIncidentes, "/api/incidentes/" + inc + "/evidencias").andExpect(status().isForbidden());
+    }
+
+    @Test
+    void aceptaExactamente10MBYRechazaUnByteMasYLosExcesosDelContenedor() throws Exception {
         Actor a = actor(crearOrg(), GESTOR);
-        registrar(a, incidente(a));
+        String inc = incidente(a);
+        byte[] limite = new byte[10 * 1024 * 1024];
+        System.arraycopy(PDF, 0, limite, 0, PDF.length); // firma PDF al inicio; el resto, relleno
+        subir(a, inc, "limite.pdf", limite).andExpect(status().isCreated()).andExpect(jsonPath("$.tamanoBytes").value(limite.length));
+        subir(a, inc, "exceso.pdf", new byte[limite.length + 1]).andExpect(status().isContentTooLarge());
+        subir(a, inc, "enorme.pdf", new byte[12 * 1024 * 1024]).andExpect(status().isContentTooLarge())
+                .andExpect(jsonPath("$.codigo").value("ARCHIVO_DEMASIADO_GRANDE"));
         assertEquals(1, archivos(a.org().id()));
+    }
+
+    @Test
+    void elNombreConCaracteresEspecialesSeEntregaCodificadoEnContentDisposition() throws Exception {
+        Actor a = actor(crearOrg(), GESTOR);
+        String inc = incidente(a);
+        String nombre = "informe \"final\" 😀.pdf";
+        String id = JSON.readTree(subir(a, inc, nombre, PDF).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asString();
+        String cd = leer(a, "/api/incidentes/" + inc + "/evidencias/" + id + "/archivo").andExpect(status().isOk()).andReturn().getResponse().getHeader("Content-Disposition");
+        assertTrue(cd.startsWith("attachment"), cd);
+        assertFalse(cd.contains("\r") || cd.contains("\n"));
+        assertTrue(cd.contains("filename*="), cd);
     }
 }

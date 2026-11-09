@@ -75,9 +75,14 @@ public class EvidenciaAlmacen {
     }
 
     /** null si el archivo no existe; otro error de E/S es un 500 (no se disfraza de "no encontrado"). */
-    public byte[] leer(UUID organizacionId, UUID incidenteId, String relativa) {
+    public byte[] leer(UUID organizacionId, UUID incidenteId, String relativa, long maxBytes) {
         try {
-            return Files.readAllBytes(resolver(organizacionId, incidenteId, relativa));
+            Path p = resolver(organizacionId, incidenteId, relativa);
+            if (Files.size(p) > maxBytes) { // nunca se carga en memoria un archivo mayor que el tope (disco manipulado)
+                log.error("EVIDENCIA_TAMANO_EXCESIVO org={}", organizacionId);
+                throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "ALMACENAMIENTO_FALLIDO", "La evidencia no esta disponible.");
+            }
+            return Files.readAllBytes(p);
         } catch (NoSuchFileException e) {
             return null;
         } catch (IOException e) {

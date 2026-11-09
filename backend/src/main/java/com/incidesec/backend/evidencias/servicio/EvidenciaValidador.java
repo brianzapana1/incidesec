@@ -58,7 +58,8 @@ public final class EvidenciaValidador {
                 && c != '"' && c != '<' && c != '>' && c != ':' && c != '|' && c != '?' && c != '*').forEach(sb::appendCodePoint);
         String limpio = sb.toString().trim();
         if (limpio.isEmpty() || limpio.equals(".") || limpio.equals("..")) limpio = "evidencia";
-        return limpio.length() > 255 ? limpio.substring(0, 255) : limpio;
+        // Por puntos de codigo (no unidades UTF-16): un par sustituto partido produciria texto invalido para PostgreSQL.
+        return limpio.codePointCount(0, limpio.length()) > 255 ? limpio.substring(0, limpio.offsetByCodePoints(0, 255)) : limpio;
     }
 
     static String extension(String nombre) {

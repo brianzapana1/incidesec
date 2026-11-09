@@ -30,6 +30,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return r.body(ApiError.de(e.getCodigo(), e.getMessage()));
     }
 
+    /** Archivo mayor que el limite multipart del contenedor: 413 con codigo estable (el tope funcional lo valida cada controlador). */
+    @Override
+    protected ResponseEntity<Object> handleMaxUploadSizeExceededException(org.springframework.web.multipart.MaxUploadSizeExceededException e,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        return new ResponseEntity<>(ApiError.de("ARCHIVO_DEMASIADO_GRANDE", "El archivo supera el tamano maximo permitido."), headers,
+                HttpStatus.CONTENT_TOO_LARGE);
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
     ResponseEntity<ApiError> denegado(AccessDeniedException e) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
