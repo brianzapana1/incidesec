@@ -46,6 +46,18 @@
     {
       "key": "evidenciaId",
       "value": ""
+    },
+    {
+      "key": "passwordActual",
+      "value": ""
+    },
+    {
+      "key": "passwordNueva",
+      "value": ""
+    },
+    {
+      "key": "accessTokenNuevoAnterior",
+      "value": ""
     }
   ],
   "item": [
@@ -5651,6 +5663,979 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8e. Politica de autenticacion y cambio de contrasena (requiere SEGURIDAD_LEER/SEGURIDAD_CONFIGURAR en el ADMIN y variables passwordActual, passwordNueva, accessTokenNuevoAnterior: ver guia)",
+      "item": [
+        {
+          "name": "Consultar politica de la organizacion (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/seguridad/politica",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seguridad",
+                "politica"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"campos de politica\", () => { pm.expect(j.longitudMinima).to.be.at.least(12); pm.expect([\"DIAS\",\"MESES\",\"ANIOS\"]).to.include(j.rotacionIntervaloUnidad); pm.expect(j.personalizada).to.be.a(\"boolean\"); });",
+                  "pm.test(\"sin hashes ni identificador de organizacion\", () => { const t = JSON.stringify(j).toLowerCase(); pm.expect(t).to.not.include(\"hash\"); pm.expect(j).to.not.have.property(\"organizacionId\"); });",
+                  "pm.test(\"MFA no disponible mientras no este implementado\", () => pm.expect(j.metodosDisponibles.totp || j.metodosDisponibles.correo).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar politica sin token (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/seguridad/politica",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seguridad",
+                "politica"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar politica sin SEGURIDAD_LEER (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/seguridad/politica",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seguridad",
+                "politica"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessTokenSinPermisos}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actualizar politica con valores por defecto (200)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/seguridad/politica",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seguridad",
+                "politica"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 12,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"politica personalizada y fecha de actualizacion\", () => { const j = pm.response.json(); pm.expect(j.personalizada).to.eql(true); pm.expect(j.actualizadaAt).to.be.a(\"string\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actualizar politica sin SEGURIDAD_CONFIGURAR (403)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/seguridad/politica",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seguridad",
+                "politica"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessTokenSinPermisos}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 12,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actualizar politica sin token (401)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/seguridad/politica",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seguridad",
+                "politica"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 12,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actualizar politica con contrasena actual incorrecta (403 REAUTENTICACION_REQUERIDA)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/seguridad/politica",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seguridad",
+                "politica"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 12,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"clave-incorrecta-xyz\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"codigo REAUTENTICACION_REQUERIDA\", () => pm.expect(pm.response.json().codigo).to.eql(\"REAUTENTICACION_REQUERIDA\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actualizar politica sin contrasena actual (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/seguridad/politica",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seguridad",
+                "politica"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 12,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Longitud minima 8 por debajo del suelo (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/seguridad/politica",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seguridad",
+                "politica"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 8,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unidad de rotacion invalida (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/seguridad/politica",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seguridad",
+                "politica"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"SEMANAS\",\n  \"longitudMinima\": 12,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Historial fuera de rango = 11 (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/seguridad/politica",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seguridad",
+                "politica"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 12,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 11,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MFA obligatorio sin metodo permitido (409/400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/seguridad/politica",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seguridad",
+                "politica"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 12,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": true,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"rechazado\", () => pm.expect([400, 409]).to.include(pm.response.code));",
+                  "pm.test(\"codigo de MFA\", () => pm.expect([\"MFA_SIN_METODO\", \"MFA_NO_DISPONIBLE\"]).to.include(pm.response.json().codigo));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Otra organizacion: consulta solo la politica propia (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/seguridad/politica",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seguridad",
+                "politica"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessTokenB}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"no expone organizacionId\", () => pm.expect(pm.response.json()).to.not.have.property(\"organizacionId\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cambio de contrasena sin token (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "password"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"passwordActual\": \"x\",\n  \"passwordNueva\": \"y\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cambio con contrasena actual incorrecta (400 PASSWORD_ACTUAL_INCORRECTA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "password"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessTokenNuevo}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"passwordActual\": \"clave-incorrecta-xyz\",\n  \"passwordNueva\": \"{{passwordNueva}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"codigo PASSWORD_ACTUAL_INCORRECTA\", () => pm.expect(pm.response.json().codigo).to.eql(\"PASSWORD_ACTUAL_INCORRECTA\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cambio con contrasena nueva debil (400 PASSWORD_DEBIL)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "password"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessTokenNuevo}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"passwordActual\": \"{{usuarioNuevoPassword}}\",\n  \"passwordNueva\": \"corta\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"codigo PASSWORD_DEBIL\", () => pm.expect(pm.response.json().codigo).to.eql(\"PASSWORD_DEBIL\"));",
+                  "pm.test(\"motivos sin eco de la contrasena\", () => pm.expect(JSON.stringify(pm.response.json())).to.not.include(\"corta\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cambio voluntario correcto (204)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "password"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessTokenNuevo}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"passwordActual\": \"{{usuarioNuevoPassword}}\",\n  \"passwordNueva\": \"{{passwordNueva}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sesion actual sigue valida tras el cambio (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessTokenNuevo}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"sin cambio exigido\", () => pm.expect(pm.response.json().cambioPasswordRequerido).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sesion anterior revocada tras el cambio (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessTokenNuevoAnterior}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reutilizar la contrasena vigente (409 PASSWORD_REUTILIZADA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "password"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessTokenNuevo}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"passwordActual\": \"{{passwordNueva}}\",\n  \"passwordNueva\": \"{{passwordNueva}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"codigo PASSWORD_REUTILIZADA\", () => pm.expect(pm.response.json().codigo).to.eql(\"PASSWORD_REUTILIZADA\"));"
                 ]
               }
             }
