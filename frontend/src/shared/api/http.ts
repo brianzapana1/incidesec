@@ -8,14 +8,17 @@ export class ApiError extends Error {
   readonly codigo: string
   readonly correlacion?: string
   readonly retryAfter?: number
+  /** Cuerpo JSON de error ya parseado (p. ej. `motivos` de PASSWORD_DEBIL), si existe. */
+  readonly detalle?: Record<string, unknown>
 
-  constructor(status: number, codigo: string, mensaje: string, correlacion?: string, retryAfter?: number) {
+  constructor(status: number, codigo: string, mensaje: string, correlacion?: string, retryAfter?: number, detalle?: Record<string, unknown>) {
     super(mensaje)
     this.name = 'ApiError'
     this.status = status
     this.codigo = codigo
     this.correlacion = correlacion
     this.retryAfter = retryAfter
+    this.detalle = detalle
   }
 }
 
@@ -94,8 +97,10 @@ export async function peticion<T>(ruta: string, op: Opciones = {}): Promise<T> {
   let codigo = 'ERROR_INTERNO'
   let mensaje = ''
   let correlacion: string | undefined
+  let detalle: Record<string, unknown> | undefined
   try {
     const cuerpo = (await res.json()) as { codigo?: string; mensaje?: string; correlacion?: string }
+    if (cuerpo && typeof cuerpo === 'object') detalle = cuerpo as Record<string, unknown>
     codigo = cuerpo.codigo ?? codigo
     mensaje = cuerpo.mensaje ?? ''
     correlacion = cuerpo.correlacion
@@ -108,5 +113,5 @@ export async function peticion<T>(ruta: string, op: Opciones = {}): Promise<T> {
     alVencerSesion?.()
   }
   if (res.status === 403 && !op.publica && token) alDenegar?.()
-  throw new ApiError(res.status, codigo, mensaje, correlacion, Number.isFinite(retry) && retry > 0 ? retry : undefined)
+  throw new ApiError(res.status, codigo, mensaje, correlacion, Number.isFinite(retry) && retry > 0 ? retry : undefined, detalle)
 }

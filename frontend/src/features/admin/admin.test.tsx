@@ -131,7 +131,7 @@ describe('etiquetas de permisos', () => {
   it('cada permiso conocido tiene etiqueta y descripcion en ES y EN', async () => {
     const [{ default: es }, { default: en }] = await Promise.all([import('@/i18n/locales/es'), import('@/i18n/locales/en')])
     for (const mapa of [es.admin.perm, en.admin.perm]) {
-      expect(Object.keys(mapa)).toHaveLength(18)
+      expect(Object.keys(mapa)).toHaveLength(20)
       for (const p of Object.values(mapa)) expect(p.label && p.desc).toBeTruthy()
     }
     expect(en.admin.perm.INCIDENTES_CAMBIAR_ESTADO.label).toBe('Change status')

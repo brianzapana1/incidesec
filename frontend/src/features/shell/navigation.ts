@@ -1,4 +1,4 @@
-import { AlertTriangle, Building2, FileSearch, Gauge, Home, ScrollText, Shield, Users, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Building2, FileSearch, Gauge, Home, ScrollText, Shield, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
 
 export interface ItemNav {
   /** clave i18n dentro de nav.* */
@@ -21,6 +21,7 @@ export const NAVEGACION: ItemNav[] = [
   { clave: 'users', ruta: '/usuarios', icono: Users, permiso: 'USUARIOS_LEER', seccion: 'administracion', implementado: true },
   { clave: 'roles', ruta: '/roles', icono: Shield, permiso: 'ROLES_LEER', seccion: 'administracion', implementado: true },
   { clave: 'audit', ruta: '/auditoria', icono: ScrollText, permiso: 'AUDITORIA_LEER', seccion: 'administracion', implementado: true },
+  { clave: 'security', ruta: '/seguridad', icono: ShieldCheck, permiso: 'SEGURIDAD_LEER', seccion: 'administracion', implementado: true },
   // Sin permiso: cualquier usuario autenticado puede VER la configuracion de su organizacion; editarla exige ORGANIZACION_CONFIGURAR.
   { clave: 'organization', ruta: '/organizacion', icono: Building2, seccion: 'administracion', implementado: true },
 ]

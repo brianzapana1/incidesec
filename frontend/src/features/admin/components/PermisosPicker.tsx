@@ -4,7 +4,7 @@ import { descripcionPermiso, etiquetaPermiso, moduloDe as modulo } from '../perm
 import type { Permiso } from '../types'
 
 /** Orden de los modulos en pantalla; los desconocidos (permisos nuevos del backend) van al final. */
-const ORDEN = ['USUARIOS', 'ROLES', 'INCIDENTES', 'RIESGOS', 'EVIDENCIAS', 'ORGANIZACION', 'AUDITORIA']
+const ORDEN = ['USUARIOS', 'ROLES', 'INCIDENTES', 'RIESGOS', 'EVIDENCIAS', 'ORGANIZACION', 'SEGURIDAD', 'AUDITORIA']
 
 interface Props {
   catalogo: Permiso[]

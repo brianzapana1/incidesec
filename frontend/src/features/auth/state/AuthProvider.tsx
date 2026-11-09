@@ -50,7 +50,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const nuevo = validarPerfil(await authApi.perfil())
           setPerfil((actual) => {
             if (!actual || actual.usuarioId !== nuevo.usuarioId || actual.organizacionId !== nuevo.organizacionId) return actual // otra identidad: no se mezcla
-            return JSON.stringify([actual.permisos, actual.roles]) === JSON.stringify([nuevo.permisos, nuevo.roles]) ? actual : nuevo
+            const firma = (x: Perfil) => JSON.stringify([x.permisos, x.roles, x.cambioPasswordRequerido, x.passwordVenceEn])
+            return firma(actual) === firma(nuevo) ? actual : nuevo
           })
           descartarCacheNoAutorizada(queryClient, nuevo.permisos)
         } catch {

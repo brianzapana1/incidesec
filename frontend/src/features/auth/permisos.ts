@@ -24,6 +24,8 @@ export const PERM = {
   EVIDENCIAS_LEER: 'EVIDENCIAS_LEER',
   EVIDENCIAS_GESTIONAR: 'EVIDENCIAS_GESTIONAR',
   ORGANIZACION_CONFIGURAR: 'ORGANIZACION_CONFIGURAR',
+  SEGURIDAD_LEER: 'SEGURIDAD_LEER',
+  SEGURIDAD_CONFIGURAR: 'SEGURIDAD_CONFIGURAR',
 } as const
 
 /** Prefijo de clave de TanStack Query -> permiso de lectura que la protege. Al perder el permiso, esa cache se descarta. */
@@ -35,6 +37,7 @@ export const CACHE_POR_PERMISO: { clave: string; subclave?: string; permiso: str
   { clave: 'incidentes', permiso: PERM.INCIDENTES_LEER },
   { clave: 'riesgos', permiso: PERM.RIESGOS_LEER },
   { clave: 'evidencias', permiso: PERM.EVIDENCIAS_LEER },
+  { clave: 'seguridad', permiso: PERM.SEGURIDAD_LEER },
 ]
 
 /** Descarta de la cache lo que el perfil vigente ya no autoriza (los datos protegidos no deben quedar visibles tras una revocacion). */
@@ -55,5 +58,7 @@ export function validarPerfil(p: unknown): Perfil {
     throw new Error('perfil-invalido')
   }
   return { usuarioId: o.usuarioId, organizacionId: o.organizacionId, organizacion: String(o.organizacion ?? ''), correo: String(o.correo ?? ''),
-    nombre: String(o.nombre ?? ''), roles: o.roles, permisos: o.permisos }
+    nombre: String(o.nombre ?? ''), roles: o.roles, permisos: o.permisos,
+    // Respuestas antiguas no traen estos campos: se tratan como "sin cambio exigido" (no concede nada).
+    cambioPasswordRequerido: o.cambioPasswordRequerido === true, passwordVenceEn: typeof o.passwordVenceEn === 'string' ? o.passwordVenceEn : null }
 }

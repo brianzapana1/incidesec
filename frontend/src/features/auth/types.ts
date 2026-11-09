@@ -22,4 +22,7 @@ export interface Perfil {
   nombre: string
   roles: string[]
   permisos: string[]
+  /** true = el backend solo admite /me, /logout y /auth/password hasta que se cambie la contrasena. */
+  cambioPasswordRequerido: boolean
+  passwordVenceEn: string | null
 }

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@/features/auth/state/authContext'
+import CambioObligatorioPage from '@/features/cuenta/pages/CambioObligatorioPage'
 import ForbiddenPage from '@/features/shell/pages/ForbiddenPage'
 
 /** Sin sesion -> /login recordando el destino (solo ruta interna). Con sesion -> renderiza las rutas hijas. */
@@ -8,6 +9,8 @@ export function RequireAuth() {
   const { perfil } = useAuth()
   const location = useLocation()
   if (!perfil) return <Navigate to="/login" replace state={{ desde: location.pathname + location.search }} />
+  // Contrasena vencida o cambio exigido: ninguna otra pantalla (ni menu) hasta cambiarla.
+  if (perfil.cambioPasswordRequerido) return <CambioObligatorioPage />
   return <Outlet />
 }
 

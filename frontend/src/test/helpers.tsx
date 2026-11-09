@@ -10,7 +10,7 @@ export const respuesta = (status: number, cuerpo?: unknown, headers: Record<stri
 
 export const perfilDe = (permisos: string[], extra: Partial<Perfil> = {}): Perfil => ({
   usuarioId: 'u-1', organizacionId: 'o-1', organizacion: 'Laboratorio', correo: 'ana@lab.example', nombre: 'Ana Pérez',
-  roles: ['ADMIN'], permisos, ...extra,
+  roles: ['ADMIN'], permisos, cambioPasswordRequerido: false, passwordVenceEn: null, ...extra,
 })
 
 type Manejador = (req: { url: URL; init: RequestInit }) => Response | Promise<Response>

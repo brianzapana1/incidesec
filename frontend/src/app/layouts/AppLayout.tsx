@@ -1,8 +1,8 @@
 import clsx from 'clsx'
-import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
+import { LogOut, Menu, UserCog, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/features/auth/state/authContext'
 import { LogoOrg } from '@/features/organizacion/components/LogoOrg'
 import { useIdentidad } from '@/features/organizacion/hooks/useIdentidad'
@@ -159,6 +159,9 @@ export default function AppLayout() {
             <LanguageSwitcher />
             <ThemeSwitcher />
           </div>
+          <Link to="/cuenta/seguridad" aria-label={t('account.link')} title={t('account.link')} className="grid size-9 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg">
+            <UserCog className="size-5" aria-hidden />
+          </Link>
           <Button variante="secondary" onClick={salir} cargando={saliendo} aria-label={t('shell.logout')} className="size-9! shrink-0 px-0 sm:w-[9.5rem]!">
             <LogOut className="size-4" aria-hidden />
             <span className="hidden sm:inline">{saliendo ? t('shell.loggingOut') : t('shell.logout')}</span>

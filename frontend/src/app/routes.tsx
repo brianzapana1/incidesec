@@ -3,6 +3,8 @@ import AuditPage from '@/features/admin/pages/AuditPage'
 import RolesPage from '@/features/admin/pages/RolesPage'
 import UsersPage from '@/features/admin/pages/UsersPage'
 import LoginPage from '@/features/auth/pages/LoginPage'
+import CuentaSeguridadPage from '@/features/cuenta/pages/CuentaSeguridadPage'
+import SeguridadPage from '@/features/seguridad/pages/SeguridadPage'
 import OrganizacionPage from '@/features/organizacion/pages/OrganizacionPage'
 import IncidentDetailPage from '@/features/incidents/pages/IncidentDetailPage'
 import IncidentFormPage from '@/features/incidents/pages/IncidentFormPage'
@@ -34,6 +36,8 @@ export const rutas: RouteObject[] = [
           { path: 'roles', element: <RequirePermission permiso="ROLES_LEER"><RolesPage /></RequirePermission> },
           { path: 'organizacion', element: <OrganizacionPage /> },
           { path: 'auditoria', element: <RequirePermission permiso="AUDITORIA_LEER"><AuditPage /></RequirePermission> },
+          { path: 'seguridad', element: <RequirePermission permiso="SEGURIDAD_LEER"><SeguridadPage /></RequirePermission> },
+          { path: 'cuenta/seguridad', element: <CuentaSeguridadPage /> },
           { path: '403', element: <ForbiddenPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
