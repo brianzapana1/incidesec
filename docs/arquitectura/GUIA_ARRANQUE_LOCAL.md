@@ -35,12 +35,27 @@ Cada modo apunta a **una sola** base y el script lo impone: `dev` exige exactame
 |---|---|---|
 | Valores no sensibles (host, puerto, nombre de base, usuario, dominios de laboratorio) | `backend/config/local.psd1` (opcional; plantilla `backend/config/local.example.psd1`) | No (`.gitignore`); la plantilla sí |
 | Contraseña de PostgreSQL | `%LOCALAPPDATA%\IncideSec\bd-test.pwd`, cifrada con DPAPI | No, fuera del repositorio |
-| Clave JWT | `%LOCALAPPDATA%\IncideSec\jwt.key`, generada con 32 bytes aleatorios y cifrada con DPAPI | No, fuera del repositorio |
+| Clave JWT | **Ya no existe** desde 2026-11-09 (sesión opaca en cookie). `iniciar.ps1` borra un `jwt.key` antiguo si lo encuentra. Las claves MFA no se guardan con DPAPI: van solo en variables de la sesión (ver §2.1) | No |
 | Contraseñas de laboratorio (bootstrap) | se piden ocultas en cada `-Bootstrap`; no se guardan | No |
 
 DPAPI (Windows Data Protection API) cifra con una clave ligada a tu usuario de Windows y a este equipo: copiar el archivo a otro equipo o usuario no sirve. Orden de búsqueda de cada secreto: variable de entorno ya definida → archivo DPAPI → pregunta oculta (y se guarda cifrada). Si tenías `INCIDESEC_TEST_DB_PASSWORD` definida en la sesión, el script la respeta y no guarda nada.
 
 No se usa `.env`: así lo fija `CLAUDE.md` y evita que un archivo de texto plano con secretos viva dentro del repositorio. `.gitignore` ya excluye `.env`, `.env.*`, `*.key`, `*.pem` y `backend/config/local.psd1`.
+
+### 2.1 Sesión por cookie, modo local y segundo factor (2026-11-09)
+
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `INCIDESEC_SESION_COOKIE_SECURE` | `true` | Cookie `Secure`. Con `false` exige `INCIDESEC_SESION_MODO_LOCAL=true` y orígenes localhost. `iniciar.ps1 dev\|lab` lo fija en modo local |
+| `INCIDESEC_SESION_COOKIE_NOMBRE` | vacío (`__Host-incidesec_sid` con Secure; `incidesec_sid` sin Secure) | Con `secure=true` debe empezar por `__Host-`; sin Secure no puede llevarlo |
+| `INCIDESEC_SESION_MODO_LOCAL` | `false` | Permite la cookie sin Secure en `http://localhost` |
+| `INCIDESEC_SESION_BEARER_HABILITADO` | `false` | Solo con perfil `test` (`lab`); fuera de ese perfil el arranque falla. Habilita `X-Incidesec-Token-Mode: body` para Postman |
+| `INCIDESEC_CORS_ORIGINS` | `http://localhost:5173` | Orígenes exactos para Origin y Referer y para CORS con credenciales |
+| `INCIDESEC_MFA_TOTP_KEY` | vacío | Base64 de 32 bytes para TOTP. Distinta de `INCIDESEC_MFA_SECRET`. Solo con `incidesec.seguridad.mfa.totp-disponible=true` |
+| `INCIDESEC_MFA_SECRET` | vacío | Base64 de al menos 32 bytes para códigos de recuperación y OTP. Obligatoria si hay TOTP o correo activos |
+| `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, … | vacío | Solo con `incidesec.seguridad.mfa.correo-disponible=true`. Bloqueado para producción (STARTTLS pendiente, M7) |
+
+No existen `INCIDESEC_JWT_SECRET` ni `INCIDESEC_MFA_ENABLED`. En la configuración versionada `totp-disponible` y `correo-disponible` valen `false`. Para una prueba manual, activarlas solo en la sesión y nunca versionarlas. Si se activa un método sin su clave o sin SMTP, el arranque falla con un mensaje claro. Las claves MFA se definen en la sesión de PowerShell; no van a archivos.
 
 Mensajes ante fallos: base distinta de `Incidesec_test` ("no permitido…"), `java` o `mvn` ausentes en el PATH, driver PostgreSQL no encontrado (ejecutar `mvn -DskipTests package` una vez), contraseña errónea o PostgreSQL apagado ("La base efectiva no es Incidesec_test o no hay conexión…"), secreto que no se puede descifrar (`-OlvidarSecretos`).
 
@@ -95,7 +110,7 @@ Mensajes ante fallos: base distinta de `Incidesec_test` ("no permitido…"), `ja
 
 **3.12 Backend en un VPS Ubuntu (diseño, no probado).** Instalar Java 21 y PostgreSQL; crear un usuario del sistema `incidesec`; copiar el jar a `/opt/incidesec/`; definir una unidad systemd que ejecute `java -jar /opt/incidesec/backend.jar` con `EnvironmentFile=/etc/incidesec/entorno` (propietario root, permisos `600`); poner Nginx con HTTPS delante (el limitador de login necesita `X-Forwarded-For` de confianza, ver `ESTADO_ACTUAL.md` §10); PostgreSQL escuchando solo en `localhost`; usar el usuario de aplicación con privilegios mínimos (`backend/sql/privilegios_minimos_aplicacion.sql`, hoy no aplicado). Comandos de gestión: `systemctl start|status incidesec`, `journalctl -u incidesec`.
 
-**3.13 Credenciales en producción.** Nada dentro del código ni del jar. Las mismas variables que hoy (`INCIDESEC_DB_URL`, `INCIDESEC_DB_USER`, `INCIDESEC_DB_PASSWORD`, `INCIDESEC_JWT_SECRET`, `INCIDESEC_CORS_ORIGINS`, …) se entregan por el `EnvironmentFile` de systemd o, mejor, por credenciales de systemd o un gestor de secretos. Bootstrap solo la primera vez y con `INCIDESEC_BOOTSTRAP_BD_PERMITIDA` apuntando a esa base; luego se apaga. La base de producción no existe aún en este proyecto.
+**3.13 Credenciales en producción.** Nada dentro del código ni del jar. Las mismas variables que hoy (`INCIDESEC_DB_URL`, `INCIDESEC_DB_USER`, `INCIDESEC_DB_PASSWORD`, `INCIDESEC_CORS_ORIGINS`, `INCIDESEC_SESION_COOKIE_SECURE`, `INCIDESEC_MFA_SECRET` si hay MFA, …) se entregan por el `EnvironmentFile` de systemd o, mejor, por credenciales de systemd o un gestor de secretos. El bootstrap solo escribe en `Incidesec_test` (guarda fija, D107; no hay propiedad para cambiarla). Se ejecuta solo la primera vez y luego se apaga. La base de producción no existe aún en este proyecto.
 
 ## 3.14 JAR ejecutable: qué es, cómo se genera y por qué falla
 

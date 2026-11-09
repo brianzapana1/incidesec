@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "IncideSec - Seguridad (autenticacion, autorizacion, roles, auditoria)",
-    "description": "Coleccion de verificacion del modulo de seguridad. Sin credenciales ni tokens: complete las variables del entorno. Ver README.md y docs/pruebas/GUIA_POSTMAN_WINDOWS.md.",
+    "description": "Coleccion de verificacion del modulo de seguridad. Sin credenciales ni tokens: complete las variables del entorno. REQUIERE servidor en modo laboratorio (desde backend/: iniciar.cmd lab; perfil test con INCIDESEC_SESION_BEARER_HABILITADO=true). Las solicitudes de login que obtienen token llevan la cabecera X-Incidesec-Token-Mode: body y usan Authorization Bearer. El navegador NO usa esto: usa cookie HttpOnly (carpeta 'Sesion por cookie', informativa). Sin esa cabecera el login no devuelve accessToken. Una coleccion importada antes de 2026-11-09 debe reimportarse (reemplazarla). Ver README.md y docs/pruebas/GUIA_POSTMAN_WINDOWS.md.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -58,6 +58,34 @@
     {
       "key": "accessTokenNuevoAnterior",
       "value": ""
+    },
+    {
+      "key": "codigoTotp",
+      "value": ""
+    },
+    {
+      "key": "codigoRecuperacion",
+      "value": ""
+    },
+    {
+      "key": "factorId",
+      "value": ""
+    },
+    {
+      "key": "desafioId",
+      "value": ""
+    },
+    {
+      "key": "usuarioAdminId",
+      "value": ""
+    },
+    {
+      "key": "totpDisponible",
+      "value": ""
+    },
+    {
+      "key": "xsrfToken",
+      "value": ""
     }
   ],
   "item": [
@@ -72,6 +100,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-Incidesec-Token-Mode",
+                "value": "body"
               }
             ],
             "url": {
@@ -1270,6 +1302,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-Incidesec-Token-Mode",
+                "value": "body"
               }
             ],
             "url": {
@@ -1862,6 +1898,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-Incidesec-Token-Mode",
+                "value": "body"
               }
             ],
             "url": {
@@ -2245,6 +2285,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-Incidesec-Token-Mode",
+                "value": "body"
               }
             ],
             "url": {
@@ -2538,7 +2582,7 @@
       ]
     },
     {
-      "name": "8. Segundo factor (opcional, requiere migracion V35 + MFA habilitado)",
+      "name": "8. Segundo factor (OBSOLETA: citaba V35 e incidesec.mfa.enabled; sustituida por 8f; no usar como referencia)",
       "item": [
         {
           "name": "Verificar con desafio inexistente (401)",
@@ -5820,7 +5864,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 12,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
+              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 15,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5874,7 +5918,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 12,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
+              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 15,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5920,7 +5964,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 12,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
+              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 15,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5973,7 +6017,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 12,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"clave-incorrecta-xyz\"\n}",
+              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 15,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"clave-incorrecta-xyz\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6027,7 +6071,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 12,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false\n}",
+              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 15,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6133,7 +6177,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"SEMANAS\",\n  \"longitudMinima\": 12,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
+              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"SEMANAS\",\n  \"longitudMinima\": 15,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6186,7 +6230,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 12,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 11,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
+              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 15,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 11,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6239,7 +6283,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 12,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": true,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
+              "raw": "{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 15,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": true,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6260,6 +6304,10 @@
             }
           ]
         },
+        {"name":"Rotacion de 3 dias fuera de limites (400 ROTACION_FUERA_DE_LIMITES; minimo DIAS 7)","request":{"method":"PUT","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/seguridad/politica","host":["{{baseUrl}}"],"path":["api","seguridad","politica"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\n  \"rotacionHabilitada\": true,\n  \"rotacionIntervaloValor\": 3,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 15,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('400 ROTACION_FUERA_DE_LIMITES', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().codigo).to.eql('ROTACION_FUERA_DE_LIMITES'); });"]}}]},
+        {"name":"Rotacion de 7 dias sin confirmacion (409 CONFIRMACION_REQUERIDA; rotacion menor de 30 dias)","request":{"method":"PUT","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/seguridad/politica","host":["{{baseUrl}}"],"path":["api","seguridad","politica"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\n  \"rotacionHabilitada\": true,\n  \"rotacionIntervaloValor\": 7,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 15,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('409 CONFIRMACION_REQUERIDA', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().codigo).to.eql('CONFIRMACION_REQUERIDA'); });"]}}]},
+        {"name":"Rotacion de 7 dias con confirmarRotacionCorta=true (200; deja la rotacion activa: restaurar con la solicitud siguiente)","request":{"method":"PUT","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/seguridad/politica","host":["{{baseUrl}}"],"path":["api","seguridad","politica"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\n  \"rotacionHabilitada\": true,\n  \"rotacionIntervaloValor\": 7,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 15,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"confirmarRotacionCorta\": true,\n  \"passwordActual\": \"{{passwordActual}}\"\n}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('200 con confirmacion reforzada', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().personalizada).to.eql(true); });"]}}]},
+        {"name":"Restaurar politica sin rotacion (200; longitud minima 15)","request":{"method":"PUT","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/seguridad/politica","host":["{{baseUrl}}"],"path":["api","seguridad","politica"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\n  \"rotacionHabilitada\": false,\n  \"rotacionIntervaloValor\": 90,\n  \"rotacionIntervaloUnidad\": \"DIAS\",\n  \"longitudMinima\": 15,\n  \"exigirMayusculas\": false,\n  \"exigirMinusculas\": false,\n  \"exigirNumeros\": false,\n  \"exigirSimbolos\": false,\n  \"bloquearReutilizacion\": false,\n  \"historialCantidad\": 3,\n  \"mfaObligatorio\": false,\n  \"totpPermitido\": false,\n  \"correoOtpPermitido\": false,\n  \"passwordActual\": \"{{passwordActual}}\"\n}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('200', () => pm.response.to.have.status(200));"]}}]},
         {
           "name": "Otra organizacion: consulta solo la politica propia (200)",
           "request": {
@@ -6641,6 +6689,46 @@
             }
           ]
         }
+      ]
+    },
+    {
+      "name": "8f. MFA TOTP y codigos de recuperacion (200 solo con totpDisponible=true; codigoTotp: un codigo vigente DISTINTO en cada peticion que lo pide (ventana de 30 s); factorId, desafioId y codigoRecuperacion se rellenan a mano; sin secretos en la coleccion; ver guia)",
+      "item": [
+        {"name":"Consultar estado MFA del usuario (200)","request":{"method":"GET","header":[],"url":{"raw":"{{baseUrl}}/api/auth/mfa/factores","host":["{{baseUrl}}"],"path":["api","auth","mfa","factores"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('200', () => pm.response.to.have.status(200));"]}}]},
+        {"name":"Inscribir TOTP (200; la respuesta trae el secreto: no copiarlo a la coleccion ni a variables)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/auth/mfa/totp/inscribir","host":["{{baseUrl}}"],"path":["api","auth","mfa","totp","inscribir"]},"body":{"mode":"raw","raw":"{\"passwordActual\":\"{{passwordActual}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["if (pm.collectionVariables.get('totpDisponible') !== 'true') { pm.test.skip('requiere totpDisponible=true'); } else {","pm.test('200 con factorId', () => { pm.response.to.have.status(200); pm.collectionVariables.set('factorId', pm.response.json().factorId); });","}"]}}]},
+        {"name":"Confirmar TOTP con codigo del probador (200; devuelve codigos de recuperacion, que no se guardan)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/auth/mfa/totp/confirmar","host":["{{baseUrl}}"],"path":["api","auth","mfa","totp","confirmar"]},"body":{"mode":"raw","raw":"{\"factorId\":\"{{factorId}}\",\"codigo\":\"{{codigoTotp}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["if (pm.collectionVariables.get('totpDisponible') !== 'true') { pm.test.skip('requiere totpDisponible=true'); } else {","pm.test('200 con 10 codigos de recuperacion', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().codigosRecuperacion).to.have.lengthOf(10); });","}"]}}]},
+        {"name":"Regenerar codigos de recuperacion (200; invalida los anteriores)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/auth/mfa/codigos-recuperacion/regenerar","host":["{{baseUrl}}"],"path":["api","auth","mfa","codigos-recuperacion","regenerar"]},"body":{"mode":"raw","raw":"{\"passwordActual\":\"{{passwordActual}}\",\"codigo\":\"{{codigoTotp}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["if (pm.collectionVariables.get('totpDisponible') !== 'true') { pm.test.skip('requiere totpDisponible=true'); } else {","pm.test('200 con 10 codigos (no se guardan)', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().codigosRecuperacion).to.have.lengthOf(10); });","}"]}}]},
+        {"name":"Regenerar con contrasena actual incorrecta (403 REAUTENTICACION_REQUERIDA)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/auth/mfa/codigos-recuperacion/regenerar","host":["{{baseUrl}}"],"path":["api","auth","mfa","codigos-recuperacion","regenerar"]},"body":{"mode":"raw","raw":"{\"passwordActual\":\"clave-incorrecta-xyz\",\"codigo\":\"{{codigoTotp}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["if (pm.collectionVariables.get('totpDisponible') !== 'true') { pm.test.skip('requiere totpDisponible=true'); } else {","pm.test('403 REAUTENTICACION_REQUERIDA', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().codigo).to.eql('REAUTENTICACION_REQUERIDA'); });","}"]}}]},
+        {"name":"Login con segundo factor, paso 1 (devuelve desafioId; sin cabecera de modo)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/auth/login","host":["{{baseUrl}}"],"path":["api","auth","login"]},"body":{"mode":"raw","raw":"{\"dominio\":\"{{dominio}}\",\"correo\":\"{{correo}}\",\"password\":\"{{password}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"noauth"}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["if (pm.collectionVariables.get('totpDisponible') !== 'true') { pm.test.skip('requiere totpDisponible=true'); } else {","pm.test('mfaRequerido con desafioId', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.mfaRequerido).to.eql(true); pm.collectionVariables.set('desafioId', j.desafioId); });","}"]}}]},
+        {"name":"Verificar segundo factor con codigo TOTP (200; usa el desafio del paso 1)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"},{"key":"X-Incidesec-Token-Mode","value":"body"}],"url":{"raw":"{{baseUrl}}/api/auth/mfa/verificar","host":["{{baseUrl}}"],"path":["api","auth","mfa","verificar"]},"body":{"mode":"raw","raw":"{\"desafioId\":\"{{desafioId}}\",\"codigo\":\"{{codigoTotp}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"noauth"}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["if (pm.collectionVariables.get('totpDisponible') !== 'true') { pm.test.skip('requiere totpDisponible=true'); } else {","pm.test('200', () => pm.response.to.have.status(200));","}"]}}]},
+        {"name":"Login con segundo factor, paso 1 (nuevo desafio para la prueba de recuperacion)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/auth/login","host":["{{baseUrl}}"],"path":["api","auth","login"]},"body":{"mode":"raw","raw":"{\"dominio\":\"{{dominio}}\",\"correo\":\"{{correo}}\",\"password\":\"{{password}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"noauth"}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["if (pm.collectionVariables.get('totpDisponible') !== 'true') { pm.test.skip('requiere totpDisponible=true'); } else {","pm.test('mfaRequerido con desafioId', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.mfaRequerido).to.eql(true); pm.collectionVariables.set('desafioId', j.desafioId); });","}"]}}]},
+        {"name":"Verificar segundo factor con codigo de recuperacion (200; el codigo se copia a mano y se consume)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"},{"key":"X-Incidesec-Token-Mode","value":"body"}],"url":{"raw":"{{baseUrl}}/api/auth/mfa/verificar","host":["{{baseUrl}}"],"path":["api","auth","mfa","verificar"]},"body":{"mode":"raw","raw":"{\"desafioId\":\"{{desafioId}}\",\"codigo\":\"{{codigoRecuperacion}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"noauth"}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["if (pm.collectionVariables.get('totpDisponible') !== 'true') { pm.test.skip('requiere totpDisponible=true'); } else {","pm.test('200', () => pm.response.to.have.status(200));","}"]}}]},
+        {"name":"Verificar con codigo incorrecto (401 MFA_INVALIDO)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"},{"key":"X-Incidesec-Token-Mode","value":"body"}],"url":{"raw":"{{baseUrl}}/api/auth/mfa/verificar","host":["{{baseUrl}}"],"path":["api","auth","mfa","verificar"]},"body":{"mode":"raw","raw":"{\"desafioId\":\"{{desafioId}}\",\"codigo\":\"000000\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"noauth"}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["if (pm.collectionVariables.get('totpDisponible') !== 'true') { pm.test.skip('requiere totpDisponible=true'); } else {","pm.test('401 MFA_INVALIDO', () => { pm.response.to.have.status(401); pm.expect(pm.response.json().codigo).to.eql('MFA_INVALIDO'); });","}"]}}]},
+        {"name":"Inscribir TOTP con el metodo no disponible en el despliegue (409 MFA_NO_DISPONIBLE; no aplica si totpDisponible=true)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/auth/mfa/totp/inscribir","host":["{{baseUrl}}"],"path":["api","auth","mfa","totp","inscribir"]},"body":{"mode":"raw","raw":"{\"passwordActual\":\"{{passwordActual}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["if (pm.collectionVariables.get('totpDisponible') === 'true') { pm.test.skip('totpDisponible=true: no aplica'); } else { pm.test('409 MFA_NO_DISPONIBLE', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().codigo).to.eql('MFA_NO_DISPONIBLE'); }); }"]}}]},
+        {"name":"Revocar factor TOTP (204; codigo TOTP distinto de los anteriores)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/auth/mfa/factores/{{factorId}}/revocar","host":["{{baseUrl}}"],"path":["api","auth","mfa","factores","{{factorId}}","revocar"]},"body":{"mode":"raw","raw":"{\"passwordActual\":\"{{passwordActual}}\",\"codigo\":\"{{codigoTotp}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["if (pm.collectionVariables.get('totpDisponible') !== 'true') { pm.test.skip('requiere totpDisponible=true'); } else {","pm.test('204', () => pm.response.to.have.status(204));","}"]}}]}
+      ]
+    },
+    {
+      "name": "8g. Exigir cambio de contrasena y restablecer MFA (requiere USUARIOS_EDITAR y SEGURIDAD_CONFIGURAR en el ADMIN; usuarioAdminId = otro administrador de la misma organizacion, a mano)",
+      "item": [
+        {"name":"Exigir cambio de contrasena a usuario de prueba (204; revoca sus sesiones)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/admin/usuarios/{{usuarioNuevoId}}/exigir-cambio-password","host":["{{baseUrl}}"],"path":["api","admin","usuarios","{{usuarioNuevoId}}","exigir-cambio-password"]},"body":{"mode":"raw","raw":"{\"passwordActual\":\"{{passwordActual}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('204', () => pm.response.to.have.status(204));"]}}]},
+        {"name":"Exigir cambio sin USUARIOS_EDITAR ni SEGURIDAD_CONFIGURAR (403)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/admin/usuarios/{{usuarioNuevoId}}/exigir-cambio-password","host":["{{baseUrl}}"],"path":["api","admin","usuarios","{{usuarioNuevoId}}","exigir-cambio-password"]},"body":{"mode":"raw","raw":"{\"passwordActual\":\"{{passwordActual}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessTokenSinPermisos}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('403', () => pm.response.to.have.status(403));"]}}]},
+        {"name":"Exigir cambio a un administrador (403 ELEVACION_NO_PERMITIDA; requiere usuarioAdminId)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/admin/usuarios/{{usuarioAdminId}}/exigir-cambio-password","host":["{{baseUrl}}"],"path":["api","admin","usuarios","{{usuarioAdminId}}","exigir-cambio-password"]},"body":{"mode":"raw","raw":"{\"passwordActual\":\"{{passwordActual}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('403 ELEVACION_NO_PERMITIDA', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().codigo).to.eql('ELEVACION_NO_PERMITIDA'); });"]}}]},
+        {"name":"Exigir cambio a la propia cuenta (409 AUTO_OPERACION)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/admin/usuarios/{{miUsuarioId}}/exigir-cambio-password","host":["{{baseUrl}}"],"path":["api","admin","usuarios","{{miUsuarioId}}","exigir-cambio-password"]},"body":{"mode":"raw","raw":"{\"passwordActual\":\"{{passwordActual}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('409 AUTO_OPERACION', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().codigo).to.eql('AUTO_OPERACION'); });"]}}]},
+        {"name":"Exigir cambio a usuario de otra organizacion (404)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/admin/usuarios/{{usuarioIdB}}/exigir-cambio-password","host":["{{baseUrl}}"],"path":["api","admin","usuarios","{{usuarioIdB}}","exigir-cambio-password"]},"body":{"mode":"raw","raw":"{\"passwordActual\":\"{{passwordActual}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('404', () => pm.response.to.have.status(404));"]}}]},
+        {"name":"Exigir cambio con contrasena actual incorrecta (403 REAUTENTICACION_REQUERIDA)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/admin/usuarios/{{usuarioNuevoId}}/exigir-cambio-password","host":["{{baseUrl}}"],"path":["api","admin","usuarios","{{usuarioNuevoId}}","exigir-cambio-password"]},"body":{"mode":"raw","raw":"{\"passwordActual\":\"clave-incorrecta-xyz\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('403 REAUTENTICACION_REQUERIDA', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().codigo).to.eql('REAUTENTICACION_REQUERIDA'); });"]}}]},
+        {"name":"Restablecer segundo factor de usuario de prueba (204; revoca factores, codigos y sesiones)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/admin/usuarios/{{usuarioNuevoId}}/restablecer-mfa","host":["{{baseUrl}}"],"path":["api","admin","usuarios","{{usuarioNuevoId}}","restablecer-mfa"]},"body":{"mode":"raw","raw":"{\"passwordActual\":\"{{passwordActual}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('204', () => pm.response.to.have.status(204));"]}}]},
+        {"name":"Restablecer segundo factor de la propia cuenta (409 AUTO_OPERACION)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/admin/usuarios/{{miUsuarioId}}/restablecer-mfa","host":["{{baseUrl}}"],"path":["api","admin","usuarios","{{miUsuarioId}}","restablecer-mfa"]},"body":{"mode":"raw","raw":"{\"passwordActual\":\"{{passwordActual}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('409 AUTO_OPERACION', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().codigo).to.eql('AUTO_OPERACION'); });"]}}]},
+        {"name":"Restablecer segundo factor sin permisos (403)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/admin/usuarios/{{usuarioNuevoId}}/restablecer-mfa","host":["{{baseUrl}}"],"path":["api","admin","usuarios","{{usuarioNuevoId}}","restablecer-mfa"]},"body":{"mode":"raw","raw":"{\"passwordActual\":\"{{passwordActual}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessTokenSinPermisos}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('403', () => pm.response.to.have.status(403));"]}}]}
+      ]
+    },
+    {
+      "name": "Sesion por cookie (informativa: el navegador usa cookie HttpOnly; Postman solo la comprueba; Origin permitido: http://localhost:5173)",
+      "item": [
+        {"name":"Login sin cabecera de modo: 200 sin accessToken y con cookie de sesion","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"},{"key":"Origin","value":"http://localhost:5173"}],"url":{"raw":"{{baseUrl}}/api/auth/login","host":["{{baseUrl}}"],"path":["api","auth","login"]},"body":{"mode":"raw","raw":"{\"dominio\":\"{{dominio}}\",\"correo\":\"{{correo}}\",\"password\":\"{{password}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"noauth"}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('200 sin accessToken', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().accessToken).to.not.be.ok; });","pm.test('Set-Cookie presente (POR VERIFICAR en Postman)', () => pm.expect(pm.response.headers.get('Set-Cookie')).to.be.ok);","if (pm.cookies.get('XSRF-TOKEN')) { pm.collectionVariables.set('xsrfToken', pm.cookies.get('XSRF-TOKEN')); }"]}}]},
+        {"name":"Perfil con la cookie y sin Authorization (POR VERIFICAR: Postman puede no reenviar la cookie Secure sobre http)","request":{"method":"GET","header":[],"url":{"raw":"{{baseUrl}}/api/auth/me","host":["{{baseUrl}}"],"path":["api","auth","me"]},"auth":{"type":"noauth"}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('200 o 401 segun el reenvio de cookies de Postman (informativa)', () => pm.expect([200, 401]).to.include(pm.response.code));"]}}]},
+        {"name":"Logout con la cookie y X-XSRF-TOKEN (204)","request":{"method":"POST","header":[{"key":"Origin","value":"http://localhost:5173"},{"key":"X-XSRF-TOKEN","value":"{{xsrfToken}}"}],"url":{"raw":"{{baseUrl}}/api/auth/logout","host":["{{baseUrl}}"],"path":["api","auth","logout"]},"auth":{"type":"noauth"}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('204', () => pm.response.to.have.status(204));"]}}]},
+        {"name":"Perfil tras el logout con la cookie (401)","request":{"method":"GET","header":[],"url":{"raw":"{{baseUrl}}/api/auth/me","host":["{{baseUrl}}"],"path":["api","auth","me"]},"auth":{"type":"noauth"}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('401', () => pm.response.to.have.status(401));"]}}]}
       ]
     },
     {

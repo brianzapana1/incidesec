@@ -153,7 +153,7 @@ La rotación se activa y se desactiva con `rotacion_habilitada`. Al activarla se
 
 ## 5. Entidad 39: `codigos_recuperacion_mfa`
 
-**Descripción.** Guarda los códigos de recuperación de un factor de segundo paso, para que una persona pueda entrar si pierde el acceso a su factor. Cada código se guarda como hash (un hash por código) y es de un solo uso: al usarlo se fija `usado_at`. Un código puede revocarse con `revocado_at`. Cada código pertenece a un factor concreto. La lógica que genera y consume estos códigos todavía no existe (ver la nota de estado).
+**Descripción.** Guarda los códigos de recuperación de un factor de segundo paso, para que una persona pueda entrar si pierde el acceso a su factor. Cada código se guarda como hash (un hash por código) y es de un solo uso: al usarlo se fija `usado_at`. Un código puede revocarse con `revocado_at`. Cada código pertenece a un factor concreto. La lógica que genera y consume estos códigos existe desde 2026-11-09 y está probada automáticamente (ver la nota de estado).
 
 **Relaciones principales.**
 - Pertenece a un factor (entidad 37), con la terna `(organizacion_id, usuario_id, factor_id)`.
@@ -181,9 +181,9 @@ La rotación se activa y se desactiva con `rotacion_habilitada`. Al activarla se
 
 ## Nota de estado (fuera del texto de las entidades)
 
-Esta nota no forma parte de la descripción del modelo. Recoge la situación de implementación a 2026-11-09.
+Esta nota no forma parte de la descripción del modelo. Recoge la situación de implementación a 2026-11-09 (actualizada tras el bloque MFA y sesiones).
 
 - **Aplicación en bases de datos.** Las cinco tablas y las dos columnas de `usuarios` están creadas en `Incidesec_test`, la base de pruebas y laboratorio. **No están en `incidesec_dev`**, que sigue con el esquema de 34 tablas. El SQL de referencia `docs/IncideSec_Esquema_Completo_34_Tablas.sql` no se ha modificado.
-- **Implementación.** `politicas_autenticacion` (entidad 35), `historial_contrasenas` (entidad 36) y las dos columnas de `usuarios` tienen código funcional y pruebas automáticas. **`factores_mfa` (37), `desafios_verificacion` (38) y `codigos_recuperacion_mfa` (39) no tienen código funcional**: el segundo factor está en estado DISEÑADO y apagado por defecto. El código JDBC existente para `desafios_verificacion` no coincide con la forma de la tabla 38 (usa una columna que la tabla no tiene y no informa la finalidad obligatoria); debe corregirse antes de activar el segundo factor.
-- **Validación.** Las pruebas son automáticas y se ejecutaron sobre `Incidesec_test`. No hay validación con navegador ni con usuarios.
+- **Implementación.** `politicas_autenticacion` (entidad 35), `historial_contrasenas` (entidad 36) y las dos columnas de `usuarios` tienen código funcional y pruebas automáticas. **`factores_mfa` (37), `desafios_verificacion` (38) y `codigos_recuperacion_mfa` (39) tienen ahora código funcional y pruebas automáticas** (2026-11-09: TOTP, correo OTP y códigos de recuperación). Su segundo factor está apagado por defecto. El código JDBC de `desafios_verificacion` ya se corrigió para la forma de la tabla 38 (`finalidad` y `max_reenvios`; sin `enviado_at`).
+- **Validación.** Las pruebas son automáticas y se ejecutaron sobre `Incidesec_test`. No hay validación con navegador ni con usuarios. Detalle: `docs/pruebas/2026-11-09/INFORME_CIERRE_BLOQUE_MFA_SESIONES.md`.
 - **Número de identificación.** Las entidades 35 a 39 se numeran según la posición que ocupan en el modelo integrado (34 tablas previas más las cinco nuevas, en el orden de este texto).

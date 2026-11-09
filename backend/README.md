@@ -1,6 +1,6 @@
 # IncideSec — Backend (módulo de seguridad)
 
-API REST en **Java 21 + Spring Boot 4.1.2** con Spring Security, JWT y PostgreSQL. Este módulo cubre: **autenticación, autorización por permisos, sesiones revocables, usuarios, roles, auditoría y aislamiento entre organizaciones (multiempresa)**.
+API REST en **Java 21 + Spring Boot 4.1.2** con Spring Security, sesiones opacas en cookie HttpOnly (sin JWT desde 2026-11-09) y PostgreSQL. Este módulo cubre: **autenticación, autorización por permisos, sesiones revocables, usuarios, roles, auditoría y aislamiento entre organizaciones (multiempresa)**.
 
 > Lea primero la sección *Estado* para saber qué está probado y qué falta.
 
@@ -21,18 +21,18 @@ API REST en **Java 21 + Spring Boot 4.1.2** con Spring Security, JWT y PostgreSQ
 | `INCIDESEC_TEST_DB_URL` | `jdbc:postgresql://localhost:5432/Incidesec_test` | para pruebas y laboratorio |
 | `INCIDESEC_TEST_DB_USER`, `INCIDESEC_TEST_DB_PASSWORD` | usuario/clave de PostgreSQL | idem |
 | `INCIDESEC_DB_URL`, `INCIDESEC_DB_USER`, `INCIDESEC_DB_PASSWORD` | base de desarrollo (arranque normal sin perfil `test`) | solo desarrollo |
-| `INCIDESEC_JWT_SECRET` | clave JWT: Base64 de ≥ 32 bytes aleatorios | sí, para arrancar |
-| `INCIDESEC_JWT_SECRET_ANTERIOR` | clave anterior, solo durante una rotación (solo verifica) | no |
-| `INCIDESEC_CORS_ORIGINS` | orígenes permitidos, p. ej. `http://localhost:5173` | no |
+| `INCIDESEC_JWT_SECRET`, `INCIDESEC_JWT_SECRET_ANTERIOR` | **Retiradas** (2026-11-09): la sesión es opaca y no necesita clave de firma. No definirlas | no |
+| `INCIDESEC_CORS_ORIGINS` | orígenes permitidos (Origin/Referer exactos y CORS con credenciales), p. ej. `http://localhost:5173` | no |
+| `INCIDESEC_SESION_COOKIE_SECURE`, `INCIDESEC_SESION_COOKIE_NOMBRE`, `INCIDESEC_SESION_MODO_LOCAL`, `INCIDESEC_SESION_BEARER_HABILITADO` | cookie de sesión (`__Host-incidesec_sid` por defecto) y modo laboratorio Bearer (solo perfil `test`). Detalle en `../docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` §2.1 | no (valores seguros por defecto) |
 | `INCIDESEC_LOGO_DIR` | directorio **absoluto y privado** para logotipos de organización (fuera del repositorio y de cualquier carpeta pública). Vacío = la subida responde 503 `ALMACENAMIENTO_NO_CONFIGURADO`; una ruta relativa impide arrancar | no para arrancar; sí para subir logotipos |
 | `INCIDESEC_EVIDENCIAS_DIR` | directorio **absoluto y privado**, distinto de `INCIDESEC_LOGO_DIR`, para evidencias de incidentes (mismas reglas: fuera del repositorio y de carpetas públicas). Los lanzadores `scripts\iniciar.*` definen ambas por defecto en `%LOCALAPPDATA%\IncideSec\almacen\{logos,evidencias}` | no para arrancar; sí para el módulo de evidencias |
 | `INCIDESEC_MFA_SECRET`, `INCIDESEC_MFA_TOTP_KEY`, `SPRING_MAIL_*` (+ `incidesec.seguridad.mfa.totp-disponible` / `correo-disponible`) | segundo factor TOTP / correo (solo si la bandera del metodo esta activa) | no (apagado) |
 | `INCIDESEC_BOOTSTRAP_*` | crear organización + administrador inicial (ver §5) | solo la primera vez |
 
-Generar una clave JWT segura en PowerShell:
+Ya no se genera ninguna clave JWT. Para la clave TOTP (32 bytes en Base64) puede usarse en PowerShell:
 ```powershell
 $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
-$env:INCIDESEC_JWT_SECRET = [Convert]::ToBase64String($b)     # solo esta sesión
+$env:INCIDESEC_MFA_TOTP_KEY = [Convert]::ToBase64String($b)  # solo esta sesión; nunca en un archivo
 ```
 
 ## 4. Compilar y probar
@@ -44,7 +44,7 @@ mvn -B -ntp verify -Pintegracion          # pruebas de integración contra Incid
 Los informes quedan en `target/surefire-reports/` (unitarias) y `target/failsafe-reports/` (integración). Antes de cualquier prueba de integración, `GuardiaBdPruebas` comprueba `SELECT current_database()` y **aborta** si la base no es exactamente `Incidesec_test`.
 
 ## 5. Arrancar el servidor para probar con Postman (laboratorio)
-Atajo diario (guarda la contraseña de PostgreSQL y la clave JWT cifradas con DPAPI; ver `../docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`):
+Atajo diario (guarda la contraseña de PostgreSQL cifrada con DPAPI; ver `../docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`):
 ```powershell
 cd backend
 .\scripts\iniciar.cmd dev      # mvn spring-boot:run contra incidesec_dev (no escribir datos de prueba)
@@ -77,12 +77,16 @@ Todas bajo `/api`. Con `Authorization: Bearer <accessToken>` salvo las públicas
 
 | Método y ruta | Permiso | Qué hace |
 |---|---|---|
-| `POST /auth/login` | pública | Login por `dominio` **o** `organizacionId` (exactamente uno). Devuelve JWT (o pide MFA) |
+| `POST /auth/login` | pública (Origin permitido; exento en modo laboratorio) | Login por `dominio` **o** `organizacionId` (exactamente uno). Crea la sesión en cookie HttpOnly. Solo con la cabecera `X-Incidesec-Token-Mode: body` (laboratorio) devuelve `accessToken`. Con MFA pendiente: `mfaRequerido`, `desafioId`, `metodoMfa` y ninguna cookie |
+| `POST /auth/password` | autenticado | Cambio voluntario o obligatorio de la contraseña (204); revoca las demás sesiones |
 | `GET /auth/me` | autenticado | Perfil, roles y permisos |
 | `POST /auth/logout` | autenticado | Revoca la sesión |
-| `POST /auth/mfa/verificar`, `/auth/mfa/reenviar` | pública, **solo con MFA habilitado** | Segundo factor |
+| `POST /auth/mfa/verificar`, `POST /auth/mfa/reenviar` | pública | Segundo factor (código de 6 dígitos o de recuperación) |
+| `GET /auth/mfa/factores`, `POST /auth/mfa/totp/inscribir`, `POST /auth/mfa/totp/confirmar`, `POST /auth/mfa/correo/inscribir`, `POST /auth/mfa/correo/confirmar`, `POST /auth/mfa/codigos-recuperacion/regenerar`, `POST /auth/mfa/factores/{id}/revocar` | autenticado; inscribir, regenerar y revocar exigen contraseña y segundo factor | Gestión del segundo factor. Responde 409 `MFA_NO_DISPONIBLE` si el método está apagado en el despliegue |
+| `GET /seguridad/politica`, `PUT /seguridad/politica` | `SEGURIDAD_LEER` / `SEGURIDAD_CONFIGURAR` (PUT exige `passwordActual`) | Política de contraseñas y MFA de la organización (longitud mínima 15; rotación con límites; 409 `CONFIRMACION_REQUERIDA` bajo 30 días) |
 | `GET/POST /admin/usuarios` | `USUARIOS_LEER` / `USUARIOS_CREAR` | Listar / crear usuarios |
 | `PATCH /admin/usuarios/{id}/estado` | `USUARIOS_EDITAR` | Activar/desactivar (revoca sesiones) |
+| `POST /admin/usuarios/{id}/exigir-cambio-password`, `POST /admin/usuarios/{id}/restablecer-mfa` | `USUARIOS_EDITAR` **y** `SEGURIDAD_CONFIGURAR`; reautenticación (`passwordActual`) | Exigir cambio de contraseña (204; revoca sesiones) y restablecer el segundo factor de otra cuenta (204). No fijan ni revelan contraseñas; no aplican a uno mismo (409 `AUTO_OPERACION`) ni a administradores (403 `ELEVACION_NO_PERMITIDA`) |
 | `PUT /admin/usuarios/{id}/roles` | `ROLES_ASIGNAR` | Reemplazar roles del usuario |
 | `GET /admin/roles`, `GET /admin/roles/{id}` | `ROLES_LEER` | Roles con sus permisos |
 | `POST /admin/roles`, `PUT /admin/roles/{id}`, `PUT /admin/roles/{id}/permisos` | `ROLES_GESTIONAR` | Crear, renombrar, fijar permisos |
@@ -101,19 +105,19 @@ Todas bajo `/api`. Con `Authorization: Bearer <accessToken>` salvo las públicas
 | `GET /incidentes/{id}/evidencias/{eid}/archivo` | `EVIDENCIAS_LEER` | Descarga como adjunto `application/octet-stream` con `X-Evidencia-Sha256`; verifica SHA-256 y tamaño; cada descarga queda auditada |
 | `PATCH /incidentes/{id}/evidencias/{eid}/estado` | `EVIDENCIAS_GESTIONAR` | Cambiar `VIGENTE`, `RETENIDA` o `ARCHIVADA`; fecha de retención solo con `RETENIDA` y futura |
 
-Los endpoints de incidentes (`/incidentes`, permisos `INCIDENTES_*`) se documentan en `../docs/arquitectura/GUIA_COMPLETA_MODULO_INCIDENTES.md` §7. Los de evidencias, en `../docs/arquitectura/GUIA_COMPLETA_MODULO_EVIDENCIAS.md` §7. Los permisos `RIESGOS_*` y `EVIDENCIAS_*` solo llegan a la BD con el bootstrap o con el script O02 (no ejecutado).
+Los endpoints de incidentes (`/incidentes`, permisos `INCIDENTES_*`) se documentan en `../docs/arquitectura/GUIA_COMPLETA_MODULO_INCIDENTES.md` §7. Los de evidencias, en `../docs/arquitectura/GUIA_COMPLETA_MODULO_EVIDENCIAS.md` §7. Los permisos `RIESGOS_*` y `EVIDENCIAS_*` solo llegan a la BD con el bootstrap o con el script O02 (ejecutado el 2026-11-09 solo para los ADMIN de A y B). `SEGURIDAD_LEER` y `SEGURIDAD_CONFIGURAR` llegan con O03 (ejecutado el mismo día en esas dos organizaciones).
 
 Errores: JSON `{codigo, mensaje, timestamp, correlacion}`. `401` no autenticado, `403` sin permiso, `404` recurso inexistente **o de otra organización**, `409` conflicto, `429` demasiados intentos (cabecera `Retry-After`).
 
 ## 7. Segundo factor por correo (MFA)
-**Implementado en código y probado con un repositorio en memoria y un SMTP local; NO validado contra PostgreSQL**: la tabla `desafios_verificacion` existe en `Incidesec_test` desde la migración `sql/V36__autenticacion_politicas_mfa.sql` (aplicada 2026-11-09), pero `JdbcDesafioRepositorio` no es compatible con ella (columna `enviado_at`; `finalidad` obligatoria) y debe corregirse antes de activar el MFA (ver `sql/README.md`; V35 es obsoleta). Mientras tanto está **apagado** (`incidesec.mfa.enabled=false`) y el login funciona sin él.
+**Implementado (2026-11-09): TOTP, correo (OTP) y códigos de recuperación. Probado automáticamente (`MfaFuncionalIT` 18, `TotpTest`, `MfaCriptoTest`, `SmtpMfaMailerTest` con GreenMail) contra `Incidesec_test`; NO validado manualmente.** `JdbcDesafioRepositorio` ya es compatible con V36 (`sql/V36__autenticacion_politicas_mfa.sql`, aplicada en `Incidesec_test`; V35 es obsoleta). Los métodos están **apagados** (`incidesec.seguridad.mfa.totp-disponible=false`, `correo-disponible=false`); el login funciona sin ellos. El correo está bloqueado para producción (SMTP real y STARTTLS pendientes). `mfaObligatorio` no está activado. Detalle: `../docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md` §J y `../docs/pruebas/2026-11-09/INFORME_CIERRE_BLOQUE_MFA_SESIONES.md`.
 
 ## 8. Estructura (`src/main/java/com/incidesec/backend/seguridad`)
 | Paquete | Responsabilidad |
 |---|---|
-| `config` | Propiedades, JWT (con rotación), Spring Security, CORS |
+| `config` | Propiedades, Spring Security, CORS y BCrypt |
 | `entidad`, `repositorio` | Entidades JPA y repositorios (sin FK compuestas mapeadas: las impone PostgreSQL) |
-| `seguridad` | Convierte el JWT en autenticación **verificando la sesión en BD en cada petición** |
+| `seguridad` | Convierte la cookie de sesión (o el token de laboratorio) en autenticación, con CSRF y Origin (`SesionCookieFilter`, `SesionAutenticador`, `ProteccionCsrf`), **verificando la sesión en BD en cada petición** |
 | `servicio` | Login, sesiones, auditoría, usuarios, roles, limitador de intentos, bootstrap |
 | `mfa` | Desafíos, envío SMTP, verificación del código |
 | `web`, `web/dto` | Controladores REST, DTO y manejo uniforme de errores |
@@ -122,7 +126,7 @@ Otros paquetes de `src/main/java/com/incidesec/backend/`: `incidentes` (registro
 
 ## 9. Seguridad: lo esencial
 - Contraseñas con BCrypt (coste 12 en producción; el perfil `test` lo baja a 4 y **no arranca** fuera de `Incidesec_test`).
-- JWT HS256 firmado por Spring Security; solo se guarda el **hash** del token. Una sesión se revoca al instante (logout, desactivar usuario).
+- Sesión opaca (sin JWT): token aleatorio de 32 bytes en cookie HttpOnly; en BD solo su **hash SHA-256**. Una sesión se revoca al instante (logout, desactivar usuario, cambio de contraseña).
 - Sesión: vida absoluta 8 h e **inactividad de 30 min** (ventana deslizante).
 - La organización sale siempre de la sesión, nunca del cliente. Un recurso de otra organización responde `404`.
 - Política de privilegios: solo un ADMIN asigna ADMIN; nadie concede permisos que no posee; la organización siempre conserva un administrador activo.
@@ -130,4 +134,4 @@ Otros paquetes de `src/main/java/com/incidesec/backend/`: `incidentes` (registro
 - Auditoría append-only en PostgreSQL (trigger); consulta paginada con permiso propio.
 
 ## 10. Estado y limitaciones
-Resultados reales y clasificación completa: [`../docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`](../docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md). Limitaciones principales: el limitador de intentos es de una sola instancia; el MFA espera la migración; la colección Postman no se ha ejecutado en Postman y **no contiene todavía la carpeta de evidencias**. Evidencias (2026-11-09): sin procedencia u origen en el esquema, sin cuota ni paginación, archivo completo en memoria (10 MB), sin prueba HTTP real ni en navegador; detalle en `../docs/arquitectura/GUIA_COMPLETA_MODULO_EVIDENCIAS.md` §14. Arranque (2026-11-09): el JAR ejecutable se valida antes de arrancar y `probar-arranque.ps1` verifica el arranque real (ARRANQUE VERIFICADO); el arranque de `dev` no se ha probado (§5.1). Riesgos (RF-07 y RF-08, guía [`../docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md`](../docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md)): implementados y probados de forma automatizada; los umbrales del nivel no están aprobados y la carpeta `8d` no se ha ejecutado.
+Resultados reales y clasificación completa: [`../docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`](../docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md). Limitaciones principales: el limitador de intentos es de una sola instancia; el MFA está implementado y probado automáticamente, apagado y sin validación manual; la colección Postman (166 peticiones, 2026-11-09) no se ha ejecutado en Postman y una colección importada antes debe reimportarse. Bloque MFA y sesiones (2026-11-09): `../docs/pruebas/2026-11-09/INFORME_CIERRE_BLOQUE_MFA_SESIONES.md`. Evidencias (2026-11-09): sin procedencia u origen en el esquema, sin cuota ni paginación, archivo completo en memoria (10 MB), sin prueba HTTP real ni en navegador; detalle en `../docs/arquitectura/GUIA_COMPLETA_MODULO_EVIDENCIAS.md` §14. Arranque (2026-11-09): el JAR ejecutable se valida antes de arrancar y `probar-arranque.ps1` verifica el arranque real (ARRANQUE VERIFICADO); el arranque de `dev` no se ha probado (§5.1). Riesgos (RF-07 y RF-08, guía [`../docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md`](../docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md)): implementados y probados de forma automatizada; los umbrales del nivel no están aprobados y la carpeta `8d` no se ha ejecutado.

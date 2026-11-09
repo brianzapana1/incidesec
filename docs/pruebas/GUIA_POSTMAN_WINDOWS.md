@@ -24,7 +24,8 @@ Detalle del arranque, dónde se guardan los secretos y qué hace cada paso: `doc
 | `INCIDESEC_TEST_DB_URL` | `jdbc:postgresql://localhost:5432/Incidesec_test` (respete mayúsculas) | sí |
 | `INCIDESEC_TEST_DB_USER` | su usuario de PostgreSQL | sí |
 | `INCIDESEC_TEST_DB_PASSWORD` | su contraseña de PostgreSQL | sí |
-| `INCIDESEC_JWT_SECRET` | Base64 de ≥ 32 bytes aleatorios (el script la genera si falta) | sí |
+| `INCIDESEC_JWT_SECRET` | **Retirada** (2026-11-09): ya no se usa ni se genera. La sesión es opaca en cookie o en el modo de laboratorio | no |
+| `INCIDESEC_MFA_TOTP_KEY` | Solo si se prueba TOTP (Base64 de 32 bytes). Solo en la sesión; nunca en archivos | no (solo para la prueba de §4.8) |
 | `LAB_ADMIN_A_PASSWORD`, `LAB_ADMIN_B_PASSWORD`, `LAB_SINPERMISOS_PASSWORD` | contraseñas de laboratorio ≥ 12 caracteres (si no existen, el script las pide de forma oculta) | solo con `-Bootstrap` |
 
 ```powershell
@@ -35,9 +36,9 @@ $env:INCIDESEC_TEST_DB_USER = "<su usuario>"
 $p = Read-Host "Password de PostgreSQL" -AsSecureString          # no se muestra
 $env:INCIDESEC_TEST_DB_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($p))
 
-# Clave JWT segura (solo para esta sesión; al cambiarla los tokens anteriores dejan de valer)
+# (Ya no hay clave JWT. Para TOTP: INCIDESEC_MFA_TOTP_KEY, solo en esta sesión)
 $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
-$env:INCIDESEC_JWT_SECRET = [Convert]::ToBase64String($b)
+$env:INCIDESEC_MFA_TOTP_KEY = [Convert]::ToBase64String($b)
 ```
 
 No escriba contraseñas en archivos ni en capturas. No defina `INCIDESEC_DB_*` (la base de desarrollo) en esta ventana.
@@ -108,7 +109,7 @@ Nota: el perfil `test` solo selecciona las variables `INCIDESEC_TEST_DB_*` y usa
 | `passwordB` | *(la de LAB_ADMIN_B_PASSWORD)* |
 | `correoSinPermisos` | `sinpermisos@lab-a.example` |
 | `passwordSinPermisos` | *(la de LAB_SINPERMISOS_PASSWORD)* |
-| `mfaHabilitado` | `false` (déjelo así: el MFA no está operativo. La tabla de V36 existe en `Incidesec_test`, pero `JdbcDesafioRepositorio` es incompatible con ella; ver `ESTADO_ACTUAL.md` §7) |
+| `mfaHabilitado` | `false` (déjelo así: el MFA no está operativo. `JdbcDesafioRepositorio` ya es compatible con V36 (2026-11-09); el MFA sigue apagado en la configuración versionada (`totp-disponible=false`, `correo-disponible=false`); ver `ESTADO_ACTUAL.md` §7) |
 
 Las variables `password*` están marcadas como *secret*. No exporte el entorno con valores.
 
@@ -122,7 +123,7 @@ Las variables `password*` están marcadas como *secret*. No exporte el entorno c
 
 Ejecute la colección en orden (*Run collection*) o petición por petición.
 
-La colección tiene **117 peticiones en 14 carpetas** (con la carpeta `Evidencias` de 7 peticiones, §4.6), todas con `pm.test` (las carpetas 1 a 9 son las de seguridad, con 54 peticiones; `8b` y `8c` son de incidentes, con 27; `8d` es de riesgos, con 18; `Organizacion` es de configuración y logotipo, con 11, ver §4.5). El recuento de 110 es el de las peticiones añadidas al JSON; la validación del JSON **POR VERIFICAR** con `JSON.parse` antes de importar:
+La colección tiene **166 peticiones en 18 carpetas** (2026-11-09; incluye `Evidencias` §4.6, `8e` §4.7, `8f` y `8g` §4.8 y «Sesión por cookie» §4.9), todas con `pm.test` (las carpetas 1 a 9 son las de seguridad, con 54 peticiones; `8b` y `8c` son de incidentes, con 27; `8d` es de riesgos, con 18; `Organizacion` es de configuración y logotipo, con 11, ver §4.5). El recuento de 110 es el de las peticiones añadidas al JSON; la validación del JSON **POR VERIFICAR** con `JSON.parse` antes de importar:
 
 | Carpeta | Qué comprueba | Esperado |
 |---|---|---|
@@ -133,7 +134,7 @@ La colección tiene **117 peticiones en 14 carpetas** (con la carpeta `Evidencia
 | 5. Aislamiento | A no ve usuarios ni eventos de B; A (y B) no modifican ni leen recursos ajenos | 200 sin datos ajenos; **404** |
 | 6. Permisos por recurso | usuario sin permisos: usuarios, crear rol, auditoría | 403 `ACCESO_DENEGADO` |
 | 7. Fuerza bruta | sexto intento fallido | 429 + `Retry-After` |
-| 8. Segundo factor | solo con `mfaHabilitado=true` en el entorno; si no, `pm.test.skip`. La carpeta cita la migración V35, **obsoleta** (la vigente es V36) | 401 `MFA_INVALIDO` / 400 |
+| 8. Segundo factor (OBSOLETA) | Sustituida por `8f` (§4.8); se conserva con `mfaHabilitado`. No usarla como referencia | 401 `MFA_INVALIDO` / 400 |
 | 9. Logout | logout y reuso del token | 204; luego 401 |
 | 8b. Incidentes - flujo principal (17) | alta, listados, detalle, edición, cambios de estado válidos e inválidos, responsable, acciones, tipo reservado, cierre con y sin motivo, edición de cerrado | 201/200; 400 `VALIDACION_FALLIDA`, `FILTRO_INVALIDO`, `ESTADO_INVALIDO`, `SOLICITUD_INVALIDA`, `TIPO_RESERVADO`; 409 `TRANSICION_INVALIDA`, `INCIDENTE_CERRADO` |
 | 8c. Incidentes - permisos y aislamiento (10) | 403 sin permiso; organización B no ve ni modifica incidentes de A | 403 `ACCESO_DENEGADO`; 200 sin datos ajenos; **404** `NO_ENCONTRADO` |
@@ -179,7 +180,7 @@ Recorrido mínimo a mano (login → perfil → permisos → logout), sin correr 
 
 | Paso | Petición | Esperado |
 |---|---|---|
-| 1 | `POST {{baseUrl}}/api/auth/login` con dominio, correo y clave del admin A | 200, `accessToken`, `tokenType: Bearer`, `expiresIn: 28800` |
+| 1 | `POST {{baseUrl}}/api/auth/login` con dominio, correo y clave del admin A, y cabecera `X-Incidesec-Token-Mode: body` (modo laboratorio) | 200, `accessToken`, `tokenType: Bearer`, `expiresIn: 28800`; sin la cabecera no hay `accessToken` (la sesión viaja en cookie HttpOnly) |
 | 2 | `GET {{baseUrl}}/api/auth/me` con `Authorization: Bearer <token>` | 200, roles `ADMIN`, 7 permisos antes del re-bootstrap, 13 tras el bootstrap con incidentes o 15 tras el bootstrap con incidentes y riesgos (cifras de hitos anteriores); el catálogo actual tiene 18 permisos (incluidos `ORGANIZACION_CONFIGURAR` y `EVIDENCIAS_*`, D75), así que un ADMIN recién creado por el bootstrap actual debería tener 18 (POR VERIFICAR con una ejecución), sin hash ni token |
 | 3 | `GET {{baseUrl}}/api/admin/usuarios` con el token del admin | 200 |
 | 4 | El mismo `GET` con el token del usuario sin permisos | 403 `ACCESO_DENEGADO` |
@@ -234,7 +235,7 @@ Estado: **no ejecutada** (2026-11-09). Registro de resultados en §5.1.
 
 ### 4.6 Evidencias de incidentes (carpeta `Evidencias` incluida; no ejecutada en Postman)
 
-La colección del repositorio (137 peticiones desde el 2026-11-09) incluye la carpeta `Evidencias` (antes de `9. Logout`) con estas peticiones, más dos negativas (403 sin permiso y 404 entre organizaciones), todas con `{{baseUrl}}` y `{{accessToken}}` (ADMIN con `EVIDENCIAS_GESTIONAR` y `EVIDENCIAS_LEER`):
+La colección del repositorio (166 peticiones desde el 2026-11-09) incluye la carpeta `Evidencias` (antes de `9. Logout`) con estas peticiones, más dos negativas (403 sin permiso y 404 entre organizaciones), todas con `{{baseUrl}}` y `{{accessToken}}` (ADMIN con `EVIDENCIAS_GESTIONAR` y `EVIDENCIAS_LEER`):
 
 | # | Petición (prevista) | Resultado esperado |
 |---|---|---|
@@ -250,9 +251,9 @@ La colección del repositorio (137 peticiones desde el 2026-11-09) incluye la ca
 
 **Estado:** **no ejecutada**. Pendiente: añadir la carpeta, validar el JSON, reimportar la colección completa (Postman no se sincroniza solo) y registrar el resultado en §5.1. Detalle del módulo: `docs/arquitectura/GUIA_COMPLETA_MODULO_EVIDENCIAS.md` §12.
 
-### 4.7 Política de autenticación y cambio de contraseña (carpeta `8e`, 20 peticiones; no ejecutada)
+### 4.7 Política de autenticación y cambio de contraseña (carpeta `8e`, 24 peticiones; no ejecutada)
 
-Carpeta añadida el 2026-11-09 (Hito A). Total de la colección: **137 peticiones en 15 carpetas**. Una colección importada antes de este cambio **no contiene `8e` ni `Organizacion`**: reimpórtela (Postman no se sincroniza solo).
+Carpeta añadida el 2026-11-09 (Hito A) y ampliada en el bloque MFA: longitud mínima **15** en los cuerpos y cuatro peticiones de rotación (400 `ROTACION_FUERA_DE_LIMITES` con 3 días; 409 `CONFIRMACION_REQUERIDA` con 7 días sin confirmación; 200 con `confirmarRotacionCorta=true`; restauración sin rotación). La rotación de 7 días deja la política activa hasta la restauración. Total de la colección: **166 peticiones en 18 carpetas**. Una colección importada antes **no contiene `8e`, `Organizacion`, `8f`, `8g` ni «Sesión por cookie»**: reimpórtela, reemplazando la anterior (Postman no se sincroniza solo).
 
 **Variables** (colección; todas vacías; no escriba contraseñas en el repositorio ni en el entorno exportado):
 
@@ -268,7 +269,7 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 
 **Precondiciones**
 - El ADMIN tiene `SEGURIDAD_LEER` y `SEGURIDAD_CONFIGURAR`. Hoy no los tiene: el SQL `backend/sql/organizacion/O03_conceder_seguridad_admin_laboratorio_PROPUESTO.sql` está **propuesto y no ejecutado**. Sin él, `GET /api/seguridad/politica` responde 403 y casi toda la carpeta falla.
-- `INCIDESEC_JWT_SECRET` y el servidor `lab` en marcha (`.\scripts\iniciar.cmd lab`, sin `-Bootstrap`).
+- Servidor `lab` en marcha (perfil test; modo Bearer de laboratorio) (`.\scripts\iniciar.cmd lab`, sin `-Bootstrap`).
 - Orden: después de `2.` (usuario de prueba) y antes de `9. Logout`.
 
 | Grupo | Peticiones | Resultado esperado |
@@ -282,6 +283,28 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - Pendiente: verificar por ejecución toda la carpeta `8e` (orden, tokens y resultados esperados).
 
 **Estado:** **no ejecutada** (2026-11-09). Antes de ejecutarla hay que corregir las variables y decidir el orden. Registro de resultados en §5.1.
+
+### 4.8 MFA y recuperación (carpeta `8f`, 12 peticiones) y exigir cambio o restablecer MFA (carpeta `8g`, 9 peticiones); no ejecutadas
+
+- **Precondiciones:** servidor `lab`; ADMIN con `SEGURIDAD_LEER`, `SEGURIDAD_CONFIGURAR` y `USUARIOS_EDITAR` (O03 y bootstrap); `passwordActual` = contraseña del ADMIN (a mano); `usuarioNuevoId` de la carpeta `2`; `usuarioAdminId` = **otro administrador de la misma organización** (a mano; sin él, el 403 `ELEVACION_NO_PERMITIDA` no se puede ejecutar).
+- **Por defecto** (configuración versionada: `totp-disponible=false`): la inscripción responde 409 `MFA_NO_DISPONIBLE` y los 200 de `8f` se omiten (`pm.test.skip`).
+- **Para probar los 200:** poner `totpDisponible=true` en la colección solo en esa ejecución y definir `INCIDESEC_MFA_SECRET` e `INCIDESEC_MFA_TOTP_KEY` en la sesión. **No activar `mfaObligatorio`.** Al terminar, volver a `totpDisponible` vacío y revocar el factor de prueba (último paso de `8f`).
+- **Códigos (a mano):**
+  - `codigoTotp`: un código vigente de la app del probador, **distinto** en cada petición que lo pide (ventana de 30 s; un código ya usado se rechaza).
+  - `codigoRecuperacion`: uno de los 10 códigos que muestra la confirmación o la regeneración; se consume al usarse.
+  - `factorId` y `desafioId`: los rellenan los scripts de «Inscribir TOTP» y «Login con segundo factor, paso 1».
+  - La colección no guarda secretos ni códigos.
+- **Orden de `8f`:** consultar; inscribir; confirmar (200, 10 códigos que no se guardan); regenerar (200); regenerar con contraseña incorrecta (403 `REAUTENTICACION_REQUERIDA`); login paso 1; verificar con TOTP (200); login paso 1 de nuevo; verificar con recuperación (200); verificar con código `000000` (401 `MFA_INVALIDO`); inscribir sin método disponible (409 `MFA_NO_DISPONIBLE`); revocar (204).
+- **`8g`:** exigir cambio y restablecer MFA sobre `usuarioNuevoId` (204; revoca sus sesiones, así que su siguiente petición da 401); sin permisos con `accessTokenSinPermisos` (403); a un administrador con `usuarioAdminId` (403 `ELEVACION_NO_PERMITIDA`); a la propia cuenta (409 `AUTO_OPERACION`); a otra organización con `usuarioIdB` (404); con contraseña incorrecta (403 `REAUTENTICACION_REQUERIDA`).
+- Los valores de `codigoTotp`, `codigoRecuperacion` y `passwordActual` son sensibles: no exporte el entorno con valores.
+
+### 4.9 Sesión por cookie (carpeta «Sesión por cookie», 4 peticiones; informativa)
+
+- El navegador usa la cookie HttpOnly `__Host-incidesec_sid` (en modo local, `incidesec_sid`) y la cabecera `X-XSRF-TOKEN`. Postman no es el cliente de referencia de esta parte.
+- **Login sin cabecera de modo:** 200 y **sin** `accessToken`; debe llegar `Set-Cookie` (comprobación en la prueba, POR VERIFICAR en Postman). Requiere `Origin: http://localhost:5173`: sin Origin permitido responde 403 `ORIGEN_NO_PERMITIDO`.
+- **Perfil con la cookie sin `Authorization`:** Postman puede no reenviar una cookie `Secure` sobre HTTP local (POR VERIFICAR). La prueba acepta 200 o 401 y lo deja registrado.
+- **Logout** con `X-XSRF-TOKEN` (204) y **perfil posterior** (401).
+- El valor de `xsrfToken` queda en una variable de colección: es sensible y no debe exportarse.
 
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 
@@ -312,8 +335,9 @@ Mientras no se registren resultados, el módulo de incidentes sigue en **PROBADO
 | _pendiente_ | | 8d | 18 | | | |
 | _pendiente_ | | organizacion | 11 | | | |
 | _pendiente_ | | evidencias (no añadida a la colección) | 5 | | | |
-| _pendiente_ | | 8e (política y cambio de contraseña) | 20 | | | |
-| _pendiente_ | | colección completa | 137 (con Organizacion, Evidencias y 8e) | | | |
+| _pendiente_ | | 8e (política, cambio de contraseña y rotación) | 24 | | | |
+| _pendiente_ | | 8f (MFA), 8g (exigir cambio y restablecer MFA) y sesión por cookie | 25 | | | |
+| _pendiente_ | | colección completa | 166 (con Organizacion, Evidencias, 8e, 8f, 8g y sesión por cookie) | | | |
 
 Cobertura de permisos en la colección: `8b` usa el ADMIN con `INCIDENTES_LEER/CREAR/EDITAR/CAMBIAR_ESTADO/ASIGNAR/SEGUIMIENTO`; `8c` prueba 403 sin permisos (usuario sin rol), 404 entre organizaciones A/B y 404 de id inexistente. Los JSON de ejemplo se contrastaron el 2026-11-08 con los DTO de `IncidenteDtos` (campos `titulo`, `descripcion`, `estado`, `detalle`, `responsableId`, `tipo`).
 
@@ -324,14 +348,15 @@ Cobertura de permisos en la colección: `8b` usa el ADMIN con `INCIDENTES_LEER/C
 | `INCIDESEC_TEST_DB_URL no apunta exactamente a Incidesec_test` | mayúsculas o nombre de BD distintos |
 | `FATAL: database "…" does not exist` | el nombre debe ser exactamente `Incidesec_test` |
 | `Bootstrap abortado: la base efectiva es …` | la URL apunta a otra base; nada se escribió |
-| 401 en todo tras reiniciar | cambió `INCIDESEC_JWT_SECRET`: vuelva a hacer login |
+| 401 en todo | token caducado (8 h o 30 min de inactividad), revocado, o login sin cabecera `X-Incidesec-Token-Mode: body` (no hay `accessToken`): vuelva a hacer login en modo laboratorio |
 | 429 en el login | límite de intentos (15 min); reinicie el servidor |
 | `El puerto 8080 ya está en uso` | use `-Puerto 8081` y cambie `baseUrl` |
-| El servidor no arranca y el log dice que falta `INCIDESEC_JWT_SECRET` o que es degenerada | defina una clave Base64 de ≥ 32 bytes aleatorios (el script la genera si la variable no existe) |
+| El servidor no arranca con un mensaje sobre `INCIDESEC_SESION_*` o `INCIDESEC_MFA_*` | revise la combinación de variables en `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` §2.1 (por ejemplo, con `secure=true` el nombre de cookie debe empezar por `__Host-`) |
+| 403 `ORIGEN_NO_PERMITIDO` en el login sin cabecera de modo | falta `Origin: http://localhost:5173` en la petición; en modo laboratorio con `X-Incidesec-Token-Mode: body` no se exige Origin |
 | `Test-Path Env:...` devuelve `True` pero falla la conexión | `True` solo indica que la variable existe; revise usuario/contraseña, que PostgreSQL esté activo en el puerto 5432 y que la base sea `Incidesec_test` |
 | 400 `VALIDACION_FALLIDA` en el login | envíe `dominio` **o** `organizacionId`, no ambos ni ninguno |
-| Carpeta 8 omitida (`skip`) | normal: el MFA está apagado. La tabla de V36 existe en `Incidesec_test`, pero el MFA no es operativo |
-| 403 en `8e` con `SEGURIDAD_*` | el ADMIN no tiene `SEGURIDAD_LEER` o `SEGURIDAD_CONFIGURAR`: O03 (propuesto, no ejecutado) |
+| Carpeta 8 omitida (`skip`) | normal: la carpeta 8 es obsoleta y depende de `mfaHabilitado`. Los 200 de `8f` requieren `totpDisponible=true` |
+| 403 en `8e` con `SEGURIDAD_*` | el ADMIN no tiene `SEGURIDAD_LEER` o `SEGURIDAD_CONFIGURAR`: O03 ejecutado el 2026-11-09 solo para el ADMIN de A y B; otra organización necesita un procedimiento equivalente aprobado |
 | 401 en `8e` al cambiar la contraseña | el token `accessTokenNuevo` del usuario de prueba está revocado: volver a iniciar sesión con ese usuario |
 | 409 `MODELO_NO_CONFIGURADO` en `8d` | no hay modelo vigente de 25 celdas en la organización A (carga por SQL aprobado pendiente) |
 | 403 en `8b`, `8c` u `8d` | el ADMIN no tiene `INCIDENTES_*` o `RIESGOS_*`: repetir el bootstrap con autorización explícita |

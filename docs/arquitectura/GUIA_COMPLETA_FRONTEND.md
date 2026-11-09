@@ -14,10 +14,10 @@ Leyenda: **DISEÑADO** (está previsto en documentos), **IMPLEMENTADO** (existe 
 
 **Qué incluye (IMPLEMENTADO):**
 - Inicio de sesión con dominio de la organización, correo y contraseña; mostrar u ocultar contraseña; estados de carga y errores traducidos.
-- Segundo factor (MFA) solo como flujo preparado: aparece únicamente si el login responde `mfaRequerido=true`.
+- Segundo factor (TOTP, correo y recuperación): aparece únicamente si el login responde `mfaRequerido=true`. La gestión de factores está en `features/mfa` (2026-11-09; probada con `fetch` simulado, no validada en navegador).
 - Diseño propio con tokens de color, modo claro y oscuro; cabecera con organización y usuario; selector de tema y de idioma en un menú accesible (`MenuSelector`).
 - Idioma español e inglés sin recargar la página.
-- Detalle de incidente: panel de evidencias (lista real, alta con `EVIDENCIAS_GESTIONAR`, descarga con Bearer y verificación local de SHA-256, cambio de estado de conservación). Sin navegador probado (`GUIA_COMPLETA_MODULO_EVIDENCIAS.md`).
+- Detalle de incidente: panel de evidencias (lista real, alta con `EVIDENCIAS_GESTIONAR`, descarga con la cookie de sesión y verificación local de SHA-256, cambio de estado de conservación). Sin navegador probado (`GUIA_COMPLETA_MODULO_EVIDENCIAS.md`).
 - Menú lateral según permisos: barra lateral colapsable en escritorio (preferencia `incidesec.sidebar`, decisión D56) y cajón móvil como diálogo modal; páginas 403, 404 y de error.
 - Incidentes: listado con filtro de estado y paginación en la URL, registro, detalle, cambio de estado e historial con registro de acciones.
 - Administración (RF-02 y consulta de auditoría de RNF-04): usuarios (listado con búsqueda y filtro de estado en el cliente, alta, activar o desactivar con confirmación, roles), roles y permisos (alta, renombrar, permisos) y consulta de auditoría con filtros, sobre el `/api/admin` existente.
@@ -165,7 +165,7 @@ Todas las rutas son relativas a `frontend/`. Hay **65 archivos en `src/`** (`.ts
 | `src/app/guards.tsx` | `RequireAuth`, `RequirePermission` | Sin perfil → `/login` con `state.desde`; sin permiso → `ForbiddenPage` | `RequireAuth()`, `RequirePermission({permiso, children})` | `useAuth`, `ForbiddenPage` | `routes.tsx` | — |
 | `src/app/queryClient.ts` | `crearQueryClient` | Caché: `staleTime` 15 s, sin reenfoque, reintento de 1 vez solo para red o 5xx | `crearQueryClient()` | `ApiError`, `@tanstack/react-query` | `providers.tsx`, `test/helpers.tsx` | — |
 | `src/app/layouts/AppLayout.tsx` | `AppLayout` (por defecto), `Enlace` (interno) | Cabecera, barra de escritorio colapsable (16 rem o 4,5 rem, solo iconos; `incidesec.sidebar`), cajón móvil como diálogo modal (Escape cierra; el foco va al botón de cerrar; sin trampa de foco con Tab), salto al contenido, cierre de sesión | `AppLayout()`, `salir()`, `menu(compacto)`, `alternar()`, `leerContraida()`, `Enlace({item, compacto, alElegir})` | `useAuth`, `NAVEGACION`, `LanguageSwitcher`, `ThemeSwitcher`, `Marca`, `Button`, `NavLink` | `routes.tsx` | Llama `cerrarSesion` (POST logout) |
-| `src/shared/api/http.ts` | `ApiError`, `NetworkError`, `sesionToken`, `registrarAlVencerSesion`, `peticion` | Único cliente HTTP (Fetch). Añade Bearer, parsea JSON, traduce errores, limpia sesión ante 401 | `peticion<T>(ruta, op)`, `sesionToken.poner/hay`, `registrarAlVencerSesion(fn)` | `fetch`, `import.meta.env.VITE_API_URL` | `authApi`, `incidentsApi`, `AuthProvider`, `errores.ts` | Todas las llamadas HTTP de la app |
+| `src/shared/api/http.ts` | `ApiError`, `NetworkError`, `registrarAlVencerSesion`, `peticion` | Único cliente HTTP (Fetch). `credentials: 'include'`; `X-XSRF-TOKEN` en métodos no seguros; parsea JSON, traduce errores, avisa de sesión vencida ante 401 | `peticion<T>(ruta, op)`, `registrarAlVencerSesion(fn)` | `fetch`, `import.meta.env.VITE_API_URL` | `authApi`, `incidentsApi`, `AuthProvider`, `errores.ts` | Todas las llamadas HTTP de la app |
 | `src/shared/lib/errores.ts` | `mensajeDeError` | Convierte cualquier error en texto traducido más referencia de correlación; 429 usa `Retry-After` | `mensajeDeError(e, t)` | `ApiError`, `NetworkError` | `LoginForm`, `MfaStep`, páginas de incidentes | — |
 | `src/shared/lib/format.ts` | `fechaHora` | Fecha y hora con `Intl` según el idioma activo | `fechaHora(iso)` | `i18n` | Páginas de incidentes | — |
 | `src/shared/theme/themeContext.ts` | `ThemeContext`, `useTheme`, `CLAVE_TEMA`, `normalizarTema` | Contrato del tema: `preferencia` (`light` o `dark`), `setPreferencia`; clave `incidesec.theme`; `normalizarTema` resuelve `system`/`sistema` una vez y cualquier valor desconocido a claro | `useTheme()`, `normalizarTema(v)` | React, `matchMedia` (solo al normalizar) | `ThemeProvider`, `ThemeSwitcher` | — |
@@ -189,14 +189,14 @@ Todas las rutas son relativas a `frontend/`. Hay **65 archivos en `src/`** (`.ts
 | `src/features/admin/pages/AuditPage.tsx` | `AuditPage` | Eventos paginados (20 por página) con filtros de acción, entidad y fechas; el actor se muestra truncado | — | `useAuditoria`, `fechaHora` | `routes.tsx` | GET auditoría |
 | `src/features/admin/admin.test.tsx` | Pruebas | 28 casos (contando los de `it.each`): acceso 403, menú, usuarios, roles, auditoría, errores traducidos | — | `test/helpers.tsx` | Vitest | fetch simulado |
 | `src/features/evidencias/api/evidenciasApi.ts`, `hooks/useEvidencias.ts`, `types.ts` | Datos | Cliente de evidencias (`/api/incidentes/{id}/evidencias`), hooks de lectura, alta y estado, tipos | `evidenciasApi.listar/subir/descargar/cambiarEstado` | `shared/api/http.ts` (`blob`, `FormData`), React Query | `EvidenciasPanel` | — | Sin HTTP real | Ver `GUIA_COMPLETA_MODULO_EVIDENCIAS.md` §5 |
-| `src/features/evidencias/components/EvidenciasPanel.tsx` | `EvidenciasPanel` | Lista, alta, descarga con Bearer y verificación local de SHA-256 (`crypto.subtle`), cambio de estado con fecha de retención; oculta el alta sin `EVIDENCIAS_GESTIONAR` o con incidente cerrado | `EvidenciasPanel({incidenteId, cerrado})` | `useEvidencias`, `evidenciasApi`, permisos de sesión | `IncidentDetailPage.tsx` | — | Pantalla | — |
+| `src/features/evidencias/components/EvidenciasPanel.tsx` | `EvidenciasPanel` | Lista, alta, descarga con la cookie de sesión y verificación local de SHA-256 (`crypto.subtle`), cambio de estado con fecha de retención; oculta el alta sin `EVIDENCIAS_GESTIONAR` o con incidente cerrado | `EvidenciasPanel({incidenteId, cerrado})` | `useEvidencias`, `evidenciasApi`, permisos de sesión | `IncidentDetailPage.tsx` | — | Pantalla | — |
 | `src/features/evidencias/evidencias.test.tsx` | Pruebas | 17 casos (11 `it` y 6 de `it.each`): permisos, lista, alta, validación en cliente, incidente cerrado, descarga e integridad, estado, idioma | — | `test/helpers.tsx` | Vitest | fetch simulado |
 | `src/shared/components/Logo.tsx` | `Logo`, `Marca` | Logotipo SVG y marca con nombre de la aplicación; `Marca({reducida})` deja solo el escudo y el nombre queda en `sr-only` | `Logo({className})`, `Marca({reducida})` | `i18n` (en `Marca`) | `LoginPage`, `AppLayout`, `LifecyclePanel` | — |
 | `src/features/auth/types.ts` | `LoginRequest`, `LoginResponse`, `Perfil` | Contratos de los DTO de autenticación | — | — | `authApi`, `AuthProvider`, `test/helpers.tsx` | — |
 | `src/features/auth/api/authApi.ts` | `authApi` | Llamadas de autenticación | `login`, `perfil`, `logout`, `verificarMfa`, `reenviarMfa` | `peticion` | `AuthProvider`, `MfaStep` | POST login (público), GET me, POST logout, POST mfa/verificar y mfa/reenviar |
 | `src/features/auth/schemas/loginSchema.ts` | `loginSchema`, `mfaSchema` | Validación de login (dominio, correo, contraseña) y de código MFA de 6 dígitos. Mensajes = claves i18n | `loginSchema.parse` (vía resolver) | `zod` | `LoginForm`, `MfaStep` | — |
 | `src/features/auth/state/authContext.ts` | `AuthContext`, `useAuth` | Contrato del estado de sesión | `useAuth()` (lanza si no hay proveedor) | React | Casi todos los componentes con sesión | — |
-| `src/features/auth/state/AuthProvider.tsx` | `AuthProvider` | Perfil, sesión vencida, inicio, MFA, cierre y permisos. Al cerrar o vencer, borra token, perfil y caché | `iniciarSesion`, `completarMfa`, `cerrarSesion`, `tienePermiso`, `abrirSesion`, `limpiar` | `authApi`, `sesionToken`, `registrarAlVencerSesion`, `useQueryClient` | `providers.tsx` | GET me tras el login; POST logout |
+| `src/features/auth/state/AuthProvider.tsx` | `AuthProvider` | Perfil, sesión vencida, inicio, MFA, cierre y permisos. Restaura la sesión con `/api/auth/me` al cargar. Al cerrar o vencer, borra perfil y caché | `iniciarSesion`, `completarMfa`, `cerrarSesion`, `tienePermiso`, `abrirSesion`, `limpiar` | `authApi`, `registrarAlVencerSesion`, `useQueryClient` | `providers.tsx` | GET me tras el login; POST logout |
 | `src/features/auth/pages/LoginPage.tsx` | `LoginPage` (por defecto) | Página de login; calcula el destino seguro y muestra el paso MFA si corresponde | `destino` (validación de ruta interna), `entrar()` | `LifecyclePanel`, `LoginForm`, `MfaStep`, `useAuth` | `routes.tsx` | — |
 | `src/features/auth/components/LoginForm.tsx` | `LoginForm` | Formulario de login con mostrar u ocultar contraseña y errores traducidos | `enviar` (`handleSubmit`), `msg()` | React Hook Form, `zodResolver`, `loginSchema`, `useAuth`, `mensajeDeError`, `Field`, `Button`, `Alert` | `LoginPage` | POST login vía `iniciarSesion` |
 | `src/features/auth/components/MfaStep.tsx` | `MfaStep` | Paso de segundo factor: código de 6 dígitos, reenviar, volver | `enviar`, `reenviar` | React Hook Form, `mfaSchema`, `authApi.reenviarMfa`, `useAuth` | `LoginPage` | POST mfa/verificar (vía `completarMfa`) y POST mfa/reenviar (directo, ver §21) |
@@ -229,10 +229,10 @@ Todas las rutas son relativas a `frontend/`. Hay **65 archivos en `src/`** (`.ts
 | `src/styles/index.css` | Estilos globales | Tailwind, fuentes locales, variante `dark`, `@theme inline`, foco visible, movimiento reducido, animación de la traza del login | — | `tailwindcss`, `@fontsource-variable/*`, `tokens.css` | `main.tsx` | — |
 | `src/shared/lib/errores.test.ts` | Pruebas | 5 pruebas: mensajes por código, 429, 5xx, red y transiciones espejo | — | `errores.ts`, `estados.ts` | Vitest | — |
 | `src/shared/prefs.test.tsx` | Pruebas | 11 pruebas: idioma sin recarga, persistencia mínima, almacenamiento bloqueado, tema claro y oscuro, menú de idioma accesible, sin opción Sistema, valor histórico `system` | — | `test/helpers.tsx`, `test/setup.ts` | Vitest | — |
-| `src/test/setup.ts` | Preparación de pruebas | `jest-dom`, limpieza, idioma es por defecto, simulación de `matchMedia` (`ponerEsquemaSistema`) | `beforeEach`, `afterEach` | `i18n`, `sesionToken` | Vitest (`setupFiles`) | — |
+| `src/test/setup.ts` | Preparación de pruebas | `jest-dom`, limpieza, idioma es por defecto, simulación de `matchMedia` (`ponerEsquemaSistema`) | `beforeEach`, `afterEach` | `i18n` | Vitest (`setupFiles`) | — |
 | `src/test/helpers.tsx` | Auxiliares de pruebas | Respuestas, perfil de ejemplo, sustitución de `fetch` y montaje de la aplicación | `respuesta`, `perfilDe`, `simularApi`, `montar`, `LOGIN_OK` | `Providers`, `rutas` | Pruebas | — |
 
-**Total de pruebas (frontend):** 87 en 6 archivos según el agente principal (hito de 2026-11-09) (ver §18; el recuento estático por archivo está pendiente de verificar).
+**Total de pruebas (frontend):** 249 en 14 archivos (bloque MFA y sesiones, 2026-11-09; cifra comunicada por el agente principal y verificada por Claude; ver §18).
 
 ---
 
@@ -251,8 +251,8 @@ Verificado contra los controladores: `seguridad/web/AuthController.java`, `segur
 | `POST /api/auth/login` | Público (`permitAll`) | `authApi.login` vía `AuthProvider.iniciarSesion` | 200 `LoginResponse`; 401 `CREDENCIALES_INVALIDAS`; 429 `DEMASIADOS_INTENTOS` con `Retry-After`; 400 `VALIDACION_FALLIDA` |
 | `GET /api/auth/me` | Cualquier sesión válida | `authApi.perfil` tras el login | 200 `PerfilResponse`; 401 `NO_AUTENTICADO` |
 | `POST /api/auth/logout` | Sesión válida | `authApi.logout` | 204 (la UI limpia igual aunque falle) |
-| `POST /api/auth/mfa/verificar` | Público; **solo existe con MFA activo** | `authApi.verificarMfa` vía `completarMfa` | 200 `LoginResponse`; 401 `MFA_INVALIDO`; 429 |
-| `POST /api/auth/mfa/reenviar` | Público; **solo con MFA activo** | `authApi.reenviarMfa` | 202 sin cuerpo; 503 `MFA_ENVIO_FALLIDO` |
+| `POST /api/auth/mfa/verificar` | Público; funciona si el método MFA está activo en el despliegue (apagado por defecto) | `authApi.verificarMfa` vía `completarMfa` | 200 `LoginResponse`; 401 `MFA_INVALIDO`; 429 |
+| `POST /api/auth/mfa/reenviar` | Público; con el método MFA activo en el despliegue | `authApi.reenviarMfa` | 202 sin cuerpo; 503 `MFA_ENVIO_FALLIDO` |
 | `GET /api/incidentes?estado&pagina&tamano` | `INCIDENTES_LEER` | `incidentsApi.listar` (tamaño 20) | 200 `PaginaResponse`; 400 `FILTRO_INVALIDO` |
 | `POST /api/incidentes` | `INCIDENTES_CREAR` | `incidentsApi.crear` | 201 `IncidenteResponse` |
 | `GET /api/incidentes/{id}` | `INCIDENTES_LEER` | `incidentsApi.obtener` | 200; 404 `NO_ENCONTRADO` |
@@ -307,7 +307,7 @@ Notas:
 | Tipo de estado | Dónde vive | Ejemplos |
 |---|---|---|
 | Sesión (perfil, sesión vencida) | `AuthProvider` (React state) | `perfil`, `sesionVencida` |
-| Token Bearer | Módulo `shared/api/http.ts` (variable en memoria) | `sesionToken` |
+| Sesión | Cookie `__Host-incidesec_sid` HttpOnly (la gestiona el navegador; JavaScript no la lee) y cookie `XSRF-TOKEN` legible, reenviada como `X-XSRF-TOKEN` (desde 2026-11-09, sustituye al token Bearer en memoria) | `shared/api/http.ts`, `AuthProvider` |
 | Permisos efectivos | `AuthProvider` (perfil con `permisos`, releído de `/api/auth/me`) | Se relee tras mutaciones de administración, tras un 403 (límite 5 s), al volver a la pestaña (más de 30 s) y cada 120 s; lo no autorizado se descarta de la caché por módulo (D82–D83) |
 | Datos del servidor | Caché de TanStack Query | listas, detalle, acciones |
 | Preferencias | `localStorage` (solo preferencias de interfaz) | `incidesec.lang`, `incidesec.theme`, `incidesec.sidebar` (D56; la regla de `CLAUDE.md` admite preferencias no sensibles de interfaz desde `b5e6436`, D65). No se guarda nada de la organización: su idioma y tema son predeterminados de sesión (D60) |
@@ -315,7 +315,7 @@ Notas:
 | Estado de interfaz local | `useState` del componente | `verClave`, `abierto` del menú, `desafio` de login |
 | Filtro y página de incidentes | Parámetros de la URL (`useSearchParams`) | `?estado=NUEVO&pagina=1` |
 
-Al cerrar sesión o al recibir 401, `AuthProvider.limpiar()` pone el token a `null`, el perfil a `null` y ejecuta `queryClient.clear()`: no queda ningún dato privado en la caché.
+Al cerrar sesión o al recibir 401, `AuthProvider` limpia el perfil y ejecuta `queryClient.clear()`: no queda ningún dato privado en la caché. No hay token que limpiar: la cookie la borra el servidor en el logout.
 
 ---
 
@@ -323,27 +323,34 @@ Al cerrar sesión o al recibir 401, `AuthProvider.limpiar()` pone el token a `nu
 
 Función `peticion<T>(ruta, opciones)`:
 1. Construye la URL con `BASE + ruta` (`BASE` = `VITE_API_URL`, vacío por defecto) y `window.location.origin`; añade `query` sin valores vacíos.
-2. Añade `Accept: application/json`, `Content-Type` solo si hay cuerpo y `Authorization: Bearer <token>` salvo que la petición sea `publica` (login y MFA).
+2. Añade `Accept: application/json`, `Content-Type` solo si hay cuerpo, y `credentials: 'include'` (la cookie de sesión viaja sola). En métodos no seguros (POST, PUT, PATCH, DELETE) añade `X-XSRF-TOKEN` leído de la cookie `XSRF-TOKEN` en cada petición (no se cachea: el servidor lo rota tras login y cambio de contraseña). No añade `Authorization`.
 3. Llama a `fetch`. Si falla la red lanza `NetworkError`; si la petición es un `AbortError`, lo deja pasar.
 4. Si la respuesta es correcta, lee el texto y parsea JSON solo si hay contenido (204 y 202 no tienen cuerpo).
 5. Si hay error, lee `codigo`, `mensaje` y `correlacion` del cuerpo JSON (si no es JSON, deja `ERROR_INTERNO`), lee `Retry-After` y lanza `ApiError`.
-6. Ante **401 en una petición autenticada** (no pública y con token): borra el token y llama al callback registrado por `AuthProvider` (`registrarAlVencerSesion`).
+6. Ante **401 en una petición autenticada** (no pública): llama al callback registrado por `AuthProvider` (`registrarAlVencerSesion`). Las peticiones públicas (login y MFA) no interpretan el 401 como sesión vencida.
 
 El texto del servidor (`mensaje`) se conserva en `ApiError` pero **no se muestra**: la interfaz muestra solo el texto traducido por código (§15).
 
 ---
 
-## 11. JWT y sesiones en memoria
+## 11. Sesión por cookie HttpOnly, CSRF y restauración (2026-11-09; sustituye al token en memoria de D42)
 
-Hechos del backend: el API solo admite `Authorization: Bearer` (`SecurityConfig`: `STATELESS`, CSRF deshabilitado, sin cookies). No hay cookies `HttpOnly` ni *refresh tokens*.
+Hechos del backend (D99, D100): la sesión es un token opaco en la cookie `__Host-incidesec_sid` (HttpOnly, Secure, SameSite=Strict). El JWT y la cabecera `Authorization` del navegador **ya no existen**. El backend emite la cookie `XSRF-TOKEN` (legible) y exige `X-XSRF-TOKEN` en cada método no seguro (403 `CSRF_INVALIDO`). El origen debe estar permitido (403 `ORIGEN_NO_PERMITIDO`).
 
-Decisiones del frontend (D42, ver `docs/estado/DECISIONES_TECNICAS.md`):
-- El token vive **solo en memoria** del módulo `shared/api/http.ts`. No se guarda en `localStorage`, `sessionStorage`, URL ni cookies. Las pruebas comprueban que el token y la contraseña no aparecen en ninguno de los almacenamientos (`auth.test.tsx`, "no guarda token ni contrasena").
-- **Limitación conocida:** al recargar la página se pierde la sesión y hay que volver a iniciarla. Es el coste de no persistir el token.
-- No hay aviso previo de expiración. El backend fija un techo de 8 h y una inactividad de 30 min (`SesionService`, D8); la interfaz se entera en la siguiente petición con 401 y muestra "Su sesión venció o fue cerrada".
-- Logout: primero `POST /api/auth/logout`; después, limpieza local **siempre** (aunque la llamada falle).
+Qué hace el frontend:
+- **Sin token en JavaScript.** Ni `localStorage`, ni `sessionStorage`, ni memoria. Las pruebas de `auth.test.tsx`, `sesion.test.tsx` y `seguridad.test.tsx` deberían comprobarlo (POR VERIFICAR qué aserta cada una; el texto anterior de `auth.test.tsx` se refería al token en memoria).
+- **Login y MFA:** tras una respuesta correcta, el servidor ya fijó las cookies; `AuthProvider` carga `/api/auth/me` y solo entonces considera abierta la sesión. Con MFA pendiente, `LoginResponse` trae `mfaRequerido`, `desafioId` y `metodoMfa`; la pantalla pasa al paso de segundo factor (`features/auth/components/MfaStep.tsx`).
+- **Restauración al recargar:** `AuthProvider` llama a `GET /api/auth/me` al cargar. Si hay cookie válida, la sesión se restaura; un 401 significa que no hay sesión, **sin aviso de sesión vencida**.
+- **CSRF:** `http.ts` relee `XSRF-TOKEN` de `document.cookie` en cada petición no segura (no lo cachea: el servidor lo rota tras login, cambio de contraseña y operaciones MFA sensibles).
+- **Logout:** `POST /api/auth/logout` (el servidor revoca la sesión y borra las cookies). Después, limpieza local **siempre**, aunque la llamada falle.
+- **Expiración:** el backend fija un techo absoluto de 8 h (`ttl-minutos`=480) y 30 min de inactividad. La interfaz se entera en la siguiente petición con 401 y muestra «Su sesión venció o fue cerrada».
 
-Lectura del código (no probada): si el 401 llega en `GET /api/auth/me` justo después del login, `peticion` dispara también el aviso de sesión vencida y el error del formulario. Ver §21.
+Límites:
+- La restauración y el comportamiento de cookies en navegador real **no están validados manualmente** (solo jsdom con `fetch` simulado).
+- Las pruebas de seguridad de cookies y CSRF están en el backend (`SesionCookieIT`, `ProteccionCsrfTest`); el frontend solo consume el contrato.
+- Modo laboratorio: el navegador no usa Bearer. Postman sí, con `X-Incidesec-Token-Mode: body` (ver `GUIA_POSTMAN_WINDOWS.md` §4.9).
+
+Decisiones: D99 (sesión en cookie), D100 (CSRF propio). D42 queda superada.
 
 ---
 
@@ -409,7 +416,7 @@ Otros manejos: `ErrorPage` para fallos de render; en listados, error con botón 
 
 ## 16. Seguridad del frontend
 
-- **Token:** solo en memoria (§11). Ninguna contraseña se guarda; el formulario se vacía al cerrar sesión.
+- **Sesión:** cookie HttpOnly y token CSRF (§11). No se guarda token ni contraseña en el navegador; el formulario se vacía al cerrar sesión.
 - **Destino tras el login:** solo rutas internas (`/...`). Se rechazan `//`, `\`, URLs externas y `/login` (prueba parametrizada con 5 casos).
 - **Identificador en la URL:** `incidentsApi` codifica el id con `encodeURIComponent`; un valor como `../../admin` no cambia la ruta de la petición (prueba "codifica el id").
 - **Aislamiento:** la organización sale siempre de la sesión del backend (`GET /api/auth/me`); el frontend no envía `organizacionId` (solo aparece en el tipo `Perfil` y en el auxiliar de pruebas). Un recurso de otra organización llega como 404 y se muestra como "No se pudo cargar".
@@ -432,17 +439,17 @@ Otros manejos: `ErrorPage` para fallos de render; en listados, error con botón 
 4. **Zod** (`schemas/loginSchema.ts`) valida dominio, correo y contraseña. Si falla, muestra claves de error traducidas y no llama a la red.
 5. **`enviar`** llama a `iniciarSesion({dominio, correo, password})` de `AuthProvider` (`state/AuthProvider.tsx`), con datos recortados.
 6. **`authApi.login`** (`api/authApi.ts`) llama a `peticion('/api/auth/login', { metodo: 'POST', publica: true })`.
-7. **`peticion`** (`shared/api/http.ts`) envía `POST /api/auth/login` **sin** cabecera Bearer. El proxy de Vite lo reenvía a `localhost:8080`.
+7. **`peticion`** (`shared/api/http.ts`) envía `POST /api/auth/login` con `credentials: 'include'` y sin cabecera `Authorization`. El proxy de Vite lo reenvía a `localhost:8080`.
 8. **Spring Boot:** `AuthController.login` valida `LoginRequest` (`Dtos.java`: dominio o `organizacionId`, correo, contraseña) y llama a `AuthService.login(req, ip)`. `SecurityConfig` ya permite `POST /api/auth/login` sin token.
 9. **AuthService** reserva cupos en `LimitadorLogin` (IP+organización, cuenta+IP, cuenta global); si se excede, responde 429 `DEMASIADOS_INTENTOS` con `Retry-After`.
 10. **PostgreSQL (lectura):** `OrganizacionRepository.buscarPorDominio` y `UsuarioRepository.buscarPorCorreo` buscan la organización y el usuario. Se compara la contraseña con BCrypt (siempre, aunque el usuario no exista).
 11. Si hay error, **AuditoriaService** escribe `LOGIN_FALLIDO` en `eventos_auditoria` (con límite por ventana) y responde 401 `CREDENCIALES_INVALIDAS`.
-12. Si es correcto y **MFA** está apagado, **EmisorSesion.emitir** crea el id de sesión, genera el **JWT** (`TokenService`, HS256) y guarda en `sesiones` el **hash SHA-256** del token con su expiración inicial (`SesionService.expiracionInicial`). Escribe `LOGIN_EXITOSO` en `eventos_auditoria`.
-13. La respuesta es `LoginResponse` con `accessToken`, `tokenType: "Bearer"`, `expiresIn` y `mfaRequerido: false`.
+12. Si es correcto y **MFA** está apagado, **EmisorSesion.emitir** crea el id de sesión, genera el **token opaco** (`TokenService.generar`, 32 bytes) y guarda en `sesiones` el **hash SHA-256** del token con su expiración inicial (`SesionService.expiracionInicial`). La respuesta fija las cookies `__Host-incidesec_sid` y `XSRF-TOKEN`. Escribe `LOGIN_EXITOSO` en `eventos_auditoria`.
+13. La respuesta es `LoginResponse` con `accessToken` en `null` (solo viene en modo laboratorio), `mfaRequerido: false` y las cookies.
 14. **AuthProvider.iniciarSesion** recibe la respuesta: si `mfaRequerido` es true devuelve el `desafioId` (paso MFA); si no, llama a `abrirSesion`.
-15. **abrirSesion** guarda el token en memoria con `sesionToken.poner` y pide el perfil con `authApi.perfil()`.
-16. **GET /api/auth/me:** `SesionJwtConverter` valida el JWT y **revalida la sesión en BD** (hash, revocación, expiración, usuario y organización activos) y carga los permisos como `PERM_*`. `AuthController.me` devuelve `PerfilResponse` (`AuthService.perfil`, `UsuarioRepository.rolesDe`).
-17. **AuthProvider** guarda el `perfil` en el estado. Si la petición de perfil falla, borra el token y relanza el error.
+15. **abrirSesion** pide el perfil con `authApi.perfil()`; la sesión ya está en las cookies.
+16. **GET /api/auth/me:** `SesionAutenticador` valida la cookie (token opaco, hash SHA-256) y **revalida la sesión en BD** (hash, revocación, expiración, usuario y organización activos) y carga los permisos como `PERM_*`. `AuthController.me` devuelve `PerfilResponse` (`AuthService.perfil`, `UsuarioRepository.rolesDe`).
+17. **AuthProvider** guarda el `perfil` en el estado. Si la petición de perfil falla, no abre la sesión y relanza el error.
 18. **LoginForm** llama a `alIniciar()`; **LoginPage** navega a `destino` (la ruta original si era interna, o `/`).
 19. **RequireAuth** ahora ve `perfil` y deja pasar; **RequirePermission** comprueba `INCIDENTES_LEER` con `tienePermiso`.
 20. **HomePage** (`features/shell/pages/HomePage.tsx`) muestra "Hola, <nombre>" con la organización, los permisos y el estado de los módulos. Ruta `/` sin datos de ejemplo.
@@ -464,7 +471,7 @@ database "PostgreSQL\n(usuarios, sesiones, eventos_auditoria)" as DB
 Navegador -> LF: escribe dominio, correo y contraseña
 LF -> LF: zodResolver(loginSchema)
 LF -> AP: iniciarSesion(datos)
-AP -> HTTP: login(datos)  [publica: sin Bearer]
+AP -> HTTP: login(datos)  [publica: sin Authorization]
 HTTP -> AC: POST /api/auth/login
 AC -> AS: login(req, ip)
 AS -> LL: reservarTodos(cupos)
@@ -476,13 +483,13 @@ else correcto
   AS -> ES: emitir(org, usuario)
   ES -> DB: INSERT sesiones (hash SHA-256 del token)
   ES -> DB: INSERT eventos_auditoria LOGIN_EXITOSO
-  ES --> HTTP: 200 LoginResponse (accessToken)
+  ES --> HTTP: 200 LoginResponse (sin accessToken; Set-Cookie de sesión y XSRF-TOKEN)
 end
 HTTP --> AP: LoginResponse
-AP -> AP: sesionToken.poner(accessToken) [solo memoria]
-AP -> HTTP: perfil()  [GET /api/auth/me con Bearer]
+AP -> AP: (sin token en JavaScript: la cookie la gestiona el navegador)
+AP -> HTTP: perfil()  [GET /api/auth/me con cookie]
 HTTP -> AC: GET /api/auth/me
-note right: SesionJwtConverter revalida la sesión en BD y carga PERM_*
+note right: SesionAutenticador revalida la sesión en BD y carga PERM_*
 AC --> HTTP: 200 PerfilResponse
 AP -> AP: setPerfil(perfil)
 LF -> Navegador: navigate(destino) -> HomePage
@@ -597,7 +604,7 @@ Lo implementado en el cliente (`features/organizacion/`):
 - Pantalla `/organizacion` (`OrganizacionPage`): nombre visible, logotipo (subir, reemplazar, retirar con confirmación y foco), selector de color con HEX y contraste, preferencias (idioma, tema, zona horaria) y vista previa aislada. Sin permiso, solo lectura. Estados de carga, guardado y error; ES y EN.
 - Identidad en la zona autenticada (`useIdentidad`): solo se escriben `--brand`, `--brand-fg` y `--accent`, y solo si el color cumple contraste AA (4.5:1) frente a los fondos del tema actual y admite texto encima (D61). Riesgo, error, advertencia y éxito no se tematizan. No hay CSS arbitrario.
 - Idioma y tema de la organización: valor predeterminado una vez por sesión, solo si la persona no tiene preferencia guardada; no se persisten y se revierten al cerrar sesión (D60). Guardar en la pantalla no los aplica hasta la próxima carga.
-- Logotipo: se pide con el Bearer y se muestra como `blob:` local; la URL se revoca al salir de la caché (`app/queryClient.ts`).
+- Logotipo: se pide con la cookie de sesión y se muestra como `blob:` local; la URL se revoca al salir de la caché (`app/queryClient.ts`).
 - Lo que sigue pendiente: validación con backend real, navegador y criterio académico.
 
 Hechos verificados (2026-11-09):
@@ -653,13 +660,22 @@ Estado: **IMPLEMENTADO y PROBADO con `fetch` simulado; NO VALIDADO** (sin navega
 
 **Errores.** Se traducen por código (`shared/lib/errores.ts`, D49): `PASSWORD_ACTUAL_INCORRECTA`, `PASSWORD_REUTILIZADA`, `PASSWORD_DEBIL` (con la lista de `motivos` traducida; los desconocidos se ignoran), `REAUTENTICACION_REQUERIDA`, `METODO_MFA_NO_DISPONIBLE` y `MFA_NO_DISPONIBLE` (claves en `es.ts` y `en.ts`). `DEMASIADOS_INTENTOS` no tiene clave propia en los locales (POR VERIFICAR cómo se muestra). El texto del servidor no se muestra.
 
-**Seguridad del cliente.** La contraseña se envía solo en el cuerpo de la petición (prueba `seguridad.test.tsx`). Nada se guarda en `localStorage`, `sessionStorage` ni en la URL. El token sigue solo en memoria (D42). Cambiar de idioma no recarga la página.
+**Seguridad del cliente.** La contraseña se envía solo en el cuerpo de la petición (prueba `seguridad.test.tsx`). Nada se guarda en `localStorage`, `sessionStorage` ni en la URL. No hay token en el navegador: la sesión va en cookie HttpOnly (D99). Cambiar de idioma no recarga la página.
 
 **Pruebas (2026-11-09, `fetch` simulado).** `features/seguridad/seguridad.test.tsx` (acceso por permiso, menú, pantalla de política, reautenticación, errores traducidos, MFA no disponible, cambio voluntario y obligatorio) y `features/seguridad/lib/formulario.test.ts` (conservación de `historialCantidad`). Incluidas en las 191 pruebas de 12 archivos.
 
 **No se probó:** navegador, recorrido manual con los administradores de laboratorio (requiere O03 para ver la política), relectura de permisos tras un cambio de contraseña en otra pestaña, y la pantalla de cambio obligatorio con una cuenta real. Límite de la interfaz: ocultar no es control de acceso; el servidor decide.
 
 ---
+
+### 17.8 Segundo factor, restablecimiento de MFA, exigir cambio y límites de política (2026-11-09; probado con `fetch` simulado, no validado en navegador)
+
+- **Segundo factor del propio usuario** (`features/mfa/`): `api/mfaApi.ts` (factores, inscripción TOTP y correo, confirmación, códigos de recuperación, revocación); `components/AsistenteInscripcion.tsx`, `MetodosInscripcion.tsx`, `ConfirmarMfaDialog.tsx`, `CodigosRecuperacion.tsx` y `SeccionMfa.tsx`; `pages/InscripcionMfaObligatoriaPage.tsx` (inscripción cuando la política exige MFA y la sesión está restringida con `MFA_INSCRIPCION_PENDIENTE`). La sección aparece en la página de seguridad de la cuenta (`/cuenta/seguridad`; POR VERIFICAR la ruta exacta en `app/routes.tsx`).
+- **Códigos de recuperación:** se muestran una sola vez, al confirmar o regenerar. La interfaz no los guarda ni los registra.
+- **Restablecer el MFA de otra cuenta y exigir cambio de contraseña** (`features/admin/api/adminApi.ts`, pantalla de usuarios): dos acciones con confirmación. Se ocultan sin `USUARIOS_EDITAR` y `SEGURIDAD_CONFIGURAR`. El servidor decide (403 `ELEVACION_NO_PERMITIDA`, 409 `AUTO_OPERACION`, 403 `REAUTENTICACION_REQUERIDA`) y la interfaz traduce el código.
+- **Límites de política** (`features/seguridad/`, pestaña de contraseñas `PoliticaPasswordTab.tsx`; reglas de formulario en `lib/formulario.ts`): longitud mínima 15; rotación en días, meses o años dentro de los límites del backend; si la rotación es menor de 30 días, la interfaz pide confirmación reforzada (`confirmarRotacionCorta`); cambiar la política exige la contraseña actual (POR VERIFICAR el detalle de la confirmación en `lib/formulario.ts`). Las reglas espejo son solo de experiencia de usuario: el servidor valida.
+- **Cambio obligatorio** (`features/cuenta/`, `CambioObligatorioPage`): con `cambioPasswordRequerido` en `/api/auth/me`, la interfaz redirige a la pantalla de cambio hasta completarlo.
+- **Lo que la interfaz no hace:** no hay «olvidé mi contraseña» (no implementado en el backend) ni recuperación de MFA sin dispositivo ni códigos.
 
 ## 18. Pruebas
 
@@ -676,13 +692,13 @@ Estado: **IMPLEMENTADO y PROBADO con `fetch` simulado; NO VALIDADO** (sin navega
 | `src/features/organizacion/organizacion.test.tsx` | Componente + integración (fetch simulado) | Pantalla de configuración: lectura, solo lectura sin permiso, guardado y errores traducidos (400, 403, 404), 401 que cierra sesión, reintento, cambio de idioma sin perder datos, logotipo (subida, errores 413, 422, 503 y 403), contraste y paridad de `tokens.css?raw` | 28 | Comunicado por el agente principal (2026-11-09) | `docs/pruebas/2026-11-09/INFORME_ORGANIZACION_Y_PULIDO_FRONTEND.md` (cita 20 en su ejecución anterior) |
 | `src/features/auth/rbac.test.tsx` | Componente + integración (fetch simulado) | Segregación de menú y rutas, acciones ocultas, relectura de permisos, descarte de caché, perfil inválido, 401 con token anterior | 17 | Comunicado por el agente principal (2026-11-09) | — |
 | `src/features/riesgos/riesgos.test.tsx` | Componente + integración (fetch simulado) | Pantalla de riesgos: matriz, incidentes por nivel, evaluación vigente (404 «sin evaluación»), historial, formulario con `RIESGOS_EVALUAR`, `MODELO_NO_CONFIGURADO` | 14 | Ídem | — |
-| **Total (2026-11-09, hito RBAC y riesgos UI)** | | | **166** (10 archivos) | **166**, todas pasan (comunicado por el agente principal; informe de `pruebas-incidesec` POR VERIFICAR). Cifra anterior: 135 en 8 archivos (`INFORME_EVIDENCIAS_Y_SANEADO_LOGOS.md` §3.3). Antes: 118 en 7 archivos (110 del informe de pruebas más 8 de correcciones). Las filas «Ídem» de la columna Informe citan el informe del hito anterior (53 pruebas) | |
+| **Total (2026-11-09, bloque MFA y sesiones; verificado por Claude)** | | | **249** (14 archivos) | **166**, todas pasan (comunicado por el agente principal; informe de `pruebas-incidesec` POR VERIFICAR). Cifra anterior: 135 en 8 archivos (`INFORME_EVIDENCIAS_Y_SANEADO_LOGOS.md` §3.3). Antes: 118 en 7 archivos (110 del informe de pruebas más 8 de correcciones). Las filas «Ídem» de la columna Informe citan el informe del hito anterior (53 pruebas) | |
 
 ### 18.2 Comandos (desde `frontend/`, PowerShell)
 
 ```powershell
 pnpm install
-pnpm test          # vitest run: 166 pruebas en 10 archivos (2026-11-09, comunicado por el agente principal; antes 135 en 8), jsdom, fetch simulado
+pnpm test          # vitest run: 249 pruebas en 14 archivos (bloque MFA y sesiones, 2026-11-09; verificado por Claude), jsdom, fetch simulado
 pnpm exec tsc -b   # compilación de tipos (incluye el control de paridad es/en)
 pnpm exec eslint . # lint
 pnpm build         # tsc -b && vite build
@@ -705,7 +721,7 @@ Resultados comunicados (2026-11-08): `tsc -b` sin errores; `eslint .` sin proble
 
 ## 19. Postman
 
-**No aplica a la interfaz.** El frontend no añadió endpoints. La colección `backend/postman/IncideSec.postman_collection.json` sí incluye desde 2026-11-09 la carpeta `Organizacion` (11 peticiones del backend de organización; ver `GUIA_COMPLETA_MODULO_ORGANIZACION.md` §12). Ejecutada: no. Los endpoints `/api/admin/*` que consume la interfaz ya existían; su cobertura en la colección no se ha revisado en este hito (POR VERIFICAR). Las pruebas manuales de la interfaz no están en Postman.
+**No aplica a la interfaz.** El frontend no añadió endpoints. La colección `backend/postman/IncideSec.postman_collection.json` sí incluye desde 2026-11-09 la carpeta `Organizacion` (11 peticiones del backend de organización; ver `GUIA_COMPLETA_MODULO_ORGANIZACION.md` §12), y las carpetas de MFA `8f` y `8g` y «Sesión por cookie» (ver `GUIA_POSTMAN_WINDOWS.md` §4.8 y §4.9). Ejecutada: no. Los endpoints `/api/admin/*` que consume la interfaz ya existían; su cobertura en la colección no se ha revisado en este hito (POR VERIFICAR). Las pruebas manuales de la interfaz no están en Postman.
 
 ---
 
@@ -765,7 +781,7 @@ Numeración del auditor de la ronda de login e incidentes (solo lectura, 2026-11
 | Obs. 4 | `estadoSchema` existe pero no se usa en ninguna pantalla | Limpieza | Eliminar o usar (ver B13) |
 | Obs. 5 | `AppLayout.tsx` tiene una línea con sangría incorrecta (`const [abierto...`) y `LoginPage.tsx` un `&&` sin espacio | Estilo | Corrección cosmética (no bloqueante) |
 | Obs. 6 | `MfaStep` no muestra la referencia de correlación en los errores | Soporte | Añadir `referencia` |
-| P1 | Pérdida de sesión al recargar (decisión D42) | Usabilidad | Solo revisitable con cookies HttpOnly o refresh token en backend (decisión de arquitectura) |
+| P1 | Restauración de sesión al recargar (antes D42, superada) | Usabilidad | Resuelta con cookie HttpOnly y `GET /api/auth/me` (D99); falta validarla en navegador |
 | P2 | Sin code splitting: bundle 615.20 kB (cifra comunicada el 2026-11-09; no reejecutada) | Rendimiento | `React.lazy` por módulo |
 | P3 | Sin paridad es/en en ejecución, sin E2E, sin axe, sin contraste automático | Calidad | Pruebas nuevas |
 | P4 | Sin pantallas: correo, Wazuh, reportes, IA; sin pantalla para editar incidente ni asignar responsable (endpoints existen) | Alcance | Ver `docs/estado/PLAN_TRABAJO_PENDIENTE.md` |
@@ -806,8 +822,8 @@ Residual: `NuevoUsuario` envía `rolIds: []` si `/roles` falla, porque el select
 
 1. **¿Por qué React y no una plantilla PHP?** Componentes reutilizables, tipado con TypeScript y un ecosistema maduro. La API REST ya separa backend y frontend.
 2. **¿Qué es un componente y qué es un hook?** Una función que devuelve interfaz; un hook es una función `use...` que reutiliza lógica de estado o de servicios (por ejemplo `useAuth`).
-3. **¿Dónde guarda el token?** Solo en memoria del módulo HTTP. Así no queda en `localStorage` ni en la URL, pero se pierde al recargar. Es una decisión consciente y limitada.
-4. **¿Por qué no cookies HttpOnly?** El backend es stateless y solo admite Bearer (`SecurityConfig`). Cambiarlo sería una decisión de arquitectura del backend.
+3. **¿Dónde guarda la sesión?** En una cookie HttpOnly que JavaScript no puede leer, y el navegador la reenvía sola. Al recargar, `GET /api/auth/me` la restaura. No hay token en `localStorage`, `sessionStorage` ni en la URL.
+4. **¿Por qué cookies HttpOnly y no JWT?** Una sesión opaca en cookie se puede revocar al instante y no obliga a gestionar una clave de firma (D99). El coste es CSRF: el frontend envía `X-XSRF-TOKEN` en los métodos no seguros (D100).
 5. **¿El frontend decide quién puede ver qué?** No. Oculta menús según permisos para la experiencia; Spring Security y `@PreAuthorize` deciden en cada endpoint.
 6. **¿Qué pasa si alguien manipula la URL de un incidente de otra organización?** El backend responde 404; la pantalla muestra "No se pudo cargar el incidente".
 7. **¿Por qué se valida dos veces (Zod y backend)?** Zod evita viajes inútiles y da mensajes inmediatos; el backend es la validación real.
@@ -815,7 +831,7 @@ Residual: `NuevoUsuario` envía `rolIds: []` si `/roles` falla, porque el select
 9. **¿Cómo se cambia de idioma sin perder datos?** `i18n.changeLanguage` vuelve a dibujar los textos; el estado de los formularios no se toca. La prueba lo verifica.
 10. **¿Cómo se garantiza que inglés tiene todas las claves?** El tipo `Recursos` se deriva de `es.ts`; si falta una clave en `en.ts`, `tsc` falla. Esto no sustituye una prueba en ejecución.
 11. **¿Por qué no shadcn/ui?** Para evitar CLI y dependencias adicionales. Los controles mínimos (Button, Field, Alert) usan tokens propios.
-12. **¿Qué tan probado está?** 87 pruebas automatizadas con `fetch` simulado (cifra del agente principal, hito de 2026-11-09; recuento por archivo por verificar). No hay E2E ni pruebas con usuarios; no se probó un login exitoso ni la administración contra el backend real.
+12. **¿Qué tan probado está?** 249 pruebas en 14 archivos con `fetch` simulado (bloque MFA y sesiones, 2026-11-09; cifra verificada por Claude). No hay E2E ni pruebas con usuarios; no se probó un login exitoso ni la administración contra el backend real.
 13. **¿Qué significa "sin datos de ejemplo"?** Las pantallas no muestran cifras inventadas; los módulos no implementados dicen "en desarrollo".
 14. **¿Por qué el modo oscuro se aplica antes del render?** Un script en `index.html` lee la preferencia y pone la clase `dark`, así no hay destello claro-oscuro.
 15. **¿Qué falta para la usabilidad (Etapa 3)?** Pruebas con usuarios reales de PYMES, cuestionario y registro de resultados. Hoy no existen.
@@ -825,11 +841,11 @@ Residual: `NuevoUsuario` envía `rolIds: []` si `/roles` falla, porque el select
 ## 23. Checklist de cierre
 
 - [x] Guía completa en `docs/arquitectura/` (esta guía)
-- [x] Pruebas unitarias y de componente ejecutadas: **166 en 10 archivos**, todas pasan (hito RBAC y riesgos UI, 2026-11-09; cifra comunicada por el agente principal, pendiente de informe de `pruebas-incidesec`). Cifra anterior: 135 en 8 archivos (informe de evidencias de 2026-11-09); `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md` cita 53 del hito anterior
+- [x] Bloque MFA y sesiones (2026-11-09): **249 en 14 archivos**, todas pasan (verificado por Claude). Hito anterior: pruebas unitarias y de componente ejecutadas: **166 en 10 archivos**, todas pasan (hito RBAC y riesgos UI, 2026-11-09; cifra comunicada por el agente principal, pendiente de informe de `pruebas-incidesec`). Cifra anterior: 135 en 8 archivos (informe de evidencias de 2026-11-09); `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md` cita 53 del hito anterior
 - [ ] Informe de pruebas del hito de administración en `docs/pruebas/2026-11-08/` (PENDIENTE)
 - [ ] Pruebas contra backend real con login exitoso (PENDIENTE: credenciales de laboratorio no verificadas por el agente)
 - [ ] E2E y pruebas de usabilidad (PENDIENTE)
-- [x] Postman: no aplica (sin endpoints nuevos)
+- [x] Postman: no aplica a la interfaz (sin endpoints nuevos); la colección del backend sí cambió (ver §19)
 - [x] Sin secretos en archivos, logs ni capturas
 - [x] Sin cambios en el esquema de base de datos
 - [x] `docs/estado/ESTADO_ACTUAL.md` actualizado
