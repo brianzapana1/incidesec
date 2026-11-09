@@ -636,6 +636,31 @@ OS --> FE: 200
 
 ---
 
+### 17.7 Gestión de seguridad y cambio de contraseña (Hito A, 2026-11-09)
+
+Estado: **IMPLEMENTADO y PROBADO con `fetch` simulado; NO VALIDADO** (sin navegador ni backend real). Commit `8fb0315`; la corrección de `formulario.ts` (no pisar `historialCantidad`) y su prueba están sin commit.
+
+**Pantallas.**
+- `/seguridad` (`SeguridadPage`, `features/seguridad/pages/`): exige `SEGURIDAD_LEER` (`RequirePermission` en `app/routes.tsx`; enlace en Administración solo con ese permiso). Dos pestañas: **política de contraseñas** (`PoliticaPasswordTab`: longitud, reglas de caracteres, rotación con unidad días, meses o años, bloqueo de reutilización) y **MFA** (`MfaTab`). Sin `SEGURIDAD_CONFIGURAR` la página es de solo lectura.
+- `/cuenta/seguridad` (`CuentaSeguridadPage`, `features/cuenta/`): cambio voluntario con `CambiarPasswordForm` (`POST /api/auth/password`). Accesible a cualquier sesión autenticada.
+- Pantalla de cambio obligatorio (`CambioObligatorioPage`): `app/guards.tsx` la muestra en lugar del resto de la aplicación cuando `cambioPasswordRequerido` es `true`. El servidor responde 403 a los endpoints distintos de `/api/auth/me`, `/api/auth/logout` y `/api/auth/password` mientras dura la condición.
+
+**Reautenticación.** Guardar la política abre `ConfirmarGuardado` (`features/seguridad/components/`): resumen de cambios, impacto y campo para la contraseña actual, que viaja como `passwordActual` en el `PUT`. Un 403 `REAUTENTICACION_REQUERIDA` muestra «La contraseña actual es incorrecta. No se guardó ningún cambio.»
+
+**MFA no disponible.** `MfaTab` deshabilita los métodos y la obligatoriedad mientras `metodosDisponibles` sea `false` y muestra «Aún no disponible en este servidor». Ningún método se presenta como operativo si el servidor no lo declara. `formulario.ts` (`cuerpoDe`) nunca envía un método desactivado.
+
+**Estado del formulario.** `lib/formulario.ts` (`formDe`, `cuerpoDe`) conserva `historialCantidad` del servidor al enviar. Antes fijaba 3 (corregido, sin commit; `lib/formulario.test.ts`). Los campos numéricos se escriben como texto y se validan al enviar.
+
+**Errores.** Se traducen por código (`shared/lib/errores.ts`, D49): `PASSWORD_ACTUAL_INCORRECTA`, `PASSWORD_REUTILIZADA`, `PASSWORD_DEBIL` (con la lista de `motivos` traducida; los desconocidos se ignoran), `REAUTENTICACION_REQUERIDA`, `METODO_MFA_NO_DISPONIBLE` y `MFA_NO_DISPONIBLE` (claves en `es.ts` y `en.ts`). `DEMASIADOS_INTENTOS` no tiene clave propia en los locales (POR VERIFICAR cómo se muestra). El texto del servidor no se muestra.
+
+**Seguridad del cliente.** La contraseña se envía solo en el cuerpo de la petición (prueba `seguridad.test.tsx`). Nada se guarda en `localStorage`, `sessionStorage` ni en la URL. El token sigue solo en memoria (D42). Cambiar de idioma no recarga la página.
+
+**Pruebas (2026-11-09, `fetch` simulado).** `features/seguridad/seguridad.test.tsx` (acceso por permiso, menú, pantalla de política, reautenticación, errores traducidos, MFA no disponible, cambio voluntario y obligatorio) y `features/seguridad/lib/formulario.test.ts` (conservación de `historialCantidad`). Incluidas en las 191 pruebas de 12 archivos.
+
+**No se probó:** navegador, recorrido manual con los administradores de laboratorio (requiere O03 para ver la política), relectura de permisos tras un cambio de contraseña en otra pestaña, y la pantalla de cambio obligatorio con una cuenta real. Límite de la interfaz: ocultar no es control de acceso; el servidor decide.
+
+---
+
 ## 18. Pruebas
 
 ### 18.1 Tabla
@@ -732,6 +757,7 @@ Numeración del auditor de la ronda de login e incidentes (solo lectura, 2026-11
 | B10 | `Retry-After` no expuesto en CORS | Solo si el frontend va en otro origen | Con el proxy no afecta. Backend sin modificar |
 | B11 | `MfaStep` llama a `authApi.reenviarMfa` directamente desde un componente | Arquitectura | Mover a `AuthProvider` |
 | B13 | Claves i18n sin uso (`common.save/close/back/cancel/optional`, `shell.account`, `app.tagline`, `auth.hidePassword`, `risk.levels.*`) y `estadoSchema` sin uso | Limpieza | Eliminar o usar |
+| B15 | Hito A: la gestión de seguridad y el cambio de contraseña solo se han probado con `fetch` simulado; `DEMASIADOS_INTENTOS` sin clave i18n (POR VERIFICAR); la página `/seguridad` no es visible para el ADMIN de laboratorio sin O03 | Validación y textos | Recorrido en navegador tras O03; añadir clave i18n si procede (§17.7) |
 | B14 | Un 401 a mitad de formulario pierde los datos escritos. Códigos de administración y riesgos sin clave i18n | Experiencia | Guardar borrador o pantalla de reingreso |
 | Obs. 1 | Lectura: un 401 en `GET /api/auth/me` justo tras el login muestra también "sesión vencida" | Mensaje confuso | Probar y corregir (POR VERIFICAR) |
 | Obs. 2 | `tsconfig.app.json` no declara `strict`. En TS 6.0 el valor por defecto de `strict` sería `true` | Rigor de tipos | Confirmar en la documentación de TS 6.0 (POR VERIFICAR) |

@@ -108,7 +108,7 @@ Nota: el perfil `test` solo selecciona las variables `INCIDESEC_TEST_DB_*` y usa
 | `passwordB` | *(la de LAB_ADMIN_B_PASSWORD)* |
 | `correoSinPermisos` | `sinpermisos@lab-a.example` |
 | `passwordSinPermisos` | *(la de LAB_SINPERMISOS_PASSWORD)* |
-| `mfaHabilitado` | `false` (déjelo así hasta aplicar la migración V35 y activar el MFA) |
+| `mfaHabilitado` | `false` (déjelo así: el MFA no está operativo. La tabla de V36 existe en `Incidesec_test`, pero `JdbcDesafioRepositorio` es incompatible con ella; ver `ESTADO_ACTUAL.md` §7) |
 
 Las variables `password*` están marcadas como *secret*. No exporte el entorno con valores.
 
@@ -133,7 +133,7 @@ La colección tiene **117 peticiones en 14 carpetas** (con la carpeta `Evidencia
 | 5. Aislamiento | A no ve usuarios ni eventos de B; A (y B) no modifican ni leen recursos ajenos | 200 sin datos ajenos; **404** |
 | 6. Permisos por recurso | usuario sin permisos: usuarios, crear rol, auditoría | 403 `ACCESO_DENEGADO` |
 | 7. Fuerza bruta | sexto intento fallido | 429 + `Retry-After` |
-| 8. Segundo factor | solo con `mfaHabilitado=true` en el entorno (requiere migración V35); si no, `pm.test.skip` | 401 `MFA_INVALIDO` / 400 |
+| 8. Segundo factor | solo con `mfaHabilitado=true` en el entorno; si no, `pm.test.skip`. La carpeta cita la migración V35, **obsoleta** (la vigente es V36) | 401 `MFA_INVALIDO` / 400 |
 | 9. Logout | logout y reuso del token | 204; luego 401 |
 | 8b. Incidentes - flujo principal (17) | alta, listados, detalle, edición, cambios de estado válidos e inválidos, responsable, acciones, tipo reservado, cierre con y sin motivo, edición de cerrado | 201/200; 400 `VALIDACION_FALLIDA`, `FILTRO_INVALIDO`, `ESTADO_INVALIDO`, `SOLICITUD_INVALIDA`, `TIPO_RESERVADO`; 409 `TRANSICION_INVALIDA`, `INCIDENTE_CERRADO` |
 | 8c. Incidentes - permisos y aislamiento (10) | 403 sin permiso; organización B no ve ni modifica incidentes de A | 403 `ACCESO_DENEGADO`; 200 sin datos ajenos; **404** `NO_ENCONTRADO` |
@@ -234,7 +234,7 @@ Estado: **no ejecutada** (2026-11-09). Registro de resultados en §5.1.
 
 ### 4.6 Evidencias de incidentes (carpeta `Evidencias` incluida; no ejecutada en Postman)
 
-La colección del repositorio (117 peticiones) incluye la carpeta `Evidencias` (antes de `9. Logout`) con estas peticiones, más dos negativas (403 sin permiso y 404 entre organizaciones), todas con `{{baseUrl}}` y `{{accessToken}}` (ADMIN con `EVIDENCIAS_GESTIONAR` y `EVIDENCIAS_LEER`):
+La colección del repositorio (137 peticiones desde el 2026-11-09) incluye la carpeta `Evidencias` (antes de `9. Logout`) con estas peticiones, más dos negativas (403 sin permiso y 404 entre organizaciones), todas con `{{baseUrl}}` y `{{accessToken}}` (ADMIN con `EVIDENCIAS_GESTIONAR` y `EVIDENCIAS_LEER`):
 
 | # | Petición (prevista) | Resultado esperado |
 |---|---|---|
@@ -250,6 +250,39 @@ La colección del repositorio (117 peticiones) incluye la carpeta `Evidencias` (
 
 **Estado:** **no ejecutada**. Pendiente: añadir la carpeta, validar el JSON, reimportar la colección completa (Postman no se sincroniza solo) y registrar el resultado en §5.1. Detalle del módulo: `docs/arquitectura/GUIA_COMPLETA_MODULO_EVIDENCIAS.md` §12.
 
+### 4.7 Política de autenticación y cambio de contraseña (carpeta `8e`, 20 peticiones; no ejecutada)
+
+Carpeta añadida el 2026-11-09 (Hito A). Total de la colección: **137 peticiones en 15 carpetas**. Una colección importada antes de este cambio **no contiene `8e` ni `Organizacion`**: reimpórtela (Postman no se sincroniza solo).
+
+**Variables** (colección; todas vacías; no escriba contraseñas en el repositorio ni en el entorno exportado):
+
+| Variable | Qué debe contener | Quién la rellena |
+|---|---|---|
+| `passwordActual` | Contraseña actual del ADMIN (la misma que `password`) | Usted, a mano |
+| `passwordNueva` | Nueva contraseña, de 12 o más caracteres, que cumpla la política | Usted, a mano |
+| `accessTokenNuevoAnterior` | Token vigente del usuario de prueba capturado **antes** del cambio | **Manual.** Ningún script lo rellena. Sin valor, la petición «Sesion anterior revocada (401)» da 401 aunque la revocación no funcione: no prueba nada |
+
+La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la genera en `usuarioNuevoPassword`, y `8e` la usa.
+
+`accessTokenNuevo` (usuario de prueba, carpeta `2`, script de «Login del usuario nuevo») debe ser un token vigente de ese usuario. La carpeta `2` desactiva y reactiva ese usuario; si la desactivación revoca sus sesiones, hace falta un nuevo login antes de `8e`. Esto se verifica **en una ejecución** (POR VERIFICAR).
+
+**Precondiciones**
+- El ADMIN tiene `SEGURIDAD_LEER` y `SEGURIDAD_CONFIGURAR`. Hoy no los tiene: el SQL `backend/sql/organizacion/O03_conceder_seguridad_admin_laboratorio_PROPUESTO.sql` está **propuesto y no ejecutado**. Sin él, `GET /api/seguridad/politica` responde 403 y casi toda la carpeta falla.
+- `INCIDESEC_JWT_SECRET` y el servidor `lab` en marcha (`.\scripts\iniciar.cmd lab`, sin `-Bootstrap`).
+- Orden: después de `2.` (usuario de prueba) y antes de `9. Logout`.
+
+| Grupo | Peticiones | Resultado esperado |
+|---|---|---|
+| Política (`GET`/`PUT /api/seguridad/politica`) | 13: consulta 200; sin token 401; sin `SEGURIDAD_LEER` 403; actualización con valores por defecto 200; sin `SEGURIDAD_CONFIGURAR` 403; sin token 401; contraseña actual incorrecta 403 `REAUTENTICACION_REQUERIDA`; sin contraseña actual 400; longitud 8 con 400; unidad `SEMANAS` 400; historial 11 con 400; MFA obligatorio sin método 409/400; otra organización solo ve la suya 200 | Según la lista |
+| Cambio de contraseña (`POST /api/auth/password`) | 7: sin token 401; contraseña actual incorrecta 400 `PASSWORD_ACTUAL_INCORRECTA`; nueva débil 400 `PASSWORD_DEBIL`; cambio correcto 204; sesión actual válida 200 con `cambioPasswordRequerido=false`; sesión anterior 401; reutilizar la vigente 409 `PASSWORD_REUTILIZADA` | Según la lista |
+
+**Observaciones de la colección (2026-11-09; lectura estática, no ejecutada):**
+- `accessTokenNuevoAnterior` es manual: si no se rellena, la petición del 401 de sesión anterior pasa sin comprobar la revocación (ver arriba).
+- La petición «Reutilizar la contraseña vigente» usa `passwordNueva` como contraseña actual; solo es coherente si el cambio anterior (204) se ejecutó.
+- Pendiente: verificar por ejecución toda la carpeta `8e` (orden, tokens y resultados esperados).
+
+**Estado:** **no ejecutada** (2026-11-09). Antes de ejecutarla hay que corregir las variables y decidir el orden. Registro de resultados en §5.1.
+
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 
 1. Cree la carpeta `docs\pruebas\<fecha>\postman\`.
@@ -257,7 +290,7 @@ La colección del repositorio (117 peticiones) incluye la carpeta `Evidencias` (
 3. **Antes de capturar o exportar, oculte los tokens**: la respuesta del login contiene `accessToken`. El *Export Results* de Postman **incluye cuerpos con tokens**: guárdelo solo en `docs\pruebas\<fecha>\raw\` (está en `.gitignore`) o no lo versione.
 4. Evidencia de base de datos (solo lectura), sin valores secretos:
    ```powershell
-   java -cp $pg tools\VerificarEsquema.java test | Select-Object -First 6      # base, 34/394/80
+   java -cp $pg tools\VerificarEsquema.java test | Select-Object -First 6      # base; Incidesec_test: 39/453/92 desde V36 (2026-11-09), incidesec_dev: 34/394/80
    ```
 5. Anote fecha, commit (`git rev-parse --short HEAD`), resultado de cada carpeta y las desviaciones.
 
@@ -279,7 +312,8 @@ Mientras no se registren resultados, el módulo de incidentes sigue en **PROBADO
 | _pendiente_ | | 8d | 18 | | | |
 | _pendiente_ | | organizacion | 11 | | | |
 | _pendiente_ | | evidencias (no añadida a la colección) | 5 | | | |
-| _pendiente_ | | colección completa | 117 (con la carpeta Evidencias) | | | |
+| _pendiente_ | | 8e (política y cambio de contraseña) | 20 | | | |
+| _pendiente_ | | colección completa | 137 (con Organizacion, Evidencias y 8e) | | | |
 
 Cobertura de permisos en la colección: `8b` usa el ADMIN con `INCIDENTES_LEER/CREAR/EDITAR/CAMBIAR_ESTADO/ASIGNAR/SEGUIMIENTO`; `8c` prueba 403 sin permisos (usuario sin rol), 404 entre organizaciones A/B y 404 de id inexistente. Los JSON de ejemplo se contrastaron el 2026-11-08 con los DTO de `IncidenteDtos` (campos `titulo`, `descripcion`, `estado`, `detalle`, `responsableId`, `tipo`).
 
@@ -296,7 +330,9 @@ Cobertura de permisos en la colección: `8b` usa el ADMIN con `INCIDENTES_LEER/C
 | El servidor no arranca y el log dice que falta `INCIDESEC_JWT_SECRET` o que es degenerada | defina una clave Base64 de ≥ 32 bytes aleatorios (el script la genera si la variable no existe) |
 | `Test-Path Env:...` devuelve `True` pero falla la conexión | `True` solo indica que la variable existe; revise usuario/contraseña, que PostgreSQL esté activo en el puerto 5432 y que la base sea `Incidesec_test` |
 | 400 `VALIDACION_FALLIDA` en el login | envíe `dominio` **o** `organizacionId`, no ambos ni ninguno |
-| Carpeta 8 omitida (`skip`) | normal: el MFA está apagado y la tabla V35 no existe |
+| Carpeta 8 omitida (`skip`) | normal: el MFA está apagado. La tabla de V36 existe en `Incidesec_test`, pero el MFA no es operativo |
+| 403 en `8e` con `SEGURIDAD_*` | el ADMIN no tiene `SEGURIDAD_LEER` o `SEGURIDAD_CONFIGURAR`: O03 (propuesto, no ejecutado) |
+| 401 en `8e` al cambiar la contraseña | el token `accessTokenNuevo` del usuario de prueba está revocado: volver a iniciar sesión con ese usuario |
 | 409 `MODELO_NO_CONFIGURADO` en `8d` | no hay modelo vigente de 25 celdas en la organización A (carga por SQL aprobado pendiente) |
 | 403 en `8b`, `8c` u `8d` | el ADMIN no tiene `INCIDENTES_*` o `RIESGOS_*`: repetir el bootstrap con autorización explícita |
 

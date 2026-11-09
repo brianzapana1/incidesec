@@ -1,21 +1,32 @@
 # SQL preparado (NO ejecutado automáticamente)
 
 Nada de esta carpeta lo ejecuta la aplicación ni las pruebas. Son scripts **preparados** para revisión y aprobación.
-El esquema vigente sigue siendo el de `docs/IncideSec_Esquema_Completo_34_Tablas.sql` (34 tablas, 394 columnas, 80 FK).
+El SQL de referencia sigue siendo `docs/IncideSec_Esquema_Completo_34_Tablas.sql` (34 tablas, 394 columnas, 80 FK; no modificado). Desde el 2026-11-09 **`Incidesec_test` tiene 39 tablas, 453 columnas, 92 FK y 118 índices** (V36 aplicada, consulta de solo lectura). **`incidesec_dev` sigue con 34 tablas** (sin V36).
+
+No hay Flyway ni tabla `flyway_schema_history`. Las migraciones se aplican a mano con `backend/scripts/aplicar-sql.ps1` (ensayo con `ROLLBACK` por defecto; `-Aplicar` confirma; respaldo verificado de menos de 60 minutos fuera del repositorio; solo `Incidesec_test`). Decisiones D93 y D94 en `docs/estado/DECISIONES_TECNICAS.md`.
 
 | Archivo | Qué hace | Estado |
 |---|---|---|
-| `V35__desafios_verificacion.sql` | Agrega la tabla `desafios_verificacion` (segundo factor por correo). Aditiva. | **OBSOLETA: sustituida por V36** (no aplicar; V36 se detiene si V35 existiera) |
+| `V35__desafios_verificacion.sql` | Versión provisional de `desafios_verificacion` (segundo factor por correo). Aditiva. | **OBSOLETA: sustituida por V36. Nunca se aplicó** (no aplicar; V36 se detiene si V35 existiera). Se conserva por trazabilidad |
 | `V35__desafios_verificacion_ROLLBACK.sql` | Elimina esa tabla (destructiva). | Preparada, **no aplicada** |
 | `V36__autenticacion_politicas_mfa.sql` | Politicas de autenticacion por organizacion, historial de contrasenas, factores MFA, desafios y codigos de recuperacion (5 tablas + 2 columnas en `usuarios`; 34 a 39 tablas, 394 a 453 columnas, 80 a 92 FK). **SUSTITUYE a V35** (desafios_verificacion con la forma definitiva). | **APLICADA en Incidesec_test el 2026-11-09** con `scripts/aplicar-sql.ps1` (respaldo verificado + ensayo con ROLLBACK + aserciones); no aplicada en incidesec_dev |
 | `V36__autenticacion_politicas_mfa_ROLLBACK.sql` | Reversion destructiva de V36 (solo con tablas vacias). | Preparada, **no ejecutada** |
 | `privilegios_minimos_aplicacion.sql` | Trigger contra `TRUNCATE` de la auditoría y rol de aplicación con privilegios mínimos. | Preparado, **no aplicado** |
 
 | `organizacion/O01_permiso_organizacion_configurar_PROPUESTO.sql` | Inserta el permiso `ORGANIZACION_CONFIGURAR` en el catálogo (idempotente), verifica en solo lectura los ADMIN sin el permiso y deja **comentada** la concesión a un ADMIN de una organización concreta. Salvaguarda: aborta si la base no es `Incidesec_test`. Sin cambios de esquema | Preparado, **no ejecutado**; requiere aprobación y respaldo |
-| `organizacion/O02_conceder_permisos_admin_laboratorio_PROPUESTO.sql` | Concede `RIESGOS_LEER`, `RIESGOS_EVALUAR` y `ORGANIZACION_CONFIGURAR` solo al rol ADMIN de `lab-brian-a.example` y `lab-brian-b.example` (idempotente, con auditoría `PERMISOS_CONCEDIDOS_SQL`, verificación previa/posterior y ROLLBACK documentado; bloque `EVIDENCIAS_*` comentado). Salvaguarda: aborta si la base no es `Incidesec_test` | Preparado, **no ejecutado**; requiere autorización y respaldo |
+| `organizacion/O03_conceder_seguridad_admin_laboratorio_PROPUESTO.sql` | Inserta `SEGURIDAD_LEER` y `SEGURIDAD_CONFIGURAR` en el catálogo (idempotente) y los concede al rol ADMIN de `lab-brian-a.example` y `lab-brian-b.example`, con auditoría `PERMISOS_CONCEDIDOS_SQL`. Sin cambios de esquema; no activa MFA ni rotación. Aborta si la base no es `Incidesec_test` | **Propuesto, NO ejecutado**. Requiere autorización explícita y respaldo verificado. Sin ejecutarlo, la política de autenticación no es accesible al ADMIN de laboratorio (Hito A, A1) |
+| `organizacion/O02_conceder_permisos_admin_laboratorio_PROPUESTO.sql` | Concede `RIESGOS_LEER`, `RIESGOS_EVALUAR` y `ORGANIZACION_CONFIGURAR` solo al rol ADMIN de `lab-brian-a.example` y `lab-brian-b.example` (idempotente, con auditoría `PERMISOS_CONCEDIDOS_SQL`, verificación previa/posterior y ROLLBACK documentado; bloque `EVIDENCIAS_*` comentado). Salvaguarda: aborta si la base no es `Incidesec_test` | **Ejecutado el 2026-11-09** en `Incidesec_test` con respaldo previo y aserciones (procedimiento `docs/pruebas/PROCEDIMIENTO_RESPALDO_Y_PERMISOS_LABORATORIO.md` §8). El encabezado del SQL aún dice «PREPARADO» (pendiente de actualizar; no editado) |
 | `riesgos/` (R01–R06) | Carga controlada del modelo de riesgo 5×5, verificaciones de solo lectura, permisos `RIESGOS_*` y propuesta anti-`TRUNCATE` del historial. Ver `riesgos/README.md`. | Preparados, **no ejecutados**; criterios pendientes de aprobación |
 
-## Cómo aplicar V35 (solo con aprobación y solo en `Incidesec_test`)
+## Cómo se aplicó V36 (2026-11-09; referencia, no repetir)
+
+V36 se aplicó en `Incidesec_test` con `backend/scripts/aplicar-sql.ps1`: ensayo con `ROLLBACK`, luego `-Aplicar` con un respaldo `pg_dump -Fc` de menos de 60 minutos fuera del repositorio. El respaldo previo es `%LOCALAPPDATA%\IncideSec\respaldos\Incidesec_test_20261109_141507.dump` (fuera de Git). La restauración de prueba no se ha hecho. **`incidesec_dev` no se ha tocado**: aplicar V36 allí requiere una aprobación independiente.
+
+Trazabilidad: el archivo original se borró por un error de `aplicar-sql.ps1` tras `-Aplicar` (corregido en `a0487d0`) y se recuperó de la transcripción de la sesión. La comparación semántica con el catálogo real coincide; la identidad byte a byte con lo que ejecutó `psql` no puede demostrarse. Informe: `docs/pruebas/2026-11-09/INFORME_CIERRE_HITO_A_POLITICAS_PASSWORD.md`.
+
+Comando (desde `backend/`, PowerShell): `.\scripts\aplicar-sql.ps1 -Archivo V36__autenticacion_politicas_mfa.sql -Respaldo <ruta.dump>` (ensayo) y con `-Aplicar` para confirmar. Requiere `INCIDESEC_TEST_DB_USER` e `INCIDESEC_TEST_DB_PASSWORD` en la sesión.
+
+## Cómo aplicar V35 (OBSOLETO: no aplicar; conservado por trazabilidad)
 
 1. Confirmar la base: `SELECT current_database();` debe devolver exactamente `Incidesec_test`.
 2. **Respaldo verificable** antes de tocar nada:

@@ -7,7 +7,7 @@ API REST en **Java 21 + Spring Boot 4.1.2** con Spring Security, JWT y PostgreSQ
 ## 1. Requisitos (Windows)
 - JDK 21 (`java -version` debe decir 21).
 - Maven 3.9+ (`mvn -version`).
-- PostgreSQL con las bases ya creadas: `incidesec_dev` (desarrollo) e **`Incidesec_test`** (pruebas; respete las mayúsculas). Esquema: 34 tablas (`docs/IncideSec_Esquema_Completo_34_Tablas.sql`). **No** ejecute ese SQL si las tablas ya existen.
+- PostgreSQL con las bases ya creadas: `incidesec_dev` (desarrollo) e **`Incidesec_test`** (pruebas; respete las mayúsculas). Esquema de referencia: 34 tablas (`docs/IncideSec_Esquema_Completo_34_Tablas.sql`). Desde el 2026-11-09 `Incidesec_test` tiene 39 tablas (V36 aplicada); `incidesec_dev` sigue en 34. **No** ejecute ese SQL si las tablas ya existen.
 - PowerShell. (Opcional) Postman.
 
 ## 2. Reglas de oro
@@ -106,7 +106,7 @@ Los endpoints de incidentes (`/incidentes`, permisos `INCIDENTES_*`) se document
 Errores: JSON `{codigo, mensaje, timestamp, correlacion}`. `401` no autenticado, `403` sin permiso, `404` recurso inexistente **o de otra organización**, `409` conflicto, `429` demasiados intentos (cabecera `Retry-After`).
 
 ## 7. Segundo factor por correo (MFA)
-**Implementado en código y probado con un repositorio en memoria y un SMTP local; NO validado contra PostgreSQL**: la tabla `desafios_verificacion` aún no existe. Para activarlo hace falta aprobar y aplicar `sql/V35__desafios_verificacion.sql` (ver `sql/README.md`). Mientras tanto está **apagado** (`incidesec.mfa.enabled=false`) y el login funciona sin él.
+**Implementado en código y probado con un repositorio en memoria y un SMTP local; NO validado contra PostgreSQL**: la tabla `desafios_verificacion` existe en `Incidesec_test` desde la migración `sql/V36__autenticacion_politicas_mfa.sql` (aplicada 2026-11-09), pero `JdbcDesafioRepositorio` no es compatible con ella (columna `enviado_at`; `finalidad` obligatoria) y debe corregirse antes de activar el MFA (ver `sql/README.md`; V35 es obsoleta). Mientras tanto está **apagado** (`incidesec.mfa.enabled=false`) y el login funciona sin él.
 
 ## 8. Estructura (`src/main/java/com/incidesec/backend/seguridad`)
 | Paquete | Responsabilidad |

@@ -247,7 +247,8 @@ Convención de las tablas: **Usa** = a quién llama; **Lo invocan** = quién lo 
 |---|---|
 | `backend/scripts/iniciar-laboratorio.ps1` | Arranque de laboratorio (ver H.9) |
 | `backend/tools/VerificarEsquema.java` | Programa de un solo archivo que, por JDBC y solo lectura, imprime base efectiva y cuenta tablas/columnas/FK |
-| `backend/sql/V35__desafios_verificacion.sql` / `_ROLLBACK.sql` | Tabla del MFA y su reversión. **No aplicados** |
+| `backend/sql/V35__desafios_verificacion.sql` / `_ROLLBACK.sql` | Versión provisional de la tabla del MFA. **Obsoleta, nunca aplicada** (sustituida por V36) |
+| `backend/sql/V36__autenticacion_politicas_mfa.sql` | Tablas de política, historial, factores, desafíos y códigos de recuperación. **Aplicada solo en `Incidesec_test`** (2026-11-09) |
 | `backend/sql/privilegios_minimos_aplicacion.sql` | Trigger anti-`TRUNCATE` y rol de aplicación. **No aplicado** |
 | `backend/sql/README.md` | Cómo aplicarlos con respaldo |
 | `backend/postman/*.json` | Colección (54 peticiones) y entorno sin secretos |
@@ -432,6 +433,8 @@ Fuente: `docs/IncideSec_Esquema_Completo_34_Tablas.sql`.
 **Tabla relacionada**: `configuracion_organizacion` (columna `preferencias` JSONB) guarda la bandera `mfa_correo` por organización (solo la lee el MFA). La personalización por organización (implementada desde `bb6a221`, ver `GUIA_COMPLETA_MODULO_ORGANIZACION.md`) actualiza solo sus propias columnas y conserva `preferencias->>'mfa_correo'`.
 **Entidades JPA**: `organizacion_id` se mapea como columna simple (`@Column(updatable=false)`); las FK compuestas no se mapean porque las impone PostgreSQL.
 
+**Esquema tras V36 (Hito A, 2026-11-09; solo `Incidesec_test`):** 39 tablas, 453 columnas, 92 FK y 118 índices (antes 34, 394, 80 y 108). Se añaden `politicas_autenticacion`, `historial_contrasenas`, `factores_mfa`, `desafios_verificacion` y `codigos_recuperacion_mfa`, y dos columnas en `usuarios` (`password_cambiada_at`, `cambio_password_obligatorio`). Con entidad JPA solo hay `PoliticaAutenticacion` e `HistorialContrasena`; las otras tres no tienen código funcional. Texto de entidades 35 a 39: `docs/academico/TEXTO_ENTIDADES_35_39.md`. El SQL de referencia `docs/IncideSec_Esquema_Completo_34_Tablas.sql` no se ha modificado. `incidesec_dev` sigue en 34 tablas.
+
 ---
 
 ## H. PowerShell, variables de entorno y laboratorio
@@ -559,11 +562,11 @@ PS -> JVM : Parar-Servidor, luego arranque final (bootstrap=false)
 |---|---|
 | Código desarrollado | Sí, `seguridad/mfa/*` + `web/MfaController` |
 | Encendido por defecto | No: `incidesec.mfa.enabled=false` (`INCIDESEC_MFA_ENABLED`). Sin eso, `MfaService`, `MfaController`, `JdbcDesafioRepositorio` y `SmtpMfaMailer` **no se crean** |
-| Migración V35 (tabla `desafios_verificacion`) | **Preparada, no aplicada** (informe final §5 y `backend/sql/README.md`; no se reverificó contra PostgreSQL al escribir esta guía) |
+| Migración | `desafios_verificacion` nace en **V36** (2026-11-09), aplicada solo en `Incidesec_test`. V35 es obsoleta y nunca se aplicó. **Incompatibilidad:** `JdbcDesafioRepositorio.crear` inserta `enviado_at` (columna que V36 no tiene) y no informa `finalidad` (`NOT NULL`); `buscar` también lee `enviado_at`. Hoy no se ejecuta (bean inactivo), pero debe corregirse antes de activar el MFA |
 | SMTP | Solo probado con GreenMail (SMTP local en memoria). Nunca se envió a un buzón real |
 | Pruebas | `MfaServiceTest` 22 (repositorio en memoria), `SmtpMfaMailerTest` 2, `MfaDisponibilidadIT` 4. SQL real de `JdbcDesafioRepositorio`: **no probado** |
 
-**Archivos**: `MfaService` (lógica), `DesafioRepositorio` (interfaz) + `JdbcDesafioRepositorio` (SQL), `Desafio` (record), `MfaMailer`/`SmtpMfaMailer`/`MfaEnvioException` (correo), `MfaController` (HTTP), `SeguridadProperties.Mfa`, `V35__desafios_verificacion.sql`.
+**Archivos**: `MfaService` (lógica), `DesafioRepositorio` (interfaz) + `JdbcDesafioRepositorio` (SQL), `Desafio` (record), `MfaMailer`/`SmtpMfaMailer`/`MfaEnvioException` (correo), `MfaController` (HTTP), `SeguridadProperties.Mfa`, `backend/sql/V36__autenticacion_politicas_mfa.sql` (tabla `desafios_verificacion` en su forma definitiva; la V35 provisional queda obsoleta).
 
 **Flujo (si estuviera activo)**:
 1. `AuthService.login` valida credenciales; luego `mfa.get().requerido(orgId)` → `JdbcDesafioRepositorio.mfaHabilitado` lee `configuracion_organizacion.preferencias->>'mfa_correo'`.
@@ -733,11 +736,93 @@ La colección **no se ha ejecutado** en Postman (ver `ESTADO_ACTUAL.md` §8).
 16. **¿Cómo se crea el primer administrador?** Con el bootstrap: `ApplicationRunner` apagado por defecto, idempotente, transaccional y solo sobre `Incidesec_test`.
 17. **¿Por qué usan variables de entorno?** Para que ni la contraseña de BD ni la clave JWT estén en archivos del repositorio; viven solo en la ventana de PowerShell.
 18. **¿Cómo prueban y qué demuestran los números?** 117 unitarias y 90 de integración, 0 fallos (informe 2026-11-07), más 23 llamadas HTTP reales. Son cifras de ese informe; Postman aún no se ejecutó.
-19. **¿Qué falta y qué riesgos reconocen?** MFA sin validar en BD (V35 sin aplicar), limitador de una instancia, `TRUNCATE`, proxy, usabilidad/frontend pendientes.
+19. **¿Qué falta y qué riesgos reconocen?** MFA sin validar en BD (V36 aplicada solo en `Incidesec_test`; `JdbcDesafioRepositorio` incompatible), limitador de una instancia, `TRUNCATE`, proxy, usabilidad/frontend pendientes.
 20. **¿Por qué el MFA está apagado?** Necesita la tabla `desafios_verificacion` (cambia el esquema de 34 a 35 tablas) y una migración aprobada con respaldo; mientras tanto el sistema falla cerrado (no emite token si el almacén no está disponible).
 
 ---
 
-## P. Próximo módulo recomendado
+## P. Próximo módulo recomendado (histórico)
+Nota de 2026-11-09: este apartado es anterior a los módulos de incidentes, riesgos, organización, evidencias y al Hito A. El estado vigente está en `docs/estado/ESTADO_ACTUAL.md` §11.
+
 **Registro y seguimiento de incidentes** sobre `incidentes`, `activos` y `evidencias` (tablas del esquema). Reutiliza `UsuarioAutenticado`, el prefijo `PERM_` (nuevos permisos `INCIDENTES_*` en el catálogo), `AuditoriaService.registrarAtomico` y el aislamiento por organización. Antes de codificar: leer el SQL de esas tablas, crear su guía con `PLANTILLA_GUIA_MODULO.md` y definir pruebas unitarias e integración.
+
+---
+
+## Q. Política de autenticación y cambio de contraseña (Hito A)
+
+Fecha: 2026-11-09 · Commits locales (sin push): `13990af` (migración V36), `a0487d0` (restauración de V36 y `aplicar-sql.ps1`), `5a1606e` (backend), `8fb0315` (frontend) · Estado: **IMPLEMENTADO y PROBADO automáticamente; NO VALIDADO** (sin navegador ni HTTP real del módulo; la política no es accesible al ADMIN de laboratorio hasta O03).
+
+### Q.1 Propósito y alcance
+- Política de contraseñas **por organización**: longitud mínima (12 a 128), reglas de mayúsculas, minúsculas, números y símbolos, rotación por calendario (días, meses o años), bloqueo de reutilización con historial.
+- **Cambio voluntario** de contraseña y **cambio obligatorio** cuando la contraseña vence o el administrador lo marca (`cambio_password_obligatorio`).
+- **No incluye:** MFA (apagado; Hito B), sesiones por cookie, cambio de contraseña de otras personas, techo para `SEGURIDAD_CONFIGURAR` (M3) ni forzar el cambio desde la API (M4).
+
+### Q.2 Archivos
+| Ruta (bajo `backend/src/main/java/com/incidesec/backend/seguridad/`) | Clase | Responsabilidad |
+|---|---|---|
+| `web/SeguridadController.java` | `SeguridadController` | `GET` y `PUT /api/seguridad/politica` |
+| `web/AuthController.java` | `AuthController` | `POST /api/auth/password` (`cambiarPassword`); `GET /api/auth/me` con `cambioPasswordRequerido` y `passwordVenceEn` |
+| `web/dto/Dtos.java` | `CambioPasswordRequest`, `ActualizarPoliticaRequest`, `PoliticaAutenticacionResponse`, `PerfilResponse` | Contratos. `toString()` oculta las contraseñas |
+| `servicio/PoliticaAutenticacionService.java` | `PoliticaAutenticacionService` | Lectura (valores por defecto sin fila), `PUT` con bloqueo de la organización, reautenticación, cálculo de diferencias para auditoría y estado de contraseña (vencida u obligatoria) |
+| `servicio/CambioPasswordService.java` | `CambioPasswordService.cambiar` | Limitador, contraseña actual, política, reutilización, guardado del hash, historial, revocación de otras sesiones (`SesionService.revocarOtras`) y auditoría |
+| `servicio/PoliticaPassword.java` | `motivos`, `validar` | Códigos `LONGITUD`, `BYTES`, `PREDECIBLE`, `MAYUSCULA`, `MINUSCULA`, `NUMERO`, `SIMBOLO`; mínimos de 12 caracteres y 72 bytes que no se relajan |
+| `servicio/PoliticaVencimiento.java` | `fechaVencimiento`, `vencimiento`, `vencida`, `venceEn` | Cálculo del vencimiento por calendario (D96) |
+| `entidad/PoliticaAutenticacion.java`, `entidad/HistorialContrasena.java`, `entidad/Usuario.java` | Entidades | Mapeo de `politicas_autenticacion`, `historial_contrasenas` y de las dos columnas nuevas de `usuarios` (`Usuario` tiene el `@Version`) |
+| `repositorio/PoliticaAutenticacionRepository.java`, `repositorio/HistorialContrasenaRepository.java`, `repositorio/UsuarioRepository.java` | Repositorios | `UsuarioRepository.bloquear` con `PESSIMISTIC_WRITE`; `OrganizacionRepository.bloquear` para el `PUT` |
+| `seguridad/SesionJwtConverter.java` | `CAMBIO_PASSWORD_PENDIENTE` | Autoridad única cuando la contraseña vence: sin `PERM_*` |
+| `config/SecurityConfig.java` | `SecurityConfig` | Con esa autoridad solo se permiten `/api/auth/me`, `/api/auth/logout` y `/api/auth/password` |
+| `Permisos.java` | `SEGURIDAD_LEER`, `SEGURIDAD_CONFIGURAR` | Entradas del catálogo añadidas en este hito (D75 recuenta 18 antes de él; el recuento actual no se ha verificado) |
+| `servicio/UsuarioAdminService.java` | alta de usuario | Aplica la política de la organización y fija `password_cambiada_at` |
+
+Frontend (`frontend/src/`): `features/seguridad/*` (`SeguridadPage`, `PoliticaPasswordTab`, `MfaTab`, `ConfirmarGuardado`, `lib/formulario.ts`), `features/cuenta/*` (`CuentaSeguridadPage`, `CambioObligatorioPage`, `CambiarPasswordForm`), `app/routes.tsx`, `app/guards.tsx`. Detalle en `GUIA_COMPLETA_FRONTEND.md` §17.7.
+
+### Q.3 Reglas de negocio
+1. **Sin fila = valores por defecto** (D95). La fila se crea en el primer `PUT`.
+2. **Lectura:** `GET` exige `SEGURIDAD_LEER`. **Escritura:** `PUT` exige `SEGURIDAD_CONFIGURAR` y `passwordActual`. Si la contraseña no coincide: **403 `REAUTENTICACION_REQUERIDA`** y no se guarda nada. Si falta el campo: 400 de validación (D97).
+3. **Longitud:** el DTO acepta 12 a 128. La longitud efectiva es `max(12, longitudMinima)`.
+4. **Rotación:** `rotacion_habilitada` exige `rotacion_activada_at` (CHECK). El vencimiento parte de `password_cambiada_at` o, si es `NULL`, de `rotacion_activada_at`, en la zona de la organización (D96). Las cuentas migradas no reciben fechas inventadas.
+5. **MFA:** el `PUT` solo admite un método si el servidor lo declara disponible. Hoy `totp-disponible` y `correo-disponible` valen `false`: `MFA_NO_DISPONIBLE` (409) y `METODO_MFA_NO_DISPONIBLE` (409).
+6. **Cambio voluntario** (`POST /api/auth/password`, 204): contraseña actual correcta (si no, 400 `PASSWORD_ACTUAL_INCORRECTA` y auditoría `CAMBIO_PASSWORD_FALLIDO`); nueva contraseña conforme (400 `PASSWORD_DEBIL` con `motivos`); no igual a la contraseña vigente (409 `PASSWORD_REUTILIZADA`, siempre); con el bloqueo activo, tampoco igual a las guardadas en el historial. Cupo agotado: 429 `DEMASIADOS_INTENTOS` (el cupo se consume antes de validar la política: B2).
+7. **Efectos del cambio:** nuevo hash, `password_cambiada_at = now()`, `cambio_password_obligatorio = false`, hash anterior en `historial_contrasenas` (D98), revocación de las demás sesiones (la actual sigue válida) y auditoría `CAMBIO_PASSWORD` con `SESIONES_REVOCADAS:n`. Todo en una transacción.
+8. **Contraseña vencida o cambio obligatorio:** el JWT lleva `CAMBIO_PASSWORD_PENDIENTE` y `permisos = []`; `GET /api/auth/me` responde `cambioPasswordRequerido = true` y `passwordVenceEn`; el resto de endpoints responde 403.
+9. **Historial:** `historial_contrasenas` es append-only (trigger). La contraseña vigente se rechaza siempre. Con `bloquear_reutilizacion` activo se comparan además los últimos `historial_cantidad` hashes; con el bloqueo apagado, esas anteriores se permiten (D98).
+10. **Secretos:** ningún hash ni contraseña aparece en DTO, log ni auditoría.
+
+### Q.4 Endpoints
+| Método y ruta | Permiso | Controlador → servicio → repositorio | Tablas | Respuestas |
+|---|---|---|---|---|
+| `GET /api/seguridad/politica` | `SEGURIDAD_LEER` | `SeguridadController` → `PoliticaAutenticacionService` → `PoliticaAutenticacionRepository`, `UsuarioRepository` (contadores) | `politicas_autenticacion`, `usuarios` | 200; 401; 403 |
+| `PUT /api/seguridad/politica` | `SEGURIDAD_CONFIGURAR` + `passwordActual` | `SeguridadController` → `PoliticaAutenticacionService.actualizar` → `OrganizacionRepository.bloquear`, `PoliticaAutenticacionRepository` | `politicas_autenticacion`, `eventos_auditoria` | 200; 400; 401; 403 (permiso o `REAUTENTICACION_REQUERIDA`); 409 `MFA_NO_DISPONIBLE` / `METODO_MFA_NO_DISPONIBLE`; 429 `DEMASIADOS_INTENTOS` |
+| `POST /api/auth/password` | Cualquier autenticado (incluida la sesión con `CAMBIO_PASSWORD_PENDIENTE`) | `AuthController.cambiarPassword` → `CambioPasswordService.cambiar` → `UsuarioRepository.bloquear`, `HistorialContrasenaRepository`, `SesionService.revocarOtras` | `usuarios`, `historial_contrasenas`, `sesiones`, `politicas_autenticacion`, `eventos_auditoria` | 204; 400 `PASSWORD_ACTUAL_INCORRECTA` / `PASSWORD_DEBIL` / validación; 401; 409 `PASSWORD_REUTILIZADA`; 429 `DEMASIADOS_INTENTOS` |
+| `GET /api/auth/me` | Autenticado | `AuthController.me` | `usuarios`, `politicas_autenticacion` | 200 con `cambioPasswordRequerido` y `passwordVenceEn`; 401 |
+
+### Q.5 Pruebas (2026-11-09; ejecutadas por `pruebas-incidesec`)
+| Clase | Tipo | Qué verifica | Resultado |
+|---|---|---|---|
+| `CambioPasswordIT` | integración | Cambio correcto y acceso con la nueva clave, historial append-only, reutilización con y sin bloqueo, concurrencia de dos cambios, revocación de otras sesiones, vencimiento, cambio obligatorio, alta con la política | 17 pruebas, 0 fallos (suite de integración 190/0) |
+| `SeguridadPoliticaIT` | integración | Política virtual sin fila (`sinFilaDevuelveLaPoliticaPorDefectoVirtualSinInsertar`), `PUT` con diff auditado sin valores sensibles, `rotacionActivadaAt` solo en la transición de apagado a encendido, aislamiento entre organizaciones y reparto de permisos (`SEGURIDAD_CONFIGURAR`) | 11 pruebas, 0 fallos |
+| `PoliticaPasswordTest`, `PoliticaVencimientoTest` | unitarias | Motivos de la política y cálculo de vencimiento | Incluidas en 185/0 |
+| `seguridad.test.tsx`, `lib/formulario.test.ts` | frontend (`fetch` simulado) | Pantalla, reautenticación, errores traducidos, `historialCantidad` del servidor | Incluidas en 191/191 |
+
+Comandos (desde `backend/`): `mvn -B -ntp test`; `mvn -B -ntp verify -Pintegracion` (solo `Incidesec_test`). Frontend: `pnpm test`, `pnpm exec tsc -b`, `pnpm lint`, `pnpm build`.
+
+La suite de integración (190/0) incluye también `PoliticaPrivilegiosIT` (13), de RBAC previo al hito: no es una prueba específica de la política.
+
+**No se probó:** navegador; carrera login/MFA frente al cambio (M2); 429 de la reautenticación; techo de `SEGURIDAD_CONFIGURAR` (M3); unitarias propias de `CambioPasswordService` y `PoliticaAutenticacionService` (A6 en `PLAN_TRABAJO_PENDIENTE.md`).
+
+### Q.6 Postman
+Carpeta `8e. Politica de autenticacion y cambio de contrasena` en `backend/postman/IncideSec.postman_collection.json`: 20 peticiones (política 13, cambio 7), **no ejecutada**. Variables vacías: `passwordActual`, `passwordNueva`, `accessTokenNuevoAnterior`. La contraseña del usuario de prueba la genera la carpeta `2` (`usuarioNuevoPassword`). Precondición: el ADMIN debe tener `SEGURIDAD_LEER` y `SEGURIDAD_CONFIGURAR` (O03, propuesto). Detalle en `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` §4.7.
+
+### Q.7 Configuración
+`incidesec.seguridad.mfa.totp-disponible=false` y `incidesec.seguridad.mfa.correo-disponible=false` en `application.properties`. No hay propiedades nuevas para la política (vive en BD). `ddl-auto=validate`: `incidesec_dev` no tiene V36, así que arrancar el backend contra esa base falla (hallazgo B10).
+
+### Q.8 Operación
+- V36 se aplicó con `scripts/aplicar-sql.ps1` (ensayo con `ROLLBACK`, respaldo verificado previo, solo `Incidesec_test`). Ver `backend/sql/README.md` y D93, D94.
+- Para activar una política: `PUT /api/seguridad/politica` con un ADMIN que tenga `SEGURIDAD_CONFIGURAR`. Sin ese permiso, la función no es accesible (A1).
+
+### Q.9 Limitaciones y pendientes
+Auditoría del Hito A (2026-11-09): M2, M3, M4 y bajos B1 a B11, en `docs/estado/ESTADO_ACTUAL.md` §10 y `docs/estado/PLAN_TRABAJO_PENDIENTE.md` §0 (filas A1 a A9). Limitador en memoria (una instancia). Historial sin purga (B5).
+
+### Q.10 Correspondencia académica
+RF-01 (ampliación: cambio de contraseña), RF-02 (política y permisos), RNF-01, RNF-02 (revocación de sesiones), RNF-03 (política de contraseñas; **discrepancia**: la matriz usa el mismo ID para el logotipo), RNF-04 (auditoría). Todos los IDs están **por confirmar** con el documento académico. Ver `docs/academico/MATRIZ_TRAZABILIDAD.md` §1 y el informe `docs/pruebas/2026-11-09/INFORME_CIERRE_HITO_A_POLITICAS_PASSWORD.md`.
 
