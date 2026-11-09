@@ -43,8 +43,11 @@ export function registrarAlVencerSesion(fn: (() => void) | null) {
 }
 
 export interface Opciones {
-  metodo?: 'GET' | 'POST' | 'PUT' | 'PATCH'
+  metodo?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  /** FormData se envia tal cual (multipart; el navegador fija el boundary); cualquier otro valor va como JSON. */
   cuerpo?: unknown
+  /** La respuesta correcta son bytes (p. ej. el logotipo autorizado): devuelve un Blob en vez de JSON. */
+  blob?: boolean
   query?: Record<string, string | number | undefined>
   /** Peticion publica (login/MFA): no envia Bearer y un 401 NO se interpreta como sesion vencida. */
   publica?: boolean
@@ -56,8 +59,9 @@ const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
 export async function peticion<T>(ruta: string, op: Opciones = {}): Promise<T> {
   const url = new URL(BASE + ruta, window.location.origin)
   for (const [k, v] of Object.entries(op.query ?? {})) if (v !== undefined && v !== '') url.searchParams.set(k, String(v))
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (op.cuerpo !== undefined) headers['Content-Type'] = 'application/json'
+  const multipart = typeof FormData !== 'undefined' && op.cuerpo instanceof FormData
+  const headers: Record<string, string> = { Accept: op.blob ? 'image/*, application/json' : 'application/json' }
+  if (op.cuerpo !== undefined && !multipart) headers['Content-Type'] = 'application/json'
   if (!op.publica && token) headers.Authorization = `Bearer ${token}`
 
   let res: Response
@@ -65,7 +69,7 @@ export async function peticion<T>(ruta: string, op: Opciones = {}): Promise<T> {
     res = await fetch(url, {
       method: op.metodo ?? 'GET',
       headers,
-      body: op.cuerpo === undefined ? undefined : JSON.stringify(op.cuerpo),
+      body: op.cuerpo === undefined ? undefined : multipart ? (op.cuerpo as FormData) : JSON.stringify(op.cuerpo),
       signal: op.signal,
     })
   } catch (e) {
@@ -73,6 +77,7 @@ export async function peticion<T>(ruta: string, op: Opciones = {}): Promise<T> {
     throw new NetworkError()
   }
 
+  if (res.ok && op.blob) return (await res.blob()) as T
   if (res.ok) {
     // 204 y 202 (reenvio MFA) llegan sin cuerpo: se lee como texto y se parsea solo si hay contenido.
     const texto = await res.text()

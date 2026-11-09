@@ -28,6 +28,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
           /* sin persistencia */
         }
       },
+      aplicarPredeterminada: setPref, // no persiste: solo cambia el estado en memoria
     }),
     [preferencia],
   )

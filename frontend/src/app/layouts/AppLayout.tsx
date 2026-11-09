@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/features/auth/state/authContext'
+import { LogoOrg } from '@/features/organizacion/components/LogoOrg'
+import { useIdentidad } from '@/features/organizacion/hooks/useIdentidad'
 import { NAVEGACION, type ItemNav } from '@/features/shell/navigation'
 import { LanguageSwitcher } from '@/shared/components/LanguageSwitcher'
 import { Marca } from '@/shared/components/Logo'
@@ -27,6 +29,8 @@ export default function AppLayout() {
   const [abierto, setAbierto] = useState(false)
   const [contraida, setContraida] = useState(leerContraida)
   const [saliendo, setSaliendo] = useState(false)
+  // Identidad de la organizacion: aplica colores de marca (con contraste AA) y expone nombre y logo; sin configuracion = estandar.
+  const identidad = useIdentidad()
   const cerrarRef = useRef<HTMLButtonElement>(null)
   const abrirRef = useRef<HTMLButtonElement>(null)
   const dialogoRef = useRef<HTMLDialogElement>(null)
@@ -146,8 +150,9 @@ export default function AppLayout() {
           <button ref={abrirRef} type="button" onClick={() => setAbierto(true)} aria-label={t('nav.open')} aria-expanded={abierto} className="grid size-9 place-items-center rounded-md text-fg-muted hover:bg-surface-2 lg:hidden">
             <Menu className="size-5" aria-hidden />
           </button>
+          <LogoOrg version={identidad.logoVersion} className="size-9" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold">{perfil?.organizacion}</p>
+            <p className="truncate text-sm font-semibold">{identidad.nombre}</p>
             <p className="truncate text-xs text-fg-muted">{perfil?.nombre} · {perfil?.correo}</p>
           </div>
           <div className="hidden shrink-0 items-center gap-2 md:flex">
@@ -185,7 +190,7 @@ function Enlace({ item, compacto, alElegir }: { item: ItemNav; compacto: boolean
           clsx(
             'flex items-center gap-3 rounded-lg py-2 text-sm font-medium transition',
             compacto ? 'justify-center px-0' : 'px-3',
-            isActive ? 'bg-surface-2 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg',
+            isActive ? 'bg-surface-2 text-fg shadow-[inset_3px_0_0_var(--brand)]' :'text-fg-muted hover:bg-surface-2 hover:text-fg',
           )
         }
       >

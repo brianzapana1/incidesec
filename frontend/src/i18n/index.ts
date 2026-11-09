@@ -4,7 +4,7 @@ import en from './locales/en'
 import es from './locales/es'
 import { IDIOMAS, type Idioma } from './types'
 
-const CLAVE = 'incidesec.lang'
+export const CLAVE = 'incidesec.lang'
 
 /** Idioma inicial: preferencia guardada -> idioma del navegador -> espanol. Solo se guarda 'es' o 'en'. */
 export function idiomaInicial(): Idioma {

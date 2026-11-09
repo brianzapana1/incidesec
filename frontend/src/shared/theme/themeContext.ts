@@ -6,6 +6,8 @@ export type PreferenciaTema = 'light' | 'dark'
 export interface ThemeContextValue {
   preferencia: PreferenciaTema
   setPreferencia: (p: PreferenciaTema) => void
+  /** Aplica un tema predeterminado (p. ej. el de la organizacion) SIN guardarlo: la eleccion del usuario siempre prevalece. */
+  aplicarPredeterminada: (p: PreferenciaTema) => void
 }
 
 export const CLAVE_TEMA = 'incidesec.theme'

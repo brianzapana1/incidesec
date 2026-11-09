@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/shared/api/http'
 
 export function crearQueryClient() {
-  return new QueryClient({
+  const cliente = new QueryClient({
     defaultOptions: {
       queries: {
         staleTime: 15_000,
@@ -12,4 +12,12 @@ export function crearQueryClient() {
       },
     },
   })
+  // El logotipo se guarda como URL de objeto (blob:): al salir de la cache (clear en logout/401, cambio de version o gc) se libera la memoria.
+  cliente.getQueryCache().subscribe((ev) => {
+    const { queryKey, state } = ev.query
+    if (ev.type === 'removed' && queryKey[0] === 'organizacion' && queryKey[1] === 'logo' && typeof state.data === 'string') {
+      URL.revokeObjectURL(state.data)
+    }
+  })
+  return cliente
 }

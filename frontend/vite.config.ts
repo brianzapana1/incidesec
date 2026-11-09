@@ -11,5 +11,5 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { port: 5173, strictPort: true, proxy: { '/api': { target: backend, changeOrigin: false } } },
-  test: { environment: 'jsdom', globals: true, setupFiles: ['./src/test/setup.ts'], css: false, restoreMocks: true },
+  test: { environment: 'jsdom', globals: true, setupFiles: ['./src/test/setup.ts'], css: { include: /tokens.css/ }, restoreMocks: true },
 })
