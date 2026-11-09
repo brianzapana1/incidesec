@@ -1,37 +1,39 @@
 # Procedimiento de respaldo y concesión de permisos de laboratorio
 
-Fecha de preparación: 2026-11-09. Estado: **PREPARADO, NO EJECUTADO**. Ninguna base fue modificada al redactar este documento.
+Fecha de preparación: 2026-11-09; actualizado el mismo día. Estado: **respaldo de `Incidesec_test` EJECUTADO** (sin restauración de prueba); **O02 PREPARADO, NO EJECUTADO** (requiere autorización final del usuario). Contra `Incidesec_test` solo se han ejecutado `pg_dump`, consultas `SELECT` y `EXPLAIN` en sesión de solo lectura; no se ha escrito en la base.
 
 ## 1. Herramientas PostgreSQL
 
 | Herramienta | Resultado de la búsqueda (2026-11-09) |
 |---|---|
-| `psql.exe`, `pg_dump.exe`, `pg_restore.exe` | **NO ENCONTRADAS** en `C:\Program Files\PostgreSQL`, `C:\Program Files (x86)\PostgreSQL`, `%LOCALAPPDATA%\Programs` ni en el `PATH`. |
-| Respaldos existentes (`.dump`, `.backup`, `.bak`) | **Ninguno** en `Desktop\Taller de grado II`, `Documents` ni `%LOCALAPPDATA%\IncideSec`. Solo hay scripts `.sql` de esquema en `Taller de grado II\BASE DE DATOS\...` (no son respaldos de datos). |
+| `psql.exe`, `pg_dump.exe`, `pg_restore.exe`, `pg_ctl.exe` (PostgreSQL 18.3) | **ENCONTRADAS** en `D:\Program Files\bin` (servicio `postgresql-x64-18`, en ejecución). No están en el `PATH`. La búsqueda previa en `C:\Program Files\PostgreSQL` no las halló: la ruta correcta es la de `D:`. pgAdmin 4 en `D:\Program Files\pgAdmin 4`. |
+| Respaldos de `Incidesec_test` | **Creado el 2026-11-09**: `C:\Users\zapan\AppData\Local\IncideSec\respaldos\Incidesec_test_20261109_022051.dump` (fuera del repositorio). Ver §6.3 y §6.4. |
 
-El servidor PostgreSQL 18.3 responde por JDBC (`iniciar.cmd lab -SoloVerificar`), así que está instalado, pero sus clientes de línea de comandos no están en las rutas buscadas. Opciones: localizar el `bin` de la instalación (servicio `postgresql-x64-18` en `services.msc`), instalar solo "Command Line Tools" con el instalador de EDB, o usar los binarios de pgAdmin si existen. Con la ruta, defínala una vez por sesión:
+Ruta verificada el 2026-11-09: `D:\Program Files\bin` (PostgreSQL 18.3, servicio `postgresql-x64-18`). Defínala una vez por sesión:
 
 ```powershell
-$PGBIN = 'C:\Program Files\PostgreSQL\18\bin'   # AJUSTAR a la ruta real; no se encontró ninguna
+$PGBIN = 'D:\Program Files\bin'
 & "$PGBIN\psql.exe" --version; & "$PGBIN\pg_dump.exe" --version; & "$PGBIN\pg_restore.exe" --version
 ```
 
 ## 2. ACCIONES QUE REQUIEREN AUTORIZACIÓN EXPRESA DEL USUARIO
 
-1. Respaldo con credenciales (`pg_dump` usa la contraseña de la sesión).
-2. Ejecución de `O01` y de `O02` (escriben datos en `Incidesec_test`).
-3. Restauración de prueba (crea y elimina una base temporal).
-4. Reinicio del servidor de laboratorio.
+| Acción | Estado (2026-11-09) |
+|---|---|
+| Respaldo con credenciales (`pg_dump`; la contraseña solo vive en la sesión) | **Hecho** (autorizado en el encargo del 2026-11-09) |
+| Ejecución de `O02` (escribe en `Incidesec_test`) | **Pendiente de autorización final.** `O01` no se ejecutará: lo cubre O02 |
+| Restauración de prueba (base temporal distinta) | **No realizada**; requiere autorización |
+| Arranque o reinicio del servidor `lab` | Arranque real sin `-Bootstrap` ejecutado el 2026-11-09 y detenido después. `-Bootstrap` requiere autorización explícita |
 
 Nunca sobre `incidesec_dev`. Nunca escribir contraseñas en archivos ni en este documento.
 
 ## 3. Alcance exacto de O02 (`backend/sql/organizacion/O02_conceder_permisos_admin_laboratorio_PROPUESTO.sql`)
 
 - Base: aborta si `current_database() <> 'Incidesec_test'`. Todo en una transacción.
-- `permisos`: inserta (si faltan) `RIESGOS_LEER`, `RIESGOS_EVALUAR`, `ORGANIZACION_CONFIGURAR` con las descripciones de `Permisos.java`.
-- `rol_permisos`: asigna esos 3 permisos **solo** al rol `ADMIN` vigente de las organizaciones con dominio `lab-brian-a.example` y `lab-brian-b.example` (no `lab-a.example` ni `lab-b.example`, ni otros roles). `ON CONFLICT DO NOTHING`.
+- `permisos`: inserta (si faltan) los 5 códigos `RIESGOS_LEER`, `RIESGOS_EVALUAR`, `ORGANIZACION_CONFIGURAR`, `EVIDENCIAS_LEER` y `EVIDENCIAS_GESTIONAR`, con descripciones alineadas con `Permisos.java`.
+- `rol_permisos`: asigna esos 5 permisos **solo** al rol `ADMIN` vigente de las organizaciones con dominio `lab-brian-a.example` y `lab-brian-b.example` (no `lab-a.example` ni `lab-b.example`, ni otros roles). `ON CONFLICT DO NOTHING`.
 - `eventos_auditoria`: un evento `PERMISOS_CONCEDIDOS_SQL` por rol, solo si se concedió algo nuevo.
-- No cambia el esquema, no toca usuarios, sesiones ni otras tablas. `EVIDENCIAS_*` queda comentado hasta que exista el módulo.
+- No cambia el esquema, no toca usuarios, sesiones ni otras tablas. Efecto esperado: 10 filas nuevas en `rol_permisos` (2 roles × 5) y 2 eventos de auditoría. Tras la ejecución, cada ADMIN debe tener 18 permisos (13 actuales más 5).
 - Reversión: `DELETE` puntual de esas filas de `rol_permisos` (bloque comentado al final del script). La auditoría es append-only (trigger `trg_proteger_auditoria`) y no se borra.
 
 ### Conclusión API vs SQL (leído en el código)
@@ -40,7 +42,12 @@ Nunca sobre `incidesec_dev`. Nunca escribir contraseñas en archivos ni en este 
 
 ## 4. Resultado de consultas SELECT de solo lectura
 
-**NO CONSULTADO.** Motivo: no hay `psql.exe` disponible. Las variables `INCIDESEC_TEST_DB_*` sí están definidas en la sesión, pero no se usó otro cliente. Se desconoce, por tanto, si existen las organizaciones `lab-brian-a/b`, su rol ADMIN y sus permisos actuales; la verificación previa (6.2) lo mostrará.
+**CONSULTADO (2026-11-09), solo lectura** (sesión con `default_transaction_read_only=on`, confirmada).
+- Organizaciones `lab-brian-a.example` (2 usuarios, 2 roles) y `lab-brian-b.example` (1 usuario, 1 rol): existen, vigentes y activas; no tienen fila en `configuracion_organizacion`.
+- Usuarios activos: `admin@lab-brian-a.example`, `sinpermisos@lab-brian-a.example` y `admin@lab-brian-b.example`.
+- El rol ADMIN de cada organización tiene **13** permisos: `AUDITORIA_LEER`, `INCIDENTES_ASIGNAR`, `INCIDENTES_CAMBIAR_ESTADO`, `INCIDENTES_CREAR`, `INCIDENTES_EDITAR`, `INCIDENTES_LEER`, `INCIDENTES_SEGUIMIENTO`, `ROLES_ASIGNAR`, `ROLES_GESTIONAR`, `ROLES_LEER`, `USUARIOS_CREAR`, `USUARIOS_EDITAR`, `USUARIOS_LEER`.
+- **Faltan 5:** `RIESGOS_LEER`, `RIESGOS_EVALUAR`, `ORGANIZACION_CONFIGURAR`, `EVIDENCIAS_LEER`, `EVIDENCIAS_GESTIONAR`. Sus filas ya existen en el catálogo `permisos` (sembradas por las pruebas de integración).
+- Otros datos de contexto: hay 2 719 organizaciones en total, 2 623 con dominio `it-*` (residuo de pruebas de integración) y organizaciones `lab-a-*`/`lab-b-*` generadas por pruebas. **No se ha limpiado nada**; O02 no las toca.
 
 ## 5. Variables de la sesión
 
@@ -93,7 +100,9 @@ git -C $repo check-ignore -v $dump; git -C $repo status --short   # el dump no d
 
 El `.gitignore` actual no menciona `*.dump`; al estar fuera del repositorio no hace falta, pero no lo copie dentro.
 
-### 6.5 Restauración de prueba (solo en base temporal distinta)
+**Resultado del respaldo del 2026-11-09:** 2 331 817 bytes; `pg_restore --list` legible con 285 entradas, de ellas 34 `TABLE DATA` (incluye `configuracion_organizacion`, `eventos_auditoria`, `evidencias`, `permisos` y `rol_permisos`); SHA-256 `912DFD9D4463952D947A7EECBCE920BCF87934FF4123238A2354E021C188EDC0`. El archivo no está en Git. La contraseña no se imprimió (`PGPASSWORD` solo en el proceso).
+
+### 6.5 Restauración de prueba (solo en base temporal distinta; **no ejecutada**)
 
 ```powershell
 $tmp = 'incidesec_restore_tmp'                           # nunca Incidesec_test ni incidesec_dev
@@ -104,7 +113,7 @@ $tmp = 'incidesec_restore_tmp'                           # nunca Incidesec_test 
 & "$PGBIN\psql.exe" -h $host_ -U $usr -d postgres -c "DROP DATABASE $tmp"
 ```
 
-### 6.6 Ejecutar O02 (con autorización expresa)
+### 6.6 Ejecutar O02 (requiere autorización final; **no ejecutado**)
 
 ```powershell
 & "$PGBIN\psql.exe" -h $host_ -U $usr -d $bd -v ON_ERROR_STOP=1 -f 'C:\Users\zapan\OneDrive\Desktop\Taller de grado II\InsideSec\backend\sql\organizacion\O02_conceder_permisos_admin_laboratorio_PROPUESTO.sql'
@@ -112,18 +121,19 @@ $tmp = 'incidesec_restore_tmp'                           # nunca Incidesec_test 
 
 ### 6.7 SELECT posteriores y cierre
 
-Repetir 6.2: ambos ADMIN deben listar `ORGANIZACION_CONFIGURAR, RIESGOS_EVALUAR, RIESGOS_LEER`. Comprobar la auditoría:
+Repetir 6.2: cada ADMIN debe listar 18 permisos (los 13 actuales más `RIESGOS_LEER`, `RIESGOS_EVALUAR`, `ORGANIZACION_CONFIGURAR`, `EVIDENCIAS_LEER` y `EVIDENCIAS_GESTIONAR`). Comprobar la auditoría (se esperan 2 filas nuevas):
 
 ```powershell
 & "$PGBIN\psql.exe" -h $host_ -U $usr -d $bd -c "SELECT organizacion_id, accion, despues, creado_at FROM eventos_auditoria WHERE accion='PERMISOS_CONCEDIDOS_SQL' ORDER BY creado_at DESC LIMIT 5"
 Remove-Item Env:PGPASSWORD
 ```
 
-Luego cerrar sesión y volver a entrar en el navegador. Reinicio del servidor solo si hace falta (requiere autorización).
+Luego cerrar sesión y volver a entrar en el navegador (el perfil de la sesión lleva los permisos). Reiniciar el servidor solo si hace falta; `-Bootstrap` no es necesario para esto.
 
-## 7. Por verificar
+## 7. Estado y por verificar
 
-- Ubicación real de los clientes PostgreSQL (hasta entonces nada de esto se ha ejecutado).
-- Existencia de `lab-brian-a.example` y `lab-brian-b.example` y de su rol ADMIN en `Incidesec_test`.
-- Si `O01` ya se aplicó (O02 lo cubre de forma idempotente).
-- Códigos y descripciones de `EVIDENCIAS_*` cuando exista el módulo.
+- Ubicación de los clientes PostgreSQL: resuelta (`D:\Program Files\bin`, 2026-11-09).
+- Existencia de `lab-brian-a.example` y `lab-brian-b.example` y de su rol ADMIN: verificada en solo lectura (2026-11-09).
+- Si `O01` se aplicó alguna vez: **POR VERIFICAR** (no se ha consultado su rastro). O02 lo cubre de forma idempotente.
+- Restauración de prueba del respaldo: **no realizada** (POR VERIFICAR hasta ejecutarla en una base temporal distinta).
+- Códigos `EVIDENCIAS_*`: existen en `Permisos.java` y en O02; el módulo de evidencias ya está implementado.

@@ -31,7 +31,7 @@ Permite adjuntar a un incidente de seguridad **archivos** (capturas, informes en
 | Requisito | Cobertura (clases/endpoints) | Estado | Evidencia |
 |---|---|---|---|
 | Sección 11 del alcance: «Asociación y protección de evidencias» (`docs/academico/REFERENCIA_ACADEMICA_INCIDESEC.md` §2, ítem 11) | `EvidenciaController`, `EvidenciaService`, `EvidenciaAlmacen`, `EvidenciaValidador`; endpoints bajo `/api/incidentes/{incidenteId}/evidencias` | IMPLEMENTADO y PROBADO (automatizado). **No VALIDADO** | `EvidenciasIT` (14), `EvidenciaValidadorTest` (4), `EvidenciaAlmacenTest` (4), `evidencias.test.tsx` (17) |
-| ID académico (RF/RNF) | — | **ID por confirmar con documento académico**. No se asigna RF nuevo; el texto del documento de 418 páginas no está en el repositorio | `docs/academico/MATRIZ_TRAZABILIDAD.md` (fila «Evidencias de incidentes») |
+| ID académico (RF/RNF/E) | — | RF-10 (seguimiento de acciones y evidencias), E09 (protección de evidencias digitales) y RNF-05 (integridad). **ID confirmado por el usuario (mensaje del 2026-11-09); redacción del documento sin contrastar** (el PDF de 418 páginas no está en el repositorio) | `docs/academico/MATRIZ_TRAZABILIDAD.md` (fila «Evidencias de incidentes») |
 
 **Observación 7 de la relatora (seguridad y tratamiento de evidencias, prioridad crítica):** el estado real es **implementado y probado automáticamente; NO validado**. Lo que sí se puede afirmar: las evidencias se guardan fuera de la base de datos, en un directorio privado con nombre generado por el servidor, con SHA-256 verificado al leer y descargas auditadas. Lo que no se puede afirmar: que el módulo esté validado en un entorno real, que la procedencia esté registrada (no existe en el esquema) ni que cumpla un criterio académico confirmado.
 
@@ -277,6 +277,7 @@ P -> P : SHA-256 local (crypto.subtle) vs cabecera
 | `incidesec.evidencias.directorio` = `${INCIDESEC_EVIDENCIAS_DIR:}` (`application.properties`) | vacío | Alta y descarga responden **503 `ALMACENAMIENTO_NO_CONFIGURADO`**; listado y detalle funcionan |
 | Ruta de `INCIDESEC_EVIDENCIAS_DIR` | — | Debe ser absoluta (si no, el arranque falla con `IllegalStateException`). Debe estar fuera del repositorio git y de carpetas públicas (si no, el arranque falla). Que sea distinta de la de logotipos lo valida el script `almacen.ps1`; **el backend no lo comprueba** (POR VERIFICAR) |
 | `spring.servlet.multipart.max-file-size` / `max-request-size` | `11MB` / `12MB` | Peticiones mayores: 413 `ARCHIVO_DEMASIADO_GRANDE` |
+| `spring.servlet.multipart.file-size-threshold` | `12MB` | Subidas de hasta 12 MB se mantienen en memoria y no se escriben en `%TEMP%` (D79; comportamiento en ejecución POR VERIFICAR) |
 | `scripts/almacen.ps1` (lanzadores `iniciar.ps1` e `iniciar-laboratorio.ps1`) | `%LOCALAPPDATA%\IncideSec\almacen\evidencias` | Si el lanzador no define la variable, el servidor queda sin almacenamiento de evidencias (503) |
 
 Ejemplo (solo sesión, ruta de ejemplo):
@@ -306,7 +307,7 @@ mvn -B -ntp verify -Pintegracion          # integración contra Incidesec_test (
 
 **Qué NO se probó:**
 - HTTP real del módulo en el laboratorio (ningún `curl` ni Postman sobre `/evidencias` citado).
-- Ejecución de la colección Postman: la carpeta de evidencias **no está** en `backend/postman/IncideSec.postman_collection.json` (110 peticiones, sin carpeta `Evidencias`).
+- Ejecución de la colección Postman: la carpeta `Evidencias` (7 peticiones) **sí está** en `backend/postman/IncideSec.postman_collection.json` (117 peticiones en total), pero **no se ha ejecutado** en Postman ni en Newman.
 - Prueba manual en navegador (subida real, descarga y verificación visual). Ver `docs/pruebas/GUIA_PRUEBA_MANUAL_NAVEGADOR.md`.
 - Concurrencia real (dos altas, dos cambios de estado simultáneos).
 - Archivos de gran tamaño en disco real; comportamiento con 10 MB exactos en navegador.
@@ -319,7 +320,7 @@ mvn -B -ntp verify -Pintegracion          # integración contra Incidesec_test (
 
 ## 12. Postman
 
-Pendiente. La colección actual (`backend/postman/IncideSec.postman_collection.json`, 110 peticiones) **no contiene** la carpeta de evidencias. Peticiones previstas (no creadas en esta documentación):
+La carpeta `Evidencias` ya está en la colección (`backend/postman/IncideSec.postman_collection.json`, 117 peticiones en total; 7 en la carpeta). **No ejecutada.** Resumen de las peticiones principales (la carpeta añade dos negativas, 403 y 404):
 
 | # | Petición | Token | Estado esperado |
 |---|---|---|---|
@@ -329,7 +330,7 @@ Pendiente. La colección actual (`backend/postman/IncideSec.postman_collection.j
 | 4 | Descargar archivo | `{{accessToken}}` | 200; `X-Evidencia-Sha256` |
 | 5 | Cambiar estado a `RETENIDA` con fecha futura | `{{accessToken}}` | 200 |
 
-**Estado:** no ejecutada. Cuando se añada, hay que **reimportar** la colección en Postman (Postman no se sincroniza solo). Ver `docs/pruebas/GUIA_POSTMAN_WINDOWS.md`.
+**Estado:** no ejecutada. La colección del repositorio ya contiene la carpeta; hay que **reimportarla** en Postman (Postman no se sincroniza solo). Ver `docs/pruebas/GUIA_POSTMAN_WINDOWS.md`.
 
 ---
 
@@ -341,7 +342,7 @@ Pendiente. La colección actual (`backend/postman/IncideSec.postman_collection.j
    - **Bootstrap** (`iniciar-laboratorio.ps1 -Bootstrap`): concede el catálogo completo, pero solo al ADMIN que crea. **Requiere autorización explícita.**
    - La API `PUT /api/admin/roles/{id}/permisos` **no sirve** para el rol ADMIN (`ROL_PROTEGIDO`).
 3. Sin el permiso, el ADMIN de laboratorio recibe 403 en evidencias.
-4. Procedimiento de respaldo y permisos: `docs/pruebas/PROCEDIMIENTO_RESPALDO_Y_PERMISOS_LABORATORIO.md`. En el equipo de desarrollo no se hallaron `psql`, `pg_dump` ni `pg_restore`, y **no se consultó la base** al redactar esta guía.
+4. Procedimiento de respaldo y permisos: `docs/pruebas/PROCEDIMIENTO_RESPALDO_Y_PERMISOS_LABORATORIO.md`. Las herramientas PostgreSQL están en `D:\Program Files\bin` (2026-11-09). El respaldo de `Incidesec_test` se realizó el 2026-11-09 y las consultas de solo lectura confirmaron que el ADMIN de laboratorio aún no tiene los permisos `EVIDENCIAS_*`; O02 **no** se ha ejecutado.
 5. Limpieza: los archivos quedan en `INCIDESEC_EVIDENCIAS_DIR/{orgId}/{incidenteId}/`. No hay limpieza automática; las evidencias no se borran desde la API.
 
 ---
@@ -353,7 +354,7 @@ Pendiente. La colección actual (`backend/postman/IncideSec.postman_collection.j
 **Señales externas:** correo (Postfix/Rspamd) y Wazuh **no están implementados**. Sus tablas (`senales`, `senales_correo`, `senales_wazuh`, `incidente_senal`) existen en el esquema sin código. Una evidencia no es una señal.
 
 **Limitaciones de implementación (hallazgos del auditor, no corregidos en esta fecha):**
-- El multipart puede escribir el archivo en el directorio temporal del sistema (`%TEMP%`) sin cifrar antes de validarlo. El informe de 2026-11-09 (§5, punto 10) **no lo evaluó**: POR VERIFICAR.
+- Multipart y `%TEMP%`: el commit `7cc94c5` fija `spring.servlet.multipart.file-size-threshold=12MB` (D79), de modo que las subidas de hasta 12 MB no se escriben en el directorio temporal del sistema. El comportamiento en ejecución **no se ha probado** (POR VERIFICAR), y por encima de ese umbral el contenedor podría usar el disco antes de rechazar (POR VERIFICAR). El coste es hasta 12 MB de memoria por subida concurrente.
 - Las pruebas de integración (`EvidenciasIT`, `OrganizacionIT`) crean directorios temporales con `Files.createTempDirectory` y no se observó limpieza posterior: el informe contó 19 entradas con prefijo `incidesec` en el temporal del usuario, acumuladas de varias ejecuciones.
 - Las pruebas de 10 MB, 10 MB + 1 byte y 12 MB usan MockMvc en memoria: el rechazo del contenedor **no** se midió con una subida HTTP real (informe §5, punto 2).
 - Sin cuota por organización: un usuario con `EVIDENCIAS_GESTIONAR` puede llenar el disco hasta el límite del sistema.

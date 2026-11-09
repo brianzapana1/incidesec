@@ -56,6 +56,9 @@ cd backend
 .\scripts\iniciar-laboratorio.ps1 -Bootstrap     # la primera vez: crea datos ficticios en Incidesec_test
 .\scripts\iniciar-laboratorio.ps1                # las siguientes
 ```
+
+Verificar la configuración de almacenamiento sin arrancar: `.\scripts\iniciar.cmd lab -SoloVerificar`. Validador del almacén privado (19 casos, solo carpetas temporales): `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\probar-almacen.ps1` (desde `backend/`). Ver `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` §2.1.
+
 El script verifica la base por JDBC, ejecuta el bootstrap **una vez** (y lo apaga) y deja Spring Boot en `http://localhost:8080`. Guía completa paso a paso, datos de ejemplo y evidencias: [`../docs/pruebas/GUIA_POSTMAN_WINDOWS.md`](../docs/pruebas/GUIA_POSTMAN_WINDOWS.md).
 
 ## 6. API

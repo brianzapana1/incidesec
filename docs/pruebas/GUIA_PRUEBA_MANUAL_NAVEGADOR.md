@@ -1,57 +1,140 @@
-# Guía de pruebas manuales en el navegador
+# Guía de pruebas manuales en el navegador (prototipo de laboratorio)
 
-Estado: **PREPARADA, sin ejecutar** (2026-11-09). Ningún resultado de esta guía está registrado todavía.
+Estado: **PREPARADA, sin ejecutar** (2026-11-09). Ningún resultado está registrado. Los pasos están en PENDIENTE o BLOQUEADO. Esta guía no es evidencia de validación: un caso pasa a VALIDADO solo con resultado real registrado y criterio académico confirmado (`docs/pruebas/evidencias/PLANTILLA_REGISTRO_EVIDENCIA_ACADEMICA.md`).
 
-## Prerrequisitos
-1. Servidor: `cd backend; .\scripts\iniciar.cmd lab` (base `Incidesec_test`; define `INCIDESEC_LOGO_DIR` e `INCIDESEC_EVIDENCIAS_DIR` fuera del repositorio). Comprobar antes con `.\scripts\iniciar.cmd lab -SoloVerificar`.
-2. Interfaz: `cd frontend; pnpm dev` y abrir la URL que indique Vite (el proxy `/api` apunta a `localhost:8080`).
-3. Organizaciones de laboratorio `lab-brian-a.example` y `lab-brian-b.example`. Para los casos con permiso `ORGANIZACION_CONFIGURAR` o `RIESGOS_*` hay que haber ejecutado antes `O02` (ver `PROCEDIMIENTO_RESPALDO_Y_PERMISOS_LABORATORIO.md`); si no, esos casos quedan BLOQUEADO.
-4. Imágenes de prueba propias (un PNG pequeño válido < 512 KB y ≤ 2048×2048; un SVG; un `.txt` renombrado a `.png`). No usar logotipos reales.
-5. La contraseña se escribe solo en el navegador. Nunca en archivos, capturas ni mensajes.
+## Usuarios de laboratorio
 
-## Cómo capturar respuestas HTTP sin filtrar secretos
-Herramientas de desarrollo (F12) → pestaña Red → clic en la petición → pestañas Cabeceras/Respuesta. Copiar solo método, ruta, código y el cuerpo de la respuesta. **No** copiar la cabecera `Authorization` ni el JWT que devuelve `/api/auth/login`; no usar "Copiar como cURL/HAR" (incluyen el token). Si se necesita un HAR, borrar `Authorization` y el cuerpo del login antes de guardarlo.
+| Usuario | Organización | Permisos (2026-11-09) | Uso en esta guía |
+|---|---|---|---|
+| `admin@lab-brian-a.example` | A (`lab-brian-a.example`) | ADMIN: 13 permisos; 18 tras O02 | Caso principal |
+| `sinpermisos@lab-brian-a.example` | A | Sin permisos (existe en la base) | Acceso denegado (paso 11) |
+| `admin@lab-brian-b.example` | B (`lab-brian-b.example`) | ADMIN: 13 permisos; 18 tras O02 | Aislamiento (paso 12) |
 
-## Reglas de privacidad de las capturas
-Recortar contraseñas, tokens, correos reales y datos privados; usar solo datos de laboratorio; nombrar según `evidencias/README.md`; registrar el SHA-256 y completar `evidencias/PLANTILLA_REGISTRO_EVIDENCIA_ACADEMICA.md`. No subir logotipos ni evidencias reales.
+La contraseña la escribe la persona **en el formulario del navegador**. No se guarda en archivos, scripts, capturas, Postman ni mensajes.
 
-## Casos
-Estados iniciales: PENDIENTE (puede ejecutarse), BLOQUEADO (falta un permiso o módulo). Las columnas Resultado, Fecha y Evidencia se llenan al ejecutar.
+## Prerrequisitos (comandos exactos)
 
-| ID | Precondición (permiso) | Pasos | Resultado esperado | Estado inicial | Resultado | Fecha | Evidencia |
+1. Servidor, PowerShell, desde `backend/`:
+   ```powershell
+   cd "C:\Users\zapan\OneDrive\Desktop\Taller de grado II\InsideSec\backend"
+   .\scripts\iniciar.cmd lab -SoloVerificar     # comprobar sin arrancar; debe mostrar base=Incidesec_test
+   .\scripts\iniciar.cmd lab                    # arrancar; sin -Bootstrap
+   ```
+   Nunca usar `dev` para estas pruebas: `dev` apunta a `incidesec_dev` y el login escribe en esa base.
+2. Interfaz, otra terminal, desde `frontend/`:
+   ```powershell
+   cd "C:\Users\zapan\OneDrive\Desktop\Taller de grado II\InsideSec\frontend"
+   pnpm install
+   pnpm dev
+   ```
+   Abrir `http://localhost:5173`. El proxy `/api` apunta a `localhost:8080`.
+3. Permisos: los pasos **BLOQUEADO** exigen `ORGANIZACION_CONFIGURAR`, `EVIDENCIAS_LEER` o `EVIDENCIAS_GESTIONAR`, que hoy no tiene el ADMIN de laboratorio. Se desbloquean solo tras ejecutar O02 con autorización final (`docs/pruebas/PROCEDIMIENTO_RESPALDO_Y_PERMISOS_LABORATORIO.md` §6.6) y **cerrar sesión y volver a entrar**.
+4. Almacenamiento: el lanzador define `INCIDESEC_LOGO_DIR` e `INCIDESEC_EVIDENCIAS_DIR` bajo `%LOCALAPPDATA%\IncideSec\almacen\`. Comprobado solo en el arranque (2026-11-09).
+5. Archivos de prueba propios, fuera del repositorio y sin logotipos reales: un PNG pequeño válido (< 512 KB, ≤ 2048×2048 px), un SVG, un `.txt` renombrado a `.png` y un archivo pequeño para evidencias.
+6. Riesgos: los permisos `RIESGOS_*` no se usan en esta guía. El modelo 5×5 **no está cargado** (SQL `backend/sql/riesgos/` R01–R06 sin ejecutar); una evaluación respondería 409 `MODELO_NO_CONFIGURADO`.
+
+## Respuestas HTTP y capturas sin secretos
+
+Herramientas de desarrollo (F12) → pestaña Red → clic en la petición → Cabeceras y Respuesta. Copiar solo método, ruta, código y cuerpo sin datos privados. **No** copiar la cabecera `Authorization`, el JWT que devuelve `/api/auth/login`, ni usar «Copiar como cURL» o HAR (incluyen el token). Si se guarda un HAR, borrar antes `Authorization` y el cuerpo del login.
+
+Recortar contraseñas, tokens, correos reales y datos privados. Nombrar las capturas según `docs/pruebas/evidencias/README.md` y registrar el SHA-256 de cada una. No subir logotipos ni evidencias reales.
+
+## Pasos de prueba (15)
+
+Estado inicial: **EJECUTABLE** (el permiso ya existe) o **BLOQUEADO** (falta un permiso o la carpeta de almacenamiento). Al ejecutar, se completan «Resultado obtenido», «Evidencia», «Estado», «Fecha» y «Ejecutor» en el registro del final.
+
+### 1. Login de `admin@lab-brian-a.example` (EJECUTABLE)
+- Precondición: servidor y frontend en marcha; sin sesión.
+- Pasos: abrir `http://localhost:5173`; escribir correo y contraseña en el formulario; entrar.
+- Resultado esperado: entra al panel; el menú muestra las secciones del ADMIN.
+
+### 2. Consulta de la organización, solo lectura (EJECUTABLE)
+- Precondición: sesión de `admin@lab-brian-a.example`.
+- Pasos: abrir «Organización».
+- Resultado esperado: se muestran nombre visible, colores y logotipo vigentes. Como la organización no tiene fila en `configuracion_organizacion`, aparecen los valores de la plataforma. La lectura no exige permiso (D58); sin `ORGANIZACION_CONFIGURAR` la pantalla queda en solo lectura.
+
+### 3. Cambiar nombre visible y colores (BLOQUEADO: `ORGANIZACION_CONFIGURAR`)
+- Precondición: O02 ejecutado y sesión reiniciada.
+- Pasos: cambiar el nombre visible y el color de marca, primero con un color de bajo contraste y después con uno de contraste AA; guardar.
+- Resultado esperado: el nombre aparece en la cabecera tras guardar; el color de bajo contraste se rechaza; el de contraste AA se aplica. El idioma y el tema predeterminados de la organización se aplican en la siguiente carga (D60).
+
+### 4. Subir y consultar el logotipo (BLOQUEADO: `ORGANIZACION_CONFIGURAR`; carpeta `INCIDESEC_LOGO_DIR`)
+- Precondición: como el paso 3; `INCIDESEC_LOGO_DIR` definido.
+- Pasos: subir un PNG válido; intentar subir un SVG y un `.txt` renombrado a `.png`; ver el logotipo en la cabecera.
+- Resultado esperado: el PNG se acepta; el SVG y el `.txt` se rechazan con mensaje claro; el logotipo anterior se conserva. La red muestra `GET /api/organizacion/logo` con 200 (lectura para cualquier usuario de la organización, D58).
+
+### 5. Crear un incidente (EJECUTABLE: `INCIDENTES_CREAR`)
+- Pasos: crear un incidente con datos de laboratorio.
+- Resultado esperado: aparece en el listado con su código `INC-` correlativo.
+
+### 6. Seguimiento: acción y cambio de estado (EJECUTABLE: `INCIDENTES_SEGUIMIENTO`, `INCIDENTES_CAMBIAR_ESTADO`)
+- Pasos: registrar una acción de seguimiento; cambiar el estado con una transición válida; intentar una transición no válida.
+- Resultado esperado: la acción y el cambio aparecen en el historial. La transición no válida muestra un mensaje traducido (la API responde 409 `TRANSICION_INVALIDA`; la interfaz no muestra texto técnico).
+
+### 7. Subir evidencia (BLOQUEADO: `EVIDENCIAS_GESTIONAR`; carpeta `INCIDESEC_EVIDENCIAS_DIR`)
+- Precondición: O02 ejecutado, sesión reiniciada, un incidente abierto.
+- Pasos: en el detalle del incidente, adjuntar el archivo pequeño de prueba.
+- Resultado esperado: la API responde 201 y la evidencia aparece en la lista con nombre, tamaño y SHA-256. En un incidente cerrado no se admite el alta (409 `INCIDENTE_CERRADO`) y el formulario se oculta.
+
+### 8. Descargar evidencia (BLOQUEADO: `EVIDENCIAS_LEER`)
+- Pasos: descargar el archivo desde el panel de evidencias.
+- Resultado esperado: se descarga como adjunto. La respuesta incluye la cabecera `X-Evidencia-Sha256` (visible en la pestaña Red, sin copiar tokens).
+
+### 9. Verificación de integridad SHA-256 (BLOQUEADO: depende de los pasos 7 y 8)
+- Pasos: leer el mensaje de verificación del panel; después, en PowerShell, `Get-FileHash .\archivo-descargado -Algorithm SHA256` y comparar con el archivo original.
+- Resultado esperado: el panel indica que la huella coincide; `Get-FileHash` devuelve el mismo valor que el registrado y que el archivo original.
+
+### 10. Auditoría (EJECUTABLE para incidentes, con `AUDITORIA_LEER`; BLOQUEADO para eventos de evidencias y de organización)
+- Pasos: abrir Auditoría y revisar los eventos de los pasos 3 a 8.
+- Resultado esperado: aparecen los eventos que correspondan: `CONFIGURACION_ORGANIZACION_ACTUALIZADA`, `LOGO_ORGANIZACION_ACTUALIZADO`, `LOGO_ORGANIZACION_RETIRADO`, `EVIDENCIA_REGISTRADA` y `EVIDENCIA_DESCARGADA`. Los de organización y evidencias solo existirán tras los pasos bloqueados.
+
+### 11. Acceso sin permisos con `sinpermisos@lab-brian-a.example` (EJECUTABLE)
+- Pasos: entrar con ese usuario; abrir las pantallas de incidentes, usuarios y roles, y una URL directa de una de ellas.
+- Resultado esperado: el menú aparece reducido; las pantallas no muestran datos y el servidor responde 403 cuando se pide un recurso sin permiso.
+
+### 12. Aislamiento entre organizaciones, A frente a B (EJECUTABLE para incidentes, usuarios y auditoría; BLOQUEADO para logotipo y evidencias hasta O02)
+- Pasos: con A, anotar la URL de un incidente creado; cerrar sesión; entrar con `admin@lab-brian-b.example`; abrir esa URL. Repetir con el listado de usuarios.
+- Resultado esperado: B recibe 404 para el incidente de A y su listado de usuarios no incluye a los de A. Para logotipo y evidencias (`GET .../evidencias/{id}` de A pedida desde B) el resultado esperado es 404, tras O02.
+
+### 13. Cambio de idioma ES/EN (EJECUTABLE)
+- Pasos: cambiar el idioma desde el menú del encabezado en varias pantallas, con un formulario a medio rellenar.
+- Resultado esperado: los textos cambian al instante, sin recargar la página ni perder los datos del formulario.
+
+### 14. Tema claro y oscuro (EJECUTABLE)
+- Pasos: cambiar el tema desde el menú del encabezado.
+- Resultado esperado: el cambio es inmediato, sin recarga, y el texto sigue siendo legible.
+
+### 15. Cierre de sesión (EJECUTABLE)
+- Pasos: cerrar sesión; intentar volver atrás a una pantalla protegida.
+- Resultado esperado: vuelve al login y la pantalla protegida no muestra datos. Recargar la página también pierde la sesión (decisión D42, limitación conocida).
+
+## Registro de ejecución (rellenar al ejecutar; Estado: PENDIENTE, APROBADO, FALLIDO o BLOQUEADO)
+
+| Paso | Caso | Estado inicial | Resultado obtenido | Evidencia (ruta, sin datos privados) | Estado | Fecha | Ejecutor |
 |---|---|---|---|---|---|---|---|
-| AUT-01 | Usuario ADMIN de lab-brian-a | Abrir la app, iniciar sesión con dominio `lab-brian-a.example`, escribiendo la contraseña en el navegador | Entra al panel; el menú muestra solo lo permitido | PENDIENTE | | | |
-| AUT-02 | Usuario ADMIN de lab-brian-b | Igual con `lab-brian-b.example` | Entra; ve su propia organización | PENDIENTE | | | |
-| ORG-01 | `ORGANIZACION_CONFIGURAR` (la lectura puede variar) | Ir a Configuración de organización | Se muestran nombre visible, colores y logotipo actuales (solo lectura) | BLOQUEADO | | | |
-| ORG-02 | `ORGANIZACION_CONFIGURAR` | Cambiar el nombre visible y guardar | Nuevo nombre en cabecera y pantalla; recarga lo conserva | BLOQUEADO | | | |
-| ORG-03 | `ORGANIZACION_CONFIGURAR` | Cambiar color primario y secundario con buen contraste, guardar | Se aplican a la interfaz sin recargar | BLOQUEADO | | | |
-| ORG-04 | `ORGANIZACION_CONFIGURAR` | Elegir un color primario de bajo contraste (p. ej. amarillo muy claro) | Aviso de contraste insuficiente; el color no se aplica | BLOQUEADO | | | |
-| ORG-05 | `ORGANIZACION_CONFIGURAR` | Subir un PNG válido | Se acepta; el logotipo aparece | BLOQUEADO | | | |
-| ORG-06 | `ORGANIZACION_CONFIGURAR` | Subir un SVG y luego un `.txt` renombrado a `.png` | Ambos rechazados con mensaje claro; el logotipo anterior se conserva | BLOQUEADO | | | |
-| ORG-07 | `ORGANIZACION_CONFIGURAR` | Consultar el logotipo (se carga en la cabecera/pantalla) | Se muestra el logo vigente; la red muestra `GET /api/organizacion/logo` con 200 | BLOQUEADO | | | |
-| ORG-08 | `ORGANIZACION_CONFIGURAR` | Subir otro PNG distinto | Reemplaza al anterior | BLOQUEADO | | | |
-| ORG-09 | `ORGANIZACION_CONFIGURAR` | Retirar el logotipo y confirmar en el diálogo | Pide confirmación; al aceptar se retira; cancelar no lo retira | BLOQUEADO | | | |
-| ORG-10 | A y B con permiso | Configurar nombre/color/logo distintos en A y B; alternar sesiones | Cada una ve solo lo suyo | BLOQUEADO | | | |
-| UI-01 | Sesión iniciada | Cambiar ES/EN | Textos cambian sin recargar la página | PENDIENTE | | | |
-| UI-02 | Sesión iniciada | Cambiar claro/oscuro y luego idioma; recargar y volver a entrar | Lo elegido por la persona prevalece sobre el idioma/tema por defecto de la organización | PENDIENTE | | | |
-| UI-03 | Sesión iniciada con preferencias propias | Cerrar sesión | Se revierten idioma y tema a los valores por defecto (los de la organización si aplica) | PENDIENTE | | | |
-| INC-01 | Permiso de lectura de incidentes | Listar incidentes | Lista de la organización propia | PENDIENTE | | | |
-| INC-02 | Permiso de creación de incidentes | Crear un incidente | Aparece en la lista | PENDIENTE | | | |
-| INC-03 | Permiso de gestión de incidentes | Cambiar el estado de un incidente | Estado actualizado; transición válida | PENDIENTE | | | |
-| INC-04 | Permiso de gestión de incidentes | Registrar una acción de seguimiento | La acción aparece en el incidente | PENDIENTE | | | |
-| RSK-01 | `RIESGOS_LEER` / `RIESGOS_EVALUAR` | Ver y registrar una evaluación de riesgo; comprobar si el modelo se presenta como aprobado | Riesgo calculado por el backend; un modelo no aprobado no se presenta como aprobado | BLOQUEADO | | | |
-| USR-01 | Permiso de usuarios | Ver la lista de usuarios | Solo usuarios de la propia organización | PENDIENTE | | | |
-| ROL-01 | Permiso de roles | Ver roles y permisos | Etiquetas amigables (no códigos crudos) | PENDIENTE | | | |
-| AUD-01 | Permiso de auditoría | Tras ORG-02..09, abrir Auditoría | Eventos `CONFIGURACION_ORGANIZACION_ACTUALIZADA` y `LOGO_ORGANIZACION_*` visibles | BLOQUEADO | | | |
-| MOV-01 | Sesión iniciada | Ancho < 1024 px: abrir menú, pulsar Tab repetidamente, pulsar Escape | Se abre; el foco queda atrapado dentro; Escape lo cierra y el foco vuelve al botón | PENDIENTE | | | |
-| BAR-01 | Sesión iniciada | Ancho de escritorio: colapsar y expandir la barra lateral | Se colapsa/expande; los elementos siguen accesibles | PENDIENTE | | | |
+| 1 | Login A | EJECUTABLE | | | PENDIENTE | | |
+| 2 | Consulta de organización | EJECUTABLE | | | PENDIENTE | | |
+| 3 | Nombre y colores | BLOQUEADO | | | BLOQUEADO | | |
+| 4 | Logotipo | BLOQUEADO | | | BLOQUEADO | | |
+| 5 | Crear incidente | EJECUTABLE | | | PENDIENTE | | |
+| 6 | Seguimiento y estado | EJECUTABLE | | | PENDIENTE | | |
+| 7 | Subir evidencia | BLOQUEADO | | | BLOQUEADO | | |
+| 8 | Descargar evidencia | BLOQUEADO | | | BLOQUEADO | | |
+| 9 | Verificación SHA-256 | BLOQUEADO | | | BLOQUEADO | | |
+| 10 | Auditoría | EJECUTABLE parcial | | | PENDIENTE | | |
+| 11 | Acceso sin permisos | EJECUTABLE | | | PENDIENTE | | |
+| 12 | Aislamiento A frente a B | EJECUTABLE parcial | | | PENDIENTE | | |
+| 13 | Idioma ES/EN | EJECUTABLE | | | PENDIENTE | | |
+| 14 | Tema claro/oscuro | EJECUTABLE | | | PENDIENTE | | |
+| 15 | Cierre de sesión | EJECUTABLE | | | PENDIENTE | | |
 
-## Evidencias de incidentes (BLOQUEADO hasta desplegar el módulo y sus permisos `EVIDENCIAS_*`)
+## Casos adicionales (sin paso asignado; PENDIENTE)
 
-| ID | Precondición | Pasos | Resultado esperado | Estado inicial | Resultado | Fecha | Evidencia |
-|---|---|---|---|---|---|---|---|
-| EVI-01 | `EVIDENCIAS_GESTIONAR` | Subir un archivo de prueba a un incidente | Se acepta; aparece en la lista | BLOQUEADO | | | |
-| EVI-02 | `EVIDENCIAS_LEER` | Listar las evidencias del incidente | Lista con nombre, tamaño y hash | BLOQUEADO | | | |
-| EVI-03 | `EVIDENCIAS_LEER` | Descargar la evidencia; calcular `Get-FileHash .\archivo -Algorithm SHA256` | El SHA-256 coincide con el mostrado y con el archivo original | BLOQUEADO | | | |
-| EVI-04 | `EVIDENCIAS_GESTIONAR` | Retener o archivar una evidencia | Cambia de estado; no se elimina | BLOQUEADO | | | |
-| EVI-05 | Sesión de B, id de evidencia de A | Pedir la evidencia de A estando en B (URL o red) | Respuesta 404 | BLOQUEADO | | | |
+- **MOV-01:** ancho menor de 1024 px; abrir el menú móvil, recorrerlo con Tab y cerrarlo con Escape. Esperado: el foco queda dentro del diálogo y vuelve al botón al cerrar.
+- **BAR-01:** ancho de escritorio; colapsar y expandir la barra lateral. Esperado: los enlaces siguen accesibles con la barra contraída.
+- **ROL-01:** Roles. Esperado: los permisos aparecen con etiquetas legibles, no con códigos crudos.
+- **USR-01:** Usuarios. Esperado: solo aparecen usuarios de la propia organización.
+
+## Nota sobre riesgos
+
+Esta guía no prueba el módulo de riesgos. `RIESGOS_LEER` y `RIESGOS_EVALUAR` se concederán con O02, pero el modelo 5×5 no está cargado y no hay pantalla de riesgos en la interfaz. Ningún resultado de riesgo debe presentarse como aprobado.

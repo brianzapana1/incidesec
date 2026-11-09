@@ -1,6 +1,6 @@
 # Guía de arranque local y de despliegue — IncideSec backend
 
-Estado: arranque local **IMPLEMENTADO y verificado** con `-SoloVerificar` (2026-11-08); el arranque completo de `dev` y `lab` con el script **no se ejecutó** en esta sesión. Despliegue en VPS: **DISEÑADO, no probado**.
+Estado: arranque local **IMPLEMENTADO y verificado**: `-SoloVerificar` para `dev` y `lab` (2026-11-08, y `lab` de nuevo el 2026-11-09), y arranque real de `lab` sin `-Bootstrap` el 2026-11-09 (se detuvo después de la comprobación). El arranque real de `dev` **no se ha ejecutado** (esa base no debe recibir datos de prueba). Despliegue en VPS: **DISEÑADO, no probado**.
 
 ## 1. Uso diario (dos comandos)
 
@@ -53,13 +53,21 @@ Mensajes ante fallos: base distinta de `Incidesec_test` ("no permitido…"), `ja
 
 - Deben ser **rutas absolutas**, **fuera del repositorio git** y **sin carpetas públicas** (nombres como `static`, `public`, `www`, `htdocs`). Y deben ser **distintas**. La aplicación comprueba las dos primeras condiciones al arrancar (`AlmacenPrivado`, D71); la de distinción la valida el script `backend/scripts/almacen.ps1`.
 - `iniciar.ps1` e `iniciar-laboratorio.ps1` cargan `scripts/almacen.ps1`, que define las variables por defecto si no están definidas en la sesión, valida la ruta y muestra la configuración. Con `-SoloVerificar` solo muestra y valida; no arranca.
-- **Estado:** `almacen.ps1` se validó solo con el analizador de sintaxis de PowerShell. **El arranque con estos directorios no se ha ejecutado** (POR VERIFICAR).
+- **Estado:** `almacen.ps1` se validó con `probar-almacen.ps1` (19 casos, 19/19 el 2026-11-09) y el arranque real de `lab` con estos directorios se ejecutó el 2026-11-09 (se crearon `logos` y `evidencias` bajo `%LOCALAPPDATA%\IncideSec\almacen`; sin errores de almacenamiento en el log). No se probó subida ni descarga contra ese servidor.
+- **Causa del fallo corregido (`7f0796b`):** la comprobación de ruta absoluta usaba `-notmatch '^[A-Za-z]:\'`. Su barra final sin escapar hacía fallar la expresión en tiempo de ejecución (`\ no valida al final del patrón`) y abortaba `.\scripts\iniciar.cmd lab` en el paso «2b. Almacen privado». El analizador de sintaxis no lo detecta, porque la expresión es una cadena que solo se evalúa al ejecutar. Ahora se comprueban unidad y separador explícitamente (`C:\...` o `C:/...`; `C:`, `C:carpeta`, rutas relativas y UNC se rechazan; decisión D76).
+- **Validador:** `backend/scripts/probar-almacen.ps1` (19 casos; crea y borra solo carpetas bajo `%TEMP%\incidesec-prueba-almacen-*`). Ejecución: `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\probar-almacen.ps1` desde `backend/`.
 - Ejemplo manual, solo para la sesión:
   ```powershell
   $env:INCIDESEC_LOGO_DIR      = 'C:\IncideSec\almacen-privado\logos'
   $env:INCIDESEC_EVIDENCIAS_DIR = 'C:\IncideSec\almacen-privado\evidencias'
   ```
 - Los archivos no se borran desde la API de evidencias. Los logotipos reemplazados o retirados sí se borran tras confirmar la transacción.
+
+## 2.2 Herramientas PostgreSQL (2026-11-09)
+
+- `psql.exe`, `pg_dump.exe`, `pg_restore.exe` y `pg_ctl.exe` (PostgreSQL 18.3) están en `D:\Program Files\bin`. No están en el `PATH`: se invocan con la ruta completa.
+- Ejemplo de sesión: `$PGBIN = 'D:\Program Files\bin'` y después `& "$PGBIN\psql.exe" --version`.
+- Ninguna contraseña se escribe en archivos: `PGPASSWORD` existe solo en el proceso (procedimiento en `docs/pruebas/PROCEDIMIENTO_RESPALDO_Y_PERMISOS_LABORATORIO.md` §5).
 
 ## 3. Cómo funciona el arranque (con ejemplos del proyecto)
 
@@ -98,3 +106,10 @@ Mensajes ante fallos: base distinta de `Incidesec_test` ("no permitido…"), `ja
 - Selección: `DbNameDev=Incidesec_test` en `dev` aborta; `DbName=incidesec_dev` en `lab` aborta.
 - Rechazo de `-Bootstrap` en modo `dev`: aborta.
 - No se ejecutó el arranque completo, ningún bootstrap ni escritura en PostgreSQL.
+
+### 2026-11-09
+- `iniciar.cmd lab -SoloVerificar`: sin `local.psd1` (valores por defecto); base `jdbc:postgresql://localhost:5432/Incidesec_test`, usuario `postgres`, puerto 8080; contraseña tomada de `INCIDESEC_TEST_DB_PASSWORD` ya definida (no se imprime); `INCIDESEC_LOGO_DIR` e `INCIDESEC_EVIDENCIAS_DIR` por defecto bajo `%LOCALAPPDATA%\IncideSec\almacen`; verificación JDBC `base=Incidesec_test version=18.3 read_only_tx=on`.
+- `iniciar.cmd dev -SoloVerificar`: `base=incidesec_dev version=18.3 read_only_tx=on`.
+- Arranque real `iniciar.cmd lab` (sin `-Bootstrap`): Hibernate `ddl-auto=validate` correcto con las entidades nuevas; HikariPool a `Incidesec_test` (PostgreSQL 18.3); Tomcat en el puerto 8080; arranque en 5.934 s; `GET /api/auth/me` sin token responde 401. El proceso se detuvo al terminar. No se probó login ni subida de archivos.
+- `probar-almacen.ps1`: 19/19 OK (lista de casos en `docs/pruebas/2026-11-09/INFORME_ARRANQUE_LABORATORIO_Y_RESPALDO.md`).
+- Error corregido y causa: §2.1 (commit `7f0796b`, decisión D76).
