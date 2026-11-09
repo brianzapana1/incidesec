@@ -28,6 +28,39 @@ async function entrar(permisos: string[], extra: Rutas, ruta: string) {
   return { api, usuario, ...vista }
 }
 
+describe('encabezado estable', () => {
+  it('el boton de cerrar sesion y los selectores conservan clases de ancho fijo y orden al cambiar ES <-> EN', async () => {
+    const { usuario } = await entrar(TODOS, {}, '/')
+    const cabecera = () => screen.getAllByRole('banner')[0]
+    const firma = () => {
+      const salir = within(cabecera()).getByRole('button', { name: /Cerrar sesión|Sign out/ })
+      const idioma = within(cabecera()).getByRole('button', { name: /^(Idioma|Language):/ })
+      const tema = within(cabecera()).getByRole('button', { name: /^(Tema|Theme):/ })
+      const orden = Array.from(cabecera().querySelectorAll('button')).map((b) => b === salir ? 's' : b === idioma ? 'i' : b === tema ? 't' : 'x')
+      return { salir: salir.className, idioma: idioma.className, tema: tema.className, orden: orden.join('') }
+    }
+    const es = firma()
+    expect(es.salir).toContain('sm:w-[9.5rem]!')
+    expect(es.idioma).toContain('w-[8.5rem]')
+    expect(es.tema).toContain('w-[8rem]')
+    await usuario.click(within(cabecera()).getByRole('button', { name: /^Idioma:/ }))
+    await usuario.click(screen.getByRole('menuitemradio', { name: 'English' }))
+    expect(firma()).toEqual(es) // mismas clases de ancho y mismo orden en ingles
+    expect(within(cabecera()).getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+  })
+
+  it('"Volver" del detalle regresa al listado', async () => {
+    const { usuario, router } = await entrar(TODOS, {
+      'GET /api/incidentes': () => respuesta(200, { contenido: [resumen], pagina: 0, tamano: 20, total: 1 }),
+      'GET /api/incidentes/i-1': () => respuesta(200, incidente()),
+      'GET /api/incidentes/i-1/acciones': () => respuesta(200, { contenido: [], pagina: 0, tamano: 20, total: 0 }),
+    }, '/incidentes')
+    await usuario.click(await screen.findByRole('link', { name: 'INC-000001' }))
+    await usuario.click(await screen.findByRole('button', { name: 'Volver a incidentes' }))
+    expect(router.state.location.pathname).toBe('/incidentes')
+  })
+})
+
 describe('incidentes: listado', () => {
   it('muestra los incidentes reales devueltos por la API, con estado en texto', async () => {
     await entrar(TODOS, { 'GET /api/incidentes': () => respuesta(200, { contenido: [resumen], pagina: 0, tamano: 20, total: 1 }) }, '/incidentes')
@@ -187,7 +220,8 @@ describe('incidentes: detalle, estado e historial', () => {
     await screen.findByRole('heading', { name: 'Phishing a contabilidad' })
     expect(screen.getAllByText(/nov/i).length).toBeGreaterThan(0)
     // El layout tiene dos selectores (escritorio y movil, uno oculto por CSS): se usa el primero.
-    await usuario.click(screen.getAllByRole('button', { name: 'EN' })[0])
+    await usuario.click(screen.getAllByRole('button', { name: /^Idioma:/ })[0])
+    await usuario.click(screen.getByRole('menuitemradio', { name: 'English' }))
     expect(screen.getByText('Details')).toBeInTheDocument()
     expect(screen.getAllByText(/Nov 8, 2026/).length).toBeGreaterThan(0)
   })

@@ -5,10 +5,12 @@ const es = {
     none: '—', optional: 'opcional',
   },
   prefs: {
-    language: 'Idioma', theme: 'Tema', themeLight: 'Claro', themeDark: 'Oscuro', themeSystem: 'Sistema',
-    spanish: 'Español', english: 'Inglés',
+    language: 'Idioma', theme: 'Tema', themeLight: 'Claro', themeDark: 'Oscuro',
+    spanish: 'Español', english: 'English',
   },
   validation: {
+    passwordMin: 'La contraseña debe tener al menos 12 caracteres.',
+    roleCode: 'Use letras, números o guion bajo; empiece con una letra (2 a 60 caracteres).',
     required: 'Este campo es obligatorio.', email: 'Ingrese un correo válido.', tooLong: 'El valor es demasiado largo.',
     domain: 'Ingrese el dominio de su organización, por ejemplo empresa.com.bo.', code: 'El código tiene 6 dígitos.',
   },
@@ -27,6 +29,13 @@ const es = {
     TIPO_RESERVADO: 'Ese tipo de acción lo registra solo el sistema.',
     MFA_INVALIDO: 'El código es incorrecto o venció. Pida uno nuevo.',
     MFA_ENVIO_FALLIDO: 'No se pudo enviar el código. Intente de nuevo en unos minutos.',
+    CORREO_DUPLICADO: 'Ya existe un usuario con ese correo en la organización.',
+    PASSWORD_NO_VALIDA: 'La contraseña no cumple la política: mínimo 12 caracteres, máximo 72 bytes y sin claves obvias ni el correo.',
+    AUTODESACTIVACION: 'No puede desactivar su propia cuenta.',
+    ULTIMO_ADMIN: 'No se puede dejar a la organización sin un administrador activo.',
+    ELEVACION_NO_PERMITIDA: 'No puede otorgar permisos o roles que usted no posee.',
+    ROL_DUPLICADO: 'Ya existe un rol con ese código.',
+    ROL_PROTEGIDO: 'El rol ADMIN está protegido y no se modifica desde la API.',
     ERROR_INTERNO: 'El servidor tuvo un problema. Intente de nuevo en unos minutos.',
     tooManyAttempts: 'Demasiados intentos. Espere {{seconds}} s antes de volver a intentarlo.',
     tooManyAttemptsNoTime: 'Demasiados intentos. Espere unos minutos antes de volver a intentarlo.',
@@ -100,6 +109,29 @@ const es = {
     states: { NUEVO: 'Nuevo', EN_REVISION: 'En revisión', EN_TRATAMIENTO: 'En tratamiento', CERRADO: 'Cerrado', FALSO_POSITIVO: 'Falso positivo' },
     actionTypes: {
       CREACION: 'Creación', ACTUALIZACION: 'Actualización', CAMBIO_ESTADO: 'Cambio de estado', ASIGNACION: 'Asignación', SEGUIMIENTO: 'Seguimiento',
+    },
+  },
+  admin: {
+    actions: 'Acciones',
+    modules: { USUARIOS: 'Usuarios', ROLES: 'Roles', AUDITORIA: 'Auditoría', INCIDENTES: 'Incidentes', RIESGOS: 'Riesgos' },
+    users: {
+      title: 'Usuarios', subtitle: 'Cuentas de su organización, sus roles y su estado.', new: 'Nuevo usuario', create: 'Crear usuario',
+      search: 'Buscar', status: 'Estado', all: 'Todos', active: 'Activo', inactive: 'Inactivo',
+      count_one: '{{count}} usuario', count_other: '{{count}} usuarios', empty: 'Aún no hay usuarios.', emptyFiltered: 'Ningún usuario coincide con el filtro.',
+      name: 'Usuario', roles: 'Roles', noRoles: 'Sin roles', ownAccount: 'Su cuenta', confirmTitle: 'Confirmar desactivación', confirmText: '¿Desactivar a {{name}}? Se cerrarán todas sus sesiones activas.', confirmYes: 'Sí, desactivar', activate: 'Activar', deactivate: 'Desactivar', editRoles: 'Roles',
+      rolesOf: 'Roles de {{name}}', initialRoles: 'Roles iniciales (opcional)', email: 'Correo electrónico', fullName: 'Nombre completo',
+      password: 'Contraseña inicial', passwordHelp: 'Mínimo 12 caracteres. El usuario podrá cambiarla cuando exista esa función.',
+    },
+    roles: {
+      title: 'Roles y permisos', subtitle: 'Qué puede hacer cada rol en su organización.', new: 'Nuevo rol', create: 'Crear rol', edit: 'Editar',
+      name: 'Nombre del rol', code: 'Código', codeHelp: 'Identificador estable, por ejemplo ANALISTA.', permissions: 'Permisos',
+      noPermissions: 'Este rol no tiene permisos.', empty: 'Aún no hay roles.', protected: 'Rol protegido',
+    },
+    audit: {
+      title: 'Auditoría', subtitle: 'Eventos registrados en su organización. Solo lectura.', filters: 'Filtros de auditoría',
+      action: 'Acción', entity: 'Entidad', from: 'Desde', to: 'Hasta', apply: 'Aplicar', clear: 'Limpiar', badAction: 'La acción usa mayúsculas, números y guion bajo (por ejemplo LOGIN_EXITOSO).', badEntity: 'La entidad usa minúsculas, números y guion bajo (por ejemplo usuarios).', badRange: 'La fecha inicial es posterior a la final: no se aplican esas fechas.',
+      count_one: '{{count}} evento', count_other: '{{count}} eventos', empty: 'No hay eventos para estos filtros.',
+      when: 'Fecha', actor: 'Actor', detail: 'Detalle', show: 'Ver detalle', system: 'Sistema',
     },
   },
   risk: {

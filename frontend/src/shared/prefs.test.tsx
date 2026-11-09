@@ -4,6 +4,15 @@ import { describe, expect, it, vi } from 'vitest'
 import { ponerEsquemaSistema } from '@/test/setup'
 import { montar, simularApi } from '@/test/helpers'
 
+type Usuario = ReturnType<typeof userEvent.setup>
+/** Abre el menu del selector (por su nombre accesible "Idioma: ..." / "Tema: ...") y elige la opcion. */
+async function elegir(usuario: Usuario, boton: RegExp, opcion: string) {
+  await usuario.click(screen.getByRole('button', { name: boton }))
+  await usuario.click(screen.getByRole('menuitemradio', { name: opcion }))
+}
+const aEnglish = (u: Usuario) => elegir(u, /^Idioma:/, 'English')
+const aEspanol = (u: Usuario) => elegir(u, /^Language:/, 'Español')
+
 describe('internacionalizacion ES <-> EN sin recarga', () => {
   it('cambia el idioma conservando lo escrito en el formulario, sin llamadas HTTP ni recarga', async () => {
     const api = simularApi({})
@@ -15,7 +24,7 @@ describe('internacionalizacion ES <-> EN sin recarga', () => {
     await usuario.type(screen.getByLabelText('Correo electrónico'), 'ana@lab.example')
     await usuario.type(screen.getByLabelText('Contraseña'), 'clave-parcial')
 
-    await usuario.click(screen.getByRole('button', { name: 'EN' }))
+    await aEnglish(usuario)
 
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
     expect(screen.getByLabelText('Organization domain')).toHaveValue('lab.example')
@@ -26,7 +35,7 @@ describe('internacionalizacion ES <-> EN sin recarga', () => {
     expect(recargar).not.toHaveBeenCalled()
     expect(screen.queryByText(/^auth\.|^common\./)).not.toBeInTheDocument() // sin claves a la vista
 
-    await usuario.click(screen.getByRole('button', { name: 'ES' }))
+    await aEspanol(usuario)
     expect(screen.getByLabelText('Contraseña')).toHaveValue('clave-parcial')
     expect(document.documentElement.lang).toBe('es')
   })
@@ -36,16 +45,43 @@ describe('internacionalizacion ES <-> EN sin recarga', () => {
     montar('/login')
     await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
     expect(await screen.findAllByText('Este campo es obligatorio.')).toHaveLength(3)
-    await usuario.click(screen.getByRole('button', { name: 'EN' }))
+    await aEnglish(usuario)
     expect(screen.getAllByText('This field is required.')).toHaveLength(3)
   })
 
   it('persiste solo la preferencia de idioma', async () => {
     const usuario = userEvent.setup()
     montar('/login')
-    await usuario.click(screen.getByRole('button', { name: 'EN' }))
+    await aEnglish(usuario)
     expect(localStorage.getItem('incidesec.lang')).toBe('en')
     expect(Object.keys({ ...localStorage })).toEqual(['incidesec.lang'])
+  })
+
+  it('el menu de idioma es un menu accesible: opciones Español/English, Escape cierra y devuelve el foco', async () => {
+    const usuario = userEvent.setup()
+    montar('/login')
+    const boton = screen.getByRole('button', { name: 'Idioma: Español' })
+    expect(boton).toHaveAttribute('aria-haspopup', 'menu')
+    expect(boton).toHaveAttribute('aria-expanded', 'false')
+    await usuario.click(boton)
+    expect(boton).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getAllByRole('menuitemradio').map((o) => o.textContent)).toEqual(['Español', 'English'])
+    expect(screen.getByRole('menuitemradio', { name: 'Español' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('menuitemradio', { name: 'Español' })).toHaveFocus()
+    await usuario.keyboard('{ArrowDown}')
+    expect(screen.getByRole('menuitemradio', { name: 'English' })).toHaveFocus()
+    await usuario.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(boton).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Idioma: Español' })).toBeInTheDocument() // Escape no cambia nada
+  })
+
+  it('se elige con teclado (Enter sobre la opcion)', async () => {
+    const usuario = userEvent.setup()
+    montar('/login')
+    await usuario.click(screen.getByRole('button', { name: /^Idioma:/ }))
+    await usuario.keyboard('{ArrowDown}{Enter}')
+    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
   })
 })
 
@@ -54,39 +90,54 @@ describe('almacenamiento del navegador bloqueado', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('bloqueado', 'SecurityError') })
     const usuario = userEvent.setup()
     montar('/login')
-    await usuario.click(screen.getByRole('button', { name: 'Oscuro' }))
+    await elegir(usuario, /^Tema:/, 'Oscuro')
     expect(document.documentElement).toHaveClass('dark')
-    await usuario.click(screen.getByRole('button', { name: 'EN' }))
+    await aEnglish(usuario)
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
   })
 })
 
-describe('tema claro / oscuro / sistema', () => {
+describe('tema claro / oscuro', () => {
+  it('solo ofrece Claro y Oscuro (sin opcion Sistema)', async () => {
+    const usuario = userEvent.setup()
+    montar('/login')
+    await usuario.click(screen.getByRole('button', { name: /^Tema:/ }))
+    expect(screen.getAllByRole('menuitemradio').map((o) => o.textContent)).toEqual(['Claro', 'Oscuro'])
+    expect(screen.queryByText('Sistema')).not.toBeInTheDocument()
+  })
+
   it('aplica y persiste la preferencia elegida', async () => {
     const usuario = userEvent.setup()
     montar('/login')
-    await usuario.click(screen.getByRole('button', { name: 'Oscuro' }))
+    await elegir(usuario, /^Tema:/, 'Oscuro')
     expect(document.documentElement).toHaveClass('dark')
     expect(localStorage.getItem('incidesec.theme')).toBe('dark')
-    await usuario.click(screen.getByRole('button', { name: 'Claro' }))
+    await elegir(usuario, /^Tema:/, 'Claro')
     expect(document.documentElement).not.toHaveClass('dark')
     expect(localStorage.getItem('incidesec.theme')).toBe('light')
-  })
-
-  it('"Sistema" sigue prefers-color-scheme', async () => {
-    ponerEsquemaSistema(true)
-    const usuario = userEvent.setup()
-    montar('/login')
-    await usuario.click(screen.getByRole('button', { name: 'Sistema' }))
-    expect(document.documentElement).toHaveClass('dark')
-    expect(screen.getByRole('button', { name: 'Sistema' })).toHaveAttribute('aria-pressed', 'true')
-    ponerEsquemaSistema(false)
   })
 
   it('restaura la preferencia guardada al iniciar', () => {
     localStorage.setItem('incidesec.theme', 'dark')
     montar('/login')
-    expect(screen.getByRole('button', { name: 'Oscuro' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Tema: Oscuro' })).toBeInTheDocument()
+    expect(document.documentElement).toHaveClass('dark')
+  })
+
+  it('sin preferencia guardada usa claro (no depende del sistema)', () => {
+    ponerEsquemaSistema(true)
+    montar('/login')
+    expect(screen.getByRole('button', { name: 'Tema: Claro' })).toBeInTheDocument()
+    expect(document.documentElement).not.toHaveClass('dark')
+    ponerEsquemaSistema(false)
+  })
+
+  it('un valor historico "system" se resuelve una vez con el SO y despues no cambia solo', () => {
+    localStorage.setItem('incidesec.theme', 'system')
+    ponerEsquemaSistema(true)
+    montar('/login')
+    expect(screen.getByRole('button', { name: 'Tema: Oscuro' })).toBeInTheDocument()
+    ponerEsquemaSistema(false) // el SO cambia: la interfaz no se mueve
     expect(document.documentElement).toHaveClass('dark')
   })
 })

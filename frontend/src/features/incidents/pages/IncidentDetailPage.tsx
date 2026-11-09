@@ -1,9 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowLeft } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { useLocation, useParams } from 'react-router-dom'
+import { BackButton } from '@/shared/ui/BackButton'
 import { useAuth } from '@/features/auth/state/authContext'
 import { ApiError } from '@/shared/api/http'
 import { fechaHora } from '@/shared/lib/format'
@@ -30,7 +30,7 @@ export default function IncidentDetailPage() {
     return (
       <div className="space-y-4">
         <Alert tipo="error" referencia={referencia}>{t('incidents.detail.loadError')} {texto}</Alert>
-        <Link to="/incidentes" className="text-accent hover:underline">{t('incidents.detail.back')}</Link>
+        <BackButton fallback="/incidentes">{t('incidents.detail.back')}</BackButton>
       </div>
     )
   }
@@ -39,9 +39,7 @@ export default function IncidentDetailPage() {
 
   return (
     <div className="space-y-8">
-      <Link to="/incidentes" className="inline-flex items-center gap-1.5 text-sm text-fg-muted hover:text-fg">
-        <ArrowLeft className="size-4" aria-hidden />{t('incidents.detail.back')}
-      </Link>
+      <BackButton fallback="/incidentes">{t('incidents.detail.back')}</BackButton>
       {creado && <Alert tipo="ok">{t('incidents.form.created', { code: creado })}</Alert>}
 
       <header className="space-y-2">

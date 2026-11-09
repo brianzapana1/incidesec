@@ -14,7 +14,7 @@ export default function AppLayout() {
   const { t } = useTranslation()
   const { perfil, tienePermiso, cerrarSesion } = useAuth()
   const navigate = useNavigate()
-    const [abierto, setAbierto] = useState(false)
+  const [abierto, setAbierto] = useState(false)
   const [saliendo, setSaliendo] = useState(false)
 
   // El menu movil se cierra con Escape y al elegir un enlace (onClick de cada Enlace).
@@ -80,16 +80,16 @@ export default function AppLayout() {
             <p className="truncate text-sm font-semibold">{perfil?.organizacion}</p>
             <p className="truncate text-xs text-fg-muted">{perfil?.nombre} · {perfil?.correo}</p>
           </div>
-          <div className="hidden items-center gap-2 sm:flex">
+          <div className="hidden shrink-0 items-center gap-2 md:flex">
             <LanguageSwitcher />
             <ThemeSwitcher />
           </div>
-          <Button variante="secondary" onClick={salir} cargando={saliendo} aria-label={t('shell.logout')} className="h-9 px-3">
+          <Button variante="secondary" onClick={salir} cargando={saliendo} aria-label={t('shell.logout')} className="size-9! shrink-0 px-0 sm:w-[9.5rem]!">
             <LogOut className="size-4" aria-hidden />
             <span className="hidden sm:inline">{saliendo ? t('shell.loggingOut') : t('shell.logout')}</span>
           </Button>
         </header>
-        <div className="flex items-center justify-end gap-2 border-b border-line px-4 py-2 sm:hidden">
+        <div className="flex items-center justify-end gap-2 border-b border-line px-4 py-2 md:hidden">
           <LanguageSwitcher />
           <ThemeSwitcher />
         </div>

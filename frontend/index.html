@@ -9,7 +9,8 @@
     <script>
       // Aplica tema e idioma ANTES del primer render para evitar el destello del modo incorrecto.
       try {
-        var p = localStorage.getItem('incidesec.theme') || 'system';
+        // 'system' es un valor historico: se resuelve una sola vez aqui; sin valor, claro.
+        var p = localStorage.getItem('incidesec.theme');
         var dark = p === 'dark' || (p === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.classList.toggle('dark', dark);
         var l = localStorage.getItem('incidesec.lang');

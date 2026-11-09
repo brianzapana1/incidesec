@@ -1,9 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowLeft } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
+import { BackButton } from '@/shared/ui/BackButton'
 import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
@@ -35,9 +35,7 @@ export default function IncidentFormPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <Link to="/incidentes" className="inline-flex items-center gap-1.5 text-sm text-fg-muted hover:text-fg">
-        <ArrowLeft className="size-4" aria-hidden />{t('incidents.detail.back')}
-      </Link>
+      <BackButton fallback="/incidentes">{t('incidents.detail.back')}</BackButton>
       <h1 className="text-2xl font-semibold tracking-tight">{t('incidents.new')}</h1>
       <form onSubmit={enviar} noValidate className="space-y-5 rounded-xl border border-line bg-surface p-6">
         {detalle && <Alert tipo="error" referencia={detalle.referencia}>{detalle.texto}</Alert>}

@@ -135,11 +135,8 @@ describe('login', () => {
     simularApi({})
     const usuario = userEvent.setup()
     montar('/login')
-    await usuario.tab() // ES
-    await usuario.tab() // EN
-    await usuario.tab() // tema claro
-    await usuario.tab() // sistema
-    await usuario.tab() // oscuro
+    await usuario.tab() // menu de idioma
+    await usuario.tab() // menu de tema
     await usuario.tab()
     expect(screen.getByLabelText('Dominio de la organización')).toHaveFocus()
     await usuario.keyboard('lab.example{Tab}ana@lab.example{Tab}clave')

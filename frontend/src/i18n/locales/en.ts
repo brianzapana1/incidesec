@@ -8,10 +8,12 @@ const en: Recursos = {
     none: '—', optional: 'optional',
   },
   prefs: {
-    language: 'Language', theme: 'Theme', themeLight: 'Light', themeDark: 'Dark', themeSystem: 'System',
-    spanish: 'Spanish', english: 'English',
+    language: 'Language', theme: 'Theme', themeLight: 'Light', themeDark: 'Dark',
+    spanish: 'Español', english: 'English',
   },
   validation: {
+    passwordMin: 'The password must have at least 12 characters.',
+    roleCode: 'Use letters, digits or underscore; start with a letter (2 to 60 characters).',
     required: 'This field is required.', email: 'Enter a valid email address.', tooLong: 'The value is too long.',
     domain: 'Enter your organization domain, for example company.com.', code: 'The code has 6 digits.',
   },
@@ -30,6 +32,13 @@ const en: Recursos = {
     TIPO_RESERVADO: 'That action type is recorded only by the system.',
     MFA_INVALIDO: 'The code is incorrect or expired. Request a new one.',
     MFA_ENVIO_FALLIDO: 'The code could not be sent. Try again in a few minutes.',
+    CORREO_DUPLICADO: 'A user with that email already exists in the organization.',
+    PASSWORD_NO_VALIDA: 'The password does not meet the policy: at least 12 characters, at most 72 bytes, no obvious passwords or the email.',
+    AUTODESACTIVACION: 'You cannot deactivate your own account.',
+    ULTIMO_ADMIN: 'The organization cannot be left without an active administrator.',
+    ELEVACION_NO_PERMITIDA: 'You cannot grant permissions or roles that you do not hold.',
+    ROL_DUPLICADO: 'A role with that code already exists.',
+    ROL_PROTEGIDO: 'The ADMIN role is protected and is not modified through the API.',
     ERROR_INTERNO: 'The server had a problem. Try again in a few minutes.',
     tooManyAttempts: 'Too many attempts. Wait {{seconds}} s before trying again.',
     tooManyAttemptsNoTime: 'Too many attempts. Wait a few minutes before trying again.',
@@ -103,6 +112,29 @@ const en: Recursos = {
     states: { NUEVO: 'New', EN_REVISION: 'Under review', EN_TRATAMIENTO: 'In treatment', CERRADO: 'Closed', FALSO_POSITIVO: 'False positive' },
     actionTypes: {
       CREACION: 'Creation', ACTUALIZACION: 'Update', CAMBIO_ESTADO: 'Status change', ASIGNACION: 'Assignment', SEGUIMIENTO: 'Follow-up',
+    },
+  },
+  admin: {
+    actions: 'Actions',
+    modules: { USUARIOS: 'Users', ROLES: 'Roles', AUDITORIA: 'Audit', INCIDENTES: 'Incidents', RIESGOS: 'Risks' },
+    users: {
+      title: 'Users', subtitle: 'Accounts in your organization, their roles and status.', new: 'New user', create: 'Create user',
+      search: 'Search', status: 'Status', all: 'All', active: 'Active', inactive: 'Inactive',
+      count_one: '{{count}} user', count_other: '{{count}} users', empty: 'There are no users yet.', emptyFiltered: 'No user matches the filter.',
+      name: 'User', roles: 'Roles', noRoles: 'No roles', ownAccount: 'Your account', confirmTitle: 'Confirm deactivation', confirmText: 'Deactivate {{name}}? All of their active sessions will be closed.', confirmYes: 'Yes, deactivate', activate: 'Activate', deactivate: 'Deactivate', editRoles: 'Roles',
+      rolesOf: 'Roles of {{name}}', initialRoles: 'Initial roles (optional)', email: 'Email address', fullName: 'Full name',
+      password: 'Initial password', passwordHelp: 'At least 12 characters. The user will be able to change it once that feature exists.',
+    },
+    roles: {
+      title: 'Roles and permissions', subtitle: 'What each role can do in your organization.', new: 'New role', create: 'Create role', edit: 'Edit',
+      name: 'Role name', code: 'Code', codeHelp: 'Stable identifier, for example ANALISTA.', permissions: 'Permissions',
+      noPermissions: 'This role has no permissions.', empty: 'There are no roles yet.', protected: 'Protected role',
+    },
+    audit: {
+      title: 'Audit', subtitle: 'Events recorded in your organization. Read only.', filters: 'Audit filters',
+      action: 'Action', entity: 'Entity', from: 'From', to: 'To', apply: 'Apply', clear: 'Clear', badAction: 'The action uses uppercase letters, digits and underscore (for example LOGIN_EXITOSO).', badEntity: 'The entity uses lowercase letters, digits and underscore (for example usuarios).', badRange: 'The start date is after the end date: those dates are not applied.',
+      count_one: '{{count}} event', count_other: '{{count}} events', empty: 'No events for these filters.',
+      when: 'Date', actor: 'Actor', detail: 'Detail', show: 'Show detail', system: 'System',
     },
   },
   risk: {
