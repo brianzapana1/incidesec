@@ -68,6 +68,7 @@ export async function peticion<T>(ruta: string, op: Opciones = {}): Promise<T> {
   const multipart = typeof FormData !== 'undefined' && op.cuerpo instanceof FormData
   const headers: Record<string, string> = { Accept: op.blob ? '*/*' : 'application/json' }
   if (op.cuerpo !== undefined && !multipart) headers['Content-Type'] = 'application/json'
+  const tokenUsado = token // un 401 solo cierra la sesion si el token rechazado sigue siendo el vigente
   if (!op.publica && token) headers.Authorization = `Bearer ${token}`
 
   let res: Response
@@ -102,7 +103,7 @@ export async function peticion<T>(ruta: string, op: Opciones = {}): Promise<T> {
     /* cuerpo no JSON: se conserva el codigo generico */
   }
   const retry = Number(res.headers.get('Retry-After'))
-  if (res.status === 401 && !op.publica && token) {
+  if (res.status === 401 && !op.publica && token && token === tokenUsado) {
     token = null
     alVencerSesion?.()
   }

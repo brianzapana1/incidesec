@@ -34,19 +34,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const ultimoRefresco = useRef(0)
   const ultimo403 = useRef(0)
   const enCurso = useRef(false)
+  const pendiente = useRef(false) // una relectura pedida mientras otra esta en vuelo se repite al terminar (no se pierde)
   const refrescarPerfil = useCallback(async () => {
-    if (!sesionToken.hay() || enCurso.current) return
+    if (!sesionToken.hay()) return
+    if (enCurso.current) {
+      pendiente.current = true
+      return
+    }
     enCurso.current = true
-    ultimoRefresco.current = Date.now()
     try {
-      const nuevo = validarPerfil(await authApi.perfil())
-      setPerfil((actual) => {
-        if (!actual || actual.usuarioId !== nuevo.usuarioId || actual.organizacionId !== nuevo.organizacionId) return actual // otra identidad: no se mezcla
-        return JSON.stringify([actual.permisos, actual.roles]) === JSON.stringify([nuevo.permisos, nuevo.roles]) ? actual : nuevo
-      })
-      descartarCacheNoAutorizada(queryClient, nuevo.permisos)
-    } catch {
-      /* 401 lo maneja http.ts (cierra la sesion); otros fallos conservan el estado actual */
+      do {
+        pendiente.current = false
+        ultimoRefresco.current = Date.now()
+        try {
+          const nuevo = validarPerfil(await authApi.perfil())
+          setPerfil((actual) => {
+            if (!actual || actual.usuarioId !== nuevo.usuarioId || actual.organizacionId !== nuevo.organizacionId) return actual // otra identidad: no se mezcla
+            return JSON.stringify([actual.permisos, actual.roles]) === JSON.stringify([nuevo.permisos, nuevo.roles]) ? actual : nuevo
+          })
+          descartarCacheNoAutorizada(queryClient, nuevo.permisos)
+        } catch {
+          /* 401 lo maneja http.ts (cierra la sesion); otros fallos conservan el estado actual */
+        }
+      } while (pendiente.current && sesionToken.hay())
     } finally {
       enCurso.current = false
     }
@@ -61,7 +71,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })
     const alVolver = () => document.visibilityState === 'visible' && Date.now() - ultimoRefresco.current > 30_000 && void refrescarPerfil()
     document.addEventListener('visibilitychange', alVolver)
+    // Con la pestana visible se relee cada 2 minutos: revocaciones hechas por otro administrador se reflejan sin accion del usuario.
+    const periodico = window.setInterval(() => document.visibilityState === 'visible' && void refrescarPerfil(), 120_000)
     return () => {
+      window.clearInterval(periodico)
       registrarAlDenegar(null)
       document.removeEventListener('visibilitychange', alVolver)
     }

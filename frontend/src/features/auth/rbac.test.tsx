@@ -1,6 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { QueryClient } from '@tanstack/react-query'
+import { describe, expect, it, vi } from 'vitest'
+import { peticion, registrarAlVencerSesion, sesionToken } from '@/shared/api/http'
+import { descartarCacheNoAutorizada } from './permisos'
 import { LOGIN_OK, montar, perfilDe, respuesta, simularApi, type Rutas } from '@/test/helpers'
 
 // Segregacion de roles en la interfaz. Mocks de fetch con el contrato real: NO son pruebas contra Spring Boot.
@@ -162,5 +165,30 @@ describe('permisos efectivos durante la sesion', () => {
     expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Navegación principal' })).not.toBeInTheDocument()
     expect(JSON.stringify({ ...localStorage })).not.toMatch(/jwt|token|accessToken/i)
+  })
+})
+
+describe('cache y token', () => {
+  it('descarta de la cache solo lo que el perfil vigente ya no autoriza', () => {
+    const qc = new QueryClient()
+    for (const k of [['admin', 'usuarios'], ['admin', 'roles'], ['admin', 'permisos'], ['admin', 'auditoria', 1], ['incidentes', 'lista'], ['riesgos', 'modelo'], ['evidencias', 'i-1'], ['organizacion', 'configuracion']]) qc.setQueryData(k, [1])
+    descartarCacheNoAutorizada(qc, ['ROLES_LEER', 'INCIDENTES_LEER'])
+    for (const k of [['admin', 'usuarios'], ['admin', 'auditoria', 1], ['riesgos', 'modelo'], ['evidencias', 'i-1']]) expect(qc.getQueryData(k)).toBeUndefined()
+    for (const k of [['admin', 'roles'], ['admin', 'permisos'], ['incidentes', 'lista'], ['organizacion', 'configuracion']]) expect(qc.getQueryData(k)).toBeDefined()
+  })
+
+  it('un 401 de una peticion hecha con un token anterior NO cierra la sesion nueva', async () => {
+    const vencer = vi.fn()
+    registrarAlVencerSesion(vencer)
+    sesionToken.poner('token-viejo')
+    let responder: (r: Response) => void = () => {}
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { responder = r })))
+    const p = peticion('/api/algo').catch((e) => e)
+    sesionToken.poner('token-nuevo') // el usuario volvio a iniciar sesion mientras la peticion estaba en vuelo
+    responder(respuesta(401, { codigo: 'NO_AUTENTICADO', mensaje: 'x' }))
+    await p
+    expect(vencer).not.toHaveBeenCalled()
+    expect(sesionToken.hay()).toBe(true)
+    registrarAlVencerSesion(null)
   })
 })
