@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/features/auth/state/authContext'
@@ -28,6 +28,8 @@ export default function AppLayout() {
   const [contraida, setContraida] = useState(leerContraida)
   const [saliendo, setSaliendo] = useState(false)
   const cerrarRef = useRef<HTMLButtonElement>(null)
+  const abrirRef = useRef<HTMLButtonElement>(null)
+  const dialogoRef = useRef<HTMLDialogElement>(null)
   const alternar = () => {
     const nueva = !contraida
     setContraida(nueva)
@@ -38,14 +40,38 @@ export default function AppLayout() {
     }
   }
 
-  // El menu movil se cierra con Escape y al elegir un enlace (onClick de cada Enlace); al abrir, el foco pasa a su boton de cierre.
+  // Menu movil = <dialog> modal (APG): showModal da fondo inerte y foco contenido en navegadores; aqui se agregan
+  // foco inicial, trampa de Tab (tambien para jsdom), Escape, bloqueo de scroll y retorno del foco al boton que abrio.
   useEffect(() => {
     if (!abierto) return
+    const opener = abrirRef.current
+    dialogoRef.current?.showModal()
     cerrarRef.current?.focus()
-    const alTeclear = (e: KeyboardEvent) => e.key === 'Escape' && setAbierto(false)
-    window.addEventListener('keydown', alTeclear)
-    return () => window.removeEventListener('keydown', alTeclear)
+    const overflowPrevio = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = overflowPrevio
+      opener?.focus()
+    }
   }, [abierto])
+
+  const alTeclear = (e: KeyboardEvent<HTMLDialogElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      setAbierto(false)
+    } else if (e.key === 'Tab') {
+      const foco = [...e.currentTarget.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')]
+      const primero = foco[0]
+      const ultimo = foco[foco.length - 1]
+      if (e.shiftKey && document.activeElement === primero) {
+        e.preventDefault()
+        ultimo.focus()
+      } else if (!e.shiftKey && document.activeElement === ultimo) {
+        e.preventDefault()
+        primero.focus()
+      }
+    }
+  }
 
   const visibles = NAVEGACION.filter((i) => !i.permiso || tienePermiso(i.permiso))
   const salir = async () => {
@@ -94,9 +120,16 @@ export default function AppLayout() {
       </aside>
 
       {abierto && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={t('nav.main')}>
-          <div className="absolute inset-0 bg-black/50" onClick={() => setAbierto(false)} aria-hidden />
-          <div className="relative flex h-full w-72 max-w-[85%] flex-col bg-surface shadow-xl">
+        <dialog
+          ref={dialogoRef}
+          aria-modal="true"
+          aria-label={t('nav.main')}
+          onKeyDown={alTeclear}
+          onCancel={(e) => { e.preventDefault(); setAbierto(false) }}
+          onClick={(e) => e.target === e.currentTarget && setAbierto(false)}
+          className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-scrim p-0 text-fg backdrop:bg-transparent lg:hidden"
+        >
+          <div className="flex h-full w-72 max-w-[85%] flex-col bg-surface shadow-xl">
             <div className="flex h-16 items-center justify-between px-5">
               <Marca />
               <button ref={cerrarRef} type="button" onClick={() => setAbierto(false)} aria-label={t('nav.closeMenu')} className="grid size-9 place-items-center rounded-md text-fg-muted hover:bg-surface-2">
@@ -105,12 +138,12 @@ export default function AppLayout() {
             </div>
             {menu(false)}
           </div>
-        </div>
+        </dialog>
       )}
 
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-bg/90 px-4 backdrop-blur sm:px-6">
-          <button type="button" onClick={() => setAbierto(true)} aria-label={t('nav.open')} aria-expanded={abierto} className="grid size-9 place-items-center rounded-md text-fg-muted hover:bg-surface-2 lg:hidden">
+          <button ref={abrirRef} type="button" onClick={() => setAbierto(true)} aria-label={t('nav.open')} aria-expanded={abierto} className="grid size-9 place-items-center rounded-md text-fg-muted hover:bg-surface-2 lg:hidden">
             <Menu className="size-5" aria-hidden />
           </button>
           <div className="min-w-0 flex-1">

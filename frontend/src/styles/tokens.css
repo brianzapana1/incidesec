@@ -17,6 +17,12 @@
   --ok: #0b7a42;
   --warn: #8a5300;
   --focus: #3b5bdb;
+  --scrim: rgb(8 14 26 / 0.55);  /* fondo del menu movil modal */
+  /* Panel de marca (siempre sobre --navy, en ambos temas) */
+  --on-navy: #ffffff;
+  --on-navy-muted: #cbd5e1;
+  --on-navy-dim: #94a3b8;
+  --trace: #5eead4;
 }
 
 html.dark {
@@ -35,4 +41,5 @@ html.dark {
   --ok: #5fd39a;
   --warn: #f0b45a;
   --focus: #8ea2ff;
+  --scrim: rgb(0 0 0 / 0.7);
 }

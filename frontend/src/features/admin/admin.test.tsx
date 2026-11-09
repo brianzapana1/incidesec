@@ -81,12 +81,48 @@ describe('barra lateral', () => {
     localStorage.removeItem('incidesec.sidebar')
   })
 
-  it('el menu movil es un dialogo modal y se cierra con Escape', async () => {
+  // jsdom: sin navegador real; el inert/foco modal nativo de <dialog> no se verifica aqui.
+  it('el menu movil es un dialogo modal, enfoca Cerrar y Escape lo cierra devolviendo el foco', async () => {
     const { usuario } = await entrar(['USUARIOS_LEER'], rutasAdmin, '/')
-    await usuario.click(screen.getByRole('button', { name: 'Abrir menú' }))
+    const abrir = screen.getByRole('button', { name: 'Abrir menú' })
+    await usuario.click(abrir)
     expect(screen.getByRole('dialog', { name: 'Navegación principal' })).toHaveAttribute('aria-modal', 'true')
     expect(screen.getByRole('button', { name: 'Cerrar menú' })).toHaveFocus()
     await usuario.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(abrir).toHaveFocus()
+  })
+
+  it('Tab y Shift+Tab ciclan dentro del menu movil', async () => {
+    const { usuario } = await entrar(['USUARIOS_LEER'], rutasAdmin, '/')
+    await usuario.click(screen.getByRole('button', { name: 'Abrir menú' }))
+    const dialogo = screen.getByRole('dialog')
+    const cerrar = within(dialogo).getByRole('button', { name: 'Cerrar menú' })
+    const enlaces = within(dialogo).getAllByRole('link')
+    const ultimo = enlaces[enlaces.length - 1]
+    await usuario.keyboard('{Shift>}{Tab}{/Shift}')
+    expect(ultimo).toHaveFocus() // de Cerrar (primero) con Shift+Tab salta al ultimo
+    await usuario.tab()
+    expect(cerrar).toHaveFocus() // del ultimo con Tab vuelve al primero
+  })
+
+  it('bloquea el scroll mientras el menu movil esta abierto y lo restaura al cerrar', async () => {
+    const { usuario } = await entrar(['USUARIOS_LEER'], rutasAdmin, '/')
+    expect(document.body.style.overflow).toBe('')
+    await usuario.click(screen.getByRole('button', { name: 'Abrir menú' }))
+    expect(document.body.style.overflow).toBe('hidden')
+    await usuario.click(screen.getByRole('button', { name: 'Cerrar menú' }))
+    expect(document.body.style.overflow).toBe('')
+  })
+
+  it('el menu movil se cierra al pulsar el fondo y al elegir un enlace', async () => {
+    const { usuario } = await entrar(['USUARIOS_LEER'], rutasAdmin, '/')
+    const abrir = screen.getByRole('button', { name: 'Abrir menú' })
+    await usuario.click(abrir)
+    await usuario.click(screen.getByRole('dialog')) // el propio <dialog> es el fondo
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await usuario.click(abrir)
+    await usuario.click(within(screen.getByRole('dialog')).getByRole('link', { name: 'Usuarios' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })

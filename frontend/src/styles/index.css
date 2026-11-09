@@ -24,6 +24,11 @@
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-focus: var(--focus);
+  --color-scrim: var(--scrim);
+  --color-on-navy: var(--on-navy);
+  --color-on-navy-muted: var(--on-navy-muted);
+  --color-on-navy-dim: var(--on-navy-dim);
+  --color-trace: var(--trace);
 }
 
 html { color-scheme: light; }

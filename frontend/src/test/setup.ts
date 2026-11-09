@@ -19,6 +19,18 @@ afterEach(async () => {
   document.documentElement.className = ''
 })
 
+// jsdom no implementa <dialog>.showModal/close: polyfill minimo (atributo open + evento close). El foco/inert modal nativo no se simula.
+if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close = function () {
+    if (!this.hasAttribute('open')) return
+    this.removeAttribute('open')
+    this.dispatchEvent(new Event('close'))
+  }
+}
+
 // jsdom no implementa matchMedia: se simula un esquema de color controlable por las pruebas.
 let oscuro = false
 export function ponerEsquemaSistema(dark: boolean) {

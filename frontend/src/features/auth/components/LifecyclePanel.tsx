@@ -8,17 +8,17 @@ const ETAPAS = ['NUEVO', 'EN_REVISION', 'EN_TRATAMIENTO', 'CERRADO'] as const
 export function LifecyclePanel() {
   const { t } = useTranslation()
   return (
-    <aside className="relative hidden overflow-hidden bg-navy text-white lg:flex lg:flex-col lg:justify-between lg:p-14">
+    <aside className="relative hidden overflow-hidden bg-navy text-on-navy lg:flex lg:flex-col lg:justify-between lg:p-14">
       <div className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
-        <Logo className="size-8 text-[#5eead4]" />
+        <Logo className="size-8 text-trace" />
         {t('app.name')}
       </div>
 
       <div className="max-w-md">
         <h2 className="text-balance text-[2.6rem] font-semibold leading-[1.08] tracking-tight">{t('auth.heroTitle')}</h2>
-        <p className="mt-5 text-pretty text-[1.05rem] leading-relaxed text-slate-300">{t('auth.heroText')}</p>
+        <p className="mt-5 text-pretty text-[1.05rem] leading-relaxed text-on-navy-muted">{t('auth.heroText')}</p>
 
-        <p className="mt-14 text-sm text-slate-400">{t('auth.traceLabel')}</p>
+        <p className="mt-14 text-sm text-on-navy-dim">{t('auth.traceLabel')}</p>
         <ol className="mt-4 space-y-0">
           {ETAPAS.map((etapa, i) => (
             <li
@@ -26,20 +26,20 @@ export function LifecyclePanel() {
               className="trace-step relative flex gap-4 pb-7 last:pb-0"
               style={{ animationDelay: `${300 + i * 260}ms` }}
             >
-              {i < ETAPAS.length - 1 && <span aria-hidden className="trace-line absolute left-[0.6rem] top-6 h-[calc(100%-1.1rem)] w-px bg-teal-300/50" style={{ animationDelay: `${450 + i * 260}ms` }} />}
-              <span aria-hidden className="relative mt-1 grid size-[1.3rem] shrink-0 place-items-center rounded-full border border-teal-300/70 bg-navy">
-                <span className="size-2 rounded-full bg-teal-300" />
+              {i < ETAPAS.length - 1 && <span aria-hidden className="trace-line absolute left-[0.6rem] top-6 h-[calc(100%-1.1rem)] w-px bg-trace/50" style={{ animationDelay: `${450 + i * 260}ms` }} />}
+              <span aria-hidden className="relative mt-1 grid size-[1.3rem] shrink-0 place-items-center rounded-full border border-trace/70 bg-navy">
+                <span className="size-2 rounded-full bg-trace" />
               </span>
               <div>
                 <p className="font-medium">{t(`auth.stages.${etapa}`)}</p>
-                <p className="text-sm leading-snug text-slate-400">{t(`auth.stageHints.${etapa}`)}</p>
+                <p className="text-sm leading-snug text-on-navy-dim">{t(`auth.stageHints.${etapa}`)}</p>
               </div>
             </li>
           ))}
         </ol>
       </div>
 
-      <p className="text-sm text-slate-400">{t('auth.footer')}</p>
+      <p className="text-sm text-on-navy-dim">{t('auth.footer')}</p>
     </aside>
   )
 }
