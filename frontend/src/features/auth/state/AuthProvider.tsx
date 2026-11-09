@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { registrarAlVencerSesion, sesionToken } from '@/shared/api/http'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { registrarAlDenegar, registrarAlVencerSesion, sesionToken } from '@/shared/api/http'
 import { authApi } from '../api/authApi'
+import { descartarCacheNoAutorizada, validarPerfil } from '../permisos'
 import type { LoginResponse, Perfil } from '../types'
 import { AuthContext, type AuthContextValue } from './authContext'
 
@@ -28,11 +29,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => registrarAlVencerSesion(null)
   }, [limpiar])
 
+  // Permisos vigentes: se relee /api/auth/me tras cambios de roles, al volver a la pestana y tras un 403 (con limite de frecuencia).
+  // Un perfil invalido o un fallo de red NO cambia nada (ni concede permisos); lo que el perfil nuevo ya no autoriza se descarta de la cache.
+  const ultimoRefresco = useRef(0)
+  const ultimo403 = useRef(0)
+  const enCurso = useRef(false)
+  const refrescarPerfil = useCallback(async () => {
+    if (!sesionToken.hay() || enCurso.current) return
+    enCurso.current = true
+    ultimoRefresco.current = Date.now()
+    try {
+      const nuevo = validarPerfil(await authApi.perfil())
+      setPerfil((actual) => {
+        if (!actual || actual.usuarioId !== nuevo.usuarioId || actual.organizacionId !== nuevo.organizacionId) return actual // otra identidad: no se mezcla
+        return JSON.stringify([actual.permisos, actual.roles]) === JSON.stringify([nuevo.permisos, nuevo.roles]) ? actual : nuevo
+      })
+      descartarCacheNoAutorizada(queryClient, nuevo.permisos)
+    } catch {
+      /* 401 lo maneja http.ts (cierra la sesion); otros fallos conservan el estado actual */
+    } finally {
+      enCurso.current = false
+    }
+  }, [queryClient])
+
+  useEffect(() => {
+    // Un 403 relee los permisos como maximo cada 5 s (evita bucles si el usuario insiste en una accion no autorizada).
+    registrarAlDenegar(() => {
+      if (Date.now() - ultimo403.current < 5_000) return
+      ultimo403.current = Date.now()
+      void refrescarPerfil()
+    })
+    const alVolver = () => document.visibilityState === 'visible' && Date.now() - ultimoRefresco.current > 30_000 && void refrescarPerfil()
+    document.addEventListener('visibilitychange', alVolver)
+    return () => {
+      registrarAlDenegar(null)
+      document.removeEventListener('visibilitychange', alVolver)
+    }
+  }, [refrescarPerfil])
+
   const abrirSesion = useCallback(async (r: LoginResponse) => {
     if (!r.accessToken) throw new Error('missing-access-token')
     sesionToken.poner(r.accessToken)
     try {
-      setPerfil(await authApi.perfil())
+      setPerfil(validarPerfil(await authApi.perfil()))
+      ultimoRefresco.current = Date.now()
       setSesionVencida(false)
     } catch (e) {
       sesionToken.poner(null) // login sin perfil no es una sesion usable
@@ -62,8 +102,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
       tienePermiso: (codigo) => perfil?.permisos.includes(codigo) ?? false,
+      refrescarPerfil,
     }),
-    [perfil, sesionVencida, abrirSesion, limpiar],
+    [perfil, sesionVencida, abrirSesion, limpiar, refrescarPerfil],
   )
 
   return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>

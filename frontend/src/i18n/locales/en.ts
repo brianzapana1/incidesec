@@ -196,6 +196,7 @@ const en: Recursos = {
       name: 'Role name', code: 'Code', codeHelp: 'Stable role identifier, uppercase and without spaces. Example: ADMIN.', codePlaceholder: 'ADMIN',
       nameHelp: 'Display name shown to users.', namePlaceholder: 'ADMINISTRATOR', permissions: 'Permissions',
       noPermissions: 'This role has no permissions.', empty: 'There are no roles yet.', protected: 'Protected role',
+      notDelegable: 'You cannot delegate it: you do not hold this permission.', assignedNotDelegable: 'Assigned; you cannot remove it because you do not hold it.', notInCatalog: 'Permissions no longer in the catalog', protectedHelp: 'The ADMIN role is protected: its permissions cannot be changed through the API or this screen. They are granted through a controlled administration procedure.',
     },
     audit: {
       title: 'Audit', subtitle: 'Events recorded in your organization. Read only.', filters: 'Audit filters',
@@ -206,6 +207,26 @@ const en: Recursos = {
   },
   risk: {
     levels: { BAJO: 'Low', MEDIO: 'Medium', ALTO: 'High', CRITICO: 'Critical' },
+    title: 'Risks', subtitle: 'Current risk model, probability by impact matrix and assessed incidents.',
+    loadError: 'Risk information could not be loaded.',
+    noModel: { title: 'There is no risk model configured for this organization', help: 'The system administrator configures it. This interface cannot activate models.' },
+    officialNote: 'The official level is calculated by the server with the current model ({{code}}, version {{version}}). Final criteria are subject to academic approval: no model is presented here as approved.',
+    model: { title: 'Current model', code: 'Code', version: 'Version', since: 'Valid since', probabilityCriteria: 'Probability criteria', impactCriteria: 'Impact criteria' },
+    matrix: { title: 'Risk matrix', caption: 'Value (probability × impact) and level for each combination.', corner: 'Probability / Impact', impact: 'Impact {{n}}', probability: 'Probability {{n}}' },
+    list: { title: 'Assessed incidents', filter: 'Level', empty: 'There are no assessed incidents at this level.', level: 'Level', value: 'P × I', evaluatedAt: 'Assessed', needIncidents: 'Viewing assessed incidents also requires the permission to read incidents.' },
+    panel: {
+      title: 'Risk assessment', current: 'Current assessment', notEvaluated: 'Not assessed yet', history: 'Assessment history', historyPagination: 'History pagination',
+      loadError: 'The risk assessment could not be loaded.', pi: 'Probability {{p}} × Impact {{i}} = {{v}}', model: 'Model {{code}} v{{version}}', by: 'Assessed by {{id}}',
+      serverNote: 'Level calculated by the server with the current model.',
+    },
+    form: { title: 'Record assessment', probability: 'Probability', impact: 'Impact', choose: 'Select…', justification: 'Justification', counter: '{{n}} / 4000', submit: 'Record assessment', saved: 'Assessment recorded.' },
+    errors: {
+      MODELO_NO_CONFIGURADO: 'There is no risk model configured for this organization. The system administrator configures it.',
+      MODELO_AMBIGUO: 'The organization has more than one current risk model. Contact the system administrator.',
+      MODELO_INCOMPLETO: 'The current risk model is incomplete. Contact the system administrator.',
+      MODELO_INCOHERENTE: 'The current risk model is inconsistent. Contact the system administrator.',
+      NO_EVALUADO: 'The incident has no risk assessment yet.',
+    },
   },
 }
 

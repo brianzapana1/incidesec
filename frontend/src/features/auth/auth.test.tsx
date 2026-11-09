@@ -246,11 +246,11 @@ describe('sesion y rutas protegidas', () => {
     expect(await screen.findByRole('heading', { name: 'Página no encontrada' })).toBeInTheDocument()
   })
 
-  it('los modulos sin pantalla muestran "en desarrollo" y ningun dato de ejemplo', async () => {
+  it('/riesgos ya no es un modulo en desarrollo: renderiza la pantalla real (cubierta por riesgos.test.tsx)', async () => {
     const { router } = await autenticar(['RIESGOS_LEER'])
     await router.navigate('/riesgos')
-    expect(await screen.findByText('Módulo en desarrollo')).toBeInTheDocument()
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.queryByText('Módulo en desarrollo')).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Riesgos' })).toBeInTheDocument()
   })
 
   it('el logout llama al backend, limpia la sesion y vuelve al login', async () => {

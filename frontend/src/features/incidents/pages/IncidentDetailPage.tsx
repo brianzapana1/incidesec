@@ -11,6 +11,7 @@ import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { EvidenciasPanel } from '@/features/evidencias/components/EvidenciasPanel'
+import { RiesgoPanel } from '@/features/riesgos/components/RiesgoPanel'
 import { StateBadge } from '../components/StateBadge'
 import { useChangeState, useIncident, useIncidentActions, useRegisterAction } from '../hooks/useIncidents'
 import { accionSchema, type AccionForm } from '../schemas/incidentSchemas'
@@ -84,6 +85,8 @@ export default function IncidentDetailPage() {
           </section>
 
           <EvidenciasPanel incidenteId={id} cerrado={esFinal(i.estado)} />
+
+          {tienePermiso('RIESGOS_LEER') && <RiesgoPanel incidenteId={id} />}
 
           {tienePermiso('INCIDENTES_SEGUIMIENTO') && <AccionForm id={id} />}
         </div>

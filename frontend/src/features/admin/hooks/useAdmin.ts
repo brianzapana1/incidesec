@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAuth } from '@/features/auth/state/authContext'
 import { adminApi } from '../api/adminApi'
 import type { FiltroAuditoria } from '../types'
 
@@ -15,7 +16,14 @@ export const useAuditoria = (f: FiltroAuditoria) =>
 /** Tras cada mutacion se invalida todo 'admin': usuarios y roles se vuelven a leer del servidor. */
 function useMut<A, R>(fn: (a: A) => Promise<R>) {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ['admin'] }) })
+  const { refrescarPerfil } = useAuth()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      void refrescarPerfil() // roles y permisos pudieron cambiar los del propio usuario: se releen sus permisos efectivos
+      return qc.invalidateQueries({ queryKey: ['admin'] })
+    },
+  })
 }
 
 export const useCrearUsuario = () => useMut(adminApi.crearUsuario)

@@ -1,0 +1,232 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import { LOGIN_OK, montar, perfilDe, respuesta, simularApi, type Rutas } from '@/test/helpers'
+
+// Mocks de fetch con el contrato real de RiesgoController: NO son pruebas contra Spring Boot.
+const LEER = ['INCIDENTES_LEER', 'RIESGOS_LEER']
+const EVALUAR = [...LEER, 'RIESGOS_EVALUAR']
+
+const nivelDe = (v: number) => (v >= 15 ? 'CRITICO' : v >= 8 ? 'ALTO' : v >= 4 ? 'MEDIO' : 'BAJO')
+const modelo = {
+  id: 'm-1', codigo: 'MOD-PRUEBA', version: 2, descripcion: 'Modelo de laboratorio',
+  criteriosProbabilidad: { 1: 'Muy baja', 2: 'Baja', 3: 'Media', 4: 'Alta', 5: 'Muy alta' },
+  criteriosImpacto: ['Insignificante', 'Menor', 'Moderado', 'Mayor', 'Catastrófico'],
+  vigenteDesde: '2026-11-01T00:00:00Z',
+}
+const celdas = [1, 2, 3, 4, 5].flatMap((p) => [1, 2, 3, 4, 5].map((i) => ({ probabilidad: p, impacto: i, valor: p * i, nivel: nivelDe(p * i), prioridad: p * i })))
+const evaluacion = (extra = {}) => ({
+  id: 'ev-1', incidenteId: 'i-1', modeloId: 'm-1', modeloCodigo: 'MOD-PRUEBA', versionModelo: 2, evaluadorId: 'abcdef12-0000-0000-0000-000000000000',
+  probabilidad: 3, impacto: 3, valor: 9, nivel: 'ALTO', justificacion: 'Afecta al servidor de correo', evaluadaAt: '2026-11-08T16:00:00Z', ...extra,
+})
+const incidente = {
+  id: 'i-1', codigo: 'INC-000001', titulo: 'Phishing a contabilidad', descripcion: 'Correo sospechoso', categoriaId: null,
+  activoPrincipalId: null, responsableId: null, creadoPor: 'u-1', estado: 'NUEVO', abiertoAt: '2026-11-08T15:00:00Z', cerradoAt: null,
+}
+const pagina = <T,>(contenido: T[], total = contenido.length, n = 0) => ({ contenido, pagina: n, tamano: 20, total })
+const resumen = (n: number) => ({
+  incidenteId: `i-${n}`, codigo: `INC-0000${n}`, titulo: `Incidente ${n}`, estado: 'NUEVO', probabilidad: 5, impacto: 4, valor: 20, nivel: 'CRITICO', evaluadaAt: '2026-11-08T16:00:00Z',
+})
+const base: Rutas = {
+  'GET /api/riesgos/modelo': () => respuesta(200, modelo),
+  'GET /api/riesgos/matriz': () => respuesta(200, { modelo, celdas }),
+  'GET /api/riesgos/incidentes': () => respuesta(200, pagina([resumen(7)])),
+  'GET /api/incidentes/i-1': () => respuesta(200, incidente),
+  'GET /api/incidentes/i-1/acciones': () => respuesta(200, pagina([], 0)),
+}
+
+async function entrar(permisos: string[], extra: Rutas, ruta: string, titulo: string | RegExp) {
+  const api = simularApi({
+    'POST /api/auth/login': () => respuesta(200, LOGIN_OK),
+    'GET /api/auth/me': () => respuesta(200, perfilDe(permisos)),
+    ...base,
+    ...extra,
+  })
+  const usuario = userEvent.setup({ applyAccept: false })
+  const vista = montar('/login')
+  await usuario.type(screen.getByLabelText('Dominio de la organización'), 'lab.example')
+  await usuario.type(screen.getByLabelText('Correo electrónico'), 'ana@lab.example')
+  await usuario.type(screen.getByLabelText('Contraseña'), 'Secreta-123')
+  await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+  await screen.findByRole('heading', { name: /Hola/ })
+  await vista.router.navigate(ruta)
+  await screen.findByRole('heading', { name: titulo })
+  return { api, usuario, ...vista }
+}
+
+const aEnglish = async (usuario: ReturnType<typeof userEvent.setup>) => {
+  await usuario.click(screen.getAllByRole('button', { name: /^Idioma:/ })[0])
+  await usuario.click(screen.getByRole('menuitemradio', { name: 'English' }))
+}
+
+describe('pantalla de riesgos', () => {
+  it('sin RIESGOS_LEER no hay enlace de menu, la ruta da 403 y no se llama a la API de riesgos', async () => {
+    const { api } = await entrar(['INCIDENTES_LEER'], {}, '/riesgos', 'No tiene acceso a esta sección')
+    expect(screen.queryByRole('link', { name: 'Riesgos' })).not.toBeInTheDocument()
+    expect(api.llamadas.some((l) => l.url.pathname.startsWith('/api/riesgos'))).toBe(false)
+  })
+
+  it('con lectura muestra el modelo, la matriz 5x5 con nivel en texto y la nota oficial', async () => {
+    const { api } = await entrar(LEER, {}, '/riesgos', 'Riesgos')
+    expect(screen.getAllByRole('link', { name: 'Riesgos' }).length).toBeGreaterThan(0)
+    const info = await screen.findByRole('region', { name: 'Modelo vigente' })
+    expect(within(info).getByText('MOD-PRUEBA')).toBeInTheDocument()
+    expect(within(info).getByText('Modelo de laboratorio')).toBeInTheDocument()
+    expect(within(info).getByText('1: Muy baja')).toBeInTheDocument()
+    expect(within(info).getByText('5: Catastrófico')).toBeInTheDocument()
+    const tabla = await screen.findByRole('table', { name: /Valor \(probabilidad/ })
+    expect(within(tabla).getAllByRole('columnheader')).toHaveLength(6)
+    expect(within(tabla).getAllByRole('rowheader')).toHaveLength(5)
+    const celda25 = within(tabla).getByRole('cell', { name: /25.*Crítico/ })
+    expect(celda25).toBeInTheDocument()
+    expect(within(tabla).getAllByRole('cell')).toHaveLength(25)
+    expect(screen.getByText(/lo calcula el servidor con el modelo vigente \(MOD-PRUEBA, versión 2\)/)).toBeInTheDocument()
+    expect(screen.getByText(/ningún modelo se presenta aquí como aprobado/)).toBeInTheDocument()
+    // La lista exige `nivel`: por defecto el mas urgente.
+    await screen.findByRole('link', { name: 'INC-00007' })
+    expect(api.llamadas.find((l) => l.clave === 'GET /api/riesgos/incidentes')!.url.searchParams.get('nivel')).toBe('CRITICO')
+  })
+
+  it('MODELO_NO_CONFIGURADO muestra un estado vacio claro en espanol e ingles, sin error generico', async () => {
+    const sin = () => respuesta(409, { codigo: 'MODELO_NO_CONFIGURADO', mensaje: 'x' })
+    const { usuario, api } = await entrar(LEER, { 'GET /api/riesgos/modelo': sin, 'GET /api/riesgos/matriz': sin }, '/riesgos', 'Riesgos')
+    expect(await screen.findByText('No hay un modelo de riesgo configurado para esta organización')).toBeInTheDocument()
+    expect(screen.getByText(/administrador del sistema/)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(api.llamadas.some((l) => l.clave === 'GET /api/riesgos/incidentes')).toBe(false)
+    await aEnglish(usuario)
+    expect(await screen.findByText('There is no risk model configured for this organization')).toBeInTheDocument()
+  })
+
+  it('filtra por nivel y pagina con el estado en la URL', async () => {
+    const { usuario, router, api } = await entrar(LEER, {
+      'GET /api/riesgos/incidentes': ({ url }) => {
+        const n = Number(url.searchParams.get('pagina') ?? 0)
+        return respuesta(200, pagina([resumen(10 + n)], 45, n))
+      },
+    }, '/riesgos', 'Riesgos')
+    await screen.findByRole('link', { name: 'INC-000010' })
+    await usuario.selectOptions(screen.getByLabelText('Nivel'), 'ALTO')
+    await waitFor(() => expect(router.state.location.search).toBe('?nivel=ALTO'))
+    await waitFor(() => expect(api.llamadas.some((l) => l.url.searchParams.get('nivel') === 'ALTO')).toBe(true))
+    await usuario.click(await screen.findByRole('button', { name: 'Siguiente' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?nivel=ALTO&pagina=1'))
+    expect(await screen.findByRole('link', { name: 'INC-000011' })).toHaveAttribute('href', '/incidentes/i-11')
+    expect(api.llamadas.some((l) => l.url.searchParams.get('nivel') === 'ALTO' && l.url.searchParams.get('pagina') === '1')).toBe(true)
+  })
+
+  it('un error de la lista se explica y ofrece reintentar', async () => {
+    let falla = true
+    const { usuario } = await entrar(LEER, {
+      'GET /api/riesgos/incidentes': () => (falla ? respuesta(500, { codigo: 'ERROR_INTERNO', mensaje: 'x', correlacion: 'ref-5' }) : respuesta(200, pagina([resumen(7)]))),
+    }, '/riesgos', 'Riesgos')
+    expect(await screen.findByText(/No se pudo cargar la información de riesgos/, {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.getByText(/ref-5/)).toBeInTheDocument()
+    falla = false
+    await usuario.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByRole('link', { name: 'INC-00007' })).toBeInTheDocument()
+  })
+})
+
+describe('riesgo en el detalle del incidente', () => {
+  const vigente = (e = evaluacion()) => ({
+    'GET /api/riesgos/incidentes/i-1/evaluacion-vigente': () => respuesta(200, e),
+    'GET /api/riesgos/incidentes/i-1/evaluaciones': () => respuesta(200, pagina([e, evaluacion({ id: 'ev-0', nivel: 'MEDIO', valor: 6, impacto: 2, justificacion: 'Primera valoración' })])),
+  })
+  const ir = (permisos: string[], extra: Rutas) => entrar(permisos, extra, '/incidentes/i-1', 'Phishing a contabilidad')
+  const panel = () => screen.getByRole('region', { name: 'Evaluación de riesgo' })
+
+  it('sin RIESGOS_LEER no hay panel ni llamadas a riesgos', async () => {
+    const { api } = await ir(['INCIDENTES_LEER'], {})
+    expect(screen.queryByRole('region', { name: 'Evaluación de riesgo' })).not.toBeInTheDocument()
+    expect(api.llamadas.some((l) => l.url.pathname.startsWith('/api/riesgos'))).toBe(false)
+  })
+
+  it('solo lectura: muestra evaluacion vigente e historial, sin formulario', async () => {
+    await ir(LEER, vigente())
+    const vig = await screen.findByRole('article', { name: 'Evaluación vigente' })
+    expect(within(vig).getByText('Alto')).toBeInTheDocument()
+    expect(within(vig).getByText('Probabilidad 3 × Impacto 3 = 9')).toBeInTheDocument()
+    expect(within(vig).getByText(/MOD-PRUEBA v2.*Evaluó abcdef12/)).toBeInTheDocument()
+    expect(within(vig).getByText('Afecta al servidor de correo')).toBeInTheDocument()
+    expect(await within(panel()).findByText('Primera valoración')).toBeInTheDocument()
+    expect(within(panel()).getByText('Medio')).toBeInTheDocument()
+    expect(screen.queryByRole('form', { name: 'Registrar evaluación' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Registrar evaluación' })).not.toBeInTheDocument()
+  })
+
+  it('sin evaluacion (404 NO_EVALUADO) muestra "Sin evaluación todavía", no un error', async () => {
+    await ir(LEER, {
+      'GET /api/riesgos/incidentes/i-1/evaluacion-vigente': () => respuesta(404, { codigo: 'NO_EVALUADO', mensaje: 'x' }),
+      'GET /api/riesgos/incidentes/i-1/evaluaciones': () => respuesta(200, pagina([], 0)),
+    })
+    expect(await screen.findByText('Sin evaluación todavía')).toBeInTheDocument()
+    expect(within(panel()).queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('con RIESGOS_EVALUAR valida, envia solo {probabilidad, impacto, justificacion} y refresca sin recargar', async () => {
+    const cuerpos: Record<string, unknown>[] = []
+    let actual = evaluacion()
+    const { api, usuario } = await ir(EVALUAR, {
+      'GET /api/riesgos/incidentes/i-1/evaluacion-vigente': () => respuesta(200, actual),
+      'GET /api/riesgos/incidentes/i-1/evaluaciones': () => respuesta(200, pagina([actual])),
+      'POST /api/riesgos/incidentes/i-1/evaluaciones': ({ init }) => {
+        cuerpos.push(JSON.parse(init.body as string))
+        actual = evaluacion({ id: 'ev-2', probabilidad: 4, impacto: 5, valor: 20, nivel: 'CRITICO', justificacion: 'Escalado' })
+        return respuesta(201, actual)
+      },
+    })
+    await screen.findByRole('article', { name: 'Evaluación vigente' })
+    const form = await screen.findByRole('form', { name: 'Registrar evaluación' })
+    // Los criterios del modelo acompañan a cada opcion.
+    await within(form).findByRole('option', { name: '3 — Media' })
+    expect(within(form).getByRole('option', { name: '4 — Mayor' })).toBeInTheDocument()
+    await usuario.click(within(form).getByRole('button', { name: 'Registrar evaluación' }))
+    expect(await within(form).findAllByText('Este campo es obligatorio.')).toHaveLength(3)
+    expect(cuerpos).toHaveLength(0)
+    await usuario.selectOptions(within(form).getByLabelText('Probabilidad'), '4')
+    await usuario.selectOptions(within(form).getByLabelText('Impacto'), '5')
+    await usuario.type(within(form).getByLabelText('Justificación'), 'Escalado')
+    expect(within(form).getByText('8 / 4000')).toBeInTheDocument()
+    await usuario.click(within(form).getByRole('button', { name: 'Registrar evaluación' }))
+    expect(await screen.findByText('Evaluación registrada.')).toBeInTheDocument()
+    expect(cuerpos).toEqual([{ probabilidad: 4, impacto: 5, justificacion: 'Escalado' }])
+    expect(JSON.stringify(cuerpos[0])).not.toContain('organizacionId')
+    const vig = await screen.findByRole('article', { name: 'Evaluación vigente' })
+    await waitFor(() => expect(within(vig).getByText('Crítico')).toBeInTheDocument())
+    expect(api.cuenta('GET /api/riesgos/incidentes/i-1/evaluacion-vigente')).toBe(2)
+  })
+
+  it.each([
+    [409, 'MODELO_NO_CONFIGURADO', /No hay un modelo de riesgo configurado/],
+    [404, 'NO_ENCONTRADO', /No se encontró lo que busca/],
+    [403, 'ACCESO_DENEGADO', /No tiene permiso/],
+    [400, 'VALIDACION_FALLIDA', /Los datos enviados no son válidos/],
+  ])('traduce el error %i %s al evaluar', async (estado, codigo, texto) => {
+    const { usuario } = await ir(EVALUAR, {
+      ...vigente(),
+      'POST /api/riesgos/incidentes/i-1/evaluaciones': () => respuesta(estado, { codigo, mensaje: 'texto del servidor' }),
+    })
+    const form = await screen.findByRole('form', { name: 'Registrar evaluación' })
+    await usuario.selectOptions(within(form).getByLabelText('Probabilidad'), '2')
+    await usuario.selectOptions(within(form).getByLabelText('Impacto'), '2')
+    await usuario.type(within(form).getByLabelText('Justificación'), 'x')
+    await usuario.click(within(form).getByRole('button', { name: 'Registrar evaluación' }))
+    expect(await within(form).findByRole('alert')).toHaveTextContent(texto)
+    expect(screen.queryByText('texto del servidor')).not.toBeInTheDocument()
+  })
+
+  it('cambia de idioma sin recargar y conserva los datos', async () => {
+    const { usuario } = await ir(EVALUAR, vigente())
+    await screen.findByRole('article', { name: 'Evaluación vigente' })
+    const form = screen.getByRole('form', { name: 'Registrar evaluación' })
+    await usuario.type(within(form).getByLabelText('Justificación'), 'borrador')
+    await aEnglish(usuario)
+    const p = await screen.findByRole('region', { name: 'Risk assessment' })
+    expect(within(p).getAllByText('High').length).toBeGreaterThan(0)
+    expect(within(p).getAllByText('Probability 3 × Impact 3 = 9').length).toBeGreaterThan(0)
+    expect(within(p).getAllByText('Afecta al servidor de correo').length).toBeGreaterThan(0)
+    expect(within(p).getByLabelText('Justification')).toHaveValue('borrador')
+  })
+})

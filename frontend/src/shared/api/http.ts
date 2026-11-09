@@ -29,6 +29,12 @@ export class NetworkError extends Error {
 
 let token: string | null = null
 let alVencerSesion: (() => void) | null = null
+let alDenegar: (() => void) | null = null
+
+/** AuthProvider registra aqui que hacer cuando el backend responde 403 a una peticion autenticada (sus permisos pudieron cambiar). */
+export function registrarAlDenegar(fn: (() => void) | null) {
+  alDenegar = fn
+}
 
 export const sesionToken = {
   poner: (t: string | null) => {
@@ -100,5 +106,6 @@ export async function peticion<T>(ruta: string, op: Opciones = {}): Promise<T> {
     token = null
     alVencerSesion?.()
   }
+  if (res.status === 403 && !op.publica && token) alDenegar?.()
   throw new ApiError(res.status, codigo, mensaje, correlacion, Number.isFinite(retry) && retry > 0 ? retry : undefined)
 }

@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Plus } from 'lucide-react'
+import { Lock, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -71,8 +71,9 @@ function TarjetaRol({ rol, catalogo, gestiona }: { rol: Rol; catalogo: Permiso[]
         {gestiona && !protegido && !editando && (
           <Button variante="secondary" className="h-9" onClick={() => setEditando(true)} aria-label={`${t('admin.roles.edit')}: ${rol.nombre}`}>{t('admin.roles.edit')}</Button>
         )}
-        {protegido && <span className="text-sm text-fg-muted">{t('admin.roles.protected')}</span>}
+        {protegido && <span className="inline-flex items-center gap-1 text-sm text-fg-muted"><Lock className="size-3.5" aria-hidden />{t('admin.roles.protected')}</span>}
       </div>
+      {protegido && <p className="mt-2 text-sm text-fg-muted">{t('admin.roles.protectedHelp')}</p>}
       {editando ? (
         <EditarRol rol={rol} catalogo={catalogo} alTerminar={() => setEditando(false)} otorgables={(c) => tienePermiso(c)} />
       ) : rol.permisos.length === 0 ? (

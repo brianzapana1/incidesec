@@ -12,6 +12,8 @@ export interface AuthContextValue {
   cerrarSesion: () => Promise<void>
   /** Solo para MOSTRAR u ocultar opciones; la autorizacion real la impone Spring Security. */
   tienePermiso: (codigo: string) => boolean
+  /** Vuelve a leer GET /api/auth/me (permisos efectivos vigentes). Si falla, conserva el perfil anterior; nunca concede nada por defecto. */
+  refrescarPerfil: () => Promise<void>
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

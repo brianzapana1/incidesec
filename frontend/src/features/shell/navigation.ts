@@ -17,7 +17,7 @@ export interface ItemNav {
 export const NAVEGACION: ItemNav[] = [
   { clave: 'dashboard', ruta: '/', icono: Home, seccion: 'operacion', implementado: true },
   { clave: 'incidents', ruta: '/incidentes', icono: AlertTriangle, permiso: 'INCIDENTES_LEER', seccion: 'operacion', implementado: true },
-  { clave: 'risks', ruta: '/riesgos', icono: Gauge, permiso: 'RIESGOS_LEER', seccion: 'operacion', implementado: false },
+  { clave: 'risks', ruta: '/riesgos', icono: Gauge, permiso: 'RIESGOS_LEER', seccion: 'operacion', implementado: true },
   { clave: 'users', ruta: '/usuarios', icono: Users, permiso: 'USUARIOS_LEER', seccion: 'administracion', implementado: true },
   { clave: 'roles', ruta: '/roles', icono: Shield, permiso: 'ROLES_LEER', seccion: 'administracion', implementado: true },
   { clave: 'audit', ruta: '/auditoria', icono: ScrollText, permiso: 'AUDITORIA_LEER', seccion: 'administracion', implementado: true },
