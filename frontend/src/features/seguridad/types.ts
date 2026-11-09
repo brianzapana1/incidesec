@@ -15,6 +15,8 @@ export interface PoliticaEditable {
   mfaObligatorio: boolean
   totpPermitido: boolean
   correoOtpPermitido: boolean
+  /** Solo se envia (true) con rotacion en DIAS < 30; si falta el servidor responde 409 CONFIRMACION_REQUERIDA. */
+  confirmarRotacionCorta?: boolean
 }
 
 export interface Politica extends PoliticaEditable {

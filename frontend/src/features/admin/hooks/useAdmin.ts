@@ -29,6 +29,7 @@ function useMut<A, R>(fn: (a: A) => Promise<R>) {
 export const useCrearUsuario = () => useMut(adminApi.crearUsuario)
 export const useEstadoUsuario = () => useMut((v: { id: string; activo: boolean }) => adminApi.estadoUsuario(v.id, v.activo))
 export const useAsignarRoles = () => useMut((v: { id: string; rolIds: string[] }) => adminApi.asignarRoles(v.id, v.rolIds))
+export const useExigirCambioPassword = () => useMut((v: { id: string; passwordActual: string }) => adminApi.exigirCambioPassword(v.id, v.passwordActual))
 export const useCrearRol = () => useMut(adminApi.crearRol)
 export const useRenombrarRol = () => useMut((v: { id: string; nombre: string }) => adminApi.renombrarRol(v.id, v.nombre))
 export const usePermisosDelRol = () => useMut((v: { id: string; permisos: string[] }) => adminApi.permisosDelRol(v.id, v.permisos))

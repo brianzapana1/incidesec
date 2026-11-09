@@ -7,7 +7,7 @@ import type { Politica } from './types'
 
 // Mocks de fetch con el contrato acordado de /api/seguridad/politica y /api/auth/password: NO son pruebas contra Spring Boot.
 const POL: Politica = {
-  rotacionHabilitada: false, rotacionIntervaloValor: 90, rotacionIntervaloUnidad: 'DIAS', rotacionActivadaAt: null, longitudMinima: 12,
+  rotacionHabilitada: false, rotacionIntervaloValor: 90, rotacionIntervaloUnidad: 'DIAS', rotacionActivadaAt: null, longitudMinima: 15,
   exigirMayusculas: false, exigirMinusculas: false, exigirNumeros: false, exigirSimbolos: false, bloquearReutilizacion: false, historialCantidad: 3,
   mfaObligatorio: false, totpPermitido: false, correoOtpPermitido: false, personalizada: false, metodosDisponibles: { totp: false, correo: false },
   usuariosActivos: 7, usuariosSinFechaDeCambio: 5, actualizadaAt: null,
@@ -76,7 +76,7 @@ describe('politica de contrasenas', () => {
   })
 
   it('edita, confirma con la contrasena actual y envia el cuerpo exacto (sin organizacionId)', async () => {
-    const nueva: Politica = { ...POL, rotacionHabilitada: true, rotacionIntervaloValor: 6, rotacionIntervaloUnidad: 'MESES', longitudMinima: 15, bloquearReutilizacion: true,
+    const nueva: Politica = { ...POL, rotacionHabilitada: true, rotacionIntervaloValor: 6, rotacionIntervaloUnidad: 'MESES', longitudMinima: 20, bloquearReutilizacion: true,
       personalizada: true, rotacionActivadaAt: '2026-11-09T12:00:00Z' }
     const { usuario, api } = await conPermisos(EDITOR, { 'PUT /api/seguridad/politica': () => respuesta(200, nueva) })
     const guardar = await screen.findByRole('button', { name: 'Guardar cambios' })
@@ -86,12 +86,12 @@ describe('politica de contrasenas', () => {
     await usuario.type(screen.getByLabelText('Cada (cantidad)'), '6')
     await usuario.selectOptions(screen.getByLabelText('Unidad'), 'MESES')
     await usuario.clear(screen.getByLabelText('Longitud mínima'))
-    await usuario.type(screen.getByLabelText('Longitud mínima'), '15')
+    await usuario.type(screen.getByLabelText('Longitud mínima'), '20')
     await usuario.click(screen.getByRole('switch', { name: 'Impedir reutilizar las últimas 3 contraseñas' }))
     await usuario.click(guardar)
 
     const dialogo = screen.getByRole('dialog')
-    expect(within(dialogo).getByText(/Longitud mínima:/).closest('li')).toHaveTextContent('12 → 15')
+    expect(within(dialogo).getByText(/Longitud mínima:/).closest('li')).toHaveTextContent('15 → 20')
     expect(within(dialogo).getByText(/Plazo de renovación:/).closest('li')).toHaveTextContent('90 Días → 6 Meses')
     expect(within(dialogo).getByText('Impacto')).toBeInTheDocument()
     expect(api.cuenta('PUT /api/seguridad/politica')).toBe(0) // nada se envia antes de confirmar
@@ -104,7 +104,7 @@ describe('politica de contrasenas', () => {
     expect(await screen.findByText('Política guardada.')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(putDe(api)).toEqual({
-      rotacionHabilitada: true, rotacionIntervaloValor: 6, rotacionIntervaloUnidad: 'MESES', longitudMinima: 15, exigirMayusculas: false, exigirMinusculas: false,
+      rotacionHabilitada: true, rotacionIntervaloValor: 6, rotacionIntervaloUnidad: 'MESES', longitudMinima: 20, exigirMayusculas: false, exigirMinusculas: false,
       exigirNumeros: false, exigirSimbolos: false, bloquearReutilizacion: true, historialCantidad: 3, mfaObligatorio: false, totpPermitido: false,
       correoOtpPermitido: false, passwordActual: 'Secreta-123',
     })
@@ -112,12 +112,12 @@ describe('politica de contrasenas', () => {
     expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled() // sin cambios pendientes tras guardar
   })
 
-  it('valida en el cliente: longitud menor a 12 impide guardar', async () => {
+  it('valida en el cliente: longitud menor a 15 impide guardar', async () => {
     const { usuario } = await conPermisos(EDITOR)
     const campo = await screen.findByLabelText('Longitud mínima')
     await usuario.clear(campo)
-    await usuario.type(campo, '11')
-    expect(screen.getByText('Ingrese un número entero entre 12 y 128.')).toBeInTheDocument()
+    await usuario.type(campo, '14')
+    expect(screen.getByText('Ingrese un número entero entre 15 y 128.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled()
   })
 
@@ -126,6 +126,8 @@ describe('politica de contrasenas', () => {
     [409, 'MFA_NO_DISPONIBLE', /No se puede exigir MFA/],
     [409, 'METODO_MFA_NO_DISPONIBLE', /aún no está disponible en este servidor/],
     [400, 'POLITICA_INVALIDA', /La política no es válida/],
+    [409, 'CONFIRMACION_REQUERIDA', /confirmación reforzada/],
+    [400, 'ROTACION_FUERA_DE_LIMITES', /fuera de los límites/],
   ])('traduce el error %i %s sin cerrar el dialogo', async (estado, codigo, texto) => {
     const { usuario } = await conPermisos(EDITOR, { 'PUT /api/seguridad/politica': () => respuesta(estado, { codigo, mensaje: 'x' }) })
     await usuario.click(await screen.findByRole('switch', { name: 'Impedir reutilizar las últimas 3 contraseñas' }))
@@ -135,6 +137,42 @@ describe('politica de contrasenas', () => {
     await usuario.click(within(dialogo).getByRole('button', { name: 'Confirmar y guardar' }))
     expect(await within(dialogo).findByRole('alert')).toHaveTextContent(texto)
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('rotacion en DIAS < 30: advierte, bloquea guardar hasta marcar la confirmacion y envia confirmarRotacionCorta', async () => {
+    const { usuario, api } = await conPermisos(EDITOR, { 'PUT /api/seguridad/politica': () => respuesta(200, { ...POL, personalizada: true }) })
+    await usuario.click(await screen.findByRole('switch', { name: 'Exigir renovación periódica de contraseñas' }))
+    const cant = screen.getByLabelText('Cada (cantidad)')
+    await usuario.clear(cant)
+    await usuario.type(cant, '10')
+    expect(screen.getByText(/menos de 30 días obliga a todos los usuarios/)).toBeInTheDocument()
+    const guardar = screen.getByRole('button', { name: 'Guardar cambios' })
+    expect(guardar).toBeDisabled()
+    await usuario.click(screen.getByRole('checkbox', { name: /confirmo una renovación de menos de 30 días/ }))
+    expect(guardar).toBeEnabled()
+    await usuario.click(guardar)
+    await usuario.type(within(screen.getByRole('dialog')).getByLabelText('Su contraseña actual'), 'Secreta-123')
+    await usuario.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirmar y guardar' }))
+    await waitFor(() => expect(api.cuenta('PUT /api/seguridad/politica')).toBe(1))
+    expect(putDe(api)).toMatchObject({ rotacionHabilitada: true, rotacionIntervaloValor: 10, rotacionIntervaloUnidad: 'DIAS', confirmarRotacionCorta: true })
+  })
+
+  it('rotacion de 30 dias o mas: sin advertencia; el limite depende de la unidad', async () => {
+    const { usuario } = await conPermisos(EDITOR)
+    await usuario.click(await screen.findByRole('switch', { name: 'Exigir renovación periódica de contraseñas' }))
+    const cant = screen.getByLabelText('Cada (cantidad)')
+    await usuario.clear(cant)
+    await usuario.type(cant, '5')
+    expect(screen.getByText('Ingrese un número entero de días entre 7 y 1095.')).toBeInTheDocument()
+    expect(screen.queryByText(/menos de 30 días obliga/)).not.toBeInTheDocument()
+    await usuario.clear(cant)
+    await usuario.type(cant, '30')
+    expect(screen.queryByText(/menos de 30 días obliga/)).not.toBeInTheDocument()
+    await usuario.selectOptions(screen.getByLabelText('Unidad'), 'ANIOS')
+    await usuario.clear(cant)
+    await usuario.type(cant, '4')
+    expect(screen.getByText('Ingrese un número entero de años entre 1 y 3.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled()
   })
 
   it('cancelar el dialogo no envia nada', async () => {
@@ -220,11 +258,11 @@ describe('cuenta: cambiar contrasena', () => {
     expect(screen.getByText('Aún no disponible en este servidor')).toBeInTheDocument() // seccion MFA deshabilitada
   })
 
-  it('valida en el cliente: confirmacion distinta y minimo de 12 caracteres, sin llamar a la API', async () => {
+  it('valida en el cliente: confirmacion distinta y minimo de 15 caracteres, sin llamar a la API', async () => {
     const { usuario, api } = await rutaCuenta()
     await rellenar(usuario, 'Secreta-123', 'corta', 'otra')
     await usuario.click(screen.getByRole('button', { name: 'Cambiar contraseña' }))
-    expect(screen.getByText('La contraseña debe tener al menos 12 caracteres.')).toBeInTheDocument()
+    expect(screen.getByText('La contraseña debe tener al menos 15 caracteres.')).toBeInTheDocument()
     expect(screen.getByText('Las contraseñas no coinciden.')).toBeInTheDocument()
     expect(api.cuenta('POST /api/auth/password')).toBe(0)
   })

@@ -2,7 +2,8 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fechaHora } from '@/shared/lib/format'
 import { Field } from '@/shared/ui/Field'
-import { UNIDADES, erroresDe, type FormPolitica } from '../lib/formulario'
+import { Alert } from '@/shared/ui/Alert'
+import { LIMITES, MIN_LONGITUD, UNIDADES, erroresDe, rotacionCorta, type FormPolitica } from '../lib/formulario'
 import type { Politica, UnidadRotacion } from '../types'
 import { Interruptor } from './Interruptor'
 
@@ -43,22 +44,33 @@ export function PoliticaPasswordTab({ politica, form, poner, edita, ocupado }: {
       <section aria-labelledby="seg-rot" className="space-y-4 rounded-xl border border-line bg-surface p-5">
         <h3 id="seg-rot" className="font-semibold">{t('security.rotationTitle')}</h3>
         <Interruptor etiqueta={t('security.rotation')} ayuda={t('security.rotationHelp')} marcado={form.rotacionHabilitada}
-          alCambiar={(v) => poner({ rotacionHabilitada: v })} deshabilitado={bloqueado} />
+          alCambiar={(v) => poner({ rotacionHabilitada: v, confirmarRotacionCorta: false })} deshabilitado={bloqueado} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field etiqueta={t('security.intervalValue')} type="number" inputMode="numeric" min={1} max={3650} value={form.rotacionIntervaloValor}
-            onChange={(e) => poner({ rotacionIntervaloValor: e.target.value })} disabled={bloqueado || !form.rotacionHabilitada} error={msg(err.rotacionIntervaloValor)} />
+          <Field etiqueta={t('security.intervalValue')} type="number" inputMode="numeric" min={LIMITES[form.rotacionIntervaloUnidad][0]} max={LIMITES[form.rotacionIntervaloUnidad][1]} value={form.rotacionIntervaloValor}
+            onChange={(e) => poner({ rotacionIntervaloValor: e.target.value, confirmarRotacionCorta: false })} disabled={bloqueado || !form.rotacionHabilitada} error={msg(err.rotacionIntervaloValor)} />
           <label className="block space-y-1.5 text-sm font-medium">{t('security.intervalUnit')}
             <select className={selector} value={form.rotacionIntervaloUnidad} disabled={bloqueado || !form.rotacionHabilitada}
-              onChange={(e) => poner({ rotacionIntervaloUnidad: e.target.value as UnidadRotacion })}>
+              onChange={(e) => poner({ rotacionIntervaloUnidad: e.target.value as UnidadRotacion, confirmarRotacionCorta: false })}>
               {UNIDADES.map((u) => <option key={u} value={u}>{t(`security.units.${u}`)}</option>)}
             </select>
           </label>
         </div>
+        {rotacionCorta(form) && (
+          <div className="space-y-3">
+            <Alert tipo="info">{t('security.shortRotationWarn')}</Alert>
+            <label className="flex items-start gap-2 text-sm font-medium">
+              <input type="checkbox" className="mt-0.5 size-4 accent-brand" checked={!!form.confirmarRotacionCorta} disabled={bloqueado}
+                onChange={(e) => poner({ confirmarRotacionCorta: e.target.checked })} />
+              {t('security.shortRotationConfirm')}
+            </label>
+            {!form.confirmarRotacionCorta && <p className="text-sm text-fg-muted">{t('security.shortRotationRequired')}</p>}
+          </div>
+        )}
       </section>
 
       <section aria-labelledby="seg-comp" className="space-y-4 rounded-xl border border-line bg-surface p-5">
         <h3 id="seg-comp" className="font-semibold">{t('security.strengthTitle')}</h3>
-        <Field etiqueta={t('security.minLength')} type="number" inputMode="numeric" min={12} max={128} value={form.longitudMinima}
+        <Field etiqueta={t('security.minLength')} type="number" inputMode="numeric" min={MIN_LONGITUD} max={128} value={form.longitudMinima}
           onChange={(e) => poner({ longitudMinima: e.target.value })} disabled={bloqueado} error={msg(err.longitudMinima)} ayuda={t('security.minLengthHelp')} />
         <fieldset className="space-y-3">
           <legend className="text-sm font-medium">{t('security.composition')}</legend>

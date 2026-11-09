@@ -7,6 +7,8 @@ import { useAuth } from '@/features/auth/state/authContext'
 import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
+import { PERM } from '@/features/auth/permisos'
+import { ExigirCambioDialog } from '../components/ExigirCambioDialog'
 import { Field } from '@/shared/ui/Field'
 import { useAsignarRoles, useCrearUsuario, useEstadoUsuario, useRoles, useUsuarios } from '../hooks/useAdmin'
 import { usuarioSchema, type UsuarioForm } from '../schemas/adminSchemas'
@@ -23,6 +25,7 @@ export default function UsersPage() {
   const { tienePermiso } = useAuth()
   const puedeCrear = tienePermiso('USUARIOS_CREAR')
   const puedeEditar = tienePermiso('USUARIOS_EDITAR')
+  const puedeExigir = puedeEditar && tienePermiso(PERM.SEGURIDAD_CONFIGURAR) // el servidor exige ambos permisos
   // Asignar exige conocer los roles: sin la lista cargada con exito no se ofrece (evita enviar rolIds vacios por error).
   const puedeAsignar = tienePermiso('ROLES_ASIGNAR') && tienePermiso('ROLES_LEER')
   const usuarios = useUsuarios()
@@ -85,7 +88,7 @@ export default function UsersPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {visibles.map((u) => <FilaUsuario key={u.id} u={u} roles={roles.data ?? []} puedeEditar={puedeEditar} puedeAsignar={puedeAsignar} rolesListos={roles.isSuccess} />)}
+              {visibles.map((u) => <FilaUsuario key={u.id} u={u} roles={roles.data ?? []} puedeEditar={puedeEditar} puedeExigir={puedeExigir} puedeAsignar={puedeAsignar} rolesListos={roles.isSuccess} />)}
             </tbody>
           </table>
         </div>
@@ -94,13 +97,15 @@ export default function UsersPage() {
   )
 }
 
-function FilaUsuario({ u, roles, puedeEditar, puedeAsignar, rolesListos }: { u: Usuario; roles: Rol[]; puedeEditar: boolean; puedeAsignar: boolean; rolesListos: boolean }) {
+function FilaUsuario({ u, roles, puedeEditar, puedeExigir, puedeAsignar, rolesListos }: { u: Usuario; roles: Rol[]; puedeEditar: boolean; puedeExigir: boolean; puedeAsignar: boolean; rolesListos: boolean }) {
   const { t } = useTranslation()
   const { perfil } = useAuth()
   const propia = u.id === perfil?.usuarioId // el servidor rechaza autodesactivarse y cambiarse los propios roles
   const [confirmar, setConfirmar] = useState(false)
   const estado = useEstadoUsuario()
   const [editando, setEditando] = useState(false)
+  const [exigiendo, setExigiendo] = useState(false)
+  const esAdmin = u.roles.some((r) => r.toUpperCase() === 'ADMIN') // el servidor igual decide (ELEVACION_NO_PERMITIDA)
   const [fallo, setFallo] = useState<unknown>(null)
   const alternar = async () => {
     setFallo(null)
@@ -132,6 +137,11 @@ function FilaUsuario({ u, roles, puedeEditar, puedeAsignar, rolesListos }: { u: 
                   {u.activo ? t('admin.users.deactivate') : t('admin.users.activate')}
                 </Button>
               )}
+              {puedeExigir && !esAdmin && (
+                <Button variante="secondary" className="h-9" onClick={() => setExigiendo(true)} aria-label={`${t('admin.users.requirePwdChange')}: ${u.correo}`}>
+                  {t('admin.users.requirePwdChange')}
+                </Button>
+              )}
               {puedeAsignar && (
                 <Button variante="secondary" className="h-9" disabled={!rolesListos} aria-expanded={editando} onClick={() => setEditando((v) => !v)} aria-label={`${t('admin.users.editRoles')}: ${u.correo}`}>
                   {t('admin.users.editRoles')}
@@ -149,6 +159,7 @@ function FilaUsuario({ u, roles, puedeEditar, puedeAsignar, rolesListos }: { u: 
               </div>
             )}
             {fallo !== null && <div className="mt-2"><Alert tipo="error">{mensajeDeError(fallo, t).texto}</Alert></div>}
+            {exigiendo && <ExigirCambioDialog u={u} alCerrar={() => setExigiendo(false)} />}
           </td>
         )}
       </tr>

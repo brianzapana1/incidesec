@@ -8,7 +8,7 @@ import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { Field } from '@/shared/ui/Field'
 
-const MINIMO = 12 // minimo absoluto del sistema; la politica de la organizacion puede exigir mas y el servidor decide.
+const MINIMO = 15 // minimo absoluto del sistema; la politica de la organizacion puede exigir mas y el servidor decide.
 const MOTIVOS = ['LONGITUD', 'MAYUSCULA', 'MINUSCULA', 'NUMERO', 'SIMBOLO', 'PREDECIBLE', 'BYTES']
 
 /** Motivos de PASSWORD_DEBIL que entrega el servidor (solo los conocidos; el resto se ignora). */

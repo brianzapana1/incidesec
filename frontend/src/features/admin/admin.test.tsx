@@ -168,7 +168,7 @@ describe('usuarios', () => {
     await usuario.type(screen.getByLabelText('Nombre completo'), 'Nuevo')
     await usuario.type(screen.getByLabelText('Contraseña inicial'), 'corta')
     await usuario.click(screen.getByRole('button', { name: 'Crear usuario' }))
-    expect(await screen.findByText('La contraseña debe tener al menos 12 caracteres.')).toBeInTheDocument()
+    expect(await screen.findByText('La contraseña debe tener al menos 15 caracteres.')).toBeInTheDocument()
     await usuario.clear(screen.getByLabelText('Contraseña inicial'))
     await usuario.type(screen.getByLabelText('Contraseña inicial'), 'una-clave-larga-1')
     await usuario.click(screen.getByLabelText('Analista'))
@@ -253,6 +253,70 @@ describe('usuarios: reglas que el servidor impone', () => {
     }, '/usuarios')
     await usuario.click(await screen.findByRole('button', { name: 'Roles: luis@lab.example' }))
     expect(screen.getByLabelText(/Analista/)).toBeDisabled() // exige INCIDENTES_LEER, que el actor no tiene
+  })
+})
+
+describe('usuarios: exigir cambio de contrasena', () => {
+  const lista = [
+    ...usuarios,
+    { id: 'u-3', correo: 'admin2@lab.example', nombre: 'Otro Admin', activo: true, roles: ['ADMIN'] },
+  ]
+  const rutas: Rutas = { ...rutasAdmin, 'GET /api/admin/usuarios': () => respuesta(200, lista) }
+  const BOTON = 'Exigir cambio de contraseña: luis@lab.example'
+  const CON_AMBOS = [...ADMIN_PERMISOS, 'SEGURIDAD_CONFIGURAR']
+
+  it('solo se ofrece con USUARIOS_EDITAR y SEGURIDAD_CONFIGURAR', async () => {
+    await entrar(ADMIN_PERMISOS, rutas, '/usuarios')
+    await screen.findByText('Luis Rojas')
+    expect(screen.queryByRole('button', { name: /Exigir cambio de contraseña/ })).not.toBeInTheDocument()
+  })
+
+  it('no se ofrece para la propia cuenta ni para usuarios ADMIN', async () => {
+    await entrar(CON_AMBOS, rutas, '/usuarios')
+    expect(await screen.findByRole('button', { name: BOTON })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Exigir cambio de contraseña: ana@lab.example' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Exigir cambio de contraseña: admin2@lab.example' })).not.toBeInTheDocument()
+  })
+
+  it('confirma con la contrasena del operador, envia POST solo con passwordActual y avisa de la auditoria', async () => {
+    let cuerpo: unknown
+    const { usuario, api } = await entrar(CON_AMBOS, {
+      ...rutas, 'POST /api/admin/usuarios/u-2/exigir-cambio-password': ({ init }) => { cuerpo = JSON.parse(init.body as string); return respuesta(204) },
+    }, '/usuarios')
+    await usuario.click(await screen.findByRole('button', { name: BOTON }))
+    const dialogo = screen.getByRole('dialog')
+    expect(within(dialogo).getByText(/No se establece ninguna contraseña/)).toBeInTheDocument()
+    await usuario.click(within(dialogo).getByRole('button', { name: 'Exigir cambio' }))
+    expect(within(dialogo).getByText('Este campo es obligatorio.')).toBeInTheDocument()
+    expect(api.cuenta('POST /api/admin/usuarios/u-2/exigir-cambio-password')).toBe(0)
+    const campo = within(dialogo).getByLabelText('Su contraseña')
+    expect(campo).toHaveAttribute('type', 'password')
+    await usuario.type(campo, 'Secreta-123')
+    await usuario.click(within(dialogo).getByRole('button', { name: 'Exigir cambio' }))
+    expect(await within(dialogo).findByText(/quedó registrada en Auditoría/)).toBeInTheDocument()
+    expect(cuerpo).toEqual({ passwordActual: 'Secreta-123' })
+    await waitFor(() => expect(api.cuenta('GET /api/admin/usuarios')).toBe(2)) // invalida y relee usuarios
+    await usuario.click(within(dialogo).getByRole('button', { name: 'Cerrar' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [403, 'REAUTENTICACION_REQUERIDA', /contraseña actual es incorrecta/],
+    [403, 'ELEVACION_NO_PERMITIDA', /ni actuar sobre un administrador/],
+    [409, 'AUTO_OPERACION', /su propia cuenta/],
+    [404, 'NO_ENCONTRADO', /No se encontró/],
+    [429, 'DEMASIADOS_INTENTOS', /Demasiados intentos/],
+  ])('traduce %i %s, deja el dialogo abierto y no cierra la sesion', async (estado, codigo, texto) => {
+    const { usuario } = await entrar(CON_AMBOS, {
+      ...rutas, 'POST /api/admin/usuarios/u-2/exigir-cambio-password': () => respuesta(estado, { codigo, mensaje: 'x' }),
+    }, '/usuarios')
+    await usuario.click(await screen.findByRole('button', { name: BOTON }))
+    const dialogo = screen.getByRole('dialog')
+    await usuario.type(within(dialogo).getByLabelText('Su contraseña'), 'mala-clave-123')
+    await usuario.click(within(dialogo).getByRole('button', { name: 'Exigir cambio' }))
+    expect(await within(dialogo).findByRole('alert')).toHaveTextContent(texto)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /Iniciar sesión/ })).not.toBeInTheDocument() // sigue en la sesion
   })
 })
 
