@@ -5,8 +5,10 @@ El esquema vigente sigue siendo el de `docs/IncideSec_Esquema_Completo_34_Tablas
 
 | Archivo | Qué hace | Estado |
 |---|---|---|
-| `V35__desafios_verificacion.sql` | Agrega la tabla `desafios_verificacion` (segundo factor por correo). Aditiva. | Preparada, **no aplicada** |
+| `V35__desafios_verificacion.sql` | Agrega la tabla `desafios_verificacion` (segundo factor por correo). Aditiva. | **OBSOLETA: sustituida por V36** (no aplicar; V36 se detiene si V35 existiera) |
 | `V35__desafios_verificacion_ROLLBACK.sql` | Elimina esa tabla (destructiva). | Preparada, **no aplicada** |
+| `V36__autenticacion_politicas_mfa.sql` | Politicas de autenticacion por organizacion, historial de contrasenas, factores MFA, desafios y codigos de recuperacion (5 tablas + 2 columnas en `usuarios`; 34 a 39 tablas, 394 a 453 columnas, 80 a 92 FK). **SUSTITUYE a V35** (desafios_verificacion con la forma definitiva). | **APLICADA en Incidesec_test el 2026-11-09** con `scripts/aplicar-sql.ps1` (respaldo verificado + ensayo con ROLLBACK + aserciones); no aplicada en incidesec_dev |
+| `V36__autenticacion_politicas_mfa_ROLLBACK.sql` | Reversion destructiva de V36 (solo con tablas vacias). | Preparada, **no ejecutada** |
 | `privilegios_minimos_aplicacion.sql` | Trigger contra `TRUNCATE` de la auditoría y rol de aplicación con privilegios mínimos. | Preparado, **no aplicado** |
 
 | `organizacion/O01_permiso_organizacion_configurar_PROPUESTO.sql` | Inserta el permiso `ORGANIZACION_CONFIGURAR` en el catálogo (idempotente), verifica en solo lectura los ADMIN sin el permiso y deja **comentada** la concesión a un ADMIN de una organización concreta. Salvaguarda: aborta si la base no es `Incidesec_test`. Sin cambios de esquema | Preparado, **no ejecutado**; requiere aprobación y respaldo |
