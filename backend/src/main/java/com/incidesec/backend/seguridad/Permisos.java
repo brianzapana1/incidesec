@@ -28,6 +28,10 @@ public final class Permisos {
     // Modulo de organizacion: leer la propia configuracion NO exige permiso (cualquier usuario autenticado de la organizacion)
     public static final String ORGANIZACION_CONFIGURAR = "ORGANIZACION_CONFIGURAR";
 
+    // Modulo de evidencias (archivos de un incidente)
+    public static final String EVIDENCIAS_LEER = "EVIDENCIAS_LEER";
+    public static final String EVIDENCIAS_GESTIONAR = "EVIDENCIAS_GESTIONAR";
+
     public static final Map<String, String> CATALOGO = Map.ofEntries(
             Map.entry(USUARIOS_LEER, "Listar usuarios de la organizacion"),
             Map.entry(USUARIOS_CREAR, "Crear usuarios"),
@@ -44,6 +48,8 @@ public final class Permisos {
             Map.entry(INCIDENTES_SEGUIMIENTO, "Registrar acciones de seguimiento en un incidente"),
             Map.entry(RIESGOS_LEER, "Consultar modelo, matriz y evaluaciones de riesgo"),
             Map.entry(RIESGOS_EVALUAR, "Registrar evaluaciones de riesgo de incidentes"),
+            Map.entry(EVIDENCIAS_LEER, "Consultar y descargar evidencias de los incidentes"),
+            Map.entry(EVIDENCIAS_GESTIONAR, "Registrar evidencias y cambiar su estado de conservacion"),
             Map.entry(ORGANIZACION_CONFIGURAR, "Modificar nombre visible, colores, preferencias y logotipo de la organizacion"));
 
     private Permisos() {

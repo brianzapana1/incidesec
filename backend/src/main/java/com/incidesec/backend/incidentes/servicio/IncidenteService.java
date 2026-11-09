@@ -42,7 +42,8 @@ public class IncidenteService {
 
     static final int TAMANO_MAXIMO = 100;
     /** Tipos que solo puede escribir el sistema: un usuario no puede falsificar entradas del historial. */
-    static final Set<String> TIPOS_RESERVADOS = Set.of("CREACION", "ACTUALIZACION", "CAMBIO_ESTADO", "ASIGNACION");
+    static final Set<String> TIPOS_RESERVADOS = Set.of("CREACION", "ACTUALIZACION", "CAMBIO_ESTADO", "ASIGNACION",
+            "EVIDENCIA_REGISTRADA", "EVIDENCIA_ESTADO");
 
     private final IncidenteRepository incidentes;
     private final AccionSeguimientoRepository acciones;
