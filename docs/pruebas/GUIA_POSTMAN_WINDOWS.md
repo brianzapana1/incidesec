@@ -56,7 +56,7 @@ Siguientes veces (sin tocar datos):
 .\scripts\iniciar-laboratorio.ps1
 ```
 
-El script, en orden: (1) comprueba variables y que la URL sea `…/Incidesec_test`; (2) genera la clave JWT si falta; (3) **verifica por JDBC de solo lectura que `current_database()` sea `Incidesec_test`** y muestra 34 tablas / 394 columnas / 80 FK; (4) compila el jar si no existe (`-Reconstruir` fuerza); (5) con `-Bootstrap`, arranca **una vez** con el bootstrap encendido, lo ejecuta y apaga ese arranque; (6) arranca Spring Boot con `INCIDESEC_BOOTSTRAP_ENABLED=false` y deja el servidor en primer plano. Detener: `Ctrl+C`. Opciones: `-Puerto 8080`, `-DominioA lab-a.example`, `-DominioB lab-b.example`.
+El script, en orden: (1) comprueba variables y que la URL sea `…/Incidesec_test`; (2) genera la clave JWT si falta; (3) **verifica por JDBC de solo lectura que `current_database()` sea `Incidesec_test`** y muestra 34 tablas / 394 columnas / 80 FK; (4) valida que el jar sea ejecutable de Spring Boot y lo reconstruye si falta, es ordinario u obsoleto (`-Reconstruir` fuerza; `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` §3.14); (5) con `-Bootstrap`, arranca **una vez** con el bootstrap encendido, lo ejecuta y apaga ese arranque; (6) arranca Spring Boot con `INCIDESEC_BOOTSTRAP_ENABLED=false` y deja el servidor en primer plano. Detener: `Ctrl+C`. Opciones: `-Puerto 8080`, `-DominioA lab-brian-a.example`, `-DominioB lab-brian-b.example` (valores por defecto actuales del lanzador; ver la nota de dominios de §3).
 
 Al terminar imprime los valores no sensibles que va a necesitar en Postman (dominios y correos). Las contraseñas son las que usted escribió.
 

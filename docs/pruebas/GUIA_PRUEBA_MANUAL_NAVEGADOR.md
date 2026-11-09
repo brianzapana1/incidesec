@@ -21,6 +21,8 @@ La contraseña la escribe la persona **en el formulario del navegador**. No se g
    cd "C:\Users\zapan\OneDrive\Desktop\Taller de grado II\InsideSec\backend"
    .\scripts\iniciar.cmd lab -SoloVerificar     # comprobar sin arrancar; debe mostrar base=Incidesec_test
    .\scripts\iniciar.cmd lab                    # arrancar; sin -Bootstrap
+   # Espere a «Servidor DISPONIBLE»: solo aparece tras confirmar que IncideSec responde.
+   # Si el lanzador termina, lea el mensaje y los logs de %TEMP% (docs/arquitectura/GUIA_ARRANQUE_LOCAL.md §3.14).
    ```
    Nunca usar `dev` para estas pruebas: `dev` apunta a `incidesec_dev` y el login escribe en esa base.
 2. Interfaz, otra terminal, desde `frontend/`:

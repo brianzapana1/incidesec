@@ -1,6 +1,6 @@
 # Guía de arranque local y de despliegue — IncideSec backend
 
-Estado: arranque local **IMPLEMENTADO y verificado**: `-SoloVerificar` para `dev` y `lab` (2026-11-08, y `lab` de nuevo el 2026-11-09), y arranque real de `lab` sin `-Bootstrap` el 2026-11-09 (se detuvo después de la comprobación). El arranque real de `dev` **no se ha ejecutado** (esa base no debe recibir datos de prueba). Despliegue en VPS: **DISEÑADO, no probado**.
+Estado: arranque local **IMPLEMENTADO y verificado**. Desde 2026-11-09 (commits `0a522fc` y `e95dea6`) el lanzador valida el JAR ejecutable antes de arrancar y solo anuncia el servidor tras confirmar HTTP (§3.14). Verificaciones anteriores: `-SoloVerificar` para `dev` y `lab` (2026-11-08, y `lab` de nuevo el 2026-11-09), y arranque real de `lab` sin `-Bootstrap` el 2026-11-09 (se detuvo después de la comprobación). El arranque real de `dev` **no se ha ejecutado** (esa base no debe recibir datos de prueba). Despliegue en VPS: **DISEÑADO, no probado**.
 
 ## 1. Uso diario (dos comandos)
 
@@ -53,9 +53,9 @@ Mensajes ante fallos: base distinta de `Incidesec_test` ("no permitido…"), `ja
 
 - Deben ser **rutas absolutas**, **fuera del repositorio git** y **sin carpetas públicas** (nombres como `static`, `public`, `www`, `htdocs`). Y deben ser **distintas**. La aplicación comprueba las dos primeras condiciones al arrancar (`AlmacenPrivado`, D71); la de distinción la valida el script `backend/scripts/almacen.ps1`.
 - `iniciar.ps1` e `iniciar-laboratorio.ps1` cargan `scripts/almacen.ps1`, que define las variables por defecto si no están definidas en la sesión, valida la ruta y muestra la configuración. Con `-SoloVerificar` solo muestra y valida; no arranca.
-- **Estado:** `almacen.ps1` se validó con `probar-almacen.ps1` (19 casos, 19/19 el 2026-11-09) y el arranque real de `lab` con estos directorios se ejecutó el 2026-11-09 (se crearon `logos` y `evidencias` bajo `%LOCALAPPDATA%\IncideSec\almacen`; sin errores de almacenamiento en el log). No se probó subida ni descarga contra ese servidor.
+- **Estado:** `almacen.ps1` se validó con `probar-almacen.ps1` (22 casos, 19/19 el 2026-11-09) y el arranque real de `lab` con estos directorios se ejecutó el 2026-11-09 (se crearon `logos` y `evidencias` bajo `%LOCALAPPDATA%\IncideSec\almacen`; sin errores de almacenamiento en el log). No se probó subida ni descarga contra ese servidor.
 - **Causa del fallo corregido (`7f0796b`):** la comprobación de ruta absoluta usaba `-notmatch '^[A-Za-z]:\'`. Su barra final sin escapar hacía fallar la expresión en tiempo de ejecución (`\ no valida al final del patrón`) y abortaba `.\scripts\iniciar.cmd lab` en el paso «2b. Almacen privado». El analizador de sintaxis no lo detecta, porque la expresión es una cadena que solo se evalúa al ejecutar. Ahora se comprueban unidad y separador explícitamente (`C:\...` o `C:/...`; `C:`, `C:carpeta`, rutas relativas y UNC se rechazan; decisión D76).
-- **Validador:** `backend/scripts/probar-almacen.ps1` (19 casos; crea y borra solo carpetas bajo `%TEMP%\incidesec-prueba-almacen-*`). Ejecución: `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\probar-almacen.ps1` desde `backend/`.
+- **Validador:** `backend/scripts/probar-almacen.ps1` (el informe del 2026-11-09 cita 19 casos; el recuento final tras `e95dea6` está POR VERIFICAR; crea y borra solo carpetas bajo `%TEMP%\incidesec-prueba-almacen-*`). Ejecución: `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\probar-almacen.ps1` desde `backend/`.
 - Ejemplo manual, solo para la sesión:
   ```powershell
   $env:INCIDESEC_LOGO_DIR      = 'C:\IncideSec\almacen-privado\logos'
@@ -71,7 +71,7 @@ Mensajes ante fallos: base distinta de `Incidesec_test` ("no permitido…"), `ja
 
 ## 3. Cómo funciona el arranque (con ejemplos del proyecto)
 
-**3.1 Qué pasa con `mvn spring-boot:run`.** Maven lee `backend/pom.xml`, descarga dependencias a `~/.m2`, compila `src/main/java` a `target/classes` y, mediante `spring-boot-maven-plugin`, lanza una JVM con `BackendApplication.main`. Sin pasos de empaquetado. Con `mvn package` se genera el jar autocontenido `target/backend-0.0.1-SNAPSHOT.jar`.
+**3.1 Qué pasa con `mvn spring-boot:run`.** Maven lee `backend/pom.xml`, descarga dependencias a `~/.m2`, compila `src/main/java` a `target/classes` y, mediante `spring-boot-maven-plugin`, lanza una JVM con `BackendApplication.main`. Sin pasos de empaquetado. Con `mvn package` se genera `target/backend-0.0.1-SNAPSHOT.jar`: primero un JAR ordinario (`maven-jar-plugin`) y después, por `spring-boot:repackage`, el JAR ejecutable autocontenido (§3.14).
 
 **3.2 Maven frente al script PowerShell.** Maven compila, prueba y ejecuta Java; no sabe qué base es la correcta ni de dónde salen las claves. El script prepara el entorno (variables, verificación de base, secretos) y luego invoca a Maven o a `java -jar`. Es la capa de seguridad operativa del laboratorio.
 
@@ -97,6 +97,78 @@ Mensajes ante fallos: base distinta de `Incidesec_test` ("no permitido…"), `ja
 
 **3.13 Credenciales en producción.** Nada dentro del código ni del jar. Las mismas variables que hoy (`INCIDESEC_DB_URL`, `INCIDESEC_DB_USER`, `INCIDESEC_DB_PASSWORD`, `INCIDESEC_JWT_SECRET`, `INCIDESEC_CORS_ORIGINS`, …) se entregan por el `EnvironmentFile` de systemd o, mejor, por credenciales de systemd o un gestor de secretos. Bootstrap solo la primera vez y con `INCIDESEC_BOOTSTRAP_BD_PERMITIDA` apuntando a esa base; luego se apaga. La base de producción no existe aún en este proyecto.
 
+## 3.14 JAR ejecutable: qué es, cómo se genera y por qué falla
+
+**Qué es un JAR.** Un JAR es un archivo ZIP con clases Java compiladas y un manifiesto (`META-INF/MANIFEST.MF`) con metadatos. `java -jar archivo.jar` lee ese manifiesto para saber qué arrancar.
+
+**JAR ordinario frente a JAR ejecutable de Spring Boot.**
+- Un **JAR ordinario** solo contiene las clases del proyecto. No lleva las librerías (Spring, PostgreSQL, etc.) y no declara una clase inicial completa, así que `java -jar` no puede arrancar la aplicación.
+- Un **JAR ejecutable** de Spring Boot contiene además:
+  - `BOOT-INF/classes/`: las clases de IncideSec.
+  - `BOOT-INF/lib/`: las librerías, como JAR anidados (85 en la medición del 2026-11-09).
+  - el cargador `org.springframework.boot.loader.launch.JarLauncher`, que sabe leer esas carpetas anidadas.
+
+**Qué hace cada paso.**
+1. `mvn package` compila el código y `maven-jar-plugin` crea el JAR ordinario en `target\backend-0.0.1-SNAPSHOT.jar`.
+2. `spring-boot:repackage` se ejecuta en la misma fase porque el `spring-boot-starter-parent` lo enlaza así; el `pom.xml` del proyecto no lo configura. Renombra el JAR ordinario a `backend-0.0.1-SNAPSHOT.jar.original` y escribe el ejecutable con el nombre original. El `.original` se conserva (238 805 bytes en la medición); el ejecutable pesa 59 492 376 bytes.
+3. Si Windows no permite el renombrado del paso 2, el JAR ordinario queda en `target\` y el fallo aparece después, al arrancar.
+
+**Por qué falla con el JAR abierto.** Windows no permite renombrar ni reemplazar un archivo que otro proceso tiene abierto. Un servidor IncideSec en ejecución mantiene abierto su JAR. Por eso, antes de `mvn package` o `mvn verify`, hay que detener ese servidor. Caso real: `docs/pruebas/2026-11-09/INFORME_EMPAQUETADO_Y_ARRANQUE.md` §1.
+
+**Main-Class y Start-Class.** Son atributos del manifiesto. Extracto medido en el JAR ejecutable (informe del 2026-11-09):
+
+```
+Main-Class: org.springframework.boot.loader.launch.JarLauncher
+Start-Class: com.incidesec.backend.BackendApplication
+Spring-Boot-Version: 4.1.2
+Spring-Boot-Classes: BOOT-INF/classes/
+Spring-Boot-Lib: BOOT-INF/lib/
+```
+
+- `Main-Class` es la clase que Java ejecuta primero: el cargador de Spring Boot, que prepara las librerías a partir de `BOOT-INF/`.
+- `Start-Class` es la clase real de la aplicación (`com.incidesec.backend.BackendApplication`), que el cargador invoca después.
+- El JAR ordinario no tiene `Main-Class` ni `Start-Class`. Por eso Java responde `no main manifest attribute, in ...`.
+
+**Cómo ejecutar IncideSec correctamente.**
+
+```powershell
+cd "C:\Users\zapan\OneDrive\Desktop\Taller de grado II\InsideSec\backend"
+.\scripts\iniciar.cmd lab
+```
+
+```powershell
+cd "C:\Users\zapan\OneDrive\Desktop\Taller de grado II\InsideSec\frontend"
+pnpm dev
+```
+
+Con `lab`, el lanzador: (1) comprueba las variables `INCIDESEC_TEST_DB_*` y que la URL sea `Incidesec_test`; (2) genera la clave JWT si falta y prepara el almacén privado; (3) verifica la base por JDBC de solo lectura; (4) valida el JAR y lo reconstruye si hace falta; (5) arranca Java y espera una respuesta HTTP 401 con formato de IncideSec; (6) solo entonces escribe `Servidor DISPONIBLE en http://localhost:8080 (PID ...)`. Para detenerlo use Ctrl+C. El lanzador detiene el árbol de procesos que inició; el comportamiento de Ctrl+C no se ha probado (POR VERIFICAR). No use `dev` para pruebas que escriban datos.
+
+**Cómo diagnosticar un arranque fallido.**
+
+| Síntoma (texto del error) | Causa | Acción |
+|---|---|---|
+| `no main manifest attribute, in ...backend-0.0.1-SNAPSHOT.jar` | JAR ordinario: `repackage` no se completó | Ejecutar `.\scripts\iniciar.cmd lab` (reconstruye) o `mvn -B -ntp -DskipTests package` con el servidor detenido |
+| `Unable to rename ...backend-0.0.1-SNAPSHOT.jar` a `...jar.original` | Otro proceso (un servidor IncideSec en ejecución) tiene el JAR abierto | Detener ese servidor (su ventana o Ctrl+C) y repetir `mvn package` |
+| `JAR no utilizable: ...` seguido de `Reconstruyendo` | El lanzador detectó un JAR ordinario, obsoleto o dañado | Esperar. Si aparece `Fallo "mvn package"`, revisar el bloqueo del JAR |
+| `El puerto 8080 ya esta en uso` | Otro proceso o un servidor IncideSec anterior | Detener el proceso anterior, o usar `-Puerto N` (el proxy de `pnpm dev` apunta a 8080) |
+| `El puerto 8080 lo atiende otro proceso` | Un servicio distinto de IncideSec escucha en el puerto | Detener ese servicio. El lanzador no da el arranque por bueno |
+| `Java termino con codigo N antes de estar disponible` | Java terminó durante el arranque (configuración, base o bean) | Leer las últimas líneas que muestra el lanzador y los logs de `%TEMP%` |
+| `responde HTTP N sin el formato de IncideSec` | Otro servicio responde en el puerto | Igual que la fila anterior |
+| `Sin respuesta HTTP en 120 s` | Arranque bloqueado o muy lento; el puerto no responde | Revisar los logs de `%TEMP%` |
+| `La variable SPRING_DATASOURCE_... esta definida` | Variable de Spring en la sesión que prevalece sobre `INCIDESEC_*` | Ejecutar `Remove-Item Env:NOMBRE` y repetir |
+| `401` con `{"codigo":"NO_AUTENTICADO",...}` en `/api/auth/me` | Correcto: el servidor responde y exige autenticación | Ninguna. No prueba el login |
+| Error de conexión (sin respuesta) | El servidor no escucha | No es un 401. Revisar logs |
+| `Servidor DISPONIBLE en ...` | Proceso vivo y respuesta HTTP de IncideSec confirmadas | Ninguna |
+
+**Logs.** Con `lab`: `%TEMP%\incidesec-lab-servidor.out.log` y `.err.log`. `probar-arranque.ps1` usa `%TEMP%\incidesec-prueba-arranque.*.log`. Las últimas líneas enmascaran `password`, `secret` y `token`. Los logs pueden contener el correo del administrador de laboratorio y no se rotan: bórrelos cuando no los necesite (decisión pendiente de la auditoría; ver `docs/estado/ESTADO_ACTUAL.md` §10).
+
+**Pruebas de empaquetado y arranque.**
+- `EmpaquetadoIT` (3 pruebas; `backend/src/test/java/com/incidesec/backend/EmpaquetadoIT.java`): se ejecuta en la fase `integration-test` de failsafe, después de `package` y `repackage`, con `mvn -B -ntp verify -Pintegracion`. Comprueba el manifiesto, `BOOT-INF/`, que el JAR sea mayor que el `.original` y que no sea anterior a `pom.xml` ni a `src/main`. Sin `package` previo, no prueba el empaquetado.
+- `probar-arranque.ps1` (desde `backend/`): `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\probar-arranque.ps1`. Arranca el JAR con el perfil `test` en el puerto 18080, sin credenciales de usuario ni bootstrap. Exige `INCIDESEC_TEST_DB_*` apuntando a `Incidesec_test`, proceso vivo, `Started BackendApplication`, ausencia de `APPLICATION FAILED` y HTTP 401 con formato de IncideSec en `/api/auth/me`, `/api/organizacion/configuracion`, `/api/riesgos/modelo` y `/api/admin/usuarios`. Código 0 = `ARRANQUE VERIFICADO`; 1 = fallo. Detiene solo su proceso.
+- Un `BUILD SUCCESS` o la existencia del JAR no demuestran que la aplicación arranque. El 401 prueba que el servidor responde; no prueba el login ni el acceso a datos.
+
+**Límites y pendientes.** No probado: el arranque de `dev`, el login contra el servidor arrancado, y el caso de un JAR bloqueado por un servidor vivo (no se reprodujo a propósito). Pendientes de la auditoría de scripts: ver `docs/estado/ESTADO_ACTUAL.md` §10 y `docs/estado/PLAN_TRABAJO_PENDIENTE.md` §1.
+
 ## 4. Pruebas realizadas del script (2026-11-08)
 
 - Sintaxis: `iniciar.ps1` e `iniciar-laboratorio.ps1` analizados con el parser de PowerShell, 0 errores.
@@ -113,3 +185,9 @@ Mensajes ante fallos: base distinta de `Incidesec_test` ("no permitido…"), `ja
 - Arranque real `iniciar.cmd lab` (sin `-Bootstrap`): Hibernate `ddl-auto=validate` correcto con las entidades nuevas; HikariPool a `Incidesec_test` (PostgreSQL 18.3); Tomcat en el puerto 8080; arranque en 5.934 s; `GET /api/auth/me` sin token responde 401. El proceso se detuvo al terminar. No se probó login ni subida de archivos.
 - `probar-almacen.ps1`: 19/19 OK (lista de casos en `docs/pruebas/2026-11-09/INFORME_ARRANQUE_LABORATORIO_Y_RESPALDO.md`).
 - Error corregido y causa: §2.1 (commit `7f0796b`, decisión D76).
+
+### 2026-11-09 (JAR ejecutable y arranque verificado; commits `0a522fc` y `e95dea6`)
+- Informe `docs/pruebas/2026-11-09/INFORME_EMPAQUETADO_Y_ARRANQUE.md` (escrito por `pruebas-incidesec`; **previo al commit `e95dea6`**): `mvn -B -ntp test` 173/0 fallos; `mvn -B -ntp verify -Pintegracion` 161/0 fallos (`EmpaquetadoIT` 2/2); `probar-arranque.ps1` ARRANQUE VERIFICADO (código 0; HTTP 401 en 4 endpoints).
+- Comunicado por el agente principal tras `e95dea6` (no reejecutado por el documentador): integración 162/0 fallos (`EmpaquetadoIT` 3); `probar-almacen.ps1` con 22 casos (POR VERIFICAR: el informe cita 19); arranque real de `.\scripts\iniciar.cmd lab` sin `-Bootstrap`: «Servidor DISPONIBLE» tras confirmar, `GET /api/auth/me` con 401 `NO_AUTENTICADO`, proceso detenido y puerto 8080 libre.
+- Antes de este hito, el lanzador escribía «Servidor en http://localhost:8080» antes de arrancar Java, y `java -jar` fallaba con `no main manifest attribute`. Ahora el anuncio va después de la confirmación HTTP (D87 y D88).
+- No ejecutado: arranque de `dev`; login real contra el servidor arrancado; subidas de archivos.

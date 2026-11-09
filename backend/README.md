@@ -57,9 +57,20 @@ cd backend
 .\scripts\iniciar-laboratorio.ps1                # las siguientes
 ```
 
-Verificar la configuración de almacenamiento sin arrancar: `.\scripts\iniciar.cmd lab -SoloVerificar`. Validador del almacén privado (19 casos, solo carpetas temporales): `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\probar-almacen.ps1` (desde `backend/`). Ver `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` §2.1.
+Verificar la configuración de almacenamiento sin arrancar: `.\scripts\iniciar.cmd lab -SoloVerificar`. Validador del almacén privado (22 casos, solo carpetas temporales): `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\probar-almacen.ps1` (desde `backend/`). Ver `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` §2.1.
 
-El script verifica la base por JDBC, ejecuta el bootstrap **una vez** (y lo apaga) y deja Spring Boot en `http://localhost:8080`. Guía completa paso a paso, datos de ejemplo y evidencias: [`../docs/pruebas/GUIA_POSTMAN_WINDOWS.md`](../docs/pruebas/GUIA_POSTMAN_WINDOWS.md).
+El script verifica la base por JDBC, ejecuta el bootstrap **una vez** (y lo apaga) y, tras confirmar que IncideSec responde HTTP, deja el servidor en `http://localhost:8080`. Si otro servidor de IncideSec está en ejecución, deténgalo antes de empaquetar: Windows bloquea su JAR. Guía completa paso a paso, datos de ejemplo y evidencias: [`../docs/pruebas/GUIA_POSTMAN_WINDOWS.md`](../docs/pruebas/GUIA_POSTMAN_WINDOWS.md).
+
+## 5.1 JAR ejecutable y arranque verificado (2026-11-09)
+- **JAR ordinario**: solo las clases del proyecto. `java -jar` no puede arrancarlo.
+- **JAR ejecutable de Spring Boot**: además trae `BOOT-INF/classes/` (clases), `BOOT-INF/lib/` (librerías) y el cargador `JarLauncher`. Su manifiesto declara `Main-Class: org.springframework.boot.loader.launch.JarLauncher` y `Start-Class: com.incidesec.backend.BackendApplication`.
+- `mvn package` crea primero el ordinario; `spring-boot:repackage` lo convierte en ejecutable y guarda el original como `backend-0.0.1-SNAPSHOT.jar.original`. Si otro proceso tiene el JAR abierto, Windows impide ese cambio: detenga antes el servidor.
+- Comandos (desde `backend/`):
+  - `mvn -B -ntp -DskipTests package`: reconstruye el JAR.
+  - `.\scripts\iniciar.cmd lab`: valida el JAR, lo reconstruye si hace falta y anuncia el servidor solo tras confirmar HTTP.
+  - `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\probar-arranque.ps1`: prueba real en el puerto 18080; código 0 = `ARRANQUE VERIFICADO`.
+- Diagnóstico rápido: `no main manifest attribute` = JAR ordinario; `Unable to rename ... jar.original` = JAR bloqueado por otro proceso; `Java termino con codigo N` = revisar los logs en `%TEMP%`. Tabla completa en `../docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` §3.14.
+- `EmpaquetadoIT` (3 pruebas) comprueba el JAR en `mvn verify -Pintegracion`. Un `BUILD SUCCESS` no prueba que el servidor arranque.
 
 ## 6. API
 Todas bajo `/api`. Con `Authorization: Bearer <accessToken>` salvo las públicas.
@@ -119,4 +130,4 @@ Otros paquetes de `src/main/java/com/incidesec/backend/`: `incidentes` (registro
 - Auditoría append-only en PostgreSQL (trigger); consulta paginada con permiso propio.
 
 ## 10. Estado y limitaciones
-Resultados reales y clasificación completa: [`../docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`](../docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md). Limitaciones principales: el limitador de intentos es de una sola instancia; el MFA espera la migración; la colección Postman no se ha ejecutado en Postman y **no contiene todavía la carpeta de evidencias**. Evidencias (2026-11-09): sin procedencia u origen en el esquema, sin cuota ni paginación, archivo completo en memoria (10 MB), sin prueba HTTP real ni en navegador; detalle en `../docs/arquitectura/GUIA_COMPLETA_MODULO_EVIDENCIAS.md` §14. Riesgos (RF-07 y RF-08, guía [`../docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md`](../docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md)): implementados y probados de forma automatizada; los umbrales del nivel no están aprobados y la carpeta `8d` no se ha ejecutado.
+Resultados reales y clasificación completa: [`../docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`](../docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md). Limitaciones principales: el limitador de intentos es de una sola instancia; el MFA espera la migración; la colección Postman no se ha ejecutado en Postman y **no contiene todavía la carpeta de evidencias**. Evidencias (2026-11-09): sin procedencia u origen en el esquema, sin cuota ni paginación, archivo completo en memoria (10 MB), sin prueba HTTP real ni en navegador; detalle en `../docs/arquitectura/GUIA_COMPLETA_MODULO_EVIDENCIAS.md` §14. Arranque (2026-11-09): el JAR ejecutable se valida antes de arrancar y `probar-arranque.ps1` verifica el arranque real (ARRANQUE VERIFICADO); el arranque de `dev` no se ha probado (§5.1). Riesgos (RF-07 y RF-08, guía [`../docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md`](../docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md)): implementados y probados de forma automatizada; los umbrales del nivel no están aprobados y la carpeta `8d` no se ha ejecutado.
