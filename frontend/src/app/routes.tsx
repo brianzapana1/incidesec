@@ -1,4 +1,7 @@
 import type { RouteObject } from 'react-router-dom'
+import AuditPage from '@/features/admin/pages/AuditPage'
+import RolesPage from '@/features/admin/pages/RolesPage'
+import UsersPage from '@/features/admin/pages/UsersPage'
 import LoginPage from '@/features/auth/pages/LoginPage'
 import IncidentDetailPage from '@/features/incidents/pages/IncidentDetailPage'
 import IncidentFormPage from '@/features/incidents/pages/IncidentFormPage'
@@ -26,9 +29,9 @@ export const rutas: RouteObject[] = [
           { path: 'incidentes/nuevo', element: <RequirePermission permiso="INCIDENTES_CREAR"><IncidentFormPage /></RequirePermission> },
           { path: 'incidentes/:id', element: <RequirePermission permiso="INCIDENTES_LEER"><IncidentDetailPage /></RequirePermission> },
           { path: 'riesgos', element: <RequirePermission permiso="RIESGOS_LEER"><ComingSoonPage clave="risks" /></RequirePermission> },
-          { path: 'usuarios', element: <RequirePermission permiso="USUARIOS_LEER"><ComingSoonPage clave="users" /></RequirePermission> },
-          { path: 'roles', element: <RequirePermission permiso="ROLES_LEER"><ComingSoonPage clave="roles" /></RequirePermission> },
-          { path: 'auditoria', element: <RequirePermission permiso="AUDITORIA_LEER"><ComingSoonPage clave="audit" /></RequirePermission> },
+          { path: 'usuarios', element: <RequirePermission permiso="USUARIOS_LEER"><UsersPage /></RequirePermission> },
+          { path: 'roles', element: <RequirePermission permiso="ROLES_LEER"><RolesPage /></RequirePermission> },
+          { path: 'auditoria', element: <RequirePermission permiso="AUDITORIA_LEER"><AuditPage /></RequirePermission> },
           { path: '403', element: <ForbiddenPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],

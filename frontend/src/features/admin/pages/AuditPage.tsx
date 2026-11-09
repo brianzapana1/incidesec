@@ -1,0 +1,121 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
+import { fechaHora } from '@/shared/lib/format'
+import { mensajeDeError } from '@/shared/lib/errores'
+import { Alert } from '@/shared/ui/Alert'
+import { Button } from '@/shared/ui/Button'
+import { TAMANO_AUDITORIA, useAuditoria } from '../hooks/useAdmin'
+
+const ACCION = /^[A-Z][A-Z0-9_]{0,99}$/
+const ENTIDAD = /^[a-z][a-z0-9_]{0,79}$/
+
+/** datetime-local ("2026-11-08T10:30", hora local) -> instante ISO-8601 que exige el backend; invalido -> undefined. */
+const aInstante = (v: string | null) => {
+  if (!v) return undefined
+  const d = new Date(v)
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString()
+}
+
+export default function AuditPage() {
+  const { t } = useTranslation()
+  // Filtros y pagina en la URL (compartibles). Solo los filtros que el backend acepta; los valores se validan antes de enviarse.
+  const [params, setParams] = useSearchParams()
+  const accion = ACCION.test(params.get('accion') ?? '') ? params.get('accion')! : ''
+  const entidad = ENTIDAD.test(params.get('entidad') ?? '') ? params.get('entidad')! : ''
+  const desde = params.get('desde') ?? ''
+  const hasta = params.get('hasta') ?? ''
+  const pagina = Math.min(100_000, Math.max(0, Math.trunc(Number(params.get('pagina'))) || 0))
+  const rango = aInstante(desde) && aInstante(hasta) && aInstante(desde)! > aInstante(hasta)!
+
+  const q = useAuditoria({ pagina, tamano: TAMANO_AUDITORIA, accion: accion || undefined, entidad: entidad || undefined, desde: rango ? undefined : aInstante(desde), hasta: rango ? undefined : aInstante(hasta) })
+  const [borrador, setBorrador] = useState({ accion, entidad, desde, hasta })
+  const [errorFiltro, setErrorFiltro] = useState<string | null>(null)
+  const aplicar = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (borrador.accion.trim() && !ACCION.test(borrador.accion.trim())) return setErrorFiltro('admin.audit.badAction')
+    if (borrador.entidad.trim() && !ENTIDAD.test(borrador.entidad.trim())) return setErrorFiltro('admin.audit.badEntity')
+    setErrorFiltro(null)
+    const p: Record<string, string> = {}
+    for (const [k, v] of Object.entries(borrador)) if (v.trim()) p[k] = v.trim()
+    setParams(p)
+  }
+  const paginas = q.data ? Math.max(1, Math.ceil(q.data.total / TAMANO_AUDITORIA)) : 1
+  const ir = (n: number) => setParams({ ...Object.fromEntries(params), pagina: String(n) })
+  const campo = 'h-10 rounded-lg border border-line-strong bg-surface px-3 text-sm'
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">{t('admin.audit.title')}</h1>
+        <p className="mt-1 text-fg-muted">{t('admin.audit.subtitle')}</p>
+      </div>
+
+      <form onSubmit={aplicar} className="flex flex-wrap items-end gap-3" aria-label={t('admin.audit.filters')}>
+        <div className="space-y-1"><label htmlFor="a-accion" className="block text-sm font-medium">{t('admin.audit.action')}</label>
+          <input id="a-accion" value={borrador.accion} onChange={(e) => setBorrador({ ...borrador, accion: e.target.value.toUpperCase() })} placeholder="LOGIN_EXITOSO" className={`${campo} w-48 font-mono`} /></div>
+        <div className="space-y-1"><label htmlFor="a-entidad" className="block text-sm font-medium">{t('admin.audit.entity')}</label>
+          <input id="a-entidad" value={borrador.entidad} onChange={(e) => setBorrador({ ...borrador, entidad: e.target.value.toLowerCase() })} placeholder="usuarios" className={`${campo} w-40 font-mono`} /></div>
+        <div className="space-y-1"><label htmlFor="a-desde" className="block text-sm font-medium">{t('admin.audit.from')}</label>
+          <input id="a-desde" type="datetime-local" value={borrador.desde} onChange={(e) => setBorrador({ ...borrador, desde: e.target.value })} className={campo} /></div>
+        <div className="space-y-1"><label htmlFor="a-hasta" className="block text-sm font-medium">{t('admin.audit.to')}</label>
+          <input id="a-hasta" type="datetime-local" value={borrador.hasta} onChange={(e) => setBorrador({ ...borrador, hasta: e.target.value })} className={campo} /></div>
+        <Button type="submit">{t('admin.audit.apply')}</Button>
+        <Button type="button" variante="secondary" onClick={() => { setBorrador({ accion: '', entidad: '', desde: '', hasta: '' }); setParams({}) }}>{t('admin.audit.clear')}</Button>
+      </form>
+      {errorFiltro && <Alert tipo="error">{t(errorFiltro)}</Alert>}
+      {rango && <Alert tipo="error">{t('admin.audit.badRange')}</Alert>}
+
+      {q.isPending && <p className="text-fg-muted" role="status">{t('common.loading')}</p>}
+      {q.isError && (
+        <div className="space-y-3">
+          <Alert tipo="error" referencia={mensajeDeError(q.error, t).referencia}>{mensajeDeError(q.error, t).texto}</Alert>
+          <Button variante="secondary" onClick={() => void q.refetch()}>{t('common.retry')}</Button>
+        </div>
+      )}
+      {q.data && <p className="text-sm text-fg-muted" aria-live="polite">{t('admin.audit.count', { count: q.data.total })}</p>}
+      {q.data?.total === 0 && <p className="rounded-xl border border-dashed border-line py-12 text-center text-fg-muted">{t('admin.audit.empty')}</p>}
+      {q.data && q.data.contenido.length > 0 && (
+        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+          <table className="w-full min-w-[46rem] text-left text-sm">
+            <thead className="border-b border-line text-fg-muted">
+              <tr>
+                <th scope="col" className="px-4 py-3 font-medium">{t('admin.audit.when')}</th>
+                <th scope="col" className="px-4 py-3 font-medium">{t('admin.audit.actor')}</th>
+                <th scope="col" className="px-4 py-3 font-medium">{t('admin.audit.action')}</th>
+                <th scope="col" className="px-4 py-3 font-medium">{t('admin.audit.entity')}</th>
+                <th scope="col" className="px-4 py-3 font-medium">{t('admin.audit.detail')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {q.data.contenido.map((e) => (
+                <tr key={e.id} className="align-top hover:bg-surface-2">
+                  <td className="whitespace-nowrap px-4 py-3 text-fg-muted">{fechaHora(e.creadoAt)}</td>
+                  <td className="px-4 py-3 font-mono text-xs" title={e.actorId ?? undefined}>{e.actorId ? e.actorId.slice(0, 8) : t('admin.audit.system')}</td>
+                  <td className="px-4 py-3 font-mono text-xs">{e.accion}</td>
+                  <td className="px-4 py-3 font-mono text-xs">{e.entidad}</td>
+                  <td className="px-4 py-3">
+                    {e.detalle ? (
+                      <details>
+                        <summary className="cursor-pointer text-accent">{t('admin.audit.show')}</summary>
+                        {/* Texto plano escapado por React; el backend decide que registra. */}
+                        <pre className="mt-1 max-w-sm overflow-x-auto whitespace-pre-wrap break-all text-xs text-fg-muted">{e.detalle}</pre>
+                      </details>
+                    ) : <span className="text-fg-muted">{t('common.none')}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {q.data && q.data.total > TAMANO_AUDITORIA && (
+        <nav className="flex items-center justify-between" aria-label={t('incidents.pagination')}>
+          <Button variante="secondary" disabled={pagina === 0} onClick={() => ir(pagina - 1)}>{t('incidents.prev')}</Button>
+          <span className="text-sm text-fg-muted">{t('incidents.pageOf', { page: pagina + 1, total: paginas })}</span>
+          <Button variante="secondary" disabled={pagina + 1 >= paginas} onClick={() => ir(pagina + 1)}>{t('incidents.next')}</Button>
+        </nav>
+      )}
+    </div>
+  )
+}
