@@ -46,9 +46,28 @@ class EmpaquetadoIT {
     void elJarOrdinarioOriginalNoEsElArtefactoDeArranque() throws IOException {
         Path jar = Path.of(System.getProperty("user.dir"), "target", "backend-0.0.1-SNAPSHOT.jar");
         Path original = Path.of(jar + ".original");
-        // spring-boot:repackage conserva el JAR ordinario con sufijo .original; el que lleva el nombre "normal" es el ejecutable (mucho mayor).
-        if (Files.exists(original)) {
-            assertTrue(Files.size(jar) > Files.size(original), "el JAR ejecutable debe incluir las dependencias (mayor que el .original)");
+        // spring-boot:repackage deja el JAR ordinario con sufijo .original y reescribe el "normal" como ejecutable (mucho mayor).
+        // Sin .original no hubo repackage en este target/: el JAR podria ser un residuo de otra corrida.
+        assertTrue(Files.exists(original), "falta " + original + ": spring-boot:repackage no se ejecuto en este target/");
+        assertTrue(Files.size(jar) > Files.size(original), "el JAR ejecutable debe incluir las dependencias (mayor que el .original)");
+    }
+
+    @Test
+    void elJarNoEsAnteriorALosFuentesActuales() throws IOException {
+        Path base = Path.of(System.getProperty("user.dir"));
+        Path jar = base.resolve("target").resolve("backend-0.0.1-SNAPSHOT.jar");
+        long ultimaFuente = Files.getLastModifiedTime(base.resolve("pom.xml")).toMillis();
+        try (var fuentes = Files.walk(base.resolve("src").resolve("main"))) {
+            ultimaFuente = Math.max(ultimaFuente, fuentes.filter(Files::isRegularFile).mapToLong(p -> {
+                try {
+                    return Files.getLastModifiedTime(p).toMillis();
+                } catch (IOException e) {
+                    return 0L;
+                }
+            }).max().orElse(0L));
         }
+        // Tolerancia de 2 s por la resolucion de marcas de tiempo del sistema de archivos
+        assertTrue(Files.getLastModifiedTime(jar).toMillis() + 2000 >= ultimaFuente,
+                "el JAR es anterior a pom.xml/src/main: reconstruyalo (`mvn -DskipTests package`) antes de darlo por valido");
     }
 }

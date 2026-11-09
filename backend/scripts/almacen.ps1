@@ -19,6 +19,13 @@ function Preparar-Almacen([string]$RaizScripts, [switch]$SoloVerificar) {
         $ruta = [IO.Path]::GetFullPath($ruta).TrimEnd('\')
         if ($ruta -ieq $repo -or $ruta.StartsWith($repo + '\', [StringComparison]::OrdinalIgnoreCase)) { throw "$n ($ruta) esta dentro del repositorio ($repo). Use una ruta fuera de el." }
         if ($ruta -imatch $publicas) { throw "$n ($ruta) parece una carpeta web publica. Use un directorio privado." }
+        # Carpetas sincronizadas con la nube (OneDrive): las evidencias privadas y los logos no deben salir del equipo.
+        foreach ($od in @($env:OneDrive, $env:OneDriveConsumer, $env:OneDriveCommercial) | Where-Object { $_ }) {
+            $odn = [IO.Path]::GetFullPath($od).TrimEnd('\')
+            if ($ruta -ieq $odn -or $ruta.StartsWith($odn + '\', [StringComparison]::OrdinalIgnoreCase)) {
+                throw "$n ($ruta) esta dentro de OneDrive ($odn): se sincronizaria con la nube. Use una carpeta local (p. ej. %LOCALAPPDATA%\IncideSec\almacen)."
+            }
+        }
         if (Test-Path -LiteralPath $ruta -PathType Leaf) { throw "$n ($ruta) es un archivo; debe ser un directorio." }
         $dirs[$n] = $ruta
         $origenes[$n] = $origen
@@ -33,7 +40,7 @@ function Preparar-Almacen([string]$RaizScripts, [switch]$SoloVerificar) {
         $ruta = $dirs[$n]
         if (-not (Test-Path -LiteralPath $ruta -PathType Container)) {
             if ($SoloVerificar) { Write-Host "   $n = $ruta ($($origenes[$n]); NO existe, se creara al arrancar)"; continue }
-            New-Item -ItemType Directory -Force $ruta | Out-Null
+            [void][IO.Directory]::CreateDirectory($ruta)   # ruta literal (corchetes y comodines sin interpretar)
         }
         if (-not $SoloVerificar) {
             # Escritura efectiva con un archivo de prueba propio (se borra enseguida): detecta permisos insuficientes antes de arrancar.

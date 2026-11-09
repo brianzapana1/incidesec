@@ -36,6 +36,9 @@ try {
     Caso 'carpeta publica public rechazada' $a (Join-Path $raiz 'public') $true 'carpeta web publica'
     Caso 'carpeta publica inetpub rechazada' 'C:\inetpub\logos' $b $true 'carpeta web publica'
     Caso 'nombre parecido a publico NO se rechaza (staticfiles)' (Join-Path $raiz 'staticfiles\l') (Join-Path $raiz 'staticfiles\e') $false
+    if ($env:OneDrive) { Caso 'dentro de OneDrive rechazada (se sincronizaria con la nube)' (Join-Path $env:OneDrive 'logos-privados') $b $true 'OneDrive' }
+    Caso 'carpetas anidadas rechazadas' (Join-Path $raiz 'a') (Join-Path $raiz 'a\b') $true 'anidados'
+    Caso 'nombre con corchetes se trata como literal' (Join-Path $raiz 'con[corchetes]\l') (Join-Path $raiz 'con[corchetes]\e') $false
     Caso 'logos y evidencias iguales rechazadas' $a $a $true 'distintos'
     Caso 'misma ruta con distinta forma rechazada' $a ($a.ToUpper() + '\') $true 'distintos'
     # Un archivo en lugar de directorio

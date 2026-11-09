@@ -28,6 +28,7 @@ $archivoBd = Join-Path $dirSecretos 'bd-test.pwd'
 $archivoJwt = Join-Path $dirSecretos 'jwt.key'
 
 function Paso($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
+. (Join-Path $PSScriptRoot 'jar.ps1')
 
 if ($Bootstrap -and $Modo -ne 'lab') { throw '-Bootstrap solo existe en modo lab.' }
 if ($OlvidarSecretos) {
@@ -35,6 +36,8 @@ if ($OlvidarSecretos) {
     Write-Host 'Secretos locales borrados. Se volveran a pedir en el proximo arranque.'
     return
 }
+
+Exigir-Entorno-Spring-Limpio   # SPRING_DATASOURCE_* / SPRING_PROFILES_ACTIVE prevalecerian sobre INCIDESEC_*
 
 # ---------- 1. Configuracion no sensible ----------
 Paso '1. Configuracion'
@@ -129,6 +132,7 @@ if ($Modo -eq 'lab') {
     if ($Bootstrap) { $args2.Bootstrap = $true }
     if ($Reconstruir) { $args2.Reconstruir = $true }
     & (Join-Path $PSScriptRoot 'iniciar-laboratorio.ps1') @args2
+    exit $LASTEXITCODE   # propaga el codigo de salida del lanzador (0 = detenido con normalidad; otro = fallo de arranque)
 } else {
     if ($Bootstrap) { throw '-Bootstrap solo existe en modo lab.' }
     Paso '4. Desarrollo (mvn spring-boot:run, Ctrl+C para detener)'

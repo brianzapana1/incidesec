@@ -73,8 +73,27 @@ function Detener-Proceso($Proceso) {
 
 function Ultimas-Lineas([string[]]$Archivos, [int]$N = 15) {
     foreach ($a in $Archivos) {
-        if (Test-Path $a) { Get-Content $a -Tail $N | ForEach-Object { $_ -replace '(?i)(password|secret|token)\s*[=:]\s*\S+', '$1=***' } }
+        # Enmascara password/secret/token en formatos clave=valor, clave: valor y JSON "clave":"valor"
+        if (Test-Path $a) { Get-Content $a -Tail $N | ForEach-Object { $_ -replace '(?i)"?(password|secret|token)"?\s*[=:]\s*("[^"]*"|[^\s,}]+)', '$1=***' } }
     }
+}
+
+<# Variables de Spring que PREVALECEN sobre las INCIDESEC_* y harian que la aplicacion se conecte a otra base distinta de la que verifican
+   los scripts: se rechazan en lugar de ignorarlas en silencio. #>
+function Exigir-Entorno-Spring-Limpio {
+    foreach ($n in 'SPRING_DATASOURCE_URL', 'SPRING_DATASOURCE_USERNAME', 'SPRING_DATASOURCE_PASSWORD', 'SPRING_PROFILES_ACTIVE') {
+        if ([Environment]::GetEnvironmentVariable($n)) {
+            throw "La variable $n esta definida y prevalece sobre INCIDESEC_*: la aplicacion podria conectarse a una base distinta de la verificada. Eliminela (Remove-Item Env:$n) y reintente."
+        }
+    }
+}
+
+<# PIDs de un proceso y todos sus descendientes. #>
+function Arbol-De-Procesos([int]$RaizPid) {
+    $todos = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId
+    $ids = New-Object System.Collections.Generic.HashSet[int]; [void]$ids.Add($RaizPid)
+    do { $antes = $ids.Count; foreach ($p in $todos) { if ($ids.Contains([int]$p.ParentProcessId)) { [void]$ids.Add([int]$p.ProcessId) } } } while ($ids.Count -gt $antes)
+    return $ids
 }
 
 <# GET sin token con curl.exe (incluido en Windows 10+): tiempo maximo acotado y sin las particularidades de WebException de PowerShell 5.1.
@@ -98,7 +117,19 @@ function Esperar-Servidor($Proceso, [int]$Puerto, [string]$Out, [string]$Err, [i
             throw "Java termino con codigo $codigo antes de estar disponible. Ultimas lineas:`n$causa`nLogs: $Out / $Err"
         }
         $r = Http-Estado "http://localhost:$Puerto/api/auth/me"
-        if ($r.Codigo -eq 401 -and $r.Cuerpo -match '"codigo"') { return }
+        if ($r.Codigo -eq 401 -and $r.Cuerpo -match '"codigo"') {
+            # El que escucha en el puerto debe ser NUESTRO proceso (o un descendiente), no otro servicio con una respuesta parecida.
+            $dueno = Get-NetTCPConnection -LocalPort $Puerto -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty OwningProcess
+            if (-not $dueno -or -not (Arbol-De-Procesos $Proceso.Id).Contains([int]$dueno)) {
+                throw "El puerto $Puerto lo atiende otro proceso (PID $dueno), no el que se inicio: no se da por arrancado."
+            }
+            # La respuesta HTTP llega ANTES de los ApplicationRunner (PerfilTestGuard, bootstrap): se confirma que Java sigue vivo tras ellos.
+            Start-Sleep -Seconds 3
+            if ($Proceso.HasExited) {
+                throw "Java termino (codigo $($Proceso.ExitCode)) justo despues de responder HTTP (fallo en un ApplicationRunner). Ultimas lineas:`n$(Ultimas-Lineas @($Err, $Out) 12 | Out-String)"
+            }
+            return
+        }
         if ($r.Codigo -ne 0) { throw "El puerto $Puerto responde HTTP $($r.Codigo) sin el formato de IncideSec: puede ser otro servicio." }
         # Codigo 0 = sin respuesta (el servidor aun no escucha): se reintenta
         Start-Sleep -Milliseconds 700

@@ -39,9 +39,9 @@ function Leer-Clave($variableEntorno, $etiqueta) {
 }
 
 function Parar-Servidor {
-    Get-NetTCPConnection -LocalPort $Puerto -State Listen -ErrorAction SilentlyContinue |
-        ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
-    Start-Sleep -Seconds 1
+    # Solo el arbol del proceso que ESTE script inicio (nunca "lo que escuche en el puerto").
+    Detener-Proceso $script:proceso
+    Start-Sleep -Seconds 2
 }
 
 function Arrancar-Y-Esperar($etiqueta) {
@@ -83,7 +83,7 @@ Paso '1. Variables de entorno'
 foreach ($n in 'INCIDESEC_TEST_DB_URL', 'INCIDESEC_TEST_DB_USER', 'INCIDESEC_TEST_DB_PASSWORD') {
     if (-not [Environment]::GetEnvironmentVariable($n)) { throw "Falta la variable $n." }
 }
-if (($env:INCIDESEC_TEST_DB_URL -replace '\?.*$', '') -notmatch '/Incidesec_test$') {
+if (($env:INCIDESEC_TEST_DB_URL -replace '\?.*$', '') -cnotmatch '/Incidesec_test$') {
     throw 'INCIDESEC_TEST_DB_URL no apunta exactamente a Incidesec_test (respete las mayusculas). Abortado.'
 }
 Write-Host '   INCIDESEC_TEST_DB_* definidas; la URL apunta a Incidesec_test'
@@ -108,7 +108,7 @@ $pg = Get-ChildItem (Join-Path $env:USERPROFILE '.m2\repository\org\postgresql\p
     Where-Object { $_.Name -notmatch 'sources|javadoc' } | Sort-Object FullName | Select-Object -Last 1
 if (-not $pg) { throw 'No se encontro el driver postgresql en ~/.m2. Ejecute antes: mvn -DskipTests package' }
 $salida = & java -cp $pg.FullName (Join-Path $backend 'tools\VerificarEsquema.java') test
-if ($LASTEXITCODE -ne 0 -or ($salida | Select-Object -First 1) -notmatch 'base=Incidesec_test ') {
+if ($LASTEXITCODE -ne 0 -or ($salida | Select-Object -First 1) -cnotmatch 'base=Incidesec_test ') {
     throw "La verificacion JDBC fallo (codigo $LASTEXITCODE): la base efectiva no es Incidesec_test. Abortado."
 }
 $salida | Select-Object -First 5 | ForEach-Object { Write-Host "   $_" }

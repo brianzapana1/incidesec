@@ -26,10 +26,11 @@ function Ok($t) { Write-Host "OK    $t" }
 function Falla($t) { Write-Host "FALLA $t"; $script:fallos.Add($t) }
 
 try {
+    Exigir-Entorno-Spring-Limpio
     foreach ($n in 'INCIDESEC_TEST_DB_URL', 'INCIDESEC_TEST_DB_USER', 'INCIDESEC_TEST_DB_PASSWORD') {
         if (-not [Environment]::GetEnvironmentVariable($n)) { throw "Falta la variable $n (se necesita Incidesec_test)." }
     }
-    if (($env:INCIDESEC_TEST_DB_URL -replace '\?.*$', '') -notmatch '/Incidesec_test$') { throw 'INCIDESEC_TEST_DB_URL no apunta exactamente a Incidesec_test. Abortado.' }
+    if (($env:INCIDESEC_TEST_DB_URL -replace '\?.*$', '') -cnotmatch '/Incidesec_test$') { throw 'INCIDESEC_TEST_DB_URL no apunta exactamente a Incidesec_test. Abortado.' }
     Ok 'base de pruebas: la URL apunta exactamente a Incidesec_test'
     if (Get-NetTCPConnection -LocalPort $Puerto -State Listen -ErrorAction SilentlyContinue) { throw "El puerto $Puerto ya esta en uso; elija otro con -Puerto." }
 
