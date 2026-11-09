@@ -18,10 +18,11 @@ async function entrar(me: () => Response, extra: Rutas = {}, ruta = '/', esperar
   const api = simularApi({
     'POST /api/auth/login': () => respuesta(200, LOGIN_OK),
     'GET /api/auth/me': me,
+    'GET /api/auth/mfa/factores': () => respuesta(200, { mfaObligatorio: false, disponibles: { totp: false, correo: false }, permitidos: { totp: true, correo: true }, factores: [], codigosRecuperacionDisponibles: 0 }),
     ...extra,
   })
   const usuario = userEvent.setup({ applyAccept: false })
-  const vista = montar('/login')
+  const vista = await montar('/login')
   await usuario.type(screen.getByLabelText('Dominio de la organización'), 'lab.example')
   await usuario.type(screen.getByLabelText('Correo electrónico'), 'ana@lab.example')
   await usuario.type(screen.getByLabelText('Contraseña'), 'Secreta-123')
@@ -255,7 +256,7 @@ describe('cuenta: cambiar contrasena', () => {
     await usuario.click(enlace)
     expect(router.state.location.pathname).toBe('/cuenta/seguridad')
     expect(screen.getByRole('heading', { name: 'Mi cuenta y seguridad' })).toBeInTheDocument()
-    expect(screen.getByText('Aún no disponible en este servidor')).toBeInTheDocument() // seccion MFA deshabilitada
+    expect(await screen.findByText(/no está disponible en este despliegue/)).toBeInTheDocument() // seccion MFA sin metodos operativos ni controles
   })
 
   it('valida en el cliente: confirmacion distinta y minimo de 15 caracteres, sin llamar a la API', async () => {

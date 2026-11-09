@@ -35,7 +35,7 @@ async function entrar(permisos: string[], extra: Rutas, ruta = '/incidentes/i-1'
     ...extra,
   })
   const usuario = userEvent.setup({ applyAccept: false })
-  const vista = montar('/login')
+  const vista = await montar('/login')
   await usuario.type(screen.getByLabelText('Dominio de la organización'), 'lab.example')
   await usuario.type(screen.getByLabelText('Correo electrónico'), 'ana@lab.example')
   await usuario.type(screen.getByLabelText('Contraseña'), 'Secreta-123')
@@ -136,7 +136,7 @@ describe('evidencias en el detalle del incidente', () => {
     expect(within(p).getByText('captura.pdf')).toBeInTheDocument()
   })
 
-  it('descarga con Bearer, verifica el SHA-256 localmente y avisa si no coincide', async () => {
+  it('descarga con cookies (sin Authorization), verifica el SHA-256 localmente y avisa si no coincide', async () => {
     const contenido = 'contenido de la evidencia'
     const real = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(contenido))), (b) => b.toString(16).padStart(2, '0')).join('')
     let sha = real
@@ -147,7 +147,8 @@ describe('evidencias en el detalle del incidente', () => {
     await usuario.click(await screen.findByRole('button', { name: 'Descargar captura.pdf' }))
     expect(await screen.findByText(/La huella SHA-256 coincide/)).toBeInTheDocument()
     const llamada = api.llamadas.find((l) => l.clave === 'GET /api/incidentes/i-1/evidencias/e-1/archivo')!
-    expect((llamada.init.headers as Record<string, string>).Authorization).toBe('Bearer jwt-de-prueba')
+    expect((llamada.init.headers as Record<string, string>).Authorization).toBeUndefined()
+    expect(llamada.init.credentials).toBe('include')
     sha = 'b'.repeat(64) // el registro ya no coincide con el archivo
     api.mock.mockClear()
   })

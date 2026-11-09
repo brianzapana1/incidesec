@@ -5,22 +5,25 @@ import { LanguageSwitcher } from '@/shared/components/LanguageSwitcher'
 import { Marca } from '@/shared/components/Logo'
 import { ThemeSwitcher } from '@/shared/components/ThemeSwitcher'
 import { Alert } from '@/shared/ui/Alert'
+import { CargandoSesion } from '../components/CargandoSesion'
 import { LifecyclePanel } from '../components/LifecyclePanel'
 import { LoginForm } from '../components/LoginForm'
 import { MfaStep } from '../components/MfaStep'
+import type { DesafioMfa } from '../types'
 import { useAuth } from '../state/authContext'
 
 export default function LoginPage() {
   const { t } = useTranslation()
-  const { perfil, sesionVencida } = useAuth()
+  const { perfil, cargando, sesionVencida } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const [desafio, setDesafio] = useState<string | null>(null)
+  const [desafio, setDesafio] = useState<DesafioMfa | null>(null)
 
   // Solo se acepta un destino interno ("/ruta"): nunca una URL externa recibida por estado de navegacion.
   const desde = (location.state as { desde?: string } | null)?.desde
   const destino = desde && desde.startsWith('/') && !desde.startsWith('//') && !desde.includes('\\') && desde !== '/login' ? desde : '/'
 
+  if (cargando) return <CargandoSesion />
   if (perfil) return <Navigate to={destino} replace />
   const entrar = () => navigate(destino, { replace: true })
 
@@ -47,7 +50,7 @@ export default function LoginPage() {
           )}
           {desafio ? (
             <div className="mt-6">
-              <MfaStep desafioId={desafio} alCompletar={entrar} alCancelar={() => setDesafio(null)} />
+              <MfaStep desafio={desafio} alCompletar={entrar} alCancelar={() => setDesafio(null)} />
             </div>
           ) : (
             <LoginForm alIniciar={entrar} alRequerirMfa={setDesafio} />

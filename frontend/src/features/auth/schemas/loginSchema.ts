@@ -10,5 +10,6 @@ export const loginSchema = z.object({
 
 export type LoginForm = z.infer<typeof loginSchema>
 
-export const mfaSchema = z.object({ codigo: z.string().regex(/^\d{6}$/, 'validation.code') })
-export type MfaForm = z.infer<typeof mfaSchema>
+/** Codigo del segundo factor: 6 digitos (TOTP/correo) o de recuperacion XXXXX-XXXXX (solo TOTP). */
+export const CODIGO_6 = /^\d{6}$/
+export const CODIGO_RECUPERACION = /^[A-Za-z0-9]{5}-[A-Za-z0-9]{5}$/

@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
-import { peticion, registrarAlVencerSesion, sesionToken } from '@/shared/api/http'
+import { peticion, registrarAlVencerSesion, sesionHttp } from '@/shared/api/http'
 import { descartarCacheNoAutorizada } from './permisos'
 import { LOGIN_OK, montar, perfilDe, respuesta, simularApi, type Rutas } from '@/test/helpers'
 
@@ -30,7 +30,7 @@ const base: Rutas = {
 async function entrar(me: () => Response, extra: Rutas = {}, ruta = '/') {
   const api = simularApi({ 'POST /api/auth/login': () => respuesta(200, LOGIN_OK), 'GET /api/auth/me': me, ...base, ...extra })
   const usuario = userEvent.setup({ applyAccept: false })
-  const vista = montar('/login')
+  const vista = await montar('/login')
   await usuario.type(screen.getByLabelText('Dominio de la organización'), 'lab.example')
   await usuario.type(screen.getByLabelText('Correo electrónico'), 'ana@lab.example')
   await usuario.type(screen.getByLabelText('Contraseña'), 'Secreta-123')
@@ -121,7 +121,7 @@ describe('permisos efectivos durante la sesion', () => {
     await waitFor(() => expect(enlace('Auditoría')).not.toBeInTheDocument())
     expect(enlace('Usuarios')).not.toBeInTheDocument()
     expect(enlace('Roles')).toBeInTheDocument()
-    expect(api.cuenta('GET /api/auth/me')).toBe(2) // login + relectura
+    expect(api.cuenta('GET /api/auth/me')).toBe(3) // restauracion (401) + login + relectura
     expect(api.cuenta('POST /api/auth/login')).toBe(1) // sin reinicio de sesion
   })
 
@@ -165,6 +165,7 @@ describe('permisos efectivos durante la sesion', () => {
     expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Navegación principal' })).not.toBeInTheDocument()
     expect(JSON.stringify({ ...localStorage })).not.toMatch(/jwt|token|accessToken/i)
+    expect(sessionStorage.length).toBe(0)
   })
 })
 
@@ -177,18 +178,18 @@ describe('cache y token', () => {
     for (const k of [['admin', 'roles'], ['admin', 'permisos'], ['incidentes', 'lista'], ['organizacion', 'configuracion']]) expect(qc.getQueryData(k)).toBeDefined()
   })
 
-  it('un 401 de una peticion hecha con un token anterior NO cierra la sesion nueva', async () => {
+  it('un 401 de una peticion hecha con una sesion anterior NO cierra la sesion nueva', async () => {
     const vencer = vi.fn()
     registrarAlVencerSesion(vencer)
-    sesionToken.poner('token-viejo')
+    sesionHttp.abrir()
     let responder: (r: Response) => void = () => {}
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { responder = r })))
     const p = peticion('/api/algo').catch((e) => e)
-    sesionToken.poner('token-nuevo') // el usuario volvio a iniciar sesion mientras la peticion estaba en vuelo
+    sesionHttp.abrir() // el usuario volvio a iniciar sesion mientras la peticion estaba en vuelo
     responder(respuesta(401, { codigo: 'NO_AUTENTICADO', mensaje: 'x' }))
     await p
     expect(vencer).not.toHaveBeenCalled()
-    expect(sesionToken.hay()).toBe(true)
+    expect(sesionHttp.activa()).toBe(true)
     registrarAlVencerSesion(null)
   })
 })

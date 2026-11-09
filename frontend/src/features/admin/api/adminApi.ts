@@ -14,6 +14,9 @@ export const adminApi = {
   /** M4: 204 sin cuerpo. Exige USUARIOS_EDITAR y SEGURIDAD_CONFIGURAR; no fija ni revela contrasenas. */
   exigirCambioPassword: (uid: string, passwordActual: string) => peticion<void>(`${base}/usuarios/${id(uid)}/exigir-cambio-password`, { metodo: 'POST', cuerpo: { passwordActual } }),
 
+  /** 204. Exige USUARIOS_EDITAR y SEGURIDAD_CONFIGURAR; no actua sobre uno mismo ni sobre administradores. Revoca factores y codigos; queda auditado. */
+  restablecerMfa: (uid: string, passwordActual: string) => peticion<void>(`${base}/usuarios/${id(uid)}/restablecer-mfa`, { metodo: 'POST', cuerpo: { passwordActual } }),
+
   roles: () => peticion<Rol[]>(`${base}/roles`),
   crearRol: (d: { codigo: string; nombre: string; permisos: string[] }) => peticion<Rol>(`${base}/roles`, { metodo: 'POST', cuerpo: d }),
   renombrarRol: (rid: string, nombre: string) => peticion<Rol>(`${base}/roles/${id(rid)}`, { metodo: 'PUT', cuerpo: { nombre } }),

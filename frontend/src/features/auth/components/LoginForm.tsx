@@ -7,12 +7,13 @@ import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { Field } from '@/shared/ui/Field'
+import type { DesafioMfa } from '../types'
 import { loginSchema, type LoginForm as Datos } from '../schemas/loginSchema'
 import { useAuth } from '../state/authContext'
 
 interface Props {
   alIniciar: () => void
-  alRequerirMfa: (desafioId: string) => void
+  alRequerirMfa: (desafio: DesafioMfa) => void
 }
 
 export function LoginForm({ alIniciar, alRequerirMfa }: Props) {

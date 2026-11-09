@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
 import i18n from '@/i18n'
-import { sesionToken } from '@/shared/api/http'
+import { sesionHttp } from '@/shared/api/http'
 
 // jsdom reporta navigator.language=en-US: cada prueba arranca en espanol, el idioma por defecto del producto.
 beforeEach(async () => {
@@ -13,9 +13,11 @@ beforeEach(async () => {
 afterEach(async () => {
   cleanup()
   vi.unstubAllGlobals()
-  sesionToken.poner(null)
+  sesionHttp.cerrar()
   await i18n.changeLanguage('es')
   localStorage.clear()
+  sessionStorage.clear()
+  document.cookie = 'XSRF-TOKEN=; Max-Age=0; path=/'
   document.documentElement.className = ''
 })
 

@@ -10,22 +10,23 @@ async function completarLogin(usuario: ReturnType<typeof userEvent.setup>, clave
 }
 
 describe('login', () => {
-  it('inicia sesion con el contrato real, consulta el perfil con Bearer y entra a la aplicacion', async () => {
+  it('inicia sesion con el contrato real, carga el perfil con cookies (sin Authorization) y entra a la aplicacion', async () => {
     const api = simularApi({
       'POST /api/auth/login': () => respuesta(200, LOGIN_OK),
       'GET /api/auth/me': () => respuesta(200, perfilDe(['INCIDENTES_LEER'])),
     })
     const usuario = userEvent.setup()
-    montar('/login')
+    await montar('/login')
     await completarLogin(usuario)
     await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
 
     expect(await screen.findByRole('heading', { name: 'Hola, Ana Pérez' })).toBeInTheDocument()
     const login = api.llamadas.find((l) => l.clave === 'POST /api/auth/login')!
     expect(JSON.parse(login.init.body as string)).toEqual({ dominio: 'lab.example', correo: 'ana@lab.example', password: 'Secreta-123' })
-    expect((login.init.headers as Record<string, string>).Authorization).toBeUndefined() // el login es publico
-    const me = api.llamadas.find((l) => l.clave === 'GET /api/auth/me')!
-    expect((me.init.headers as Record<string, string>).Authorization).toBe('Bearer jwt-de-prueba')
+    expect(login.init.credentials).toBe('include')
+    const me = api.llamadas.filter((l) => l.clave === 'GET /api/auth/me').at(-1)!
+    expect(me.init.credentials).toBe('include')
+    for (const l of api.llamadas) expect((l.init.headers as Record<string, string>).Authorization).toBeUndefined()
   })
 
   it('no guarda token ni contrasena en localStorage ni sessionStorage', async () => {
@@ -34,19 +35,19 @@ describe('login', () => {
       'GET /api/auth/me': () => respuesta(200, perfilDe([])),
     })
     const usuario = userEvent.setup()
-    montar('/login')
+    await montar('/login')
     await completarLogin(usuario)
     await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
     await screen.findByRole('heading', { name: /Hola/ })
     const todo = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })
-    expect(todo).not.toContain('jwt-de-prueba')
+    expect(todo).not.toContain('accessToken')
     expect(todo).not.toContain('Secreta-123')
   })
 
   it('muestra un mensaje comprensible ante credenciales incorrectas (401) y permanece en el login', async () => {
     simularApi({ 'POST /api/auth/login': () => respuesta(401, { codigo: 'CREDENCIALES_INVALIDAS', mensaje: 'x', correlacion: 'c-123' }) })
     const usuario = userEvent.setup()
-    montar('/login')
+    await montar('/login')
     await completarLogin(usuario)
     await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
     const alerta = await screen.findByRole('alert')
@@ -62,7 +63,7 @@ describe('login', () => {
   ])('traduce el error HTTP %i', async (estado, cuerpo, texto) => {
     simularApi({ 'POST /api/auth/login': () => respuesta(estado, cuerpo) })
     const usuario = userEvent.setup()
-    montar('/login')
+    await montar('/login')
     await completarLogin(usuario)
     await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(texto)
@@ -71,7 +72,7 @@ describe('login', () => {
   it('informa el tiempo de espera cuando el backend limita los intentos (429 + Retry-After)', async () => {
     simularApi({ 'POST /api/auth/login': () => respuesta(429, { codigo: 'DEMASIADOS_INTENTOS', mensaje: 'x' }, { 'Retry-After': '42' }) })
     const usuario = userEvent.setup()
-    montar('/login')
+    await montar('/login')
     await completarLogin(usuario)
     await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Espere 42 s')
@@ -80,7 +81,7 @@ describe('login', () => {
   it('informa un error de conexion cuando no hay respuesta del servidor', async () => {
     simularApi({ 'POST /api/auth/login': () => Promise.reject(new TypeError('Failed to fetch')) as never })
     const usuario = userEvent.setup()
-    montar('/login')
+    await montar('/login')
     await completarLogin(usuario)
     await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo conectar con el servidor')
@@ -89,7 +90,7 @@ describe('login', () => {
   it('valida el formulario antes de llamar al backend', async () => {
     const api = simularApi({})
     const usuario = userEvent.setup()
-    montar('/login')
+    await montar('/login')
     await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
     expect(await screen.findAllByText('Este campo es obligatorio.')).toHaveLength(3)
     await usuario.type(screen.getByLabelText('Dominio de la organización'), 'lab.example')
@@ -97,17 +98,17 @@ describe('login', () => {
     await usuario.type(screen.getByLabelText('Contraseña'), 'x')
     await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
     expect(await screen.findByText('Ingrese un correo válido.')).toBeInTheDocument()
-    expect(api.mock).not.toHaveBeenCalled()
+    expect(api.llamadas.map((l) => l.clave)).toEqual(['GET /api/auth/me']) // solo la restauracion de sesion; nada se envia sin validar
   })
 
   it('si el login responde mfaRequerido muestra el segundo factor y verifica con el desafio', async () => {
     const api = simularApi({
-      'POST /api/auth/login': () => respuesta(200, { accessToken: null, tokenType: null, expiresIn: 0, mfaRequerido: true, desafioId: 'd-1' }),
+      'POST /api/auth/login': () => respuesta(200, { accessToken: null, tokenType: null, expiresIn: 0, mfaRequerido: true, desafioId: 'd-1', metodoMfa: 'CORREO' }),
       'POST /api/auth/mfa/verificar': () => respuesta(200, LOGIN_OK),
       'GET /api/auth/me': () => respuesta(200, perfilDe([])),
     })
     const usuario = userEvent.setup()
-    montar('/login')
+    await montar('/login')
     await completarLogin(usuario)
     await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
     expect(await screen.findByRole('heading', { name: 'Verificación en dos pasos' })).toBeInTheDocument()
@@ -119,11 +120,11 @@ describe('login', () => {
 
   it('reenviar el codigo (202 sin cuerpo) se informa como correcto y no como error', async () => {
     simularApi({
-      'POST /api/auth/login': () => respuesta(200, { accessToken: null, tokenType: null, expiresIn: 0, mfaRequerido: true, desafioId: 'd-1' }),
+      'POST /api/auth/login': () => respuesta(200, { accessToken: null, tokenType: null, expiresIn: 0, mfaRequerido: true, desafioId: 'd-1', metodoMfa: 'CORREO' }),
       'POST /api/auth/mfa/reenviar': () => new Response(null, { status: 202 }),
     })
     const usuario = userEvent.setup()
-    montar('/login')
+    await montar('/login')
     await completarLogin(usuario)
     await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
     await usuario.click(await screen.findByRole('button', { name: 'Reenviar código' }))
@@ -134,7 +135,7 @@ describe('login', () => {
   it('se puede completar el formulario solo con teclado', async () => {
     simularApi({})
     const usuario = userEvent.setup()
-    montar('/login')
+    await montar('/login')
     await usuario.tab() // menu de idioma
     await usuario.tab() // menu de tema
     await usuario.tab()
@@ -155,7 +156,7 @@ describe('destino posterior al login', () => {
       'GET /api/auth/me': () => respuesta(200, perfilDe([])),
     })
     const usuario = userEvent.setup()
-    const { router } = montar('/login')
+    const { router } = await montar('/login')
     await router.navigate('/login', { state: { desde: malo } })
     await completarLogin(usuario)
     await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
@@ -166,7 +167,7 @@ describe('destino posterior al login', () => {
   it('un 404 en el login se muestra como error generico sin romper el formulario', async () => {
     simularApi({ 'POST /api/auth/login': () => respuesta(404, { codigo: 'NO_ENCONTRADO', mensaje: 'x' }) })
     const usuario = userEvent.setup()
-    montar('/login')
+    await montar('/login')
     await completarLogin(usuario)
     await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('No se encontró lo que busca.')
@@ -177,7 +178,7 @@ describe('destino posterior al login', () => {
     let liberar: (r: Response) => void = () => {}
     simularApi({ 'POST /api/auth/login': () => new Promise<Response>((r) => { liberar = r }) })
     const usuario = userEvent.setup()
-    montar('/login')
+    await montar('/login')
     await completarLogin(usuario)
     await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
     expect(await screen.findByRole('button', { name: 'Verificando…' })).toBeDisabled()
@@ -195,7 +196,7 @@ describe('sesion y rutas protegidas', () => {
       'GET /api/incidentes': () => respuesta(200, { contenido: [], pagina: 0, tamano: 20, total: 0 }),
     })
     const usuario = userEvent.setup()
-    const vista = montar('/login')
+    const vista = await montar('/login')
     await completarLogin(usuario)
     await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
     await screen.findByRole('heading', { name: /Hola/ })
@@ -210,7 +211,7 @@ describe('sesion y rutas protegidas', () => {
       'GET /api/incidentes': () => respuesta(200, { contenido: [], pagina: 0, tamano: 20, total: 0 }),
     })
     const usuario = userEvent.setup()
-    const { router } = montar('/incidentes')
+    const { router } = await montar('/incidentes')
     expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/login')
     await completarLogin(usuario)
@@ -259,7 +260,7 @@ describe('sesion y rutas protegidas', () => {
     expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
     expect(api.cuenta('POST /api/auth/logout')).toBe(1)
     const salida = api.llamadas.find((l) => l.clave === 'POST /api/auth/logout')!
-    expect((salida.init.headers as Record<string, string>).Authorization).toBe('Bearer jwt-de-prueba')
+    expect((salida.init.headers as Record<string, string>).Authorization).toBeUndefined()
     expect(screen.queryByText('Ana Pérez')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Contraseña')).toHaveValue('') // sin datos privados en el formulario
   })

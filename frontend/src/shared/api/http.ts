@@ -1,6 +1,7 @@
 /**
  * Cliente HTTP unico (Fetch API) hacia Spring Boot. Ningun componente llama a fetch directamente.
- * El token Bearer vive SOLO en memoria de este modulo (no en localStorage/sessionStorage): se pierde al recargar la pagina.
+ * La sesion viaja en una cookie HttpOnly que JavaScript no puede leer: aqui no hay token ni cabecera Authorization.
+ * Toda peticion no segura reenvia la cookie XSRF-TOKEN (doble envio) en X-XSRF-TOKEN. Nada sensible se guarda en el navegador.
  */
 
 export class ApiError extends Error {
@@ -30,7 +31,8 @@ export class NetworkError extends Error {
   }
 }
 
-let token: string | null = null
+let activa = false
+let generacion = 0
 let alVencerSesion: (() => void) | null = null
 let alDenegar: (() => void) | null = null
 
@@ -39,16 +41,34 @@ export function registrarAlDenegar(fn: (() => void) | null) {
   alDenegar = fn
 }
 
-export const sesionToken = {
-  poner: (t: string | null) => {
-    token = t
+/** Estado de la sesion para decidir si un 401 significa "vencio" (activa) o "no hay sesion" (restauracion/login). Sin datos sensibles. */
+export const sesionHttp = {
+  abrir: () => {
+    activa = true
+    generacion++
   },
-  hay: () => token !== null,
+  cerrar: () => {
+    activa = false
+    generacion++
+  },
+  activa: () => activa,
 }
 
 /** AuthProvider registra aqui que hacer cuando el backend responde 401 con una sesion que se creia valida. */
 export function registrarAlVencerSesion(fn: (() => void) | null) {
   alVencerSesion = fn
+}
+
+/** El token CSRF se relee de la cookie en cada peticion: el servidor lo rota (login, cambio de contrasena) y nunca se cachea. */
+function tokenXsrf(): string | undefined {
+  const par = document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='))
+  if (!par) return undefined
+  const valor = par.slice('XSRF-TOKEN='.length)
+  try {
+    return decodeURIComponent(valor)
+  } catch {
+    return valor
+  }
 }
 
 export interface Opciones {
@@ -58,7 +78,7 @@ export interface Opciones {
   /** La respuesta correcta son bytes (p. ej. el logotipo autorizado): devuelve un Blob en vez de JSON. */
   blob?: boolean
   query?: Record<string, string | number | undefined>
-  /** Peticion publica (login/MFA): no envia Bearer y un 401 NO se interpreta como sesion vencida. */
+  /** Peticion publica (login/MFA): un 401 NO se interpreta como sesion vencida. */
   publica?: boolean
   signal?: AbortSignal
 }
@@ -71,14 +91,19 @@ export async function peticion<T>(ruta: string, op: Opciones = {}): Promise<T> {
   const multipart = typeof FormData !== 'undefined' && op.cuerpo instanceof FormData
   const headers: Record<string, string> = { Accept: op.blob ? '*/*' : 'application/json' }
   if (op.cuerpo !== undefined && !multipart) headers['Content-Type'] = 'application/json'
-  const tokenUsado = token // un 401 solo cierra la sesion si el token rechazado sigue siendo el vigente
-  if (!op.publica && token) headers.Authorization = `Bearer ${token}`
+  const generacionUsada = generacion // un 401 solo cierra la sesion si no se abrio otra mientras la peticion estaba en vuelo
+  const metodo = op.metodo ?? 'GET'
+  if (metodo !== 'GET') {
+    const xsrf = tokenXsrf()
+    if (xsrf) headers['X-XSRF-TOKEN'] = xsrf
+  }
 
   let res: Response
   try {
     res = await fetch(url, {
-      method: op.metodo ?? 'GET',
+      method: metodo,
       headers,
+      credentials: 'include',
       body: op.cuerpo === undefined ? undefined : multipart ? (op.cuerpo as FormData) : JSON.stringify(op.cuerpo),
       signal: op.signal,
     })
@@ -108,10 +133,11 @@ export async function peticion<T>(ruta: string, op: Opciones = {}): Promise<T> {
     /* cuerpo no JSON: se conserva el codigo generico */
   }
   const retry = Number(res.headers.get('Retry-After'))
-  if (res.status === 401 && !op.publica && token && token === tokenUsado) {
-    token = null
+  if (res.status === 401 && !op.publica && activa && generacion === generacionUsada) {
+    activa = false
     alVencerSesion?.()
   }
-  if (res.status === 403 && !op.publica && token) alDenegar?.()
+  // CSRF/origen no son un cambio de permisos: no se relee el perfil ni se cierra la sesion; la interfaz ofrece reintentar.
+  if (res.status === 403 && !op.publica && activa && codigo !== 'CSRF_INVALIDO' && codigo !== 'ORIGEN_NO_PERMITIDO') alDenegar?.()
   throw new ApiError(res.status, codigo, mensaje, correlacion, Number.isFinite(retry) && retry > 0 ? retry : undefined, detalle)
 }

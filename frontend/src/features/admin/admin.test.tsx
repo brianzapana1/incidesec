@@ -31,7 +31,7 @@ async function entrar(permisos: string[], extra: Rutas, ruta: string) {
     ...extra,
   })
   const usuario = userEvent.setup()
-  const vista = montar('/login')
+  const vista = await montar('/login')
   await usuario.type(screen.getByLabelText('Dominio de la organización'), 'lab.example')
   await usuario.type(screen.getByLabelText('Correo electrónico'), 'ana@lab.example')
   await usuario.type(screen.getByLabelText('Contraseña'), 'Secreta-123')

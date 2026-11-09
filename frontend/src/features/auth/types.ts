@@ -6,12 +6,21 @@ export interface LoginRequest {
   password: string
 }
 
+export type MetodoMfa = 'TOTP' | 'CORREO'
+
+/** La sesion viaja en cookies HttpOnly: el cuerpo nunca trae token (accessToken/tokenType llegan null). */
 export interface LoginResponse {
-  accessToken: string | null
-  tokenType: string | null
+  accessToken: null
+  tokenType: null
   expiresIn: number
   mfaRequerido: boolean
   desafioId: string | null
+  metodoMfa: MetodoMfa | null
+}
+
+export interface DesafioMfa {
+  desafioId: string
+  metodo: MetodoMfa
 }
 
 export interface Perfil {
@@ -25,4 +34,6 @@ export interface Perfil {
   /** true = el backend solo admite /me, /logout y /auth/password hasta que se cambie la contrasena. */
   cambioPasswordRequerido: boolean
   passwordVenceEn: string | null
+  /** true = sesion restringida (permisos []): solo permite inscribir un segundo factor, /password y /logout. */
+  mfaInscripcionRequerida: boolean
 }

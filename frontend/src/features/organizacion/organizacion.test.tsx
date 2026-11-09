@@ -27,7 +27,7 @@ async function entrar(permisos: string[], extra: Rutas, ruta = '/organizacion') 
     ...extra,
   })
   const usuario = userEvent.setup({ applyAccept: false })
-  const vista = montar('/login')
+  const vista = await montar('/login')
   await usuario.type(screen.getByLabelText('Dominio de la organización'), 'lab.example')
   await usuario.type(screen.getByLabelText('Correo electrónico'), 'ana@lab.example')
   await usuario.type(screen.getByLabelText('Contraseña'), 'Secreta-123')
@@ -158,7 +158,7 @@ describe('configuracion de organizacion', () => {
     expect(enviado).toMatchObject({ nombreVisible: 'Nueva Marca', colorPrimario: '#0b7a70', modoInterfaz: 'CLARO', idioma: 'es-BO' })
     expect(enviado).not.toHaveProperty('organizacionId')
     expect(await screen.findAllByText('Nueva Marca')).not.toHaveLength(0) // encabezado actualizado desde la cache
-    expect(api.cuenta('GET /api/auth/me')).toBe(1) // no se reinicio la sesion
+    expect(api.cuenta('GET /api/auth/me')).toBe(2) // restauracion (401) + login: no se reinicio la sesion
     expect(api.cuenta('POST /api/auth/login')).toBe(1)
   })
 

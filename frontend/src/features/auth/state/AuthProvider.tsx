@@ -1,22 +1,23 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { registrarAlDenegar, registrarAlVencerSesion, sesionToken } from '@/shared/api/http'
+import { registrarAlDenegar, registrarAlVencerSesion, sesionHttp } from '@/shared/api/http'
 import { authApi } from '../api/authApi'
 import { descartarCacheNoAutorizada, validarPerfil } from '../permisos'
-import type { LoginResponse, Perfil } from '../types'
+import type { Perfil } from '../types'
 import { AuthContext, type AuthContextValue } from './authContext'
 
 /**
- * Estado de autenticacion. Token: solo en memoria (shared/api/http.ts). Perfil y permisos: de GET /api/auth/me.
- * Tras logout o 401 se borra el token, el perfil y TODA la cache de consultas (no queda informacion privada).
+ * Estado de autenticacion. La sesion es una cookie HttpOnly (el navegador la gestiona; aqui no hay token). Perfil y permisos: de GET /api/auth/me,
+ * que tambien restaura la sesion al cargar. Tras logout o 401 se borra el perfil y TODA la cache de consultas (no queda informacion privada).
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const [perfil, setPerfil] = useState<Perfil | null>(null)
   const [sesionVencida, setSesionVencida] = useState(false)
+  const [cargando, setCargando] = useState(true)
 
   const limpiar = useCallback(() => {
-    sesionToken.poner(null)
+    sesionHttp.cerrar()
     setPerfil(null)
     queryClient.clear()
   }, [queryClient])
@@ -36,7 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const enCurso = useRef(false)
   const pendiente = useRef(false) // una relectura pedida mientras otra esta en vuelo se repite al terminar (no se pierde)
   const refrescarPerfil = useCallback(async () => {
-    if (!sesionToken.hay()) return
+    if (!sesionHttp.activa()) return
     if (enCurso.current) {
       pendiente.current = true
       return
@@ -50,14 +51,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const nuevo = validarPerfil(await authApi.perfil())
           setPerfil((actual) => {
             if (!actual || actual.usuarioId !== nuevo.usuarioId || actual.organizacionId !== nuevo.organizacionId) return actual // otra identidad: no se mezcla
-            const firma = (x: Perfil) => JSON.stringify([x.permisos, x.roles, x.cambioPasswordRequerido, x.passwordVenceEn])
+            const firma = (x: Perfil) => JSON.stringify([x.permisos, x.roles, x.cambioPasswordRequerido, x.passwordVenceEn, x.mfaInscripcionRequerida])
             return firma(actual) === firma(nuevo) ? actual : nuevo
           })
           descartarCacheNoAutorizada(queryClient, nuevo.permisos)
         } catch {
           /* 401 lo maneja http.ts (cierra la sesion); otros fallos conservan el estado actual */
         }
-      } while (pendiente.current && sesionToken.hay())
+      } while (pendiente.current && sesionHttp.activa())
     } finally {
       enCurso.current = false
     }
@@ -81,30 +82,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [refrescarPerfil])
 
-  const abrirSesion = useCallback(async (r: LoginResponse) => {
-    if (!r.accessToken) throw new Error('missing-access-token')
-    sesionToken.poner(r.accessToken)
-    try {
-      setPerfil(validarPerfil(await authApi.perfil()))
-      ultimoRefresco.current = Date.now()
-      setSesionVencida(false)
-    } catch (e) {
-      sesionToken.poner(null) // login sin perfil no es una sesion usable
-      throw e
+  // Restauracion al cargar: la cookie HttpOnly decide. 401 (o cualquier fallo) = no hay sesion; sin aviso de "sesion vencida".
+  useEffect(() => {
+    let vigente = true
+    authApi.perfil().then(
+      (p) => {
+        if (!vigente) return
+        try {
+          setPerfil(validarPerfil(p))
+          sesionHttp.abrir()
+          ultimoRefresco.current = Date.now()
+        } catch {
+          /* perfil invalido: no se abre sesion */
+        }
+        setCargando(false)
+      },
+      () => vigente && setCargando(false),
+    )
+    return () => {
+      vigente = false
     }
+  }, [])
+
+  // Tras login o MFA correctos el servidor ya fijo las cookies: se carga el perfil y solo entonces se considera abierta la sesion.
+  const abrirSesion = useCallback(async () => {
+    const nuevo = validarPerfil(await authApi.perfil())
+    sesionHttp.abrir()
+    setPerfil(nuevo)
+    ultimoRefresco.current = Date.now()
+    setSesionVencida(false)
   }, [])
 
   const valor = useMemo<AuthContextValue>(
     () => ({
       perfil,
+      cargando,
       sesionVencida,
       iniciarSesion: async (datos) => {
         const r = await authApi.login(datos)
-        if (r.mfaRequerido) return r.desafioId
-        await abrirSesion(r)
+        if (r.mfaRequerido && r.desafioId) return { desafioId: r.desafioId, metodo: r.metodoMfa === 'TOTP' ? 'TOTP' : 'CORREO' }
+        await abrirSesion()
         return null
       },
-      completarMfa: async (desafioId, codigo) => abrirSesion(await authApi.verificarMfa(desafioId, codigo)),
+      completarMfa: async (desafioId, codigo) => {
+        await authApi.verificarMfa(desafioId, codigo)
+        await abrirSesion()
+      },
       cerrarSesion: async () => {
         try {
           await authApi.logout() // revoca la sesion en el servidor
@@ -118,7 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       tienePermiso: (codigo) => perfil?.permisos.includes(codigo) ?? false,
       refrescarPerfil,
     }),
-    [perfil, sesionVencida, abrirSesion, limpiar, refrescarPerfil],
+    [perfil, cargando, sesionVencida, abrirSesion, limpiar, refrescarPerfil],
   )
 
   return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>

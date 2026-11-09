@@ -1,7 +1,7 @@
 import { peticion } from '@/shared/api/http'
 import type { LoginRequest, LoginResponse, Perfil } from '../types'
 
-/** Unicos endpoints de autenticacion que existen: /api/auth/{login,me,logout} y /api/auth/mfa/{verificar,reenviar}. */
+/** Unicos endpoints de autenticacion que existen: /api/auth/{login,me,logout,password} y /api/auth/mfa/{verificar,reenviar} (la gestion de factores esta en features/mfa). */
 export const authApi = {
   login: (datos: LoginRequest) => peticion<LoginResponse>('/api/auth/login', { metodo: 'POST', cuerpo: datos, publica: true }),
   perfil: () => peticion<Perfil>('/api/auth/me'),

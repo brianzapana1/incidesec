@@ -1,13 +1,15 @@
 import { createContext, useContext } from 'react'
-import type { LoginRequest, Perfil } from '../types'
+import type { DesafioMfa, LoginRequest, Perfil } from '../types'
 
 export interface AuthContextValue {
   /** null mientras no hay sesion. */
   perfil: Perfil | null
+  /** true mientras se restaura la sesion con GET /api/auth/me al cargar la pagina (evita el parpadeo del login). */
+  cargando: boolean
   /** true si la sesion termino porque el backend respondio 401 (vencida o revocada), no por logout voluntario. */
   sesionVencida: boolean
-  /** Devuelve el desafioId si el backend exige segundo factor; null si el login quedo completo. */
-  iniciarSesion: (datos: LoginRequest) => Promise<string | null>
+  /** Devuelve el desafio (id y metodo) si el backend exige segundo factor; null si el login quedo completo. */
+  iniciarSesion: (datos: LoginRequest) => Promise<DesafioMfa | null>
   completarMfa: (desafioId: string, codigo: string) => Promise<void>
   cerrarSesion: () => Promise<void>
   /** Solo para MOSTRAR u ocultar opciones; la autorizacion real la impone Spring Security. */

@@ -9,6 +9,7 @@ import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { PERM } from '@/features/auth/permisos'
 import { ExigirCambioDialog } from '../components/ExigirCambioDialog'
+import { RestablecerMfaDialog } from '../components/RestablecerMfaDialog'
 import { Field } from '@/shared/ui/Field'
 import { useAsignarRoles, useCrearUsuario, useEstadoUsuario, useRoles, useUsuarios } from '../hooks/useAdmin'
 import { usuarioSchema, type UsuarioForm } from '../schemas/adminSchemas'
@@ -25,7 +26,7 @@ export default function UsersPage() {
   const { tienePermiso } = useAuth()
   const puedeCrear = tienePermiso('USUARIOS_CREAR')
   const puedeEditar = tienePermiso('USUARIOS_EDITAR')
-  const puedeExigir = puedeEditar && tienePermiso(PERM.SEGURIDAD_CONFIGURAR) // el servidor exige ambos permisos
+  const puedeExigir = puedeEditar && tienePermiso(PERM.SEGURIDAD_CONFIGURAR) // el servidor exige ambos permisos (tambien para restablecer MFA)
   // Asignar exige conocer los roles: sin la lista cargada con exito no se ofrece (evita enviar rolIds vacios por error).
   const puedeAsignar = tienePermiso('ROLES_ASIGNAR') && tienePermiso('ROLES_LEER')
   const usuarios = useUsuarios()
@@ -105,6 +106,7 @@ function FilaUsuario({ u, roles, puedeEditar, puedeExigir, puedeAsignar, rolesLi
   const estado = useEstadoUsuario()
   const [editando, setEditando] = useState(false)
   const [exigiendo, setExigiendo] = useState(false)
+  const [restableciendo, setRestableciendo] = useState(false)
   const esAdmin = u.roles.some((r) => r.toUpperCase() === 'ADMIN') // el servidor igual decide (ELEVACION_NO_PERMITIDA)
   const [fallo, setFallo] = useState<unknown>(null)
   const alternar = async () => {
@@ -142,6 +144,11 @@ function FilaUsuario({ u, roles, puedeEditar, puedeExigir, puedeAsignar, rolesLi
                   {t('admin.users.requirePwdChange')}
                 </Button>
               )}
+              {puedeExigir && !esAdmin && (
+                <Button variante="secondary" className="h-9" onClick={() => setRestableciendo(true)} aria-label={`${t('admin.users.resetMfa')}: ${u.correo}`}>
+                  {t('admin.users.resetMfa')}
+                </Button>
+              )}
               {puedeAsignar && (
                 <Button variante="secondary" className="h-9" disabled={!rolesListos} aria-expanded={editando} onClick={() => setEditando((v) => !v)} aria-label={`${t('admin.users.editRoles')}: ${u.correo}`}>
                   {t('admin.users.editRoles')}
@@ -160,6 +167,7 @@ function FilaUsuario({ u, roles, puedeEditar, puedeExigir, puedeAsignar, rolesLi
             )}
             {fallo !== null && <div className="mt-2"><Alert tipo="error">{mensajeDeError(fallo, t).texto}</Alert></div>}
             {exigiendo && <ExigirCambioDialog u={u} alCerrar={() => setExigiendo(false)} />}
+            {restableciendo && <RestablecerMfaDialog u={u} alCerrar={() => setRestableciendo(false)} />}
           </td>
         )}
       </tr>
