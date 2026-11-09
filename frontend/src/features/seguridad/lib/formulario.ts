@@ -2,16 +2,13 @@ import type { TFunction } from 'i18next'
 import type { Politica, PoliticaEditable, UnidadRotacion } from '../types'
 
 export const UNIDADES: UnidadRotacion[] = ['DIAS', 'MESES', 'ANIOS']
-/** La interfaz fija el historial en 3 (no es editable). */
-export const HISTORIAL_UI = 3
-
 /** Estado del formulario: los numericos son texto para poder escribirlos; se validan al enviar. */
 export type FormPolitica = Omit<PoliticaEditable, 'rotacionIntervaloValor' | 'longitudMinima'> & { rotacionIntervaloValor: string; longitudMinima: string }
 
 export const formDe = (p: Politica): FormPolitica => ({
   rotacionHabilitada: p.rotacionHabilitada, rotacionIntervaloValor: String(p.rotacionIntervaloValor), rotacionIntervaloUnidad: p.rotacionIntervaloUnidad,
   longitudMinima: String(p.longitudMinima), exigirMayusculas: p.exigirMayusculas, exigirMinusculas: p.exigirMinusculas, exigirNumeros: p.exigirNumeros,
-  exigirSimbolos: p.exigirSimbolos, bloquearReutilizacion: p.bloquearReutilizacion, historialCantidad: HISTORIAL_UI, mfaObligatorio: p.mfaObligatorio,
+  exigirSimbolos: p.exigirSimbolos, bloquearReutilizacion: p.bloquearReutilizacion, historialCantidad: p.historialCantidad, mfaObligatorio: p.mfaObligatorio,
   totpPermitido: p.totpPermitido, correoOtpPermitido: p.correoOtpPermitido,
 })
 
@@ -30,7 +27,7 @@ export function cuerpoDe(f: FormPolitica, disp: Politica['metodosDisponibles']):
   const totp = disp.totp && f.totpPermitido
   const correo = disp.correo && f.correoOtpPermitido
   return {
-    ...f, rotacionIntervaloValor: Number(f.rotacionIntervaloValor), longitudMinima: Number(f.longitudMinima), historialCantidad: HISTORIAL_UI,
+    ...f, rotacionIntervaloValor: Number(f.rotacionIntervaloValor), longitudMinima: Number(f.longitudMinima),
     totpPermitido: totp, correoOtpPermitido: correo, mfaObligatorio: (disp.totp || disp.correo) && f.mfaObligatorio,
   }
 }
