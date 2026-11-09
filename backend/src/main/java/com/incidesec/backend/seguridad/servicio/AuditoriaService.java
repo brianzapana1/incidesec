@@ -43,6 +43,27 @@ public class AuditoriaService {
         guardar(organizacionId, actorId, accion, entidad, entidadId, motivo);
     }
 
+    private static final java.util.regex.Pattern CODIGO = java.util.regex.Pattern.compile("[A-Za-z0-9_:. -]{1,120}");
+
+    /**
+     * Cambio de roles o permisos CON detalle: {"ref":..., "agregados":[...], "retirados":[...]} en la columna despues (JSONB).
+     * Participa en la transaccion del llamador. Solo codigos controlados (regex sin comillas ni barras): nunca datos libres del cliente.
+     */
+    public void registrarCambio(UUID organizacionId, UUID actorId, String accion, String entidad, UUID entidadId, String referencia,
+            java.util.Collection<String> agregados, java.util.Collection<String> retirados) {
+        repo.save(new EventoAuditoria(organizacionId, actorId, accion, entidad, entidadId,
+                "{\"ref\":\"" + seguro(referencia) + "\",\"agregados\":" + lista(agregados) + ",\"retirados\":" + lista(retirados) + "}", UUID.randomUUID()));
+    }
+
+    private static String seguro(String v) {
+        if (v == null || !CODIGO.matcher(v).matches()) throw new IllegalArgumentException("Valor de auditoria no permitido");
+        return v;
+    }
+
+    private static String lista(java.util.Collection<String> valores) {
+        return valores.stream().sorted().map(v -> "\"" + seguro(v) + "\"").collect(java.util.stream.Collectors.joining(",", "[", "]"));
+    }
+
     /** Si la auditoria en BD falla, queda al menos una linea de log estructurada (sin secretos) para reconstruirla. */
     private static void registrarFalloEnLog(UUID org, UUID actor, String accion, UUID entidadId, RuntimeException e) {
         log.error("AUDITORIA_NO_PERSISTIDA accion={} org={} actor={} entidadId={} causa={}", accion, org, actor, entidadId,

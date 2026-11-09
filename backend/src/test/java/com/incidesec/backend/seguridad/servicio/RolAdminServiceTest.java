@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -74,7 +76,7 @@ class RolAdminServiceTest {
         assertEquals("LECTOR", r.codigo());
         assertEquals(List.of("USUARIOS_LEER"), r.permisos());
         verify(roles).asignarPermiso(orgId, r.id(), leer.getId());
-        verify(auditoria).registrarAtomico(orgId, actor.usuarioId(), "ROL_CREADO", "rol", r.id(), "PERMISOS:1");
+        verify(auditoria).registrarCambio(eq(orgId), eq(actor.usuarioId()), eq("ROL_CREADO"), eq("rol"), eq(r.id()), anyString(), anyCollection(), anyCollection());
     }
 
     @Test

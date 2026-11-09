@@ -82,8 +82,8 @@ public class UsuarioAdminService {
         Usuario nuevo = usuarios.saveAndFlush(new Usuario(actor.organizacionId(), correo, req.nombre().trim(),
                 encoder.encode(req.password())));
         rolesPedidos.forEach(r -> usuarios.asignarRol(actor.organizacionId(), nuevo.getId(), r.getId()));
-        auditoria.registrarAtomico(actor.organizacionId(), actor.usuarioId(), "USUARIO_CREADO", "usuario", nuevo.getId(),
-                "ROLES:" + rolesPedidos.size());
+        auditoria.registrarCambio(actor.organizacionId(), actor.usuarioId(), "USUARIO_CREADO", "usuario", nuevo.getId(), "alta",
+                rolesPedidos.stream().map(Rol::getCodigo).toList(), List.of());
         return respuesta(nuevo, rolesPedidos.stream().map(Rol::getCodigo).sorted().toList());
     }
 
@@ -97,7 +97,7 @@ public class UsuarioAdminService {
             throw new ApiException(HttpStatus.CONFLICT, "AUTODESACTIVACION", "No puede desactivar su propia cuenta.");
         }
         if (esAdmin(org, u.getId())) {
-            if (!esAdmin(org, actor.usuarioId())) throw prohibido("Solo un administrador puede modificar a otro administrador.");
+            if (!esAdmin(org, actor.usuarioId())) throw prohibido(actor, "Solo un administrador puede modificar a otro administrador.");
             if (!activo && u.isActivo()) exigirOtroAdminActivo(org, u.getId());
         }
         // Mismo techo que al asignar roles: no se (des)activa a quien tiene mas permisos que el operador.
@@ -121,9 +121,15 @@ public class UsuarioAdminService {
         boolean eraAdmin = esAdmin(org, u.getId());
         boolean seraAdmin = nuevos.stream().anyMatch(UsuarioAdminService::esRolAdmin);
         if (eraAdmin && !seraAdmin && u.isActivo()) exigirOtroAdminActivo(org, u.getId());
+        List<String> rolesAntes = usuarios.rolesDe(org, u.getId());
         usuarios.quitarRoles(org, u.getId());
         nuevos.forEach(r -> usuarios.asignarRol(org, u.getId(), r.getId()));
-        auditoria.registrarAtomico(org, actor.usuarioId(), "ROLES_ASIGNADOS", "usuario", u.getId(), "ROLES:" + nuevos.size());
+        List<String> rolesDespues = nuevos.stream().map(Rol::getCodigo).toList();
+        Set<String> agregados = new HashSet<>(rolesDespues);
+        agregados.removeAll(rolesAntes);
+        Set<String> retirados = new HashSet<>(rolesAntes);
+        retirados.removeAll(rolesDespues);
+        auditoria.registrarCambio(org, actor.usuarioId(), "ROLES_ASIGNADOS", "usuario", u.getId(), "asignacion", agregados, retirados);
         return respuesta(u, nuevos.stream().map(Rol::getCodigo).sorted().toList());
     }
 
@@ -142,16 +148,16 @@ public class UsuarioAdminService {
     private void exigirPuedeAsignar(UsuarioAutenticado actor, UUID objetivoId, List<Rol> nuevos) {
         UUID org = actor.organizacionId();
         if (esAdmin(org, actor.usuarioId())) return;
-        if (actor.usuarioId().equals(objetivoId)) throw prohibido("No puede modificar sus propios roles.");
+        if (actor.usuarioId().equals(objetivoId)) throw prohibido(actor, "No puede modificar sus propios roles.");
         if (nuevos.stream().anyMatch(UsuarioAdminService::esRolAdmin) || (objetivoId != null && esAdmin(org, objetivoId))) {
-            throw prohibido("Solo un administrador puede asignar o quitar el rol ADMIN.");
+            throw prohibido(actor, "Solo un administrador puede asignar o quitar el rol ADMIN.");
         }
         Set<String> requeridos = new HashSet<>();
         Map<UUID, List<String>> porRol = permisosPorRol(org);
         nuevos.forEach(r -> requeridos.addAll(porRol.getOrDefault(r.getId(), List.of())));
         if (objetivoId != null) requeridos.addAll(usuarios.permisosDe(org, objetivoId));
         if (!new HashSet<>(usuarios.permisosDe(org, actor.usuarioId())).containsAll(requeridos)) {
-            throw prohibido("No puede conceder ni retirar permisos que usted no posee.");
+            throw prohibido(actor, "No puede conceder ni retirar permisos que usted no posee.");
         }
     }
 
@@ -170,7 +176,9 @@ public class UsuarioAdminService {
         }
     }
 
-    private static ApiException prohibido(String mensaje) {
+    private ApiException prohibido(UsuarioAutenticado actor, String mensaje) {
+        // Intento de escalada: se registra en transaccion propia (sobrevive al rollback de la peticion)
+        auditoria.registrar(actor.organizacionId(), actor.usuarioId(), "ESCALADA_DENEGADA", "usuario", null, "ELEVACION_NO_PERMITIDA");
         return new ApiException(HttpStatus.FORBIDDEN, "ELEVACION_NO_PERMITIDA", mensaje);
     }
 

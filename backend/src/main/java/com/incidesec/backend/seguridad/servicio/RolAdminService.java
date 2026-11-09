@@ -70,7 +70,7 @@ public class RolAdminService {
         exigirTecho(actor, codigosDe(pedidos), Set.of());
         Rol nuevo = roles.saveAndFlush(new Rol(org, codigo, req.nombre().trim()));
         pedidos.forEach(p -> roles.asignarPermiso(org, nuevo.getId(), p.getId()));
-        auditoria.registrarAtomico(org, actor.usuarioId(), "ROL_CREADO", "rol", nuevo.getId(), "PERMISOS:" + pedidos.size());
+        auditoria.registrarCambio(org, actor.usuarioId(), "ROL_CREADO", "rol", nuevo.getId(), codigo, codigosDe(pedidos), Set.of());
         return respuesta(nuevo, codigosDe(pedidos).stream().sorted().toList());
     }
 
@@ -80,7 +80,7 @@ public class RolAdminService {
         exigirNoProtegido(r);
         r.setNombre(nombre.trim());
         roles.saveAndFlush(r);
-        auditoria.registrarAtomico(actor.organizacionId(), actor.usuarioId(), "ROL_RENOMBRADO", "rol", r.getId(), null);
+        auditoria.registrarCambio(actor.organizacionId(), actor.usuarioId(), "ROL_RENOMBRADO", "rol", r.getId(), r.getCodigo(), Set.of(), Set.of());
         return respuesta(r, roles.permisosDeRol(actor.organizacionId(), r.getId()));
     }
 
@@ -90,10 +90,16 @@ public class RolAdminService {
         Rol r = rolDe(actor, rolId);
         exigirNoProtegido(r);
         List<Permiso> nuevos = permisosExistentes(codigos);
-        exigirTecho(actor, codigosDe(nuevos), new HashSet<>(roles.permisosDeRol(org, r.getId())));
+        Set<String> antes = new HashSet<>(roles.permisosDeRol(org, r.getId()));
+        exigirTecho(actor, codigosDe(nuevos), antes);
         roles.quitarPermisos(org, r.getId());
         nuevos.forEach(p -> roles.asignarPermiso(org, r.getId(), p.getId()));
-        auditoria.registrarAtomico(org, actor.usuarioId(), "ROL_PERMISOS_ACTUALIZADOS", "rol", r.getId(), "PERMISOS:" + nuevos.size());
+        Set<String> despues = codigosDe(nuevos);
+        Set<String> agregados = new HashSet<>(despues);
+        agregados.removeAll(antes);
+        Set<String> retirados = new HashSet<>(antes);
+        retirados.removeAll(despues);
+        auditoria.registrarCambio(org, actor.usuarioId(), "ROL_PERMISOS_ACTUALIZADOS", "rol", r.getId(), r.getCodigo(), agregados, retirados);
         return respuesta(r, codigosDe(nuevos).stream().sorted().toList());
     }
 
@@ -124,6 +130,8 @@ public class RolAdminService {
         requeridos.addAll(actuales);
         Set<String> propios = new HashSet<>(usuarios.permisosDe(actor.organizacionId(), actor.usuarioId()));
         if (!propios.containsAll(requeridos)) {
+            // Intento de escalada: se registra en transaccion propia (sobrevive al rollback de la peticion)
+            auditoria.registrar(actor.organizacionId(), actor.usuarioId(), "ESCALADA_DENEGADA", "rol", null, "ELEVACION_NO_PERMITIDA");
             throw new ApiException(HttpStatus.FORBIDDEN, "ELEVACION_NO_PERMITIDA",
                     "No puede conceder ni retirar permisos que usted no posee.");
         }

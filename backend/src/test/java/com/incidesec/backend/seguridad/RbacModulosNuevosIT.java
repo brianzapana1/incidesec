@@ -90,10 +90,19 @@ class RbacModulosNuevosIT extends IntegracionBase {
         con(tg, put("/api/admin/usuarios/" + operador.id() + "/roles"), Map.of("rolIds", List.of())).andExpect(status().isOk());
         assertTrue(permisosDe(to).isEmpty());
 
-        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'ROL_CREADO' AND entidad_id = ?",
-                Integer.class, org.id(), UUID.fromString(rolId)));
-        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'ROL_PERMISOS_ACTUALIZADOS' AND entidad_id = ?",
-                Integer.class, org.id(), UUID.fromString(rolId)));
+        // La auditoria registra QUE cambio (codigos), no solo cuantos
+        String creado = jdbc.queryForObject("SELECT despues::text FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'ROL_CREADO' AND entidad_id = ?", String.class, org.id(), UUID.fromString(rolId));
+        JsonNode c = JSON.readTree(creado);
+        assertEquals("OPERADOR_ORG", c.get("ref").asString());
+        assertEquals(List.of(Permisos.EVIDENCIAS_LEER, Permisos.ORGANIZACION_CONFIGURAR), c.get("agregados").valueStream().map(JsonNode::asString).toList());
+        JsonNode r = JSON.readTree(jdbc.queryForObject("SELECT despues::text FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'ROL_PERMISOS_ACTUALIZADOS' AND entidad_id = ?", String.class, org.id(), UUID.fromString(rolId)));
+        assertEquals(List.of(Permisos.ORGANIZACION_CONFIGURAR), r.get("retirados").valueStream().map(JsonNode::asString).toList());
+        assertTrue(r.get("agregados").isEmpty());
+        // Asignacion y retiro del rol al usuario: roles agregados / retirados
+        List<String> evUsuario = jdbc.queryForList("SELECT despues::text FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'ROLES_ASIGNADOS' AND entidad_id = ? ORDER BY creado_at", String.class, org.id(), operador.id());
+        assertEquals(2, evUsuario.size());
+        assertTrue(evUsuario.get(0).contains("OPERADOR_ORG") && JSON.readTree(evUsuario.get(0)).get("retirados").isEmpty());
+        assertTrue(JSON.readTree(evUsuario.get(1)).get("agregados").isEmpty() && evUsuario.get(1).contains("OPERADOR_ORG"));
     }
 
     @Test
@@ -106,6 +115,8 @@ class RbacModulosNuevosIT extends IntegracionBase {
             con(tg, post("/api/admin/roles"), Map.of("codigo", "R_" + p.substring(0, 6) + aleatorio().substring(0, 4), "nombre", "x", "permisos", List.of(p)))
                     .andExpect(status().isForbidden()).andExpect(jsonPath("$.codigo").value("ELEVACION_NO_PERMITIDA"));
         }
+        assertTrue(jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'ESCALADA_DENEGADA' AND actor_id = ?", Integer.class, org.id(), gestor.id()) >= NUEVOS.size(),
+                "los intentos de escalada quedan auditados aunque la peticion falle");
         // Con solo uno de ellos, puede delegar ese y ningun otro
         UsuarioPrueba parcial = crearUsuario(org, crearRol(org, "PARCIAL", concat(GESTION, new String[] { Permisos.EVIDENCIAS_LEER })));
         String tp = token(parcial);
