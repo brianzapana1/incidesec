@@ -1,10 +1,21 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <meta name="color-scheme" content="light dark" />
+    <title>IncideSec</title>
+    <script>
+      // Aplica tema e idioma ANTES del primer render para evitar el destello del modo incorrecto.
+      try {
+        var p = localStorage.getItem('incidesec.theme') || 'system';
+        var dark = p === 'dark' || (p === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+        var l = localStorage.getItem('incidesec.lang');
+        document.documentElement.lang = l === 'en' || l === 'es' ? l : (navigator.language || 'es').toLowerCase().indexOf('en') === 0 ? 'en' : 'es';
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

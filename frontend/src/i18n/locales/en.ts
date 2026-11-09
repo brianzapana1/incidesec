@@ -1,0 +1,113 @@
+import type { Recursos } from '../types'
+
+// El tipo Recursos exige las MISMAS claves que es.ts: una clave faltante rompe la compilacion.
+const en: Recursos = {
+  app: { name: 'IncideSec', tagline: 'Traceable recording, assessment and follow-up of security incidents.' },
+  common: {
+    loading: 'Loading…', retry: 'Retry', cancel: 'Cancel', save: 'Save', close: 'Close', back: 'Back',
+    none: '—', optional: 'optional',
+  },
+  prefs: {
+    language: 'Language', theme: 'Theme', themeLight: 'Light', themeDark: 'Dark', themeSystem: 'System',
+    spanish: 'Spanish', english: 'English',
+  },
+  validation: {
+    required: 'This field is required.', email: 'Enter a valid email address.', tooLong: 'The value is too long.',
+    domain: 'Enter your organization domain, for example company.com.', code: 'The code has 6 digits.',
+  },
+  errors: {
+    CREDENCIALES_INVALIDAS: 'Incorrect organization, email or password.',
+    NO_AUTENTICADO: 'Your session is not valid. Sign in again.',
+    ACCESO_DENEGADO: 'You do not have permission to perform this action.',
+    NO_ENCONTRADO: 'We could not find what you are looking for.',
+    VALIDACION_FALLIDA: 'The submitted data is not valid. Check the form.',
+    SOLICITUD_INVALIDA: 'The request is not valid.',
+    CONFLICTO: 'The operation conflicts with the current state of the data.',
+    TRANSICION_INVALIDA: 'That status change is not allowed from the current status.',
+    INCIDENTE_CERRADO: 'The incident is closed: reopen it to modify it.',
+    FILTRO_INVALIDO: 'The given filter is not valid.',
+    ESTADO_INVALIDO: 'The given status is not valid.',
+    TIPO_RESERVADO: 'That action type is recorded only by the system.',
+    MFA_INVALIDO: 'The code is incorrect or expired. Request a new one.',
+    MFA_ENVIO_FALLIDO: 'The code could not be sent. Try again in a few minutes.',
+    ERROR_INTERNO: 'The server had a problem. Try again in a few minutes.',
+    tooManyAttempts: 'Too many attempts. Wait {{seconds}} s before trying again.',
+    tooManyAttemptsNoTime: 'Too many attempts. Wait a few minutes before trying again.',
+    network: 'Could not reach the server. Check your connection and that the service is running.',
+    unknown: 'An unexpected error occurred.',
+    reference: 'Reference: {{id}}',
+  },
+  auth: {
+    heroTitle: 'Every incident, with its full story.',
+    heroText: 'Record, assess and follow up on your organization’s security incidents, with end-to-end traceability.',
+    traceLabel: 'Life cycle of an incident',
+    stages: { NUEVO: 'New', EN_REVISION: 'Under review', EN_TRATAMIENTO: 'In treatment', CERRADO: 'Closed' },
+    stageHints: {
+      NUEVO: 'Recorded with its code and date.',
+      EN_REVISION: 'Its risk is assessed and an owner is assigned.',
+      EN_TRATAMIENTO: 'Actions are carried out and documented.',
+      CERRADO: 'Closed with a reason and kept in the history.',
+    },
+    title: 'Sign in', subtitle: 'Access your organization’s workspace.',
+    domain: 'Organization domain', domainPlaceholder: 'company.com',
+    email: 'Email address', emailPlaceholder: 'name@company.com',
+    password: 'Password', showPassword: 'Show password', hidePassword: 'Hide password',
+    submit: 'Sign in', submitting: 'Verifying…',
+    sessionExpired: 'Your session expired or was closed. Sign in again.',
+    mfaTitle: 'Two-step verification', mfaText: 'Enter the 6-digit code we emailed you.',
+    mfaCode: 'Verification code', mfaSubmit: 'Verify', mfaResend: 'Resend code',
+    mfaResent: 'If the challenge is still valid, the code will be resent.', mfaCancel: 'Back to sign in',
+    footer: 'Degree project · Systems Engineering',
+  },
+  nav: {
+    main: 'Main navigation', open: 'Open menu', closeMenu: 'Close menu', skip: 'Skip to content',
+    dashboard: 'Home', incidents: 'Incidents', risks: 'Risks', evidence: 'Evidence', alerts: 'Alerts',
+    reports: 'Reports', users: 'Users', roles: 'Roles', audit: 'Audit', integrations: 'Integrations', assistant: 'AI assistant',
+    sectionOperation: 'Operations', sectionAdmin: 'Administration',
+  },
+  shell: {
+    organization: 'Organization', logout: 'Sign out', loggingOut: 'Signing out…',
+    account: 'Account', roles: 'Roles', permissions: 'Permissions',
+    welcome: 'Hello, {{name}}', welcomeText: 'This is your current session. The modules available depend on your permissions.',
+    sessionCard: 'Your session', moduleStatus: 'Module status',
+    noPermissions: 'Your account has no permissions. Ask an administrator to assign you a role.',
+    available: 'Available', inDevelopment: 'In development', noAccess: 'No access',
+    comingSoonTitle: 'Module in development',
+    comingSoonText: 'This section is not implemented in the interface yet. No sample data is shown.',
+  },
+  pages: {
+    forbiddenTitle: 'You do not have access to this section',
+    forbiddenText: 'Your account lacks the required permission. If you need it, ask an administrator to grant it.',
+    errorTitle: 'Something went wrong', errorText: 'The screen could not be displayed. Reload the page; if the problem continues, tell an administrator.',
+    notFoundTitle: 'Page not found', notFoundText: 'The address does not exist or was moved.', goHome: 'Go to home',
+  },
+  incidents: {
+    title: 'Incidents', subtitle: 'Recording and follow-up of the organization’s incidents.',
+    new: 'Record incident', filterState: 'Status', allStates: 'All', code: 'Code', name: 'Title', state: 'Status',
+    openedAt: 'Opened', assignee: 'Owner', unassigned: 'Unassigned',
+    emptyTitle: 'No incidents yet', emptyText: 'Record the first one to start the follow-up.',
+    emptyFiltered: 'There are no incidents with that status.', loadError: 'Could not load the incidents.',
+    pageOf: 'Page {{page}} of {{total}}', prev: 'Previous', next: 'Next', pagination: 'Pagination',
+    results_one: '{{count}} incident', results_other: '{{count}} incidents',
+    form: {
+      title: 'Title', description: 'Description', create: 'Record incident', creating: 'Recording…',
+      created: 'Incident {{code}} recorded.', titleHelp: 'Up to 250 characters.',
+    },
+    detail: {
+      back: 'Back to incidents', description: 'Description', details: 'Details', createdBy: 'Recorded by', closedAt: 'Closed',
+      changeState: 'Change status', newState: 'New status', reason: 'Reason or detail', reasonRequired: 'Enter the reason for closing the incident.',
+      apply: 'Apply change', stateChanged: 'Status updated.', timeline: 'History', addAction: 'Record action',
+      actionText: 'Action detail', actionAdd: 'Add to history', actionAdded: 'Action recorded.',
+      truncated: 'Showing {{shown}} of {{total}} actions.', noActions: 'No actions recorded yet.', loadError: 'Could not load the incident.', noTransitions: 'This status allows no further changes.',
+    },
+    states: { NUEVO: 'New', EN_REVISION: 'Under review', EN_TRATAMIENTO: 'In treatment', CERRADO: 'Closed', FALSO_POSITIVO: 'False positive' },
+    actionTypes: {
+      CREACION: 'Creation', ACTUALIZACION: 'Update', CAMBIO_ESTADO: 'Status change', ASIGNACION: 'Assignment', SEGUIMIENTO: 'Follow-up',
+    },
+  },
+  risk: {
+    levels: { BAJO: 'Low', MEDIO: 'Medium', ALTO: 'High', CRITICO: 'Critical' },
+  },
+}
+
+export default en
