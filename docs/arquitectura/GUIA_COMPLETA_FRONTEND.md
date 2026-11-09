@@ -17,7 +17,7 @@ Leyenda: **DISEÑADO** (está previsto en documentos), **IMPLEMENTADO** (existe 
 - Segundo factor (MFA) solo como flujo preparado: aparece únicamente si el login responde `mfaRequerido=true`.
 - Diseño propio con tokens de color, modo claro y oscuro; cabecera con organización y usuario; selector de tema y de idioma en un menú accesible (`MenuSelector`).
 - Idioma español e inglés sin recargar la página.
-- Menú lateral según permisos, con cajón móvil; páginas 403, 404 y de error.
+- Menú lateral según permisos: barra lateral colapsable en escritorio (preferencia `incidesec.sidebar`, decisión D56) y cajón móvil como diálogo modal; páginas 403, 404 y de error.
 - Incidentes: listado con filtro de estado y paginación en la URL, registro, detalle, cambio de estado e historial con registro de acciones.
 - Administración (RF-02 y consulta de auditoría de RNF-04): usuarios (listado con búsqueda y filtro de estado en el cliente, alta, activar o desactivar con confirmación, roles), roles y permisos (alta, renombrar, permisos) y consulta de auditoría con filtros, sobre el `/api/admin` existente.
 - Botón «Volver» en el detalle y en el registro de incidentes.
@@ -33,12 +33,12 @@ El texto de los requisitos RF-01 a RF-13 y de los RNF no está en el repositorio
 | Requisito | Cobertura en el frontend | Estado | Evidencia |
 |---|---|---|---|
 | RF-01 Autenticación (login, sesión, logout) | `features/auth/*`, `shared/api/http.ts`, `app/guards.tsx` | IMPLEMENTADO · PROBADO (fetch simulado) · no VALIDADO contra backend real con contraseña | `auth.test.tsx` (27 pruebas de auth + sesión + rutas) |
-| RF-02 Usuarios, roles y permisos | `features/admin/*` (usuarios, roles y auditoría) sobre `AdminController`; los permisos también ocultan menús y pantallas (`navigation.ts`, `RequirePermission`) | IMPLEMENTADO · PROBADO (fetch simulado) · no VALIDADO contra backend real | `admin.test.tsx` (22) y `auth.test.tsx` (menú por permisos, 403) |
+| RF-02 Usuarios, roles y permisos | `features/admin/*` (usuarios, roles y auditoría) sobre `AdminController`; los permisos también ocultan menús y pantallas (`navigation.ts`, `RequirePermission`) | IMPLEMENTADO · PROBADO (fetch simulado) · no VALIDADO contra backend real | `admin.test.tsx` (25 contando `it.each`) y `auth.test.tsx` (menú por permisos, 403) |
 | Incidentes (registro, estados, historial) | `features/incidents/*` | IMPLEMENTADO · PROBADO (fetch simulado) · no VALIDADO | `incidents.test.tsx` (14 pruebas) |
 | Asignación de responsable (sección 9 del alcance, ID por confirmar) | No implementado en la UI | PENDIENTE | — |
 | RF-07 y RF-08 (evaluación y matriz de riesgo) | No hay pantalla. El backend sí tiene endpoints (`riesgos/*`), la UI muestra "Módulo en desarrollo" | PENDIENTE | — |
 | RNF-07 usabilidad para PYMES (confirmado por el usuario; redacción exacta por verificar) | Diseño con textos claros, errores traducidos, estados vacíos sin datos inventados, navegación por teclado | PARCIAL: sin pruebas de usabilidad con usuarios | Pruebas de componente; ver `INFORME_FRONTEND_HITO1.md` |
-| RNF-08 compatibilidad y diseño responsive (confirmado por el usuario; redacción exacta por verificar) | Menú lateral en escritorio y cajón en móvil; tablas con desplazamiento horizontal; encabezado de ancho estable con selectores de idioma y tema | PARCIAL: sin pruebas en navegadores ni en anchos reales | Sin evidencia de viewport; la estabilidad del encabezado se comprueba por clases en jsdom |
+| RNF-08 compatibilidad y diseño responsive (confirmado por el usuario; redacción exacta por verificar) | Barra lateral en escritorio (colapsable) y cajón en móvil (diálogo modal); tablas con desplazamiento horizontal; encabezado de ancho estable con selectores de idioma y tema | PARCIAL: sin pruebas en navegadores ni en anchos reales | Sin evidencia de viewport; la estabilidad del encabezado se comprueba por clases en jsdom |
 
 Los modos oscuro e ES/EN son requisitos adicionales pedidos por el usuario; **no están confirmados** en el documento de Taller II.
 
@@ -162,7 +162,7 @@ Todas las rutas son relativas a `frontend/`. Hay **65 archivos en `src/`** (`.ts
 | `src/app/routes.tsx` | `rutas: RouteObject[]` | Tabla de rutas: `/login` público; el resto bajo `RequireAuth` > `AppLayout` | — | Páginas de auth, incidents y shell; `guards`; `AppLayout` | `main.tsx`, `test/helpers.tsx` | — |
 | `src/app/guards.tsx` | `RequireAuth`, `RequirePermission` | Sin perfil → `/login` con `state.desde`; sin permiso → `ForbiddenPage` | `RequireAuth()`, `RequirePermission({permiso, children})` | `useAuth`, `ForbiddenPage` | `routes.tsx` | — |
 | `src/app/queryClient.ts` | `crearQueryClient` | Caché: `staleTime` 15 s, sin reenfoque, reintento de 1 vez solo para red o 5xx | `crearQueryClient()` | `ApiError`, `@tanstack/react-query` | `providers.tsx`, `test/helpers.tsx` | — |
-| `src/app/layouts/AppLayout.tsx` | `AppLayout` (por defecto), `Enlace` (interno) | Cabecera, menú de escritorio, cajón móvil (Escape cierra), salto al contenido, cierre de sesión | `AppLayout()`, `salir()`, `menu`, `Enlace({item, alElegir})` | `useAuth`, `NAVEGACION`, `LanguageSwitcher`, `ThemeSwitcher`, `Marca`, `Button`, `NavLink` | `routes.tsx` | Llama `cerrarSesion` (POST logout) |
+| `src/app/layouts/AppLayout.tsx` | `AppLayout` (por defecto), `Enlace` (interno) | Cabecera, barra de escritorio colapsable (16 rem o 4,5 rem, solo iconos; `incidesec.sidebar`), cajón móvil como diálogo modal (Escape cierra; el foco va al botón de cerrar; sin trampa de foco con Tab), salto al contenido, cierre de sesión | `AppLayout()`, `salir()`, `menu(compacto)`, `alternar()`, `leerContraida()`, `Enlace({item, compacto, alElegir})` | `useAuth`, `NAVEGACION`, `LanguageSwitcher`, `ThemeSwitcher`, `Marca`, `Button`, `NavLink` | `routes.tsx` | Llama `cerrarSesion` (POST logout) |
 | `src/shared/api/http.ts` | `ApiError`, `NetworkError`, `sesionToken`, `registrarAlVencerSesion`, `peticion` | Único cliente HTTP (Fetch). Añade Bearer, parsea JSON, traduce errores, limpia sesión ante 401 | `peticion<T>(ruta, op)`, `sesionToken.poner/hay`, `registrarAlVencerSesion(fn)` | `fetch`, `import.meta.env.VITE_API_URL` | `authApi`, `incidentsApi`, `AuthProvider`, `errores.ts` | Todas las llamadas HTTP de la app |
 | `src/shared/lib/errores.ts` | `mensajeDeError` | Convierte cualquier error en texto traducido más referencia de correlación; 429 usa `Retry-After` | `mensajeDeError(e, t)` | `ApiError`, `NetworkError` | `LoginForm`, `MfaStep`, páginas de incidentes | — |
 | `src/shared/lib/format.ts` | `fechaHora` | Fecha y hora con `Intl` según el idioma activo | `fechaHora(iso)` | `i18n` | Páginas de incidentes | — |
@@ -180,12 +180,13 @@ Todas las rutas son relativas a `frontend/`. Hay **65 archivos en `src/`** (`.ts
 | `src/features/admin/hooks/useAdmin.ts` | Hooks de consultas y mutaciones | Caché bajo `['admin', ...]`; cada mutación refresca la consulta afectada desde el servidor | `useUsuarios`, `useRoles`, `usePermisos`, `useAuditoria`, `useCrearUsuario`, `useEstadoUsuario`, `useAsignarRoles`, `useCrearRol`, `useRenombrarRol`, `usePermisosDelRol`, `TAMANO_AUDITORIA = 20` | TanStack Query, `adminApi` | Páginas de admin | Lectura y escritura de `/api/admin` |
 | `src/features/admin/schemas/adminSchemas.ts` | `usuarioSchema`, `rolSchema`, `nombreRolSchema` | Validación de formularios de usuario y rol (ver §14) | — | `zod` | `UsersPage`, `RolesPage` | — |
 | `src/features/admin/types.ts` | `Usuario`, `Rol`, `Permiso`, `EventoAuditoria`, `Pagina<T>`, `CrearUsuario`, `FiltroAuditoria` | Contratos de administración | — | — | `adminApi`, páginas | — |
-| `src/features/admin/components/PermisosPicker.tsx` | `PermisosPicker` | Selector de permisos de un rol; solo ofrece los que el actor posee (`otorgables`) | `PermisosPicker({catalogo, seleccion, alCambiar, otorgables, deshabilitado})` | React | `RolesPage` | — |
+| `src/features/admin/components/PermisosPicker.tsx` | `PermisosPicker` | Selector de permisos de un rol; solo ofrece los que el actor posee (`otorgables`); muestra etiqueta, descripción traducida y código técnico (texto secundario) | `PermisosPicker({catalogo, seleccion, alCambiar, otorgables, deshabilitado})` | React, `permisosEtiquetas.ts` | `RolesPage` | — |
+| `src/features/admin/permisosEtiquetas.ts` | `moduloDe`, `etiquetaPermiso`, `descripcionPermiso`, `etiquetaConModulo` | Etiquetas y descripciones traducidas de cada permiso (`admin.perm.<CODIGO>.{label,desc}`, 15 en ES y EN). Un código sin traducción cae al código y a la descripción de la API. Chips «Módulo: Etiqueta» | `etiquetaConModulo(t, codigo)` | `i18next` (`TFunction`) | `PermisosPicker`, `RolesPage` | — |
 | `src/features/admin/pages/UsersPage.tsx` | `UsersPage` (y `NuevoUsuario`, `FilaUsuario` internos) | Listado con búsqueda y filtro de estado (cliente), alta, activar o desactivar con confirmación, asignación de roles; reglas espejo | `MAX_ROLES = 8`, `otorgable(r, perfil)`, `useRoles(tienePermiso('ROLES_LEER'))` | `useAdmin`, `useAuth`, `Field`, `Button`, `Alert` | `routes.tsx` | GET usuarios, roles; POST usuario; PATCH estado; PUT roles |
-| `src/features/admin/pages/RolesPage.tsx` | `RolesPage` | Roles con sus permisos; alta de rol; renombrar; reemplazar permisos; ADMIN sin botón de edición | — | `useAdmin`, `PermisosPicker` | `routes.tsx` | GET roles y permisos; POST rol; PUT rol; PUT permisos |
+| `src/features/admin/pages/RolesPage.tsx` | `RolesPage` | Roles con sus permisos (chips «Módulo: Etiqueta», código en `title`); alta de rol con ayudas y placeholders (ADMIN, ADMINISTRADOR); renombrar con ayuda; reemplazar permisos; ADMIN sin botón de edición | — | `useAdmin`, `PermisosPicker` | `routes.tsx` | GET roles y permisos; POST rol; PUT rol; PUT permisos |
 | `src/features/admin/pages/AuditPage.tsx` | `AuditPage` | Eventos paginados (20 por página) con filtros de acción, entidad y fechas; el actor se muestra truncado | — | `useAuditoria`, `fechaHora` | `routes.tsx` | GET auditoría |
 | `src/features/admin/admin.test.tsx` | Pruebas | 22 casos (contando `it.each`): acceso 403, menú, usuarios, roles, auditoría, errores traducidos | — | `test/helpers.tsx` | Vitest | fetch simulado |
-| `src/shared/components/Logo.tsx` | `Logo`, `Marca` | Logotipo SVG y marca con nombre de la aplicación | `Logo({className})`, `Marca()` | `i18n` (en `Marca`) | `LoginPage`, `AppLayout`, `LifecyclePanel` | — |
+| `src/shared/components/Logo.tsx` | `Logo`, `Marca` | Logotipo SVG y marca con nombre de la aplicación; `Marca({reducida})` deja solo el escudo y el nombre queda en `sr-only` | `Logo({className})`, `Marca({reducida})` | `i18n` (en `Marca`) | `LoginPage`, `AppLayout`, `LifecyclePanel` | — |
 | `src/features/auth/types.ts` | `LoginRequest`, `LoginResponse`, `Perfil` | Contratos de los DTO de autenticación | — | — | `authApi`, `AuthProvider`, `test/helpers.tsx` | — |
 | `src/features/auth/api/authApi.ts` | `authApi` | Llamadas de autenticación | `login`, `perfil`, `logout`, `verificarMfa`, `reenviarMfa` | `peticion` | `AuthProvider`, `MfaStep` | POST login (público), GET me, POST logout, POST mfa/verificar y mfa/reenviar |
 | `src/features/auth/schemas/loginSchema.ts` | `loginSchema`, `mfaSchema` | Validación de login (dominio, correo, contraseña) y de código MFA de 6 dígitos. Mensajes = claves i18n | `loginSchema.parse` (vía resolver) | `zod` | `LoginForm`, `MfaStep` | — |
@@ -223,7 +224,7 @@ Todas las rutas son relativas a `frontend/`. Hay **65 archivos en `src/`** (`.ts
 | `src/test/setup.ts` | Preparación de pruebas | `jest-dom`, limpieza, idioma es por defecto, simulación de `matchMedia` (`ponerEsquemaSistema`) | `beforeEach`, `afterEach` | `i18n`, `sesionToken` | Vitest (`setupFiles`) | — |
 | `src/test/helpers.tsx` | Auxiliares de pruebas | Respuestas, perfil de ejemplo, sustitución de `fetch` y montaje de la aplicación | `respuesta`, `perfilDe`, `simularApi`, `montar`, `LOGIN_OK` | `Providers`, `rutas` | Pruebas | — |
 
-**Total de pruebas (frontend):** 84 en 6 archivos según el agente principal (ver §18; el recuento estático por archivo está pendiente de verificar).
+**Total de pruebas (frontend):** 87 en 6 archivos según el agente principal (hito de 2026-11-09) (ver §18; el recuento estático por archivo está pendiente de verificar).
 
 ---
 
@@ -299,7 +300,7 @@ Notas:
 | Sesión (perfil, sesión vencida) | `AuthProvider` (React state) | `perfil`, `sesionVencida` |
 | Token Bearer | Módulo `shared/api/http.ts` (variable en memoria) | `sesionToken` |
 | Datos del servidor | Caché de TanStack Query | listas, detalle, acciones |
-| Preferencias | `localStorage` (solo dos claves) | `incidesec.lang`, `incidesec.theme` |
+| Preferencias | `localStorage` (solo preferencias de interfaz) | `incidesec.lang`, `incidesec.theme`, `incidesec.sidebar` (D56: excepción a la regla de `CLAUDE.md`, pendiente de aprobación) |
 | Estado de formulario | React Hook Form | valores, errores, `isSubmitting` |
 | Estado de interfaz local | `useState` del componente | `verClave`, `abierto` del menú, `desafio` de login |
 | Filtro y página de incidentes | Parámetros de la URL (`useSearchParams`) | `?estado=NUEVO&pagina=1` |
@@ -546,6 +547,7 @@ Hechos del código (`features/admin`), con el servidor como autoridad:
 - **Roles en la fila o en el alta:** una casilla queda deshabilitada si el actor no posee el permiso del rol (`otorgable`) o si ya hay 8 roles (`MAX_ROLES`, espejo de `@Size(max = 8)`). El rol ADMIN no tiene botón de edición si el actor no es administrador.
 - **Alta de usuario:** envía `correo`, `nombre`, `password` y `rolIds`. **Residual (POR VERIFICAR):** si `/roles` falla, el selector queda oculto y se envía `rolIds: []`.
 - **Roles:** crear (código validado; `ROL_DUPLICADO`), reemplazar permisos con `PermisosPicker` (solo permisos que el actor posee; `ROL_PROTEGIDO` para ADMIN en el servidor). Renombrar: sin código `ROL_PROTEGIDO` en el servidor (POR VERIFICAR).
+- **Nombres de permisos:** la lista de roles y el selector muestran etiqueta y descripción traducidas (`admin.perm`); el código técnico queda visible como texto secundario o en `title`. Un permiso nuevo del backend sin traducción se muestra con su código.
 - **Auditoría:** eventos paginados de 20; filtros de acción, entidad y fechas; rango invertido y formato inválido no se envían.
 
 ```plantuml
@@ -632,21 +634,21 @@ OS --> FE: 200
 | `src/features/incidents/incidents.test.tsx` | Componente + integración (fetch simulado) | Listado real, estado vacío, filtro y reintento, permiso de creación, registro y validación, historial, cambio de estado con 409, motivo al cerrar, acciones, codificación de id, historial truncado, 404, fechas por idioma, selectores con ancho fijo y orden al cambiar de idioma, «Volver» | 16 | Ídem | Ídem |
 | `src/shared/prefs.test.tsx` | Componente | Idioma sin recarga conservando formularios, claves visibles, persistencia mínima, almacenamiento bloqueado, menú de idioma accesible (Escape y foco), elección por teclado, tema claro/oscuro, sin opción Sistema, valor histórico `system`, restauración | 11 | Ídem | Ídem |
 | `src/shared/ui/BackButton.test.tsx` | Componente | Ruta de respaldo sin historial, retroceso con historial, nombre accesible y foco por teclado | 3 | Ídem | Ídem |
-| `src/features/admin/admin.test.tsx` | Componente + integración (fetch simulado) | Acceso 403 por ruta sin permiso (3 casos), menú por permisos, listado y filtros de usuarios, alta sin `organizacionId`, errores traducidos (`ULTIMO_ADMIN`, `ROL_DUPLICADO`, `FILTRO_INVALIDO`), activar, asignar roles, propia fila, confirmación al desactivar, roles no otorgables, permisos de rol, auditoría con filtros y rango | 22 (contando `it.each`) | Ídem | Ídem |
+| `src/features/admin/admin.test.tsx` | Componente + integración (fetch simulado) | Acceso 403 por ruta sin permiso (3 casos), menú por permisos, listado y filtros de usuarios, alta sin `organizacionId`, errores traducidos (`ULTIMO_ADMIN`, `ROL_DUPLICADO`, `FILTRO_INVALIDO`), activar, asignar roles, propia fila, confirmación al desactivar, roles no otorgables, permisos de rol, auditoría con filtros y rango; barra lateral (contraer, persistir y expandir); diálogo móvil con Escape; completitud de etiquetas ES y EN; validación del código de rol con placeholder ADMIN | 25 (contando `it.each`; recuento estático del 2026-11-09) | Ídem | Ídem |
 | `src/shared/lib/errores.test.ts` | Unitaria | Mensaje traducido por código (no el del servidor), 429, 5xx, 4xx desconocido, red, transiciones espejo | 5 | Ídem | Ídem |
-| **Total** | | | **84** (6 archivos) | **84 pasan** según la ejecución del agente principal en el hito de administración. El recuento estático por archivo da 82 (`auth.test.tsx` 25 frente a 27 comunicados): **POR VERIFICAR** con `pnpm test`. Las filas «Ídem» de la columna Informe citan el informe del hito anterior (53 pruebas) | |
+| **Total** | | | **87** (6 archivos) | **87 pasan** según la ejecución del agente principal en el hito de 2026-11-09 (84 del hito anterior más 3 `it` nuevos en `admin.test.tsx`). Antes, el recuento estático por archivo daba 82 (`auth.test.tsx` 25 frente a 27 comunicados): **POR VERIFICAR** con `pnpm test`. Las filas «Ídem» de la columna Informe citan el informe del hito anterior (53 pruebas) | |
 
 ### 18.2 Comandos (desde `frontend/`, PowerShell)
 
 ```powershell
 pnpm install
-pnpm test          # vitest run: 84 pruebas en 6 archivos (recuento por verificar), jsdom, fetch simulado
+pnpm test          # vitest run: 87 pruebas en 6 archivos (comunicadas el 2026-11-09; recuento por archivo por verificar), jsdom, fetch simulado
 pnpm exec tsc -b   # compilación de tipos (incluye el control de paridad es/en)
 pnpm exec eslint . # lint
 pnpm build         # tsc -b && vite build
 ```
 
-Resultados comunicados (2026-11-08): `tsc -b` sin errores; `eslint .` sin problemas; `pnpm build` correcto con bundle JS de **578.6 kB** (**179.9 kB** gzip) y aviso de fragmento mayor de 500 kB (sin *code splitting*). Hito de administración y controles: `tsc -b`, `eslint` y `build` sin errores según el agente principal; **el tamaño del bundle no se volvió a medir en este hito (POR VERIFICAR)**.
+Resultados comunicados (2026-11-08): `tsc -b` sin errores; `eslint .` sin problemas; `pnpm build` correcto con bundle JS de **578.6 kB** (**179.9 kB** gzip) y aviso de fragmento mayor de 500 kB (sin *code splitting*). Hito de administración y controles: `tsc -b`, `eslint` y `build` sin errores según el agente principal; **el tamaño del bundle no se volvió a medir en este hito (POR VERIFICAR)**. Hito de 2026-11-09 (comunicado por el agente principal, no reejecutado por el documentador): `tsc -b`, `pnpm lint` y `pnpm build` sin errores; bundle JS de **615.20 kB** (**188.65 kB** gzip) con el mismo aviso de 500 kB.
 
 ### 18.3 Qué NO se probó
 
@@ -655,7 +657,7 @@ Resultados comunicados (2026-11-08): `tsc -b` sin errores; `eslint .` sin proble
 - Sin E2E (Playwright no instalado), sin capturas de pantalla, sin pruebas de contraste automatizadas, sin axe, sin pruebas de usabilidad con usuarios, sin pruebas de viewport ni de navegadores.
 - MFA solo con `fetch` simulado; el backend tiene el MFA apagado.
 - Sin cobertura medida (no se ejecutó con cobertura).
-- Administración: sin prueba contra `/api/admin` real; la paginación de usuarios no existe en la API; el cajón móvil no tiene prueba de foco completa (auditor M5); el alta con `/roles` fallido no tiene prueba (residual de §17.5).
+- Administración: sin prueba contra `/api/admin` real; la paginación de usuarios no existe en la API; el cajón móvil prueba `role="dialog"`, `aria-modal`, foco inicial y Escape, pero no la trampa de foco con Tab (auditor M5, parcial); el alta con `/roles` fallido no tiene prueba (residual de §17.5).
 - Encabezado: la estabilidad de los selectores se comprueba por clases de ancho fijo y orden en jsdom, no por píxeles.
 
 ---
@@ -722,7 +724,7 @@ Numeración del auditor de la ronda de login e incidentes (solo lectura, 2026-11
 | Obs. 5 | `AppLayout.tsx` tiene una línea con sangría incorrecta (`const [abierto...`) y `LoginPage.tsx` un `&&` sin espacio | Estilo | Corrección cosmética (no bloqueante) |
 | Obs. 6 | `MfaStep` no muestra la referencia de correlación en los errores | Soporte | Añadir `referencia` |
 | P1 | Pérdida de sesión al recargar (decisión D42) | Usabilidad | Solo revisitable con cookies HttpOnly o refresh token en backend (decisión de arquitectura) |
-| P2 | Sin code splitting: bundle 578.6 kB (medido en el hito anterior; POR VERIFICAR en este) | Rendimiento | `React.lazy` por módulo |
+| P2 | Sin code splitting: bundle 615.20 kB (cifra comunicada el 2026-11-09; no reejecutada) | Rendimiento | `React.lazy` por módulo |
 | P3 | Sin paridad es/en en ejecución, sin E2E, sin axe, sin contraste automático | Calidad | Pruebas nuevas |
 | P4 | Sin pantallas: riesgos, evidencias, correo, Wazuh, reportes, IA, personalización por organización | Alcance | Ver `docs/estado/PLAN_TRABAJO_PENDIENTE.md` |
 
@@ -736,7 +738,7 @@ Corregidos con prueba: el hallazgo de alta (roles enviados vacíos si `/roles` f
 
 | Id | Pendiente | Impacto | Acción |
 |---|---|---|---|
-| M5 | Cajón móvil sin `role="dialog"`, `aria-modal` ni trampa de foco | Accesibilidad | Añadir atributos y gestión de foco; prueba de teclado |
+| M5 | Cajón móvil: **parcial** (2026-11-09). Hecho: `role="dialog"`, `aria-modal`, foco al botón de cerrar al abrir y Escape. Falta: trampa de foco con Tab | Accesibilidad | Atrapar el foco dentro del diálogo; prueba de teclado |
 | M6 | Overlay `bg-black/50` y `LifecyclePanel` con colores fuera de tokens | Diseño por tokens | Pasar a tokens |
 | M9 | Detalle de auditoría mostrado sin redacción en el cliente | Información sensible | Backend: único escritor con lista blanca (verificado en código, `AuditoriaService.json`). **POR VERIFICAR** en filas reales de `Incidesec_test` |
 | B1 | Textos fuera de i18n (placeholders de auditoría, separadores) | Paridad es/en | Mover a `locales` |
@@ -770,7 +772,7 @@ Residual: `NuevoUsuario` envía `rolIds: []` si `/roles` falla, porque el select
 9. **¿Cómo se cambia de idioma sin perder datos?** `i18n.changeLanguage` vuelve a dibujar los textos; el estado de los formularios no se toca. La prueba lo verifica.
 10. **¿Cómo se garantiza que inglés tiene todas las claves?** El tipo `Recursos` se deriva de `es.ts`; si falta una clave en `en.ts`, `tsc` falla. Esto no sustituye una prueba en ejecución.
 11. **¿Por qué no shadcn/ui?** Para evitar CLI y dependencias adicionales. Los controles mínimos (Button, Field, Alert) usan tokens propios.
-12. **¿Qué tan probado está?** 84 pruebas automatizadas con `fetch` simulado (cifra del agente principal; recuento por verificar). No hay E2E ni pruebas con usuarios; no se probó un login exitoso ni la administración contra el backend real.
+12. **¿Qué tan probado está?** 87 pruebas automatizadas con `fetch` simulado (cifra del agente principal, hito de 2026-11-09; recuento por archivo por verificar). No hay E2E ni pruebas con usuarios; no se probó un login exitoso ni la administración contra el backend real.
 13. **¿Qué significa "sin datos de ejemplo"?** Las pantallas no muestran cifras inventadas; los módulos no implementados dicen "en desarrollo".
 14. **¿Por qué el modo oscuro se aplica antes del render?** Un script en `index.html` lee la preferencia y pone la clase `dark`, así no hay destello claro-oscuro.
 15. **¿Qué falta para la usabilidad (Etapa 3)?** Pruebas con usuarios reales de PYMES, cuestionario y registro de resultados. Hoy no existen.
@@ -780,7 +782,7 @@ Residual: `NuevoUsuario` envía `rolIds: []` si `/roles` falla, porque el select
 ## 23. Checklist de cierre
 
 - [x] Guía completa en `docs/arquitectura/` (esta guía)
-- [x] Pruebas unitarias y de componente ejecutadas (84 según el agente principal; `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md` cita 53 del hito anterior)
+- [x] Pruebas unitarias y de componente ejecutadas (87 según el agente principal, hito de 2026-11-09; `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md` cita 53 del hito anterior)
 - [ ] Informe de pruebas del hito de administración en `docs/pruebas/2026-11-08/` (PENDIENTE)
 - [ ] Pruebas contra backend real con login exitoso (PENDIENTE: credenciales de laboratorio no verificadas por el agente)
 - [ ] E2E y pruebas de usabilidad (PENDIENTE)

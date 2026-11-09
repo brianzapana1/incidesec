@@ -10,12 +10,13 @@ export function Logo({ className = 'size-8' }: { className?: string }) {
   )
 }
 
-export function Marca() {
+/** `reducida`: solo el escudo (barra lateral contraida); el nombre sigue disponible para lectores de pantalla. */
+export function Marca({ reducida = false }: { reducida?: boolean }) {
   const { t } = useTranslation()
   return (
     <span className="inline-flex items-center gap-2.5 font-semibold tracking-tight">
-      <Logo className="size-7 text-brand" />
-      <span className="text-lg">{t('app.name')}</span>
+      <Logo className="size-7 shrink-0 text-brand" />
+      <span className={reducida ? 'sr-only' : 'text-lg'}>{t('app.name')}</span>
     </span>
   )
 }

@@ -1,6 +1,6 @@
 import clsx from 'clsx'
-import { LogOut, Menu, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/features/auth/state/authContext'
@@ -10,16 +10,38 @@ import { Marca } from '@/shared/components/Logo'
 import { ThemeSwitcher } from '@/shared/components/ThemeSwitcher'
 import { Button } from '@/shared/ui/Button'
 
+/** Preferencia de la barra lateral: solo un booleano de interfaz (nada sensible). Storage puede fallar o estar bloqueado. */
+const CLAVE_BARRA = 'incidesec.sidebar'
+const leerContraida = () => {
+  try {
+    return localStorage.getItem(CLAVE_BARRA) === 'collapsed'
+  } catch {
+    return false
+  }
+}
+
 export default function AppLayout() {
   const { t } = useTranslation()
   const { perfil, tienePermiso, cerrarSesion } = useAuth()
   const navigate = useNavigate()
   const [abierto, setAbierto] = useState(false)
+  const [contraida, setContraida] = useState(leerContraida)
   const [saliendo, setSaliendo] = useState(false)
+  const cerrarRef = useRef<HTMLButtonElement>(null)
+  const alternar = () => {
+    const nueva = !contraida
+    setContraida(nueva)
+    try {
+      localStorage.setItem(CLAVE_BARRA, nueva ? 'collapsed' : 'expanded')
+    } catch {
+      /* sin storage: la preferencia dura solo la sesion */
+    }
+  }
 
-  // El menu movil se cierra con Escape y al elegir un enlace (onClick de cada Enlace).
+  // El menu movil se cierra con Escape y al elegir un enlace (onClick de cada Enlace); al abrir, el foco pasa a su boton de cierre.
   useEffect(() => {
     if (!abierto) return
+    cerrarRef.current?.focus()
     const alTeclear = (e: KeyboardEvent) => e.key === 'Escape' && setAbierto(false)
     window.addEventListener('keydown', alTeclear)
     return () => window.removeEventListener('keydown', alTeclear)
@@ -32,15 +54,18 @@ export default function AppLayout() {
     navigate('/login', { replace: true })
   }
 
-  const menu = (
-    <nav aria-label={t('nav.main')} className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
+  // `compacto` solo aplica a la barra de escritorio; el cajon movil siempre va expandido.
+  const menu = (compacto: boolean) => (
+    <nav aria-label={t('nav.main')} className={clsx('flex-1 space-y-6 overflow-y-auto py-4', compacto ? 'px-2' : 'px-3')}>
       {(['operacion', 'administracion'] as const).map((seccion) => {
         const items = visibles.filter((i) => i.seccion === seccion)
         if (items.length === 0) return null
         return (
           <div key={seccion}>
-            <p className="px-3 pb-1.5 text-xs text-fg-muted">{t(seccion === 'operacion' ? 'nav.sectionOperation' : 'nav.sectionAdmin')}</p>
-            <ul className="space-y-0.5">{items.map((i) => <Enlace key={i.ruta} item={i} alElegir={() => setAbierto(false)} />)}</ul>
+            {compacto
+              ? <hr className="mx-2 mb-2 border-line" aria-hidden />
+              : <p className="px-3 pb-1.5 text-xs text-fg-muted">{t(seccion === 'operacion' ? 'nav.sectionOperation' : 'nav.sectionAdmin')}</p>}
+            <ul className="space-y-0.5">{items.map((i) => <Enlace key={i.ruta} item={i} compacto={compacto} alElegir={() => setAbierto(false)} />)}</ul>
           </div>
         )
       })}
@@ -48,25 +73,37 @@ export default function AppLayout() {
   )
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
+    <div className={clsx('min-h-dvh lg:grid', contraida ? 'lg:grid-cols-[4.5rem_1fr]' : 'lg:grid-cols-[16rem_1fr]')}>
       <a href="#contenido" className="sr-only-focusable left-3 top-3 z-50 rounded bg-surface px-3 py-2 shadow">{t('nav.skip')}</a>
 
       <aside className="hidden border-r border-line bg-surface lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
-        <div className="flex h-16 items-center px-6"><Marca /></div>
-        {menu}
+        <div className={clsx('flex h-16 items-center', contraida ? 'justify-center' : 'px-6')}><Marca reducida={contraida} /></div>
+        {menu(contraida)}
+        <div className={clsx('border-t border-line p-2', contraida ? 'flex justify-center' : 'flex justify-end')}>
+          <button
+            type="button"
+            onClick={alternar}
+            aria-expanded={!contraida}
+            aria-label={t(contraida ? 'nav.expand' : 'nav.collapse')}
+            title={t(contraida ? 'nav.expand' : 'nav.collapse')}
+            className="grid size-9 place-items-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg"
+          >
+            {contraida ? <PanelLeftOpen className="size-5" aria-hidden /> : <PanelLeftClose className="size-5" aria-hidden />}
+          </button>
+        </div>
       </aside>
 
       {abierto && (
-        <div className="fixed inset-0 z-40 lg:hidden">
+        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={t('nav.main')}>
           <div className="absolute inset-0 bg-black/50" onClick={() => setAbierto(false)} aria-hidden />
           <div className="relative flex h-full w-72 max-w-[85%] flex-col bg-surface shadow-xl">
             <div className="flex h-16 items-center justify-between px-5">
               <Marca />
-              <button type="button" onClick={() => setAbierto(false)} aria-label={t('nav.closeMenu')} className="grid size-9 place-items-center rounded-md text-fg-muted hover:bg-surface-2">
+              <button ref={cerrarRef} type="button" onClick={() => setAbierto(false)} aria-label={t('nav.closeMenu')} className="grid size-9 place-items-center rounded-md text-fg-muted hover:bg-surface-2">
                 <X className="size-5" aria-hidden />
               </button>
             </div>
-            {menu}
+            {menu(false)}
           </div>
         </div>
       )}
@@ -101,7 +138,7 @@ export default function AppLayout() {
   )
 }
 
-function Enlace({ item, alElegir }: { item: ItemNav; alElegir: () => void }) {
+function Enlace({ item, compacto, alElegir }: { item: ItemNav; compacto: boolean; alElegir: () => void }) {
   const { t } = useTranslation()
   const Icono = item.icono
   return (
@@ -110,15 +147,17 @@ function Enlace({ item, alElegir }: { item: ItemNav; alElegir: () => void }) {
         to={item.ruta}
         end={item.ruta === '/'}
         onClick={alElegir}
+        title={compacto ? t(`nav.${item.clave}`) : undefined}
         className={({ isActive }) =>
           clsx(
-            'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition',
+            'flex items-center gap-3 rounded-lg py-2 text-sm font-medium transition',
+            compacto ? 'justify-center px-0' : 'px-3',
             isActive ? 'bg-surface-2 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg',
           )
         }
       >
-        <Icono className="size-4" aria-hidden />
-        {t(`nav.${item.clave}`)}
+        <Icono className={compacto ? 'size-5 shrink-0' : 'size-4 shrink-0'} aria-hidden />
+        <span className={compacto ? 'sr-only' : 'min-w-0 truncate'}>{t(`nav.${item.clave}`)}</span>
       </NavLink>
     </li>
   )

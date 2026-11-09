@@ -1,8 +1,6 @@
 import { useTranslation } from 'react-i18next'
+import { descripcionPermiso, etiquetaPermiso, moduloDe as modulo } from '../permisosEtiquetas'
 import type { Permiso } from '../types'
-
-/** Modulo de un permiso = prefijo del codigo (INCIDENTES_LEER -> INCIDENTES). */
-const modulo = (codigo: string) => codigo.split('_')[0]
 
 interface Props {
   catalogo: Permiso[]
@@ -37,9 +35,10 @@ export function PermisosPicker({ catalogo, seleccion, alCambiar, otorgables, des
                       onChange={() => alCambiar(marcado ? seleccion.filter((c) => c !== p.codigo) : [...seleccion, p.codigo])}
                       className="mt-0.5 size-4 accent-brand"
                     />
-                    <span>
-                      <span className="font-mono text-xs">{p.codigo}</span>
-                      <span className="block text-fg-muted">{p.descripcion}</span>
+                    <span className="min-w-0">
+                      <span className="block font-medium">{etiquetaPermiso(t, p.codigo)}</span>
+                      <span className="block text-fg-muted">{descripcionPermiso(t, p.codigo, p.descripcion)}</span>
+                      <span className="block break-all font-mono text-[11px] text-fg-muted/80">{p.codigo}</span>
                     </span>
                   </label>
                 </li>

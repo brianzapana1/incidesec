@@ -69,7 +69,7 @@ const en: Recursos = {
     footer: 'Degree project · Systems Engineering',
   },
   nav: {
-    main: 'Main navigation', open: 'Open menu', closeMenu: 'Close menu', skip: 'Skip to content',
+    main: 'Main navigation', open: 'Open menu', closeMenu: 'Close menu', collapse: 'Collapse sidebar', expand: 'Expand sidebar', skip: 'Skip to content',
     dashboard: 'Home', incidents: 'Incidents', risks: 'Risks', evidence: 'Evidence', alerts: 'Alerts',
     reports: 'Reports', users: 'Users', roles: 'Roles', audit: 'Audit', integrations: 'Integrations', assistant: 'AI assistant',
     sectionOperation: 'Operations', sectionAdmin: 'Administration',
@@ -117,6 +117,23 @@ const en: Recursos = {
   admin: {
     actions: 'Actions',
     modules: { USUARIOS: 'Users', ROLES: 'Roles', AUDITORIA: 'Audit', INCIDENTES: 'Incidents', RIESGOS: 'Risks' },
+    perm: {
+      INCIDENTES_LEER: { label: 'Read', desc: 'View the organization’s incidents and their details.' },
+      INCIDENTES_CREAR: { label: 'Create', desc: 'Register new incidents.' },
+      INCIDENTES_EDITAR: { label: 'Edit', desc: 'Change the data of an existing incident.' },
+      INCIDENTES_CAMBIAR_ESTADO: { label: 'Change status', desc: 'Move an incident through its lifecycle.' },
+      INCIDENTES_ASIGNAR: { label: 'Assign', desc: 'Assign an owner to an incident.' },
+      INCIDENTES_SEGUIMIENTO: { label: 'Follow-up', desc: 'Record follow-up actions and notes.' },
+      RIESGOS_LEER: { label: 'Read', desc: 'View the risk assessments of incidents.' },
+      RIESGOS_EVALUAR: { label: 'Assess', desc: 'Record the risk assessment of an incident.' },
+      ROLES_LEER: { label: 'Read', desc: 'View roles and the permission catalog.' },
+      ROLES_GESTIONAR: { label: 'Manage', desc: 'Create roles and edit their name and permissions.' },
+      ROLES_ASIGNAR: { label: 'Assign', desc: 'Assign roles to users.' },
+      USUARIOS_LEER: { label: 'Read', desc: 'View the organization’s user accounts.' },
+      USUARIOS_CREAR: { label: 'Create', desc: 'Create user accounts.' },
+      USUARIOS_EDITAR: { label: 'Edit', desc: 'Activate or deactivate user accounts.' },
+      AUDITORIA_LEER: { label: 'Read', desc: 'Query the audit log.' },
+    },
     users: {
       title: 'Users', subtitle: 'Accounts in your organization, their roles and status.', new: 'New user', create: 'Create user',
       search: 'Search', status: 'Status', all: 'All', active: 'Active', inactive: 'Inactive',
@@ -127,7 +144,8 @@ const en: Recursos = {
     },
     roles: {
       title: 'Roles and permissions', subtitle: 'What each role can do in your organization.', new: 'New role', create: 'Create role', edit: 'Edit',
-      name: 'Role name', code: 'Code', codeHelp: 'Stable identifier, for example ANALISTA.', permissions: 'Permissions',
+      name: 'Role name', code: 'Code', codeHelp: 'Stable role identifier, uppercase and without spaces. Example: ADMIN.', codePlaceholder: 'ADMIN',
+      nameHelp: 'Display name shown to users.', namePlaceholder: 'ADMINISTRATOR', permissions: 'Permissions',
       noPermissions: 'This role has no permissions.', empty: 'There are no roles yet.', protected: 'Protected role',
     },
     audit: {

@@ -11,7 +11,7 @@ Implementado y probado con pruebas automatizadas que simulan la API (`fetch` sim
 - Inicio de sesión (dominio, correo y contraseña), con mostrar u ocultar contraseña.
 - Diseño con tokens de color, modo claro y oscuro (la opción «Sistema» se retiró de la interfaz).
 - Idioma español e inglés sin recargar la página; selectores de idioma y tema en un menú accesible.
-- Menú según permisos, cajón en móvil, páginas 403, 404 y de error.
+- Menú según permisos: barra lateral colapsable en escritorio y cajón en móvil (diálogo modal); páginas 403, 404 y de error.
 - Incidentes: listado con filtro y paginación, registro, detalle, cambio de estado e historial de acciones.
 - Administración: usuarios, roles y consulta de auditoría, sobre los endpoints `/api/admin` existentes.
 - Módulos sin pantalla (riesgos, evidencias, personalización por organización) muestran "Módulo en desarrollo". La personalización solo tiene un contrato propuesto (`docs/arquitectura/GUIA_COMPLETA_FRONTEND.md` §17.6).
@@ -65,7 +65,7 @@ No existe archivo `.env` en el repositorio y no debe crearse uno con secretos. L
 - El token de sesión vive **solo en memoria** del navegador. No se guarda en `localStorage`, `sessionStorage` ni la URL.
 - **Al recargar la página se pierde la sesión:** hay que volver a iniciar sesión.
 - Si el servidor rechaza la sesión (401), la aplicación cierra la sesión local y pide iniciar sesión de nuevo.
-- Solo se guardan dos preferencias en el navegador: el idioma (`incidesec.lang`) y el tema (`incidesec.theme`).
+- Solo se guardan tres preferencias en el navegador: el idioma (`incidesec.lang`), el tema (`incidesec.theme`) y si la barra lateral de escritorio está contraída (`incidesec.sidebar`; decisión D56, excepción a la regla de `CLAUDE.md` pendiente de aprobación).
 
 ## Estructura
 
@@ -94,7 +94,7 @@ frontend/
 
 ## Pruebas
 
-`pnpm test` ejecuta 84 pruebas en 6 archivos según la última ejecución del hito de administración (recuento exacto por verificar): `auth.test.tsx`, `incidents.test.tsx`, `features/admin/admin.test.tsx`, `shared/prefs.test.tsx`, `shared/ui/BackButton.test.tsx` y `shared/lib/errores.test.ts`. Resultados del hito anterior (53 pruebas): `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md`.
+`pnpm test` ejecuta 87 pruebas en 6 archivos según la última ejecución del hito de 2026-11-09 (comunicada; recuento por archivo por verificar): `auth.test.tsx`, `incidents.test.tsx`, `features/admin/admin.test.tsx`, `shared/prefs.test.tsx`, `shared/ui/BackButton.test.tsx` y `shared/lib/errores.test.ts`. Resultados del hito anterior (53 pruebas): `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md`.
 
 Las pruebas no llaman al backend real. No cubren el inicio de sesión exitoso contra el servidor, la usabilidad ni la compatibilidad entre navegadores.
 

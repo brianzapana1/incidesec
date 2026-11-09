@@ -66,7 +66,7 @@ const es = {
     footer: 'Proyecto de grado · Ingeniería de Sistemas',
   },
   nav: {
-    main: 'Navegación principal', open: 'Abrir menú', closeMenu: 'Cerrar menú', skip: 'Saltar al contenido',
+    main: 'Navegación principal', open: 'Abrir menú', closeMenu: 'Cerrar menú', collapse: 'Contraer barra lateral', expand: 'Expandir barra lateral', skip: 'Saltar al contenido',
     dashboard: 'Inicio', incidents: 'Incidentes', risks: 'Riesgos', evidence: 'Evidencias', alerts: 'Alertas',
     reports: 'Reportes', users: 'Usuarios', roles: 'Roles', audit: 'Auditoría', integrations: 'Integraciones', assistant: 'Asistente IA',
     sectionOperation: 'Operación', sectionAdmin: 'Administración',
@@ -114,6 +114,23 @@ const es = {
   admin: {
     actions: 'Acciones',
     modules: { USUARIOS: 'Usuarios', ROLES: 'Roles', AUDITORIA: 'Auditoría', INCIDENTES: 'Incidentes', RIESGOS: 'Riesgos' },
+    perm: {
+      INCIDENTES_LEER: { label: 'Leer', desc: 'Ver los incidentes de la organización y su detalle.' },
+      INCIDENTES_CREAR: { label: 'Crear', desc: 'Registrar nuevos incidentes.' },
+      INCIDENTES_EDITAR: { label: 'Editar', desc: 'Modificar los datos de un incidente existente.' },
+      INCIDENTES_CAMBIAR_ESTADO: { label: 'Cambiar estado', desc: 'Mover un incidente por su ciclo de vida.' },
+      INCIDENTES_ASIGNAR: { label: 'Asignar', desc: 'Asignar un responsable a un incidente.' },
+      INCIDENTES_SEGUIMIENTO: { label: 'Seguimiento', desc: 'Registrar acciones y notas de seguimiento.' },
+      RIESGOS_LEER: { label: 'Leer', desc: 'Ver las evaluaciones de riesgo de los incidentes.' },
+      RIESGOS_EVALUAR: { label: 'Evaluar', desc: 'Registrar la evaluación de riesgo de un incidente.' },
+      ROLES_LEER: { label: 'Leer', desc: 'Ver los roles y el catálogo de permisos.' },
+      ROLES_GESTIONAR: { label: 'Gestionar', desc: 'Crear roles y editar su nombre y permisos.' },
+      ROLES_ASIGNAR: { label: 'Asignar', desc: 'Asignar roles a los usuarios.' },
+      USUARIOS_LEER: { label: 'Leer', desc: 'Ver las cuentas de usuario de la organización.' },
+      USUARIOS_CREAR: { label: 'Crear', desc: 'Crear cuentas de usuario.' },
+      USUARIOS_EDITAR: { label: 'Editar', desc: 'Activar o desactivar cuentas de usuario.' },
+      AUDITORIA_LEER: { label: 'Leer', desc: 'Consultar el registro de auditoría.' },
+    },
     users: {
       title: 'Usuarios', subtitle: 'Cuentas de su organización, sus roles y su estado.', new: 'Nuevo usuario', create: 'Crear usuario',
       search: 'Buscar', status: 'Estado', all: 'Todos', active: 'Activo', inactive: 'Inactivo',
@@ -124,7 +141,8 @@ const es = {
     },
     roles: {
       title: 'Roles y permisos', subtitle: 'Qué puede hacer cada rol en su organización.', new: 'Nuevo rol', create: 'Crear rol', edit: 'Editar',
-      name: 'Nombre del rol', code: 'Código', codeHelp: 'Identificador estable, por ejemplo ANALISTA.', permissions: 'Permisos',
+      name: 'Nombre del rol', code: 'Código', codeHelp: 'Identificador estable del rol, en mayúsculas y sin espacios. Ejemplo: ADMIN.', codePlaceholder: 'ADMIN',
+      nameHelp: 'Nombre visible del rol para los usuarios.', namePlaceholder: 'ADMINISTRADOR', permissions: 'Permisos',
       noPermissions: 'Este rol no tiene permisos.', empty: 'Aún no hay roles.', protected: 'Rol protegido',
     },
     audit: {

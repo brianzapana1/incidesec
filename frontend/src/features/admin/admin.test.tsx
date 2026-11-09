@@ -63,6 +63,46 @@ describe('permisos de las pantallas de administracion', () => {
   })
 })
 
+describe('barra lateral', () => {
+  it('se contrae a iconos, conserva los enlaces accesibles, persiste y se expande', async () => {
+    localStorage.removeItem('incidesec.sidebar')
+    const { usuario } = await entrar(['USUARIOS_LEER'], rutasAdmin, '/')
+    const nav = () => screen.getAllByRole('navigation', { name: 'Navegación principal' })[0]
+    expect(within(nav()).getByText('Operación')).toBeInTheDocument()
+    await usuario.click(screen.getByRole('button', { name: 'Contraer barra lateral' }))
+    expect(localStorage.getItem('incidesec.sidebar')).toBe('collapsed')
+    expect(within(nav()).queryByText('Operación')).not.toBeInTheDocument() // titulos de seccion ocultos
+    expect(within(nav()).getByRole('link', { name: 'Usuarios' })).toHaveAttribute('title', 'Usuarios') // nombre accesible + tooltip
+    const boton = screen.getByRole('button', { name: 'Expandir barra lateral' })
+    expect(boton).toHaveAttribute('aria-expanded', 'false')
+    await usuario.click(boton)
+    expect(localStorage.getItem('incidesec.sidebar')).toBe('expanded')
+    expect(within(nav()).getByText('Operación')).toBeInTheDocument()
+    localStorage.removeItem('incidesec.sidebar')
+  })
+
+  it('el menu movil es un dialogo modal y se cierra con Escape', async () => {
+    const { usuario } = await entrar(['USUARIOS_LEER'], rutasAdmin, '/')
+    await usuario.click(screen.getByRole('button', { name: 'Abrir menú' }))
+    expect(screen.getByRole('dialog', { name: 'Navegación principal' })).toHaveAttribute('aria-modal', 'true')
+    expect(screen.getByRole('button', { name: 'Cerrar menú' })).toHaveFocus()
+    await usuario.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
+
+describe('etiquetas de permisos', () => {
+  it('cada permiso conocido tiene etiqueta y descripcion en ES y EN', async () => {
+    const [{ default: es }, { default: en }] = await Promise.all([import('@/i18n/locales/es'), import('@/i18n/locales/en')])
+    for (const mapa of [es.admin.perm, en.admin.perm]) {
+      expect(Object.keys(mapa)).toHaveLength(15)
+      for (const p of Object.values(mapa)) expect(p.label && p.desc).toBeTruthy()
+    }
+    expect(en.admin.perm.INCIDENTES_CAMBIAR_ESTADO.label).toBe('Change status')
+    expect(es.admin.perm.RIESGOS_EVALUAR.label).toBe('Evaluar')
+  })
+})
+
 describe('usuarios', () => {
   it('lista los usuarios reales del servidor con su estado en texto y filtra por busqueda y estado', async () => {
     const { usuario, api } = await entrar(['USUARIOS_LEER'], rutasAdmin, '/usuarios')
@@ -184,7 +224,8 @@ describe('roles y permisos', () => {
   it('muestra roles con sus permisos y el rol ADMIN como protegido (sin boton editar)', async () => {
     await entrar(['ROLES_LEER'], rutasAdmin, '/roles')
     const analista = (await screen.findByRole('heading', { name: 'Analista' })).closest('section')!
-    expect(within(analista).getByText('INCIDENTES_LEER')).toBeInTheDocument()
+    expect(within(analista).getByText('Incidentes: Leer')).toBeInTheDocument() // etiqueta amigable, no el codigo tecnico
+    expect(within(analista).queryByText('INCIDENTES_LEER')).not.toBeInTheDocument()
     expect(screen.getByText('Rol protegido')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Editar|Nuevo rol/ })).not.toBeInTheDocument() // sin ROLES_GESTIONAR
   })
@@ -196,6 +237,7 @@ describe('roles y permisos', () => {
       'PUT /api/admin/roles/r-2/permisos': ({ init }) => { cuerpo = JSON.parse(init.body as string); return respuesta(200, { ...roles[1], permisos: cuerpo.permisos }) },
     }, '/roles')
     await usuario.click(await screen.findByRole('button', { name: 'Editar: Analista' }))
+    expect(screen.getAllByText('Leer').length).toBeGreaterThan(0) // titulo amigable; el codigo queda como texto secundario
     expect(screen.getByLabelText(/INCIDENTES_CREAR/)).toBeDisabled() // el actor no tiene INCIDENTES_CREAR
     expect(screen.getByLabelText(/USUARIOS_LEER/)).toBeEnabled()
     await usuario.click(screen.getByLabelText(/USUARIOS_LEER/))
@@ -206,6 +248,10 @@ describe('roles y permisos', () => {
   it('valida el codigo del rol y traduce ROL_DUPLICADO', async () => {
     const { usuario } = await entrar(ADMIN_PERMISOS, { ...rutasAdmin, 'POST /api/admin/roles': () => respuesta(409, { codigo: 'ROL_DUPLICADO', mensaje: 'x' }) }, '/roles')
     await usuario.click(await screen.findByRole('button', { name: 'Nuevo rol' }))
+    expect(screen.getByLabelText('Código')).toHaveAttribute('placeholder', 'ADMIN')
+    expect(screen.getByLabelText('Nombre del rol')).toHaveAttribute('placeholder', 'ADMINISTRADOR')
+    expect(screen.getByText(/en mayúsculas y sin espacios/)).toBeInTheDocument()
+    expect(screen.getByText('Nombre visible del rol para los usuarios.')).toBeInTheDocument()
     await usuario.type(screen.getByLabelText('Código'), '1mal')
     await usuario.type(screen.getByLabelText('Nombre del rol'), 'Prueba')
     await usuario.click(screen.getByRole('button', { name: 'Crear rol' }))

@@ -9,6 +9,7 @@ import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { Field } from '@/shared/ui/Field'
 import { PermisosPicker } from '../components/PermisosPicker'
+import { etiquetaConModulo } from '../permisosEtiquetas'
 import { useCrearRol, usePermisos, usePermisosDelRol, useRenombrarRol, useRoles } from '../hooks/useAdmin'
 import { rolSchema, nombreRolSchema, type RolForm } from '../schemas/adminSchemas'
 import type { Permiso, Rol } from '../types'
@@ -78,7 +79,7 @@ function TarjetaRol({ rol, catalogo, gestiona }: { rol: Rol; catalogo: Permiso[]
         <p className="mt-3 text-sm text-fg-muted">{t('admin.roles.noPermissions')}</p>
       ) : (
         <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={t('admin.roles.permissions')}>
-          {rol.permisos.map((p) => <li key={p} className="rounded-md border border-line bg-surface-2 px-2 py-0.5 font-mono text-xs">{p}</li>)}
+          {rol.permisos.map((p) => <li key={p} title={p} className="rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs">{etiquetaConModulo(t, p)}</li>)}
         </ul>
       )}
     </section>
@@ -107,7 +108,7 @@ function EditarRol({ rol, catalogo, alTerminar, otorgables }: { rol: Rol; catalo
   return (
     <form onSubmit={guardar} noValidate className="mt-4 space-y-4">
       {fallo !== null && <Alert tipo="error">{mensajeDeError(fallo, t).texto}</Alert>}
-      <Field etiqueta={t('admin.roles.name')} error={errors.nombre?.message ? t(errors.nombre.message) : undefined} {...register('nombre')} />
+      <Field etiqueta={t('admin.roles.name')} ayuda={t('admin.roles.nameHelp')} placeholder={t('admin.roles.namePlaceholder')} autoComplete="off" error={errors.nombre?.message ? t(errors.nombre.message) : undefined} {...register('nombre')} />
       <PermisosPicker catalogo={catalogo} seleccion={sel} alCambiar={setSel} otorgables={otorgables} />
       <div className="flex gap-2">
         <Button type="submit" cargando={renombrar.isPending || permisos.isPending}>{t('common.save')}</Button>
@@ -139,8 +140,8 @@ function NuevoRol({ catalogo, alTerminar }: { catalogo: Permiso[]; alTerminar: (
       <h2 id="nr-titulo" className="font-semibold">{t('admin.roles.new')}</h2>
       {fallo !== null && <Alert tipo="error">{mensajeDeError(fallo, t).texto}</Alert>}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field etiqueta={t('admin.roles.code')} ayuda={t('admin.roles.codeHelp')} error={msg(errors.codigo)} {...register('codigo')} />
-        <Field etiqueta={t('admin.roles.name')} error={msg(errors.nombre)} {...register('nombre')} />
+        <Field etiqueta={t('admin.roles.code')} ayuda={t('admin.roles.codeHelp')} placeholder={t('admin.roles.codePlaceholder')} autoCapitalize="characters" autoComplete="off" spellCheck={false} error={msg(errors.codigo)} {...register('codigo')} />
+        <Field etiqueta={t('admin.roles.name')} ayuda={t('admin.roles.nameHelp')} placeholder={t('admin.roles.namePlaceholder')} autoComplete="off" error={msg(errors.nombre)} {...register('nombre')} />
       </div>
       <PermisosPicker catalogo={catalogo} seleccion={sel} alCambiar={setSel} otorgables={(c) => tienePermiso(c)} />
       <div className="flex gap-2">

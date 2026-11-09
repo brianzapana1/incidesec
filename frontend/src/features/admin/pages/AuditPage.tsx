@@ -53,9 +53,9 @@ export default function AuditPage() {
 
       <form onSubmit={aplicar} className="flex flex-wrap items-end gap-3" aria-label={t('admin.audit.filters')}>
         <div className="space-y-1"><label htmlFor="a-accion" className="block text-sm font-medium">{t('admin.audit.action')}</label>
-          <input id="a-accion" value={borrador.accion} onChange={(e) => setBorrador({ ...borrador, accion: e.target.value.toUpperCase() })} placeholder="LOGIN_EXITOSO" className={`${campo} w-48 font-mono`} /></div>
+          <input id="a-accion" value={borrador.accion} onChange={(e) => setBorrador({ ...borrador, accion: e.target.value.toUpperCase() })} placeholder="LOGIN_EXITOSO" className={`${campo} w-full font-mono sm:w-48`} /></div>
         <div className="space-y-1"><label htmlFor="a-entidad" className="block text-sm font-medium">{t('admin.audit.entity')}</label>
-          <input id="a-entidad" value={borrador.entidad} onChange={(e) => setBorrador({ ...borrador, entidad: e.target.value.toLowerCase() })} placeholder="usuarios" className={`${campo} w-40 font-mono`} /></div>
+          <input id="a-entidad" value={borrador.entidad} onChange={(e) => setBorrador({ ...borrador, entidad: e.target.value.toLowerCase() })} placeholder="usuarios" className={`${campo} w-full font-mono sm:w-40`} /></div>
         <div className="space-y-1"><label htmlFor="a-desde" className="block text-sm font-medium">{t('admin.audit.from')}</label>
           <input id="a-desde" type="datetime-local" value={borrador.desde} onChange={(e) => setBorrador({ ...borrador, desde: e.target.value })} className={campo} /></div>
         <div className="space-y-1"><label htmlFor="a-hasta" className="block text-sm font-medium">{t('admin.audit.to')}</label>
