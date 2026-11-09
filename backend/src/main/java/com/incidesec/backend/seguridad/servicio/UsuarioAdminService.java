@@ -47,9 +47,12 @@ public class UsuarioAdminService {
     private final OrganizacionRepository organizaciones;
     private final PasswordEncoder encoder;
     private final AuditoriaService auditoria;
+    private final PoliticaAutenticacionService politicas;
 
     public UsuarioAdminService(UsuarioRepository usuarios, RolRepository roles, SesionRepository sesiones,
-            OrganizacionRepository organizaciones, PasswordEncoder encoder, AuditoriaService auditoria) {
+            OrganizacionRepository organizaciones, PasswordEncoder encoder, AuditoriaService auditoria,
+            PoliticaAutenticacionService politicas) {
+        this.politicas = politicas;
         this.usuarios = usuarios;
         this.roles = roles;
         this.sesiones = sesiones;
@@ -74,13 +77,18 @@ public class UsuarioAdminService {
         } catch (IllegalArgumentException e) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "PASSWORD_NO_VALIDA", e.getMessage());
         }
+        // Ademas de los minimos fijos, la politica de la organizacion (longitud y clases). Sin politica no cambia nada.
+        if (!PoliticaPassword.motivos(req.password(), correo, politicas.efectiva(actor.organizacionId())).isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "PASSWORD_NO_VALIDA", "La contrasena no cumple la politica de la organizacion.");
+        }
         if (usuarios.buscarPorCorreo(actor.organizacionId(), correo).isPresent()) {
             throw new ApiException(HttpStatus.CONFLICT, "CORREO_DUPLICADO", "Ya existe un usuario con ese correo.");
         }
         List<Rol> rolesPedidos = rolesDeLaOrganizacion(actor.organizacionId(), req.rolIds());
         exigirPuedeAsignar(actor, null, rolesPedidos);
-        Usuario nuevo = usuarios.saveAndFlush(new Usuario(actor.organizacionId(), correo, req.nombre().trim(),
-                encoder.encode(req.password())));
+        Usuario aAlta = new Usuario(actor.organizacionId(), correo, req.nombre().trim(), encoder.encode(req.password()));
+        aAlta.setPasswordCambiadaAt(Instant.now());
+        Usuario nuevo = usuarios.saveAndFlush(aAlta);
         rolesPedidos.forEach(r -> usuarios.asignarRol(actor.organizacionId(), nuevo.getId(), r.getId()));
         auditoria.registrarCambio(actor.organizacionId(), actor.usuarioId(), "USUARIO_CREADO", "usuario", nuevo.getId(), "alta",
                 rolesPedidos.stream().map(Rol::getCodigo).toList(), List.of());

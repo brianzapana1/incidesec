@@ -40,12 +40,14 @@ public class AuthService {
     private final LimitadorLogin limitador;
     private final Optional<MfaService> mfa;
     private final SeguridadProperties.Login limites;
+    private final PoliticaAutenticacionService politicas;
     /** Hash valido de una clave aleatoria: iguala el tiempo de respuesta cuando el usuario no existe. */
     private final String hashFicticio;
 
     public AuthService(OrganizacionRepository organizaciones, UsuarioRepository usuarios, SesionService sesiones,
             PasswordEncoder encoder, EmisorSesion emisor, AuditoriaService auditoria, LimitadorLogin limitador,
-            Optional<MfaService> mfa, SeguridadProperties props) {
+            Optional<MfaService> mfa, SeguridadProperties props, PoliticaAutenticacionService politicas) {
+        this.politicas = politicas;
         this.organizaciones = organizaciones;
         this.usuarios = usuarios;
         this.sesiones = sesiones;
@@ -146,7 +148,10 @@ public class AuthService {
     @Transactional(readOnly = true)
     public PerfilResponse perfil(UsuarioAutenticado p, List<String> permisos) {
         String nombreOrg = organizaciones.findByIdAndDeletedAtIsNull(p.organizacionId()).map(Organizacion::getNombre).orElse("");
+        var estado = usuarios.findByIdAndOrganizacionIdAndDeletedAtIsNull(p.usuarioId(), p.organizacionId())
+                .map(u -> politicas.estadoPassword(u, Instant.now()))
+                .orElse(new PoliticaAutenticacionService.EstadoPassword(false, null));
         return new PerfilResponse(p.usuarioId(), p.organizacionId(), nombreOrg, p.correo(), p.nombre(),
-                usuarios.rolesDe(p.organizacionId(), p.usuarioId()), permisos);
+                usuarios.rolesDe(p.organizacionId(), p.usuarioId()), permisos, estado.cambioRequerido(), estado.venceEn());
     }
 }

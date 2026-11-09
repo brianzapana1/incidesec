@@ -111,7 +111,9 @@ public class BootstrapService {
         boolean adminCreado = false;
         if (usuario == null) {
             String nombre = hay(p.adminNombre()) ? p.adminNombre().trim() : "Administrador";
-            usuario = usuarios.saveAndFlush(new Usuario(orgId, correo, nombre, encoder.encode(p.adminPassword())));
+            Usuario nuevoAdmin = new Usuario(orgId, correo, nombre, encoder.encode(p.adminPassword()));
+            nuevoAdmin.setPasswordCambiadaAt(java.time.Instant.now());
+            usuario = usuarios.saveAndFlush(nuevoAdmin);
             adminCreado = true;
             auditoria.registrarAtomico(orgId, null, "BOOTSTRAP", "usuario", usuario.getId(), "ADMIN_CREADO");
         }

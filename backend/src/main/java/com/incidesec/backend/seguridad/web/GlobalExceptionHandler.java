@@ -27,7 +27,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<ApiError> negocio(ApiException e) {
         var r = ResponseEntity.status(e.getEstado());
         if (e.getReintentarEnSegundos() != null) r = r.header(HttpHeaders.RETRY_AFTER, e.getReintentarEnSegundos().toString());
-        return r.body(ApiError.de(e.getCodigo(), e.getMessage()));
+        return r.body(ApiError.de(e.getCodigo(), e.getMessage(), e.getMotivos()));
     }
 
     /** Archivo mayor que el limite multipart del contenedor: 413 con codigo estable (el tope funcional lo valida cada controlador). */

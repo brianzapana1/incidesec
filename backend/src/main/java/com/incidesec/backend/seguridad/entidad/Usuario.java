@@ -35,6 +35,13 @@ public class Usuario {
     @Column(nullable = false)
     private boolean activo = true;
 
+    /** NULL = fecha desconocida (cuenta anterior a la migracion V36): no se inventa una fecha historica. */
+    @Column(name = "password_cambiada_at")
+    private Instant passwordCambiadaAt;
+
+    @Column(name = "cambio_password_obligatorio", nullable = false)
+    private boolean cambioPasswordObligatorio;
+
     @Version
     private Integer version;
 
@@ -59,6 +66,11 @@ public class Usuario {
     public String getCorreo() { return correo; }
     public String getNombre() { return nombre; }
     public String getPasswordHash() { return passwordHash; }
+    public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
+    public Instant getPasswordCambiadaAt() { return passwordCambiadaAt; }
+    public void setPasswordCambiadaAt(Instant v) { this.passwordCambiadaAt = v; }
+    public boolean isCambioPasswordObligatorio() { return cambioPasswordObligatorio; }
+    public void setCambioPasswordObligatorio(boolean v) { this.cambioPasswordObligatorio = v; }
     public boolean isActivo() { return activo; }
     public void setActivo(boolean activo) { this.activo = activo; }
     public Integer getVersion() { return version; }

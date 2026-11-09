@@ -5,11 +5,14 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.incidesec.backend.seguridad.entidad.Usuario;
+
+import jakarta.persistence.LockModeType;
 
 public interface UsuarioRepository extends JpaRepository<Usuario, UUID> {
 
@@ -54,6 +57,17 @@ public interface UsuarioRepository extends JpaRepository<Usuario, UUID> {
                AND lower(r.codigo) = 'admin' AND u.id <> :excluir
             """, nativeQuery = true)
     long contarAdminsActivos(@Param("org") UUID organizacionId, @Param("excluir") UUID excluirUsuarioId);
+
+    /** Serializa los cambios de contrasena de un mismo usuario (patron de OrganizacionRepository.bloquear). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from Usuario u where u.id = :id and u.organizacionId = :org and u.deletedAt is null")
+    Optional<Usuario> bloquear(@Param("id") UUID id, @Param("org") UUID organizacionId);
+
+    @Query("select count(u) from Usuario u where u.organizacionId = :org and u.activo = true and u.deletedAt is null")
+    long contarActivos(@Param("org") UUID organizacionId);
+
+    @Query("select count(u) from Usuario u where u.organizacionId = :org and u.activo = true and u.deletedAt is null and u.passwordCambiadaAt is null")
+    long contarActivosSinFechaDeCambio(@Param("org") UUID organizacionId);
 
     @Modifying
     @Query(value = "DELETE FROM usuario_roles WHERE organizacion_id = :org AND usuario_id = :usuario", nativeQuery = true)

@@ -58,6 +58,7 @@ class AuthServiceTest {
     @Mock EmisorSesion emisor;
     @Mock AuditoriaService auditoria;
     @Mock LimitadorLogin limitador;
+    @Mock PoliticaAutenticacionService politicas;
     @Mock MfaService mfa;
 
     AuthService servicio;
@@ -82,7 +83,7 @@ class AuthServiceTest {
     }
 
     private AuthService crear(Optional<MfaService> m) {
-        return new AuthService(organizaciones, usuarios, sesiones, encoder, emisor, auditoria, limitador, m, PropsTest.props());
+        return new AuthService(organizaciones, usuarios, sesiones, encoder, emisor, auditoria, limitador, m, PropsTest.props(), politicas);
     }
 
     private LoginRequest req(String correo, String clave) {

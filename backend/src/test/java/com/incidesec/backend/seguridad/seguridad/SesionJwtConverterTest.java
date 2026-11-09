@@ -3,6 +3,7 @@ package com.incidesec.backend.seguridad.seguridad;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -24,6 +25,8 @@ import com.incidesec.backend.seguridad.entidad.Usuario;
 import com.incidesec.backend.seguridad.repositorio.OrganizacionRepository;
 import com.incidesec.backend.seguridad.repositorio.SesionRepository;
 import com.incidesec.backend.seguridad.repositorio.UsuarioRepository;
+import com.incidesec.backend.seguridad.servicio.PoliticaAutenticacionService;
+import com.incidesec.backend.seguridad.servicio.PoliticaAutenticacionService.EstadoPassword;
 import com.incidesec.backend.seguridad.servicio.SesionService;
 import com.incidesec.backend.seguridad.servicio.TokenService;
 
@@ -35,7 +38,8 @@ class SesionJwtConverterTest {
     UsuarioRepository usuarios = mock(UsuarioRepository.class);
     OrganizacionRepository organizaciones = mock(OrganizacionRepository.class);
     SesionService sesionService = mock(SesionService.class);
-    SesionJwtConverter conv = new SesionJwtConverter(sesiones, usuarios, organizaciones, sesionService);
+    PoliticaAutenticacionService politicas = mock(PoliticaAutenticacionService.class);
+    SesionJwtConverter conv = new SesionJwtConverter(sesiones, usuarios, organizaciones, sesionService, politicas);
 
     UUID orgId = UUID.randomUUID(), usuarioId = UUID.randomUUID(), sesionId = UUID.randomUUID();
     Usuario usuario;
@@ -51,6 +55,7 @@ class SesionJwtConverterTest {
         when(usuarios.findByIdAndOrganizacionIdAndDeletedAtIsNull(usuarioId, orgId)).thenReturn(Optional.of(usuario));
         when(organizaciones.findByIdAndDeletedAtIsNull(orgId)).thenReturn(Optional.of(org));
         when(usuarios.permisosDe(orgId, usuarioId)).thenReturn(List.of("USUARIOS_LEER"));
+        when(politicas.estadoPassword(any(), any())).thenReturn(new EstadoPassword(false, null));
     }
 
     private void activa(Instant expira, Instant revocada) {

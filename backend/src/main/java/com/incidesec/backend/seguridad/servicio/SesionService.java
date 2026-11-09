@@ -56,6 +56,11 @@ public class SesionService {
         return sesiones.revocarTodasDe(usuarioId, organizacionId, ahora);
     }
 
+    @Transactional
+    public int revocarOtras(UUID usuarioId, UUID organizacionId, UUID sesionActual, Instant ahora) {
+        return sesiones.revocarOtrasDe(usuarioId, organizacionId, sesionActual, ahora);
+    }
+
     /**
      * Elimina SOLO sesiones ya vencidas o revocadas hace mas que la retencion. La auditoria
      * (eventos_auditoria) no se toca: conserva la trazabilidad de cada sesion.

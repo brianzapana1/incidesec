@@ -176,7 +176,9 @@ class AuthIT extends IntegracionBase {
                 .andExpect(jsonPath("$.permisos[1]").value("USUARIOS_LEER"))
                 .andReturn().getResponse().getContentAsString();
         assertFalse(cuerpo.contains(token));
-        assertFalse(cuerpo.toLowerCase().contains("password"));
+        // Los campos cambioPasswordRequerido y passwordVenceEn son estado, no secretos: se prohiben claves y hashes, no esas palabras.
+        assertFalse(cuerpo.toLowerCase().contains("\"password\"") || cuerpo.toLowerCase().contains("passwordhash") || cuerpo.toLowerCase().contains("password_hash"));
+        assertTrue(cuerpo.contains("\"cambioPasswordRequerido\":false") && cuerpo.contains("\"passwordVenceEn\":null"));
         assertFalse(cuerpo.contains("$2"));
     }
 

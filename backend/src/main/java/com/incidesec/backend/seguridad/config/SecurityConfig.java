@@ -28,6 +28,9 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import org.springframework.security.authorization.AuthorizationDecision;
+
+import com.incidesec.backend.seguridad.seguridad.SesionAuthentication;
 import com.incidesec.backend.seguridad.seguridad.SesionJwtConverter;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -48,7 +51,11 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/mfa/verificar", "/api/auth/mfa/reenviar").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .anyRequest().authenticated())
+                        // /me, /logout y /password no exigen PERM_; el resto rechaza la sesion con la clave pendiente (403).
+                        .requestMatchers("/api/auth/me", "/api/auth/logout", "/api/auth/password").authenticated()
+                        .anyRequest().access((auth, ctx) -> new AuthorizationDecision(auth.get() instanceof SesionAuthentication s
+                                && s.isAuthenticated() && s.getAuthorities().stream()
+                                        .noneMatch(x -> SesionJwtConverter.CAMBIO_PASSWORD_PENDIENTE.equals(x.getAuthority())))))
                 .exceptionHandling(e -> e.authenticationEntryPoint(noAutenticado).accessDeniedHandler(denegado))
                 .oauth2ResourceServer(o -> o
                         .bearerTokenResolver(resolvedorSinRutasPublicas())

@@ -32,6 +32,10 @@ public final class Permisos {
     public static final String EVIDENCIAS_LEER = "EVIDENCIAS_LEER";
     public static final String EVIDENCIAS_GESTIONAR = "EVIDENCIAS_GESTIONAR";
 
+    // Seguridad de autenticacion (politica de contrasenas). NO se concede a ningun rol existente.
+    public static final String SEGURIDAD_LEER = "SEGURIDAD_LEER";
+    public static final String SEGURIDAD_CONFIGURAR = "SEGURIDAD_CONFIGURAR";
+
     public static final Map<String, String> CATALOGO = Map.ofEntries(
             Map.entry(USUARIOS_LEER, "Listar usuarios de la organizacion"),
             Map.entry(USUARIOS_CREAR, "Crear usuarios"),
@@ -50,7 +54,9 @@ public final class Permisos {
             Map.entry(RIESGOS_EVALUAR, "Registrar evaluaciones de riesgo de incidentes"),
             Map.entry(EVIDENCIAS_LEER, "Consultar y descargar evidencias de los incidentes"),
             Map.entry(EVIDENCIAS_GESTIONAR, "Registrar evidencias y cambiar su estado de conservacion"),
-            Map.entry(ORGANIZACION_CONFIGURAR, "Modificar nombre visible, colores, preferencias y logotipo de la organizacion"));
+            Map.entry(ORGANIZACION_CONFIGURAR, "Modificar nombre visible, colores, preferencias y logotipo de la organizacion"),
+            Map.entry(SEGURIDAD_LEER, "Consultar la politica de autenticacion de la organizacion"),
+            Map.entry(SEGURIDAD_CONFIGURAR, "Modificar la politica de autenticacion de la organizacion"));
 
     private Permisos() {
     }

@@ -54,8 +54,54 @@ public final class Dtos {
         }
     }
 
+    /** Con la contrasena vencida o el cambio obligatorio: cambioPasswordRequerido=true y permisos=[]. passwordVenceEn es null si no rota. */
     public record PerfilResponse(UUID usuarioId, UUID organizacionId, String organizacion, String correo,
-            String nombre, List<String> roles, List<String> permisos) {
+            String nombre, List<String> roles, List<String> permisos, boolean cambioPasswordRequerido,
+            java.time.Instant passwordVenceEn) {
+    }
+
+    public record CambioPasswordRequest(
+            @NotBlank @Size(max = 128) @Pattern(regexp = SIN_NUL) String passwordActual,
+            @NotBlank @Size(max = 128) @Pattern(regexp = SIN_NUL) String passwordNueva) {
+
+        @Override
+        public String toString() {
+            return "CambioPasswordRequest[passwordActual=***, passwordNueva=***]";
+        }
+    }
+
+    /** Reemplazo completo de la politica de la organizacion del actor (nunca recibe organizacionId). */
+    public record ActualizarPoliticaRequest(
+            @NotNull Boolean rotacionHabilitada,
+            @NotNull @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(3650) Integer rotacionIntervaloValor,
+            @NotNull @Pattern(regexp = "DIAS|MESES|ANIOS") String rotacionIntervaloUnidad,
+            @NotNull @jakarta.validation.constraints.Min(12) @jakarta.validation.constraints.Max(128) Integer longitudMinima,
+            @NotNull Boolean exigirMayusculas,
+            @NotNull Boolean exigirMinusculas,
+            @NotNull Boolean exigirNumeros,
+            @NotNull Boolean exigirSimbolos,
+            @NotNull Boolean bloquearReutilizacion,
+            @NotNull @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(10) Integer historialCantidad,
+            @NotNull Boolean mfaObligatorio,
+            @NotNull Boolean totpPermitido,
+            @NotNull Boolean correoOtpPermitido,
+            @NotBlank @Size(max = 128) @Pattern(regexp = SIN_NUL) String passwordActual) {
+
+        @Override
+        public String toString() {
+            return "ActualizarPoliticaRequest[passwordActual=***]";
+        }
+    }
+
+    public record MetodosMfaDisponibles(boolean totp, boolean correo) {
+    }
+
+    public record PoliticaAutenticacionResponse(boolean rotacionHabilitada, int rotacionIntervaloValor, String rotacionIntervaloUnidad,
+            java.time.Instant rotacionActivadaAt, int longitudMinima, boolean exigirMayusculas, boolean exigirMinusculas,
+            boolean exigirNumeros, boolean exigirSimbolos, boolean bloquearReutilizacion, int historialCantidad,
+            boolean mfaObligatorio, boolean totpPermitido, boolean correoOtpPermitido, boolean personalizada,
+            MetodosMfaDisponibles metodosDisponibles, long usuariosActivos, long usuariosSinFechaDeCambio,
+            java.time.Instant actualizadaAt) {
     }
 
     public record UsuarioResponse(UUID id, String correo, String nombre, boolean activo, List<String> roles) {

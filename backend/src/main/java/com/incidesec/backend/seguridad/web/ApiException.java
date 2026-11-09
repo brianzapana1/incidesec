@@ -20,6 +20,15 @@ public class ApiException extends RuntimeException {
         this.reintentarEnSegundos = reintentarEnSegundos;
     }
 
+    private java.util.List<String> motivos;
+
+    public ApiException conMotivos(java.util.List<String> motivos) {
+        this.motivos = motivos;
+        return this;
+    }
+
+    public java.util.List<String> getMotivos() { return motivos; }
+
     public HttpStatus getEstado() { return estado; }
     public String getCodigo() { return codigo; }
     public Long getReintentarEnSegundos() { return reintentarEnSegundos; }

@@ -19,6 +19,7 @@ import com.incidesec.backend.seguridad.entidad.Usuario;
 import com.incidesec.backend.seguridad.repositorio.OrganizacionRepository;
 import com.incidesec.backend.seguridad.repositorio.SesionRepository;
 import com.incidesec.backend.seguridad.repositorio.UsuarioRepository;
+import com.incidesec.backend.seguridad.servicio.PoliticaAutenticacionService;
 import com.incidesec.backend.seguridad.servicio.SesionService;
 import com.incidesec.backend.seguridad.servicio.TokenService;
 
@@ -33,9 +34,14 @@ public class SesionJwtConverter implements Converter<Jwt, AbstractAuthentication
     private final UsuarioRepository usuarios;
     private final OrganizacionRepository organizaciones;
     private final SesionService sesionService;
+    private final PoliticaAutenticacionService politicas;
+
+    /** Autoridad unica de una sesion cuya contrasena esta vencida o debe cambiarse. */
+    public static final String CAMBIO_PASSWORD_PENDIENTE = "CAMBIO_PASSWORD_PENDIENTE";
 
     public SesionJwtConverter(SesionRepository sesiones, UsuarioRepository usuarios, OrganizacionRepository organizaciones,
-            SesionService sesionService) {
+            SesionService sesionService, PoliticaAutenticacionService politicas) {
+        this.politicas = politicas;
         this.sesiones = sesiones;
         this.usuarios = usuarios;
         this.organizaciones = organizaciones;
@@ -67,8 +73,11 @@ public class SesionJwtConverter implements Converter<Jwt, AbstractAuthentication
                 .orElseThrow(SesionJwtConverter::invalido);
         // Sesion valida y usada: desliza la ventana de inactividad (sin superar el exp absoluto del JWT).
         sesionService.renovarSiHaceFalta(sesion, orgId, jwt.getExpiresAt(), Instant.now());
-        List<SimpleGrantedAuthority> autoridades = usuarios.permisosDe(orgId, usuarioId).stream()
-                .map(p -> new SimpleGrantedAuthority("PERM_" + p)).toList();
+        // Se calcula en CADA peticion: un token antiguo no elude el vencimiento ni el cambio obligatorio. Con la clave
+        // pendiente solo existe la autoridad restringida (sin PERM_*): todo @PreAuthorize responde 403.
+        List<SimpleGrantedAuthority> autoridades = politicas.estadoPassword(usuario, Instant.now()).cambioRequerido()
+                ? List.of(new SimpleGrantedAuthority(CAMBIO_PASSWORD_PENDIENTE))
+                : usuarios.permisosDe(orgId, usuarioId).stream().map(p -> new SimpleGrantedAuthority("PERM_" + p)).toList();
         return new SesionAuthentication(
                 new UsuarioAutenticado(usuarioId, orgId, sesionId, usuario.getCorreo(), usuario.getNombre()), autoridades);
     }

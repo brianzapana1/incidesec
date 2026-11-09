@@ -1,6 +1,8 @@
 package com.incidesec.backend.seguridad.servicio;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -34,5 +36,41 @@ class PoliticaPasswordTest {
         } catch (IllegalArgumentException e) {
             assertFalse(e.getMessage().contains("corta"));
         }
+    }
+
+    private static com.incidesec.backend.seguridad.entidad.PoliticaAutenticacion estricta() {
+        var p = com.incidesec.backend.seguridad.entidad.PoliticaAutenticacion.porDefecto(java.util.UUID.randomUUID());
+        p.setLongitudMinima(16);
+        p.setExigirMayusculas(true);
+        p.setExigirMinusculas(true);
+        p.setExigirNumeros(true);
+        p.setExigirSimbolos(true);
+        return p;
+    }
+
+    @Test
+    void motivosDevuelveCodigosPorCadaIncumplimientoSinEcoDeLaClave() {
+        var m = PoliticaPassword.motivos("abcdefghijklmnop", null, estricta());
+        assertEquals(java.util.List.of("MAYUSCULA", "NUMERO", "SIMBOLO"), m);
+        var corta = PoliticaPassword.motivos("abc", null, estricta());
+        assertTrue(corta.contains("LONGITUD"));
+        assertFalse(corta.toString().contains("abc"));
+        assertEquals(java.util.List.of(), PoliticaPassword.motivos("Abcdefghijk-1234", null, estricta()));
+    }
+
+    @Test
+    void losMinimosFijosNoSeRelajanConUnaPoliticaPermisiva() {
+        var permisiva = com.incidesec.backend.seguridad.entidad.PoliticaAutenticacion.porDefecto(java.util.UUID.randomUUID());
+        permisiva.setLongitudMinima(12);
+        assertTrue(PoliticaPassword.motivos("Corta-1", null, permisiva).contains("LONGITUD"));
+        assertTrue(PoliticaPassword.motivos("aaaaaaaaaaaaaaaa", null, permisiva).contains("PREDECIBLE"));
+        assertTrue(PoliticaPassword.motivos("xx-ana@mail.example-xx", "ana@mail.example", permisiva).contains("PREDECIBLE"));
+    }
+
+    @Test
+    void masDe72BytesUtf8SeRechazaAunqueTengaMenosDe72Caracteres() {
+        String multibyte = "ñ".repeat(40); // 40 caracteres, 80 bytes
+        assertTrue(PoliticaPassword.motivos(multibyte + "Aa1-", null, estricta()).contains("BYTES"));
+        assertFalse(PoliticaPassword.motivos("Abcdefghijk-1234", null, estricta()).contains("BYTES"));
     }
 }

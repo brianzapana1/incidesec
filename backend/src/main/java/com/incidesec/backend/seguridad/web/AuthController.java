@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.incidesec.backend.seguridad.seguridad.UsuarioAutenticado;
 import com.incidesec.backend.seguridad.servicio.AuthService;
+import com.incidesec.backend.seguridad.servicio.CambioPasswordService;
+import com.incidesec.backend.seguridad.web.dto.Dtos.CambioPasswordRequest;
 import com.incidesec.backend.seguridad.web.dto.Dtos.LoginRequest;
 import com.incidesec.backend.seguridad.web.dto.Dtos.LoginResponse;
 import com.incidesec.backend.seguridad.web.dto.Dtos.PerfilResponse;
@@ -26,8 +28,18 @@ public class AuthController {
 
     private final AuthService auth;
 
-    public AuthController(AuthService auth) {
+    private final CambioPasswordService cambioPassword;
+
+    public AuthController(AuthService auth, CambioPasswordService cambioPassword) {
         this.auth = auth;
+        this.cambioPassword = cambioPassword;
+    }
+
+    /** Sin permiso especifico: cualquier usuario autenticado, incluida una sesion con la contrasena vencida. */
+    @PostMapping("/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cambiarPassword(@AuthenticationPrincipal UsuarioAutenticado p, @Valid @RequestBody CambioPasswordRequest req) {
+        cambioPassword.cambiar(p, req);
     }
 
     /** La IP es solo getRemoteAddr(): X-Forwarded-For se ignora hasta que exista un proxy de confianza configurado. */
@@ -38,8 +50,9 @@ public class AuthController {
 
     @GetMapping("/me")
     public PerfilResponse me(@AuthenticationPrincipal UsuarioAutenticado p, Authentication autenticacion) {
+        // Con CAMBIO_PASSWORD_PENDIENTE no hay autoridades PERM_: permisos = [].
         var permisos = autenticacion.getAuthorities().stream().map(GrantedAuthority::getAuthority)
-                .map(a -> a.substring("PERM_".length())).sorted().toList();
+                .filter(a -> a.startsWith("PERM_")).map(a -> a.substring("PERM_".length())).sorted().toList();
         return auth.perfil(p, permisos);
     }
 

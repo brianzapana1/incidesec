@@ -24,6 +24,11 @@ public interface SesionRepository extends JpaRepository<Sesion, UUID> {
     @Query("update Sesion s set s.expiraAt = :nueva where s.id = :id and s.organizacionId = :org and s.revocadaAt is null and s.expiraAt < :nueva")
     int extender(@Param("id") UUID id, @Param("org") UUID organizacionId, @Param("nueva") Instant nueva);
 
+    /** Revoca las sesiones del usuario salvo la indicada (cambio de contrasena: conserva la sesion actual). */
+    @Modifying
+    @Query("update Sesion s set s.revocadaAt = :ahora where s.usuarioId = :usuario and s.organizacionId = :org and s.revocadaAt is null and s.id <> :conservar")
+    int revocarOtrasDe(@Param("usuario") UUID usuarioId, @Param("org") UUID organizacionId, @Param("conservar") UUID sesionId, @Param("ahora") Instant ahora);
+
     /** Solo sesiones muertas hace mas que el corte (vencidas o revocadas). */
     @Modifying
     @Query("delete from Sesion s where s.expiraAt < :corte or (s.revocadaAt is not null and s.revocadaAt < :corte)")

@@ -38,7 +38,8 @@ class UsuarioAdminServiceTest {
     PasswordEncoder encoder = mock(PasswordEncoder.class);
     AuditoriaService auditoria = mock(AuditoriaService.class);
     OrganizacionRepository organizaciones = mock(OrganizacionRepository.class);
-    UsuarioAdminService servicio = new UsuarioAdminService(usuarios, roles, sesiones, organizaciones, encoder, auditoria);
+    PoliticaAutenticacionService politicas = mock(PoliticaAutenticacionService.class);
+    UsuarioAdminService servicio = new UsuarioAdminService(usuarios, roles, sesiones, organizaciones, encoder, auditoria, politicas);
 
     UUID orgId = UUID.randomUUID();
     UsuarioAutenticado actor = new UsuarioAutenticado(UUID.randomUUID(), orgId, UUID.randomUUID(), "admin@x.example", "Admin");
@@ -46,6 +47,7 @@ class UsuarioAdminServiceTest {
 
     @BeforeEach
     void preparar() {
+        when(politicas.efectiva(any())).thenAnswer(i -> com.incidesec.backend.seguridad.entidad.PoliticaAutenticacion.porDefecto(i.getArgument(0)));
         objetivo = new Usuario(orgId, "otro@x.example", "Otro", "h");
         ReflectionTestUtils.setField(objetivo, "id", UUID.randomUUID());
         when(usuarios.findByIdAndOrganizacionIdAndDeletedAtIsNull(objetivo.getId(), orgId)).thenReturn(Optional.of(objetivo));
