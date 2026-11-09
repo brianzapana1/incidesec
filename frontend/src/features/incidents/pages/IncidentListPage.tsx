@@ -1,0 +1,103 @@
+import { Plus } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useAuth } from '@/features/auth/state/authContext'
+import { fechaHora } from '@/shared/lib/format'
+import { mensajeDeError } from '@/shared/lib/errores'
+import { Alert } from '@/shared/ui/Alert'
+import { Button } from '@/shared/ui/Button'
+import { StateBadge } from '../components/StateBadge'
+import { TAMANO_PAGINA, useIncidentList } from '../hooks/useIncidents'
+import { ESTADOS } from '../utils/estados'
+
+export default function IncidentListPage() {
+  const { t } = useTranslation()
+  const { tienePermiso } = useAuth()
+  // El filtro y la pagina viven en la URL: se pueden compartir, y atras/adelante funcionan.
+  const [params, setParams] = useSearchParams()
+  const estado = ESTADOS.includes(params.get('estado') as never) ? (params.get('estado') as string) : ''
+  const pagina = Math.max(0, Math.trunc(Number(params.get('pagina'))) || 0)
+  const { data, isPending, isError, error, refetch, isFetching } = useIncidentList(estado, pagina)
+
+  const cambiar = (nuevo: Record<string, string>) => setParams({ ...(estado ? { estado } : {}), ...nuevo })
+  const paginas = data ? Math.max(1, Math.ceil(data.total / TAMANO_PAGINA)) : 1
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('incidents.title')}</h1>
+          <p className="mt-1 text-fg-muted">{t('incidents.subtitle')}</p>
+        </div>
+        {tienePermiso('INCIDENTES_CREAR') && (
+          <Link to="/incidentes/nuevo" className="inline-flex h-10 items-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg hover:brightness-110">
+            <Plus className="size-4" aria-hidden />
+            {t('incidents.new')}
+          </Link>
+        )}
+      </div>
+
+      <div className="flex items-center gap-3">
+        <label htmlFor="filtro-estado" className="text-sm font-medium">{t('incidents.filterState')}</label>
+        <select
+          id="filtro-estado"
+          value={estado}
+          onChange={(e) => setParams(e.target.value ? { estado: e.target.value } : {})}
+          className="h-10 rounded-lg border border-line-strong bg-surface px-3 text-sm"
+        >
+          <option value="">{t('incidents.allStates')}</option>
+          {ESTADOS.map((e) => <option key={e} value={e}>{t(`incidents.states.${e}`)}</option>)}
+        </select>
+        {data && <span className="text-sm text-fg-muted" aria-live="polite">{t('incidents.results', { count: data.total })}</span>}
+      </div>
+
+      {isError && (
+        <div className="space-y-3">
+          <Alert tipo="error" referencia={mensajeDeError(error, t).referencia}>{t('incidents.loadError')} {mensajeDeError(error, t).texto}</Alert>
+          <Button variante="secondary" onClick={() => void refetch()} cargando={isFetching}>{t('common.retry')}</Button>
+        </div>
+      )}
+      {isPending && <p className="text-fg-muted" role="status">{t('common.loading')}</p>}
+
+      {data && data.total === 0 && (
+        <div className="rounded-xl border border-dashed border-line py-14 text-center">
+          <p className="font-medium">{estado ? t('incidents.emptyFiltered') : t('incidents.emptyTitle')}</p>
+          {!estado && <p className="mt-1 text-fg-muted">{t('incidents.emptyText')}</p>}
+        </div>
+      )}
+
+      {data && data.contenido.length > 0 && (
+        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+          <table className="w-full min-w-[40rem] text-left text-sm">
+            <thead className="border-b border-line text-fg-muted">
+              <tr>
+                <th scope="col" className="px-4 py-3 font-medium">{t('incidents.code')}</th>
+                <th scope="col" className="px-4 py-3 font-medium">{t('incidents.name')}</th>
+                <th scope="col" className="px-4 py-3 font-medium">{t('incidents.state')}</th>
+                <th scope="col" className="px-4 py-3 font-medium">{t('incidents.openedAt')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {data.contenido.map((i) => (
+                <tr key={i.id} className="hover:bg-surface-2">
+                  <td className="px-4 py-3 font-mono text-xs"><Link to={`/incidentes/${i.id}`} className="text-accent hover:underline">{i.codigo}</Link></td>
+                  <td className="max-w-md truncate px-4 py-3">{i.titulo}</td>
+                  <td className="px-4 py-3"><StateBadge estado={i.estado} /></td>
+                  <td className="whitespace-nowrap px-4 py-3 text-fg-muted">{fechaHora(i.abiertoAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {data && data.total > TAMANO_PAGINA && (
+        <nav className="flex items-center justify-between" aria-label={t('incidents.pagination')}>
+          <Button variante="secondary" disabled={pagina === 0} onClick={() => cambiar({ pagina: String(pagina - 1) })}>{t('incidents.prev')}</Button>
+          <span className="text-sm text-fg-muted">{t('incidents.pageOf', { page: pagina + 1, total: paginas })}</span>
+          <Button variante="secondary" disabled={pagina + 1 >= paginas} onClick={() => cambiar({ pagina: String(pagina + 1) })}>{t('incidents.next')}</Button>
+        </nav>
+      )}
+    </div>
+  )
+}

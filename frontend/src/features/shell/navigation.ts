@@ -1,0 +1,33 @@
+import { AlertTriangle, FileSearch, Gauge, Home, ScrollText, Shield, Users, type LucideIcon } from 'lucide-react'
+
+export interface ItemNav {
+  /** clave i18n dentro de nav.* */
+  clave: string
+  ruta: string
+  icono: LucideIcon
+  /** Permiso (codigo del backend, sin PERM_) que hace visible el item. Sin permiso = visible para toda sesion. */
+  permiso?: string
+  seccion: 'operacion' | 'administracion'
+  /** false = la pantalla aun no existe: se enruta a "Modulo en desarrollo" sin datos de ejemplo. */
+  implementado: boolean
+}
+
+// Solo se listan modulos con permiso real en el backend. Evidencias, alertas, reportes, integraciones y asistente IA
+// no tienen API ni permiso todavia: aparecen en el estado de modulos del inicio, no como menu.
+export const NAVEGACION: ItemNav[] = [
+  { clave: 'dashboard', ruta: '/', icono: Home, seccion: 'operacion', implementado: true },
+  { clave: 'incidents', ruta: '/incidentes', icono: AlertTriangle, permiso: 'INCIDENTES_LEER', seccion: 'operacion', implementado: true },
+  { clave: 'risks', ruta: '/riesgos', icono: Gauge, permiso: 'RIESGOS_LEER', seccion: 'operacion', implementado: false },
+  { clave: 'users', ruta: '/usuarios', icono: Users, permiso: 'USUARIOS_LEER', seccion: 'administracion', implementado: false },
+  { clave: 'roles', ruta: '/roles', icono: Shield, permiso: 'ROLES_LEER', seccion: 'administracion', implementado: false },
+  { clave: 'audit', ruta: '/auditoria', icono: ScrollText, permiso: 'AUDITORIA_LEER', seccion: 'administracion', implementado: false },
+]
+
+/** Modulos previstos del producto que aun no tienen API (se muestran como "en desarrollo" en el inicio). */
+export const MODULOS_PENDIENTES: { clave: string; icono: LucideIcon }[] = [
+  { clave: 'evidence', icono: FileSearch },
+  { clave: 'alerts', icono: AlertTriangle },
+  { clave: 'reports', icono: ScrollText },
+  { clave: 'integrations', icono: Shield },
+  { clave: 'assistant', icono: Gauge },
+]

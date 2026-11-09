@@ -1,0 +1,21 @@
+import type { ReactNode } from 'react'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { useAuth } from '@/features/auth/state/authContext'
+import ForbiddenPage from '@/features/shell/pages/ForbiddenPage'
+
+/** Sin sesion -> /login recordando el destino (solo ruta interna). Con sesion -> renderiza las rutas hijas. */
+export function RequireAuth() {
+  const { perfil } = useAuth()
+  const location = useLocation()
+  if (!perfil) return <Navigate to="/login" replace state={{ desde: location.pathname + location.search }} />
+  return <Outlet />
+}
+
+/**
+ * Oculta la pantalla si falta el permiso (muestra 403 sin cambiar la URL). Es solo experiencia de usuario:
+ * cada endpoint sigue protegido por Spring Security.
+ */
+export function RequirePermission({ permiso, children }: { permiso: string; children: ReactNode }) {
+  const { tienePermiso } = useAuth()
+  return tienePermiso(permiso) ? <>{children}</> : <ForbiddenPage />
+}
