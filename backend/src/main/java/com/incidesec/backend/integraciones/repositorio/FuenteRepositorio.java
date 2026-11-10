@@ -55,6 +55,12 @@ public class FuenteRepositorio {
                 .stream().findFirst();
     }
 
+    /** Lectura con FOR SHARE: una desactivacion (FOR UPDATE) concurrente espera al commit de la ingesta en curso. */
+    public Optional<Fila> compartir(UUID org, UUID id) {
+        return jdbc.query(SELECT + " WHERE organizacion_id = ? AND id = ? AND deleted_at IS NULL FOR SHARE", MAPA, org, id)
+                .stream().findFirst();
+    }
+
     /** La fuente nace inactiva; activarla exige validacion completa. */
     public UUID insertar(UUID org, String tipo, String clave, String nombre, String modo, String endpoint, String cfgJson,
             String referenciaSecreto, Integer intervalo) {

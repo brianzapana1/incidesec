@@ -27,8 +27,6 @@ public final class FuenteValidador {
     static final int PROFUNDIDAD_MAXIMA = 5;
     private static final Pattern CLAVE = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,99}");
     private static final Pattern REFERENCIA = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_./:-]{0,249}");
-    private static final Pattern CLAVE_SECRETA = Pattern.compile(
-            "(?is).*(passw|pwd|secret|token|apikey|api_key|api-key|credential|privatekey|private_key|authorization|bearer|contrasena|clave|llave|cookie|sesion).*");
     private static final Pattern URL_CON_CREDENCIALES = Pattern.compile("(?is).*://[^/\\s]*:[^/\\s]*@.*");
     private static final Pattern CONTROL = Pattern.compile(".*\\p{Cntrl}.*", Pattern.DOTALL);
 
@@ -111,7 +109,7 @@ public final class FuenteValidador {
         if (nivel > PROFUNDIDAD_MAXIMA) throw invalido("Configuracion demasiado anidada.");
         if (n.isObject()) {
             for (Map.Entry<String, JsonNode> e : n.properties()) {
-                if (CLAVE_SECRETA.matcher(e.getKey()).matches()) {
+                if (ClavesSecretas.parece(e.getKey())) {
                     throw invalido("La configuracion no puede contener secretos; use referenciaSecreto.");
                 }
                 revisar(e.getValue(), nivel + 1);

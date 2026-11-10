@@ -1,0 +1,63 @@
+package com.incidesec.backend.integraciones.repositorio;
+
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+/** Acceso JDBC a senales y ejecuciones_ingesta. Toda consulta lleva organizacion_id. La deduplicacion la hace el indice unico de la BD. */
+@Repository
+public class IngestaRepositorio {
+
+    public record Ejecucion(UUID id, UUID correlacionId, String estado, int recibidos, int registrados, int duplicados, int fallidos) {
+    }
+
+    private final JdbcTemplate jdbc;
+
+    public IngestaRepositorio(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /**
+     * Crea la ejecucion. Con clave de idempotencia ya usada por la misma fuente devuelve vacio (el conflicto espera al commit
+     * de la transaccion concurrente, de modo que despues {@link #porIdempotencia} ya ve su resultado final).
+     */
+    public Optional<Ejecucion> iniciar(UUID org, UUID fuenteId, String idempotenciaClave) {
+        return jdbc.query("""
+                INSERT INTO ejecuciones_ingesta (organizacion_id, fuente_id, idempotencia_clave) VALUES (?, ?, ?)
+                ON CONFLICT (organizacion_id, fuente_id, idempotencia_clave) WHERE idempotencia_clave IS NOT NULL DO NOTHING
+                RETURNING id, correlacion_id
+                """, (rs, n) -> new Ejecucion(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), "INICIADA", 0, 0, 0, 0),
+                org, fuenteId, idempotenciaClave).stream().findFirst();
+    }
+
+    public Optional<Ejecucion> porIdempotencia(UUID org, UUID fuenteId, String idempotenciaClave) {
+        return jdbc.query("""
+                SELECT id, correlacion_id, estado, recibidos, registrados, duplicados, fallidos FROM ejecuciones_ingesta
+                 WHERE organizacion_id = ? AND fuente_id = ? AND idempotencia_clave = ?
+                """, (rs, n) -> new Ejecucion(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getInt(4),
+                rs.getInt(5), rs.getInt(6), rs.getInt(7)), org, fuenteId, idempotenciaClave).stream().findFirst();
+    }
+
+    public void finalizar(UUID org, UUID ejecucionId, String estado, int recibidos, int registrados, int duplicados, int fallidos) {
+        jdbc.update("""
+                UPDATE ejecuciones_ingesta SET estado = ?, recibidos = ?, registrados = ?, duplicados = ?, fallidos = ?, finalizada_at = now()
+                 WHERE organizacion_id = ? AND id = ?
+                """, estado, recibidos, registrados, duplicados, fallidos, org, ejecucionId);
+    }
+
+    /** true si la senal es nueva; false si ya existia (misma organizacion, tipo, clave de fuente e identificador). Atomico ante concurrencia. */
+    public boolean insertarSiNueva(UUID org, String fuenteTipo, String fuenteClave, String identificador, String titulo, String descripcion,
+            Instant fechaEvento, Integer severidad, String hashOrigen, String payloadJson) {
+        return !jdbc.query("""
+                INSERT INTO senales (organizacion_id, fuente_tipo, fuente_clave, identificador_externo, titulo, descripcion,
+                       fecha_evento, severidad_tecnica, hash_origen, payload_original)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)
+                ON CONFLICT (organizacion_id, fuente_tipo, fuente_clave, identificador_externo) WHERE identificador_externo IS NOT NULL DO NOTHING
+                RETURNING id
+                """, (rs, n) -> rs.getObject(1, UUID.class), org, fuenteTipo, fuenteClave, identificador, titulo, descripcion,
+                java.sql.Timestamp.from(fechaEvento), severidad, hashOrigen, payloadJson).isEmpty();
+    }
+}
