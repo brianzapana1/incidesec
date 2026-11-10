@@ -1,0 +1,186 @@
+package com.incidesec.backend.integraciones.servicio;
+
+import java.net.Inet4Address;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.UnknownHostException;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.function.Function;
+
+/**
+ * Validacion de destinos para PETICIONES SALIENTES (SSRF). Todavia no hay cliente HTTP: esta clase es el requisito previo de C4.
+ * Reglas: solo https; sin credenciales, consulta ni fragmento en la URL; puerto dentro de una lista permitida; el nombre se resuelve y
+ * TODAS las direcciones resueltas deben ser publicas (se rechazan loopback, privadas RFC1918/ULA, link-local incluido 169.254.169.254,
+ * CGNAT 100.64/10, multicast, "any", reservadas y IPv4 mapeadas en IPv6). Los destinos internos del laboratorio solo se admiten si el
+ * par exacto host:puerto figura en la lista de recursos confiables ADMINISTRADOS (configuracion del operador, nunca de un usuario);
+ * ese permiso SOLO relaja "direccion privada" (RFC1918/ULA): loopback, any, link-local/metadatos, multicast, reservadas y formas
+ * enganosas se siguen rechazando, y https y la lista de puertos se mantienen. Los codigos de rechazo son para auditoria: hacia el
+ * usuario debe devolverse un unico error generico (si no, serian un oraculo de DNS y puertos internos). El llamador debe conectar a la direccion devuelta (fijada) y no volver a resolver, no
+ * seguir redirecciones (Redirect.NEVER), y validar TLS con verificacion de identidad (nunca trust-all).
+ */
+public final class DestinoSaliente {
+
+    public record Confiable(String host, int puerto) {
+        public Confiable {
+            host = host.toLowerCase(Locale.ROOT);
+            if (host.endsWith(".")) host = host.substring(0, host.length() - 1);
+        }
+    }
+
+    /** Destino validado: URL original y direccion ya resuelta a la que debe conectarse el cliente. */
+    public record Validado(URI uri, InetAddress direccion, int puerto, boolean confiableAdministrado) {
+    }
+
+    public static final class Rechazado extends RuntimeException {
+        private final String codigo;
+
+        Rechazado(String codigo) {
+            super(codigo, null, false, false);
+            this.codigo = codigo;
+        }
+
+        public String codigo() {
+            return codigo;
+        }
+    }
+
+    private final Set<Integer> puertosPermitidos;
+    private final Set<Confiable> confiables;
+    private final Function<String, List<InetAddress>> resolutor;
+
+    public DestinoSaliente(Set<Integer> puertosPermitidos, Set<Confiable> confiables, Function<String, List<InetAddress>> resolutor) {
+        this.puertosPermitidos = Set.copyOf(puertosPermitidos);
+        this.confiables = Set.copyOf(confiables);
+        this.resolutor = resolutor;
+    }
+
+    private static final int TIMEOUT_DNS_SEGUNDOS = 3;
+
+    /** Resolutor del sistema (consulta DNS real) con plazo maximo; cualquier fallo o demora equivale a "no resuelve". */
+    public static List<InetAddress> resolutorSistema(String host) {
+        var tarea = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            try {
+                return List.of(InetAddress.getAllByName(host));
+            } catch (UnknownHostException | RuntimeException e) {
+                return List.<InetAddress>of();
+            }
+        });
+        try {
+            return tarea.get(TIMEOUT_DNS_SEGUNDOS, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (java.util.concurrent.TimeoutException | java.util.concurrent.ExecutionException e) {
+            tarea.cancel(true);
+            return List.of();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return List.of();
+        }
+    }
+
+    public Validado validar(String url) {
+        URI u;
+        try {
+            u = URI.create(url == null ? "" : url.trim());
+        } catch (IllegalArgumentException e) {
+            throw new Rechazado("DESTINO_INVALIDO");
+        }
+        if (!"https".equalsIgnoreCase(u.getScheme()) || u.getHost() == null || u.getUserInfo() != null || u.getRawQuery() != null
+                || u.getRawFragment() != null || (u.getRawAuthority() != null && u.getRawAuthority().endsWith(":"))) { // "host:" = puerto vacio
+            throw new Rechazado("DESTINO_INVALIDO");
+        }
+        int puerto = u.getPort() == -1 ? 443 : u.getPort();
+        if (!puertosPermitidos.contains(puerto)) throw new Rechazado("PUERTO_NO_PERMITIDO");
+        String host = u.getHost().toLowerCase(Locale.ROOT);
+        if (host.endsWith(".")) host = host.substring(0, host.length() - 1); // "host." es el mismo destino
+        if (numericoNoCanonico(host)) throw new Rechazado("DESTINO_INVALIDO"); // 0177.0.0.1, 0x7f.1, 2130706433, 127.1: cada pila los lee distinto
+        boolean confiable = confiables.contains(new Confiable(host, puerto));
+        List<InetAddress> direcciones = resolutor.apply(host);
+        if (direcciones == null || direcciones.isEmpty()) throw new Rechazado("DESTINO_NO_RESUELVE");
+        for (InetAddress a : direcciones) { // basta UNA direccion no admitida (DNS con respuestas mixtas)
+            if (confiable ? !admitidaParaConfiable(a) : !publica(a)) throw new Rechazado("DESTINO_INTERNO");
+        }
+        return new Validado(u, direcciones.get(0), puerto, confiable);
+    }
+
+    /** Una redireccion es un destino nuevo: se valida igual que el original (lo recomendado es no seguirlas). */
+    public Validado validarRedireccion(String ubicacion) {
+        return validar(ubicacion);
+    }
+
+    /**
+     * Un recurso confiable administrado puede ser privado (RFC1918, ULA) o publico, pero NUNCA loopback, "any", link-local (incluye
+     * metadatos de nube 169.254.169.254), multicast, reservado ni una forma enganosa de ellos. La excepcion solo relaja "privado".
+     */
+    static boolean admitidaParaConfiable(InetAddress a) {
+        if (a.isAnyLocalAddress() || a.isLoopbackAddress() || a.isLinkLocalAddress() || a.isMulticastAddress()) return false;
+        byte[] b = a.getAddress();
+        if (a instanceof Inet4Address) {
+            return a.isSiteLocalAddress() || publicaIpv4(b); // RFC1918 (10/8, 172.16/12, 192.168/16) o publica; nunca CGNAT ni reservadas
+        }
+        if (a instanceof Inet6Address) {
+            if (primeros12Ceros(b)) return false;
+            if ((b[0] & 0xFE) == 0xFC) return true; // ULA fc00::/7 (privado del laboratorio)
+            return publica(a);
+        }
+        return false;
+    }
+
+    /** true si el host parece una IPv4 (todos sus componentes numericos o 0x...) pero no es un cuadrante canonico sin ceros a la izquierda. */
+    static boolean numericoNoCanonico(String host) {
+        String[] c = host.split("\\.", -1);
+        boolean numerico = true;
+        for (String s : c) if (!s.matches("[0-9]+|0[xX][0-9a-fA-F]*")) numerico = false;
+        if (!numerico) return false;
+        if (c.length != 4) return true;
+        for (String s : c) if (!s.matches("0|[1-9][0-9]{0,2}") || Integer.parseInt(s) > 255) return true;
+        return false;
+    }
+
+    private static boolean primeros12Ceros(byte[] b) {
+        for (int i = 0; i < 12; i++) if (b[i] != 0) return false;
+        return true;
+    }
+
+    static boolean publica(InetAddress a) {
+        if (a.isAnyLocalAddress() || a.isLoopbackAddress() || a.isLinkLocalAddress() || a.isSiteLocalAddress() || a.isMulticastAddress()) return false;
+        byte[] b = a.getAddress();
+        if (a instanceof Inet4Address) return publicaIpv4(b);
+        if (a instanceof Inet6Address) {
+            if (primeros12Ceros(b)) return false; // ::/96 (incluye ::, ::1 y las IPv4-compatibles ::a.b.c.d)
+            boolean mapeada = true;
+            for (int i = 0; i < 10; i++) if (b[i] != 0) mapeada = false;
+            if (mapeada && b[10] == (byte) 0xFF && b[11] == (byte) 0xFF) return publicaIpv4(new byte[] {b[12], b[13], b[14], b[15]});
+            if (b[0] == 0 && b[1] == 0x64 && (b[2] & 0xFF) == 0xFF && b[3] == (byte) 0x9B) { // 64:ff9b::/96 (NAT64) o 64:ff9b:1::/48 (uso local)
+                boolean local = b[4] != 0 || b[5] != 0 || b[6] != 0 || b[7] != 0 || b[8] != 0 || b[9] != 0 || b[10] != 0 || b[11] != 0;
+                return !local && publicaIpv4(new byte[] {b[12], b[13], b[14], b[15]});
+            }
+            if ((b[0] & 0xE0) != 0x20) return false; // solo unicast global 2000::/3 (descarta ULA, fec0::/10, 100::/64, etc.)
+            int p1 = ((b[0] & 0xFF) << 8) | (b[1] & 0xFF);
+            int p2 = ((b[2] & 0xFF) << 8) | (b[3] & 0xFF);
+            if (p1 == 0x2001 && p2 == 0x0000) return false; // Teredo 2001::/32
+            if (p1 == 0x2001 && p2 == 0x0DB8) return false; // documentacion 2001:db8::/32
+            if (p1 == 0x2002) return false; // 6to4 2002::/16 (embebe una IPv4 arbitraria)
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean publicaIpv4(byte[] b) {
+        int a = b[0] & 0xFF;
+        int c = b[1] & 0xFF;
+        if (a == 0 || a == 10 || a == 127 || a >= 224) return false;
+        if (a == 100 && c >= 64 && c <= 127) return false; // CGNAT
+        if (a == 169 && c == 254) return false;
+        if (a == 172 && c >= 16 && c <= 31) return false;
+        if (a == 192 && c == 168) return false;
+        if (a == 192 && c == 0 && (b[2] & 0xFF) == 0) return false; // 192.0.0.0/24
+        if (a == 192 && c == 0 && (b[2] & 0xFF) == 2) return false; // TEST-NET-1
+        if (a == 192 && c == 88 && (b[2] & 0xFF) == 99) return false; // 6to4 relay (RFC 7526)
+        if (a == 198 && (c == 18 || c == 19)) return false; // benchmarking
+        if (a == 198 && c == 51 && (b[2] & 0xFF) == 100) return false;
+        if (a == 203 && c == 0 && (b[2] & 0xFF) == 113) return false;
+        return true;
+    }
+}

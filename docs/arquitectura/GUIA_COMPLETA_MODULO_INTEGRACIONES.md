@@ -1,13 +1,13 @@
-# Guía del módulo Integraciones (C1: fuentes de integración; C2: núcleo de ingesta; C3: adaptador de señales de correo)
+# Guía del módulo Integraciones (C1: fuentes de integración; C2: núcleo de ingesta; C3: adaptador de señales de correo; preparación de C4: normalizador Wazuh y validador de destinos)
 
-Fecha: 2026-11-10 · Commit de C1: `a22be65` · Commit de C2: `70d8cff` · C3 (adaptador de correo): sin commit al redactar; su hash se registrará al commitear. Estado global: **C1 implementado y probado (automatizado)**; **C2 núcleo implementado y probado a nivel de servicio (automatizado)**; **C3 implementado y probado a nivel de servicio con datos sintéticos (automatizado)**; **ninguno validado con infraestructura real**. **Endpoint HTTP de ingesta (correo, API) y autenticación del colector: NO implementados (BLOQUEADOS hasta aprobar la migración D-C2-01).** C4 (Wazuh) y C5 **no implementados como funcionalidad** (hay código preparatorio de C4 sin commit: §14.14). Detalle de C2 en §17 y de C3 en §18.
+Fecha: 2026-11-10 · Commit de C1: `a22be65` · Commit de C2: `70d8cff` · Commit de C3: `cd6d4e6` · Preparación de C4 (Wazuh): sin commit al redactar; su hash se registrará al commitear. Estado global: **C1 implementado y probado (automatizado)**; **C2 núcleo implementado y probado a nivel de servicio (automatizado)**; **C3 implementado y probado a nivel de servicio con datos sintéticos (automatizado)**; **preparación de C4 (normalizador y validador de destinos) implementada y probada en unitarias con datos sintéticos (§19)**; **ninguno validado con infraestructura real**. **Endpoint HTTP de ingesta (correo, API) y autenticación del colector: NO implementados (BLOQUEADOS hasta aprobar la migración D-C2-01).** C4 (Wazuh) y C5 **no implementados como funcionalidad** (hay código preparatorio de C4 sin commit: §14.14). Detalle de C2 en §17 y de C3 en §18.
 
 ## 1. Propósito y alcance
 - **Problema que resuelve:** una PYME necesita declarar qué orígenes de señales de seguridad autoriza (correo entrante, alertas de Wazuh, otra API) y en qué modo llegan (PUSH: el origen empuja; PULL: IncideSec consulta). Cada fuente queda registrada por organización, con su configuración no secreta y una **referencia** a un gestor de secretos, sin guardar nunca el secreto.
 - **Incluye (C1):** alta, consulta (con filtros), actualización, activación y desactivación de fuentes; validación de entrada; auditoría de cada cambio; permisos `FUENTES_LEER` y `FUENTES_GESTIONAR`.
 - **No incluye:**
   - **C2 (núcleo de ingesta): implementado a nivel de servicio, sin endpoint HTTP ni autenticación del colector** (BLOQUEADOS por la migración D-C2-01; §17).
-  - **C3 (correo): solo servicio** (§18): sin HTTP y sin gateway real. **C4 y C5: no implementados.** La auditoría indica que C4 incluye la petición saliente a `endpointPublico` (§14.1). El alcance de C5 no figura en la documentación (POR VERIFICAR con el plan).
+  - **C3 (correo): solo servicio** (§18): sin HTTP y sin gateway real. **C4: solo preparación (§19; sin cliente HTTP ni conexión a Wazuh). C5: no implementado.** La auditoría indica que C4 incluye la petición saliente a `endpointPublico` (§14.1). El alcance de C5 no figura en la documentación (POR VERIFICAR con el plan).
   - Recepción por HTTP de señales de correo (Postfix/Rspamd) y de alertas de Wazuh. La tabla `senales_wazuh` no tiene uso. `senales`, `senales_correo` y `adjuntos_correo` las escriben C2 y C3 solo a nivel de servicio (sin endpoint). No hay gateway Postfix/Rspamd conectado.
   - Peticiones salientes a `endpointPublico` (la auditoría prevé su implementación en C4 con protección SSRF).
   - Asociación de señales con incidentes (`incidente_senal`).
@@ -339,7 +339,7 @@ Hallazgos del auditor (`auditor-incidesec`, lectura estática, 2026-11-09). Sin 
     - (j) Sin límite de cuerpo JSON específico (requisito del futuro controlador). `ContextoFuente` es un `record` público (frontera por convención).
     - (k) SSRF de `endpointPublico` pendiente para C4; C3 no lo cambia.
     - (l) Auditoría sin valores antes y después.
-14. **Trabajo de C4 (Wazuh) sin commit y fuera del encargo de C3 (POR VERIFICAR):** en el árbol de trabajo hay `backend/src/main/java/com/incidesec/backend/integraciones/servicio/WazuhNormalizador.java` y `DestinoSaliente.java`, con sus pruebas `WazuhNormalizadorTest.java` y `DestinoSalienteTest.java`, y el análisis `docs/arquitectura/ANALISIS_AGENTES_WAZUH.md` (2026-11-10). Sin seguimiento en git y no documentados como funcionalidad. No tienen endpoint. Su estado y su pertenencia a C4 no se han verificado en esta documentación. `DestinoSaliente` (validación de destinos salientes) es relevante para el SSRF de `endpointPublico` (punto 13.k).
+14. **Preparación de C4 (Wazuh) sin commit:** `WazuhNormalizador.java` y `DestinoSaliente.java` (`backend/src/main/java/com/incidesec/backend/integraciones/servicio/`), con sus pruebas unitarias `WazuhNormalizadorTest.java` y `DestinoSalienteTest.java`, y el análisis `docs/arquitectura/ANALISIS_AGENTES_WAZUH.md`. Documentados en §19. No tienen endpoint ni cliente HTTP. Su pertenencia a C4 la decide Claude principal; la discrepancia de IPv4 confiable está en §19.4. `DestinoSaliente` (validación de destinos salientes) es relevante para el SSRF de `endpointPublico` (punto 13.k).
 
 ## 15. Defensa académica
 1. **¿Qué problema resuelve C1?** Declarar, por organización, qué orígenes de señales están autorizados y cómo llegan, sin guardar secretos.
@@ -396,7 +396,7 @@ Hallazgos del auditor (`auditor-incidesec`, lectura estática, 2026-11-09). Sin 
 
 ## 18. Hito C3: adaptador de señales de correo (2026-11-10)
 
-**Estado: IMPLEMENTADO y PROBADO a nivel de servicio (automatizado, datos SINTÉTICOS); NO VALIDADO con Postfix ni Rspamd reales; sin endpoint HTTP; sin autenticación del colector.** Commit: pendiente de registrar al commitear (último commit de código: `70d8cff`, C2).
+**Estado: IMPLEMENTADO y PROBADO a nivel de servicio (automatizado, datos SINTÉTICOS); NO VALIDADO con Postfix ni Rspamd reales; sin endpoint HTTP; sin autenticación del colector.** Commit: `cd6d4e6` (verificado con `git log`).
 
 - **Qué hace:** recibe lotes de eventos que el gateway de correo declara (cada evento es un hecho sobre un mensaje en fase `FILTRADO` o `ENTREGA`). Valida el contrato, correlaciona cada entrega con su filtrado previo y registra la señal `PENDIENTE` con su extensión de correo y sus adjuntos (solo metadatos) en una única transacción. Audita la ingesta con `INGESTA_REGISTRADA`.
 - **Qué NO hace:** no decide ni aplica el tratamiento SMTP (no rechaza ni reenvía); no conserva el cuerpo del mensaje ni el contenido de los adjuntos; no crea incidentes; no tiene ruta HTTP; no autentica al colector; no está conectado a ningún Postfix ni Rspamd.
@@ -459,3 +459,79 @@ La consulta usa `starts_with` (no `LIKE`, porque `_` sería comodín).
 - `CorreoNormalizadorTest` (12) y `CorreoIngestaIT` (10): casos, con su cifra, en §11.
 - Comando: `mvn -B -ntp verify -Pintegracion` desde `backend\`, con `INCIDESEC_TEST_DB_*` en la sesión (base `Incidesec_test`).
 - Cifras comunicadas: 274 de integración, 0 fallos; arranque `probar-arranque.ps1` verificado tras las correcciones. No hay cifra de unitarias por separado (§5 de `ESTADO_ACTUAL.md`).
+
+## 19. Preparación de C4: normalizador Wazuh y validador de destinos (2026-11-10)
+
+**Estado: IMPLEMENTADO y PROBADO a nivel unitario (automatizado; documentos SINTÉTICOS y resolutor DNS simulado); NO VALIDADO. Sin commit al redactar (su hash se registrará al commitear). Sin cliente HTTP, sin persistencia de señales Wazuh, sin endpoint, sin autenticación y sin conexión a ningún Wazuh.** Sin cambios en Postman: no hay endpoint nuevo.
+
+- **Qué hace:** `WazuhNormalizador.normalizar` convierte una alerta (campo `_source` del Wazuh Indexer) y su `_id` en los campos de `senales` y `senales_wazuh`. Es puro: sin red ni BD. `DestinoSaliente.validar` valida una URL de destino antes de cualquier petición saliente.
+- **Qué NO hace:** no consulta Wazuh; no escribe en BD; no crea incidentes; no calcula riesgo; no atribuye organización a partir de la alerta.
+- **Archivos:** `backend/src/main/java/com/incidesec/backend/integraciones/servicio/WazuhNormalizador.java` y `DestinoSaliente.java`; pruebas `backend/src/test/java/com/incidesec/backend/integraciones/WazuhNormalizadorTest.java` (13 anotaciones `@Test`) y `DestinoSalienteTest.java` (9). Análisis: `docs/arquitectura/ANALISIS_AGENTES_WAZUH.md`.
+- **Decisiones:** D-C4-01 a D-C4-06 en `docs/estado/DECISIONES_TECNICAS.md`.
+
+### 19.1 Normalizador (`WazuhNormalizador`)
+| Campo de la alerta | Regla | Código de rechazo |
+|---|---|---|
+| `id` | Obligatorio; texto ≤ 255 (un número perdería ceros o precisión) | `SIN_IDENTIFICADOR` (ausente o vacío), `IDENTIFICADOR_INVALIDO` |
+| `rule.id` | Obligatorio; texto ≤ 80 | `REGLA_INVALIDA` |
+| `rule.level` | Opcional. Entero exacto de 0 a 15 (o texto de 1 o 2 dígitos) | `NIVEL_INVALIDO` |
+| `rule.description` | Texto ≤ 500 | `CAMPO_INVALIDO` |
+| `agent.id` | Obligatorio; texto ≤ 100. El `000` (Manager) se acepta | `AGENTE_INVALIDO` (incluye alerta sin `agent`) |
+| `agent.name` | Texto ≤ 200 | `CAMPO_INVALIDO` |
+| `data.win.system.eventID`, `channel`, `providerName` | Texto ≤ 80, ≤ 250 y ≤ 250 | `CAMPO_INVALIDO` |
+| `data.win.eventdata.threatName`, `severityName` | Solo si `providerName` contiene «windows defender»; ≤ 255 y ≤ 80 | `CAMPO_INVALIDO` |
+| `data.srcip` | Literal IPv4 sin ceros a la izquierda, o IPv6 literal. Si no lo es, se descarta el campo y la alerta sigue | — |
+| `timestamp` | Fecha de Wazuh con desfase o `Instant`; desde 2000-01-01 hasta 24 h en el futuro | `FECHA_INVALIDA` |
+| `rule.groups` | Hasta 20 se conservan (el resto se ignora); cada uno texto ≤ 64 | `CAMPO_INVALIDO` |
+| `decoder.name`, `location`, `manager.name` | Texto ≤ 100, ≤ 250 y ≤ 200 (van al detalle técnico) | `CAMPO_INVALIDO` |
+| Documento | No es un objeto | `ALERTA_INVALIDA` |
+| `indexerDocumentoId` (opcional) | ≤ 512 y sin caracteres de control; si no, se rechaza la alerta | `CAMPO_INVALIDO` |
+
+Reglas de salida:
+- **Identidad (D-C4-01):** el `id` de la alerta, dentro de la clave de la fuente. La deduplicación es la de `senales` (`ux_senales_externas`).
+- **Organización (D-C4-02):** no se lee de ningún campo de la alerta. Los campos `agent.name`, `agent.ip`, grupos, `manager.name` y hostname no atribuyen organización.
+- **Título:** `Wazuh regla <rule.id>: <description>`, recortado a 250 puntos de código. Se trunca; no se rechaza.
+- **`severidadTecnica` (D-C4-03):** `round(nivel × 100 / 15)`, de 0 a 100; nulo si no hay nivel. **No es el riesgo de IncideSec.**
+- **`detalleJson`:** subconjunto técnico acotado (`grupos`, `decoder`, `location`, `manager` y, si aplica, `defenderSeveridad`). Nunca `full_log` ni el documento completo. `location` y `manager` no se redactan (pendiente, §19.5).
+- **`descripcion`:** regla y nivel, agente, amenaza de Defender si la hay, y evento y canal de Windows si los hay.
+- **`hashOrigen`:** SHA-256 informativo, no clave.
+
+### 19.2 Validador de destinos (`DestinoSaliente`)
+Orden de comprobación de `validar(url)`:
+1. La URL se parsea. Debe ser `https`, con host, sin usuario, sin consulta, sin fragmento y sin puerto vacío (`DESTINO_INVALIDO`).
+2. El puerto (443 por defecto) debe estar en la lista permitida (`PUERTO_NO_PERMITIDO`).
+3. Un host numérico no canónico (`0177.0.0.1`, `0x7f.1`, `2130706433`, `127.1`) se rechaza (`DESTINO_INVALIDO`). **Hallazgo real de las pruebas:** cada pila de red lee estas formas de forma distinta.
+4. El host se resuelve con plazo de 3 s. Si no hay direcciones, `DESTINO_NO_RESUELVE`.
+5. **Toda** dirección resuelta debe ser pública (`DESTINO_INTERNO`). Se rechazan: `any`, loopback, link-local (incluido `169.254.169.254`), multicast, RFC1918 y ULA, CGNAT 100.64/10, 0/8, 127/8, 224 y superior, rangos de documentación y benchmarking, `192.0.0.0/24`, `192.88.99.0/24`, IPv6 `::/96`, IPv4 mapeada, NAT64 (`64:ff9b::/96` y `64:ff9b:1::/48`), Teredo `2001::/32`, `2001:db8::/32`, 6to4 `2002::/16`, y todo lo que esté fuera de `2000::/3`. Una respuesta DNS mixta se rechaza.
+6. **Recursos confiables administrados** (par `host:puerto` exacto configurado por el operador, nunca por un usuario): solo relajan la dirección privada RFC1918 y ULA. Loopback, `any`, link-local, multicast, reservadas, `https` y la lista de puertos se mantienen. **Ver discrepancia §19.4.1.**
+7. `validarRedireccion` es igual que `validar`. Se recomienda no seguir redirecciones.
+
+El resultado es `Validado(uri, direccion, puerto, confiableAdministrado)`. La dirección es la primera resuelta. El llamador debe conectar a esa IP sin volver a resolver (todavía no hay llamador). Los códigos de rechazo son para auditoría; al usuario debe devolverse un único error genérico.
+
+### 19.3 Pruebas
+- `WazuhNormalizadorTest` (13) y `DestinoSalienteTest` (9): unitarias, sin PostgreSQL y sin red. Se ejecutan con `mvn -B -ntp test`. Usan documentos de alerta sintéticos y un resolutor DNS simulado.
+- Regresión comunicada: `mvn -B -ntp verify -Pintegracion` contra `Incidesec_test`, 274 pruebas de integración, 0 fallos, BUILD SUCCESS (cifra igual a la de C3: no hay ITs nuevos de C4). Fecha de la ejecución: POR VERIFICAR.
+- **No probado:** una alerta real de Wazuh; el Indexer; DNS real en `DestinoSaliente.resolutorSistema` (POR VERIFICAR); redirecciones reales; cliente HTTP (no existe).
+- Arranque (`backend\scripts\probar-arranque.ps1`): ARRANQUE VERIFICADO el 2026-11-10 tras la preparación de C4 (y tras corregir la rama IPv4 de recursos confiables: solo RFC1918 o públicas).
+
+### 19.4 Discrepancias código ↔ documentos
+1. **Recursos confiables IPv4 (abierta, no corregida).** En `DestinoSaliente.admitidaParaConfiable`, la rama IPv4 devuelve `true` para cualquier dirección que no sea 0/8, 224 o superior, 127/8, ni 169.254/16, ni loopback, `any`, link-local o multicast. Por tanto admite CGNAT (100.64/10), `192.0.2.0/24`, `198.18.0.0/15`, `192.88.99.0/24` y otros rangos reservados o de documentación. La política escrita (Javadoc y D-C4-04) solo admite RFC1918. La rama IPv6 confiable sí usa `publica()` salvo ULA. **Debe corregirse o decidirse antes de cualquier cliente.** No se modificó el código.
+2. **`FuenteValidador.endpoint` no usa `DestinoSaliente`.** Confirmado por búsqueda: ningún código de `backend/src/main` referencia `DestinoSaliente` ni `WazuhNormalizador`. La validación de `FuenteValidador` (línea de `https`/`http`) acepta `http` y hosts internos, como indicaba D119. Pendiente (§19.5 a).
+3. **Commit de C3.** La documentación decía «sin commit». `git log` muestra `cd6d4e6` (feat integraciones, C3). Corregido en los documentos.
+4. **Redacción pendiente.** `location` y `manager` del detalle técnico se guardan sin redactar (ver §19.5 d). El Javadoc de `WazuhNormalizador` no lo advierte.
+5. **`indexerDocumentoId`.** Se describe como opcional, pero un valor no válido rechaza la alerta completa (`CAMPO_INVALIDO`). Así está en código y en la tabla de §19.1.
+
+### 19.5 Pendientes antes de un cliente HTTP hacia Wazuh (C4 de conectividad)
+a. La activación de fuentes PULL (y el guardado de `endpointPublico` cuando proceda) pasa por `DestinoSaliente`.
+b. Cliente HTTP: conexión a la IP validada sin volver a resolver (cierre de DNS rebinding), `Redirect.NEVER` o validación de cada redirección, TLS con verificación de identidad, timeouts y límite de tamaño de respuesta.
+c. Pruebas con servidor local simulado (no es Wazuh real).
+d. Redacción de `location` y `manager` por lista blanca, y no solo por nombre.
+e. Detección de Windows Defender por `providerName` declarado: no verificada contra un Wazuh real.
+f. Decisión del estudiante sobre `agentes_wazuh` (D-C4-05). Sin ella, el PULL desde un Manager compartido no tiene atribución por organización.
+g. Corregir la discrepancia §19.4.1.
+h. Validar con un Wazuh de laboratorio, que todavía no está instalado (`PLAN_TRABAJO_PENDIENTE.md` §3).
+
+### 19.6 Correspondencia académica
+- Fila «Alertas de Wazuh» de `docs/academico/MATRIZ_TRAZABILIDAD.md`: **I Parcial, P Unitario, V No.** El ID académico está por confirmar.
+- La severidad técnica no es el nivel de riesgo. Los umbrales de riesgo siguen sin aprobar (`ESTADO_ACTUAL.md` §4).
+- Para la entrega del 12 de noviembre de 2026, el flujo de ingesta PULL de Wazuh **no está implementado**. Solo el contrato, la normalización y la validación de destinos.

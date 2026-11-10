@@ -1,0 +1,213 @@
+package com.incidesec.backend.integraciones;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+
+import org.junit.jupiter.api.Test;
+
+import com.incidesec.backend.integraciones.servicio.NormalizadorSenal.Rechazo;
+import com.incidesec.backend.integraciones.servicio.WazuhNormalizador;
+import com.incidesec.backend.integraciones.servicio.WazuhNormalizador.Alerta;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Documentos SINTETICOS con la forma de _source del Wazuh Indexer 4.x (construidos a mano para la prueba): no provienen de un
+ * Wazuh real, asi que esto NO valida la integracion con Wazuh.
+ */
+class WazuhNormalizadorTest {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final Clock RELOJ = Clock.fixed(Instant.parse("2026-11-10T15:00:00Z"), ZoneOffset.UTC);
+
+    private static final String DEFENDER = """
+            {"timestamp":"2026-11-10T14:22:05.123+0000","id":"1731248525.1234567",
+             "rule":{"level":12,"description":"Windows Defender: malware detectado (SINTETICO)","id":"62123","groups":["windows","windows_defender"]},
+             "agent":{"id":"001","name":"WIN-SINTETICO-01","ip":"10.9.9.9"},"manager":{"name":"wazuh-manager-lab"},
+             "decoder":{"name":"windows_eventchannel"},"location":"EventChannel","full_log":"NO DEBE GUARDARSE",
+             "data":{"srcip":"203.0.113.7","win":{"system":{"eventID":"1116","channel":"Microsoft-Windows-Windows Defender/Operational",
+             "providerName":"Microsoft-Windows-Windows Defender"},"eventdata":{"threatName":"Trojan:Win32/Sintetico","severityName":"Severe"}}}}
+            """;
+
+    private static Alerta norm(String json) {
+        return WazuhNormalizador.normalizar(JSON.readTree(json), "doc-1", RELOJ);
+    }
+
+    private static String codigo(String json) {
+        return assertThrows(Rechazo.class, () -> norm(json)).codigo();
+    }
+
+    private static String con(String clave, String valorJson) {
+        ObjectNodeHelper h = new ObjectNodeHelper(JSON.readTree(DEFENDER));
+        return h.set(clave, valorJson);
+    }
+
+    /** Reemplaza un campo por ruta "a.b.c" (valor JSON; "null" elimina el campo). */
+    private record ObjectNodeHelper(JsonNode raiz) {
+        String set(String ruta, String valorJson) {
+            tools.jackson.databind.node.ObjectNode o = (tools.jackson.databind.node.ObjectNode) raiz.deepCopy();
+            String[] p = ruta.split("\\.");
+            tools.jackson.databind.node.ObjectNode cur = o;
+            for (int i = 0; i < p.length - 1; i++) {
+                JsonNode siguiente = cur.get(p[i]);
+                cur = siguiente != null && siguiente.isObject() ? (tools.jackson.databind.node.ObjectNode) siguiente : cur.putObject(p[i]);
+            }
+            if (valorJson == null) cur.remove(p[p.length - 1]);
+            else cur.set(p[p.length - 1], JSON.readTree(valorJson));
+            return o.toString();
+        }
+    }
+
+    @Test
+    void normalizaUnaAlertaDeDefenderConSusCamposTecnicos() {
+        Alerta a = norm(DEFENDER);
+        assertEquals("1731248525.1234567", a.alertaId());
+        assertEquals("62123", a.reglaId());
+        assertEquals(12, a.nivel());
+        assertEquals(80, a.severidadTecnica()); // 12/15 escalado a 0-100 (no es el riesgo de IncideSec)
+        assertEquals("001", a.agenteId());
+        assertEquals("WIN-SINTETICO-01", a.agenteNombre());
+        assertEquals("1116", a.eventoWindowsId());
+        assertEquals("Microsoft-Windows-Windows Defender/Operational", a.canalWindows());
+        assertEquals("Trojan:Win32/Sintetico", a.amenazaDefender());
+        assertEquals("203.0.113.7", a.ipOrigen());
+        assertEquals("doc-1", a.indexerDocumentoId());
+        assertEquals(Instant.parse("2026-11-10T14:22:05.123Z"), a.fechaEvento());
+        assertTrue(a.titulo().startsWith("Wazuh regla 62123: "));
+        assertTrue(a.hashOrigen().matches("[0-9a-f]{64}"));
+    }
+
+    @Test
+    void noConservaElLogCompletoNiElDocumentoYSoloUnDetalleTecnicoAcotado() {
+        Alerta a = norm(DEFENDER);
+        assertFalse(a.detalleJson().contains("NO DEBE GUARDARSE"));
+        assertFalse(a.descripcion().contains("NO DEBE GUARDARSE"));
+        JsonNode d = JSON.readTree(a.detalleJson());
+        assertEquals("windows_defender", d.get("grupos").get(1).asString());
+        assertEquals("windows_eventchannel", d.get("decoder").asString());
+        assertEquals("wazuh-manager-lab", d.get("manager").asString());
+        assertEquals("Severe", d.get("defenderSeveridad").asString());
+        assertNull(d.get("full_log"));
+    }
+
+    @Test
+    void laIdentidadEsElIdDeLaAlertaYNoElAgenteNiLaReglaNiElNombre() {
+        String base = norm(DEFENDER).alertaId();
+        assertEquals(base, norm(con("agent.id", "\"099\"")).alertaId());
+        assertEquals(base, norm(con("agent.name", "\"otro\"")).alertaId());
+        assertEquals(base, norm(con("rule.id", "\"1\"")).alertaId());
+        assertNotEquals(base, norm(con("id", "\"1731248525.9999999\"")).alertaId());
+        assertEquals("SIN_IDENTIFICADOR", codigo(con("id", null)));
+        assertEquals("SIN_IDENTIFICADOR", codigo(con("id", "\"  \"")));
+        assertEquals("IDENTIFICADOR_INVALIDO", codigo(con("id", "\"" + "a".repeat(256) + "\"")));
+        assertEquals("IDENTIFICADOR_INVALIDO", codigo(con("id", "{\"x\":1}")));
+    }
+
+    @Test
+    void laHuellaCambiaSiCambiaElContenidoConLaMismaIdentidad() {
+        String h = norm(DEFENDER).hashOrigen();
+        assertEquals(h, norm(DEFENDER).hashOrigen());
+        assertNotEquals(h, norm(con("rule.level", "3")).hashOrigen());
+        assertNotEquals(h, norm(con("data.win.eventdata.threatName", "\"Otra\"")).hashOrigen());
+    }
+
+    @Test
+    void validaReglaNivelAgenteYFecha() {
+        assertEquals("ALERTA_INVALIDA", assertThrows(Rechazo.class, () -> WazuhNormalizador.normalizar(null, null, RELOJ)).codigo());
+        assertEquals("ALERTA_INVALIDA", assertThrows(Rechazo.class, () -> WazuhNormalizador.normalizar(JSON.readTree("[1]"), null, RELOJ)).codigo());
+        assertEquals("REGLA_INVALIDA", codigo(con("rule.id", null)));
+        assertEquals("NIVEL_INVALIDO", codigo(con("rule.level", "16")));
+        assertEquals("NIVEL_INVALIDO", codigo(con("rule.level", "-1")));
+        assertEquals("NIVEL_INVALIDO", codigo(con("rule.level", "\"alto\"")));
+        assertEquals(15, norm(con("rule.level", "\"15\"")).nivel());
+        assertNull(norm(con("rule.level", null)).severidadTecnica());
+        assertEquals("AGENTE_INVALIDO", codigo(con("agent.id", null)));
+        assertEquals("AGENTE_INVALIDO", codigo(con("agent.id", "\"" + "9".repeat(101) + "\"")));
+        assertEquals("FECHA_INVALIDA", codigo(con("timestamp", null)));
+        assertEquals("FECHA_INVALIDA", codigo(con("timestamp", "\"ayer\"")));
+        assertEquals("FECHA_INVALIDA", codigo(con("timestamp", "\"1999-01-01T00:00:00.000+0000\"")));
+        assertEquals("FECHA_INVALIDA", codigo(con("timestamp", "\"2026-11-12T00:00:00.000+0000\"")));
+        assertEquals(Instant.parse("2026-11-10T14:00:00Z"), norm(con("timestamp", "\"2026-11-10T14:00:00Z\"")).fechaEvento());
+    }
+
+    @Test
+    void textosConControlOBidiOExcesivosSeRechazan() {
+        assertEquals("CAMPO_INVALIDO", codigo(con("agent.name", "\"a\\nb\"")));
+        assertEquals("CAMPO_INVALIDO", codigo(con("agent.name", "\"x\\u202Ey\"")));
+        assertEquals("CAMPO_INVALIDO", codigo(con("rule.description", "\"" + "d".repeat(501) + "\"")));
+        assertEquals("CAMPO_INVALIDO", codigo(con("data.win.system.channel", "{\"a\":1}")));
+    }
+
+    @Test
+    void sinProveedorDefenderNoSeInventaUnaAmenaza() {
+        Alerta a = norm(con("data.win.system.providerName", "\"Microsoft-Windows-Security-Auditing\""));
+        assertNull(a.amenazaDefender());
+        assertEquals("1116", a.eventoWindowsId());
+    }
+
+    @Test
+    void nivelesNoEnterosOQueDesbordanSeRechazanYLosNumerosNoSustituyenATexto() {
+        assertEquals("NIVEL_INVALIDO", codigo(con("rule.level", "4294967305"))); // 2^32+9 se truncaria a 9
+        assertEquals("NIVEL_INVALIDO", codigo(con("rule.level", "12.9")));
+        assertEquals("NIVEL_INVALIDO", codigo(con("rule.level", "true")));
+        // un id numerico perderia ceros o precision y fusionaria alertas distintas: solo texto
+        assertEquals("IDENTIFICADOR_INVALIDO", codigo(con("id", "1731248525.10")));
+        assertEquals("IDENTIFICADOR_INVALIDO", codigo(con("id", "true")));
+        assertEquals("AGENTE_INVALIDO", codigo(con("agent.id", "1")));
+        assertEquals("REGLA_INVALIDA", codigo(con("rule.id", "62123")));
+    }
+
+    @Test
+    void elTituloCabeEnVarchar250YNoPartePares() {
+        Alerta a = norm(con("rule.id", "\"" + "r".repeat(80) + "\"").replace("Windows Defender: malware detectado (SINTETICO)", "d".repeat(499)));
+        assertEquals(250, a.titulo().codePointCount(0, a.titulo().length()));
+        String emojis = "\\uD83D\\uDE00".repeat(300); // 300 puntos de codigo de 2 chars
+        Alerta b = norm(con("rule.description", "\"" + emojis.substring(0, "\\uD83D\\uDE00".length() * 100) + "\""));
+        assertTrue(b.titulo().codePointCount(0, b.titulo().length()) <= 250);
+        assertFalse(Character.isHighSurrogate(b.titulo().charAt(b.titulo().length() - 1)));
+    }
+
+    @Test
+    void agente000DelManagerSeAceptaYUnaAlertaSinAgenteSeRechaza() {
+        // Politica documentada: el agente 000 (el propio Manager) se registra como cualquier otro id; no atribuye organizacion.
+        assertEquals("000", norm(con("agent.id", "\"000\"")).agenteId());
+        assertEquals("AGENTE_INVALIDO", codigo(con("agent", null)));
+    }
+
+    @Test
+    void ipv4ConCerosALaIzquierdaSeDescartaYUnSurrogateSueltoSeRechaza() {
+        assertNull(norm(con("data.srcip", "\"010.1.1.1\"")).ipOrigen());
+        assertEquals("CAMPO_INVALIDO", codigo(con("agent.name", "\"a\\uD800b\"")));
+    }
+
+    @Test
+    void sinCampoDeOrganizacionEnElContratoDeSalida() {
+        // la organizacion no sale de la alerta: el record de salida no tiene ningun campo para ella
+        for (var c : Alerta.class.getRecordComponents()) {
+            assertFalse(c.getName().toLowerCase().contains("organizacion"), c.getName());
+        }
+        // y dos alertas que solo difieren en hostname, IP, grupo o manager tienen la misma identidad
+        String id = norm(DEFENDER).alertaId();
+        assertEquals(id, norm(con("manager.name", "\"otro-manager\"")).alertaId());
+        assertEquals(id, norm(con("agent.ip", "\"1.1.1.1\"")).alertaId());
+        assertEquals(id, norm(con("rule.groups", "[\"otro\"]")).alertaId());
+    }
+
+    @Test
+    void ipDeOrigenSoloSeAceptaComoLiteral() {
+        assertEquals("2001:db8::1", norm(con("data.srcip", "\"2001:db8::1\"")).ipOrigen());
+        assertNull(norm(con("data.srcip", "\"host.ejemplo.com\"")).ipOrigen());
+        assertNull(norm(con("data.srcip", "\"999.1.1.1\"")).ipOrigen());
+        assertNull(norm(con("data.srcip", "\"dead:beef:zz\"")).ipOrigen());
+        assertNull(norm(con("data.srcip", null)).ipOrigen());
+    }
+}
