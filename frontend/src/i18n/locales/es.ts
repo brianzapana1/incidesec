@@ -262,7 +262,9 @@ const es = {
       title: 'Auditoría', subtitle: 'Eventos registrados en su organización. Solo lectura.', filters: 'Filtros de auditoría',
       action: 'Acción', entity: 'Entidad', from: 'Desde', to: 'Hasta', apply: 'Aplicar', clear: 'Limpiar', badAction: 'La acción usa mayúsculas, números y guion bajo (por ejemplo LOGIN_EXITOSO).', badEntity: 'La entidad usa minúsculas, números y guion bajo (por ejemplo usuarios).', badRange: 'La fecha inicial es posterior a la final: no se aplican esas fechas.',
       count_one: '{{count}} evento', count_other: '{{count}} eventos', empty: 'No hay eventos para estos filtros.',
-      when: 'Fecha', actor: 'Actor', detail: 'Detalle', show: 'Ver detalle', system: 'Sistema',
+      when: 'Fecha', actor: 'Actor', detail: 'Detalle', show: 'Ver detalle', system: 'Sistema', integration: 'Integración',
+      technicalId: 'Identificador técnico',
+      estado: { ACTIVO: 'Activo', INACTIVO: 'Usuario inactivo', ELIMINADO: 'Usuario eliminado', NO_DISPONIBLE: 'Identidad histórica no disponible' },
     },
   },
   security: {

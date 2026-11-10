@@ -215,6 +215,45 @@ class RolesAuditoriaIT extends IntegracionBase {
     }
 
     @Test
+    void auditoriaResuelveIdentidadLegibleDelActorSinCruzarOrganizacionesNiInventarDatos() throws Exception {
+        Esc a = escenario();
+        Esc b = escenario();
+        UsuarioPrueba inactivo = crearUsuario(a.org());
+        UsuarioPrueba eliminado = crearUsuario(a.org());
+        jdbc.update("UPDATE usuarios SET activo = false WHERE id = ?", inactivo.id());
+        jdbc.update("UPDATE usuarios SET deleted_at = now() WHERE id = ?", eliminado.id());
+        String sql = "INSERT INTO eventos_auditoria (organizacion_id, actor_id, accion, entidad) VALUES (?, ?, ?, 'prueba_identidad')";
+        jdbc.update(sql, a.org().id(), a.admin().id(), "PRUEBA_ID_ACTIVO");
+        jdbc.update(sql, a.org().id(), inactivo.id(), "PRUEBA_ID_INACTIVO");
+        jdbc.update(sql, a.org().id(), eliminado.id(), "PRUEBA_ID_ELIMINADO");
+        jdbc.update(sql, a.org().id(), null, "PRUEBA_ID_SISTEMA");
+        jdbc.update(sql, a.org().id(), null, "INGESTA_PRUEBA");
+        jdbc.update(sql, b.org().id(), b.admin().id(), "PRUEBA_ID_OTRA_ORG");
+
+        String cuerpo = enviar(get("/api/admin/auditoria?entidad=prueba_identidad&tamano=100"), a.tokenAdmin(), null)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        JsonNode filas = JSON.readTree(cuerpo).get("contenido");
+        assertEquals(5, filas.size());
+        java.util.Map<String, JsonNode> porAccion = new java.util.HashMap<>();
+        filas.forEach(f -> porAccion.put(f.get("accion").asString(), f));
+
+        JsonNode activo = porAccion.get("PRUEBA_ID_ACTIVO");
+        assertEquals("USUARIO", activo.get("actorTipo").asString());
+        assertEquals(a.admin().correo(), activo.get("actorCorreo").asString());
+        assertFalse(activo.get("actorNombre").asString().isBlank());
+        assertEquals("ACTIVO", activo.get("actorEstado").asString());
+        assertEquals(a.admin().id().toString(), activo.get("actorId").asString()); // el id tecnico original se conserva
+        assertEquals("INACTIVO", porAccion.get("PRUEBA_ID_INACTIVO").get("actorEstado").asString());
+        assertEquals("ELIMINADO", porAccion.get("PRUEBA_ID_ELIMINADO").get("actorEstado").asString());
+        JsonNode sistema = porAccion.get("PRUEBA_ID_SISTEMA");
+        assertEquals("SISTEMA", sistema.get("actorTipo").asString());
+        assertTrue(sistema.get("actorNombre").isNull() && sistema.get("actorCorreo").isNull() && sistema.get("actorEstado").isNull());
+        assertEquals("INTEGRACION", porAccion.get("INGESTA_PRUEBA").get("actorTipo").asString());
+        assertFalse(porAccion.containsKey("PRUEBA_ID_OTRA_ORG"));
+        assertFalse(cuerpo.contains(b.admin().correo()), "se resolvio una identidad de otra organizacion");
+    }
+
+    @Test
     void auditoriaRechazaFiltrosInvalidosEInyeccion() throws Exception {
         Esc e = escenario();
         for (String q : List.of("tamano=101", "tamano=0", "pagina=-1", "accion=x%27%20OR%201%3D1--", "accion=login_fallido",

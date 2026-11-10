@@ -91,7 +91,25 @@ export default function AuditPage() {
               {q.data.contenido.map((e) => (
                 <tr key={e.id} className="align-top hover:bg-surface-2">
                   <td className="whitespace-nowrap px-4 py-3 text-fg-muted">{fechaHora(e.creadoAt)}</td>
-                  <td className="px-4 py-3 font-mono text-xs" title={e.actorId ?? undefined}>{e.actorId ? e.actorId.slice(0, 8) : t('admin.audit.system')}</td>
+                  <td className="px-4 py-3">
+                    {e.actorNombre ? (
+                      <>
+                        <p className="font-medium">{e.actorNombre}</p>
+                        {e.actorCorreo && <p className="break-all text-xs text-fg-muted">{e.actorCorreo}</p>}
+                        {e.actorEstado && e.actorEstado !== 'ACTIVO' && <p className="text-xs text-fg-muted">{t(`admin.audit.estado.${e.actorEstado}`)}</p>}
+                      </>
+                    ) : e.actorId ? (
+                      <p className="text-xs text-fg-muted">{t('admin.audit.estado.NO_DISPONIBLE')}</p>
+                    ) : (
+                      <p>{t(e.actorTipo === 'INTEGRACION' ? 'admin.audit.integration' : 'admin.audit.system')}</p>
+                    )}
+                    {e.actorId && (
+                      <details className="mt-1">
+                        <summary className="cursor-pointer text-xs text-accent">{t('admin.audit.technicalId')}</summary>
+                        <code className="break-all text-xs text-fg-muted">{e.actorId}</code>
+                      </details>
+                    )}
+                  </td>
                   <td className="px-4 py-3 font-mono text-xs">{e.accion}</td>
                   <td className="px-4 py-3 font-mono text-xs">{e.entidad}</td>
                   <td className="px-4 py-3">

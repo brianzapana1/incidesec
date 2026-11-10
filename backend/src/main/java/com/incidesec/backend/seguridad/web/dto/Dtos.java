@@ -223,7 +223,8 @@ public final class Dtos {
     }
 
     public record AuditoriaResponse(UUID id, UUID actorId, String accion, String entidad, UUID entidadId, String detalle,
-            java.time.Instant creadoAt, UUID correlacionId) {
+            java.time.Instant creadoAt, UUID correlacionId, String actorTipo, String actorNombre, String actorCorreo,
+            String actorEstado) {
     }
 
     public record PaginaResponse<T>(List<T> contenido, int pagina, int tamano, long total) {

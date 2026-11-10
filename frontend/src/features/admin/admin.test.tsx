@@ -385,13 +385,32 @@ describe('auditoria: validacion de filtros', () => {
 })
 
 describe('auditoria', () => {
+  it('muestra nombre, correo y estado del actor; sistema e integracion se nombran; el id tecnico va en el detalle avanzado', async () => {
+    const base = evento(1)
+    await entrar(['AUDITORIA_LEER'], {
+      'GET /api/admin/auditoria': () => respuesta(200, { pagina: 0, tamano: 20, total: 4, contenido: [
+        { ...base, id: 'a', accion: 'ACCION_A', actorTipo: 'USUARIO', actorNombre: 'Ana Pérez', actorCorreo: 'ana@lab.example', actorEstado: 'ACTIVO' },
+        { ...base, id: 'b', accion: 'ACCION_B', actorTipo: 'USUARIO', actorNombre: 'Luis Gómez', actorCorreo: 'luis@lab.example', actorEstado: 'ELIMINADO' },
+        { ...base, id: 'c', accion: 'ACCION_C', actorId: null, actorTipo: 'SISTEMA', actorNombre: null, actorCorreo: null, actorEstado: null },
+        { ...base, id: 'd', accion: 'INGESTA_X', actorId: null, actorTipo: 'INTEGRACION', actorNombre: null, actorCorreo: null, actorEstado: null },
+      ] }),
+    }, '/auditoria')
+    expect(await screen.findByText('Ana Pérez')).toBeInTheDocument()
+    expect(screen.getByText('ana@lab.example')).toBeInTheDocument()
+    expect(screen.getByText('Usuario eliminado')).toBeInTheDocument()
+    expect(screen.getByText('Sistema')).toBeInTheDocument()
+    expect(screen.getByText('Integración')).toBeInTheDocument()
+    expect(screen.getAllByText('Identificador técnico')).toHaveLength(2) // solo los eventos con usuario
+  })
+
   it('muestra los eventos reales, pagina y envia solo filtros validos como instante ISO', async () => {
     const { usuario, api } = await entrar(['AUDITORIA_LEER'], {
       'GET /api/admin/auditoria': ({ url }) => respuesta(200, { contenido: [evento(Number(url.searchParams.get('pagina')))], pagina: Number(url.searchParams.get('pagina')), tamano: 20, total: 45 }),
     }, '/auditoria')
     expect(await screen.findByText('USUARIO_CREADO')).toBeInTheDocument()
     expect(screen.getByText('45 eventos')).toBeInTheDocument()
-    expect(screen.getByText('11111111')).toBeInTheDocument() // actor abreviado, no el UUID completo
+    // respuesta sin identidad resuelta (registro antiguo): no se inventa nada; el id tecnico queda en el detalle avanzado
+    expect(screen.getByText('Identidad histórica no disponible')).toBeInTheDocument()
     await usuario.click(screen.getByText('Ver detalle'))
     expect(screen.getByText('{"correo":"x@lab.example"}')).toBeInTheDocument()
 

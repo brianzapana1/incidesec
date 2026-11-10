@@ -265,7 +265,9 @@ const en: Recursos = {
       title: 'Audit', subtitle: 'Events recorded in your organization. Read only.', filters: 'Audit filters',
       action: 'Action', entity: 'Entity', from: 'From', to: 'To', apply: 'Apply', clear: 'Clear', badAction: 'The action uses uppercase letters, digits and underscore (for example LOGIN_EXITOSO).', badEntity: 'The entity uses lowercase letters, digits and underscore (for example usuarios).', badRange: 'The start date is after the end date: those dates are not applied.',
       count_one: '{{count}} event', count_other: '{{count}} events', empty: 'No events for these filters.',
-      when: 'Date', actor: 'Actor', detail: 'Detail', show: 'Show detail', system: 'System',
+      when: 'Date', actor: 'Actor', detail: 'Detail', show: 'Show detail', system: 'System', integration: 'Integration',
+      technicalId: 'Technical identifier',
+      estado: { ACTIVO: 'Active', INACTIVO: 'Inactive user', ELIMINADO: 'Deleted user', NO_DISPONIBLE: 'Historical identity not available' },
     },
   },
   security: {

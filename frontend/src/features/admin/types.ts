@@ -30,6 +30,12 @@ export interface EventoAuditoria {
   detalle: string | null
   creadoAt: string
   correlacionId: string | null
+  /** USUARIO, SISTEMA o INTEGRACION. Opcional: respuestas de versiones anteriores no lo traen. */
+  actorTipo?: 'USUARIO' | 'SISTEMA' | 'INTEGRACION'
+  actorNombre?: string | null
+  actorCorreo?: string | null
+  /** Solo para usuarios: ACTIVO, INACTIVO, ELIMINADO o NO_DISPONIBLE (identidad no resoluble). */
+  actorEstado?: 'ACTIVO' | 'INACTIVO' | 'ELIMINADO' | 'NO_DISPONIBLE' | null
 }
 
 export interface Pagina<T> {

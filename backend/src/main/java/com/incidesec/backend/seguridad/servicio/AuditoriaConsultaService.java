@@ -50,25 +50,47 @@ public class AuditoriaConsultaService {
         if (d != null && h != null && d.isAfter(h)) throw invalido("desde posterior a hasta");
 
         MapSqlParameterSource p = new MapSqlParameterSource("org", actor.organizacionId());
-        StringBuilder where = new StringBuilder(" WHERE organizacion_id = :org");
-        if (accion != null) { where.append(" AND accion = :accion"); p.addValue("accion", accion); }
-        if (entidad != null) { where.append(" AND entidad = :entidad"); p.addValue("entidad", entidad); }
-        if (actorId != null) { where.append(" AND actor_id = :actorId"); p.addValue("actorId", actorId); }
-        if (entidadId != null) { where.append(" AND entidad_id = :entidadId"); p.addValue("entidadId", entidadId); }
-        if (d != null) { where.append(" AND creado_at >= :desde"); p.addValue("desde", java.sql.Timestamp.from(d)); }
-        if (h != null) { where.append(" AND creado_at <= :hasta"); p.addValue("hasta", java.sql.Timestamp.from(h)); }
+        StringBuilder where = new StringBuilder(" WHERE e.organizacion_id = :org");
+        if (accion != null) { where.append(" AND e.accion = :accion"); p.addValue("accion", accion); }
+        if (entidad != null) { where.append(" AND e.entidad = :entidad"); p.addValue("entidad", entidad); }
+        if (actorId != null) { where.append(" AND e.actor_id = :actorId"); p.addValue("actorId", actorId); }
+        if (entidadId != null) { where.append(" AND e.entidad_id = :entidadId"); p.addValue("entidadId", entidadId); }
+        if (d != null) { where.append(" AND e.creado_at >= :desde"); p.addValue("desde", java.sql.Timestamp.from(d)); }
+        if (h != null) { where.append(" AND e.creado_at <= :hasta"); p.addValue("hasta", java.sql.Timestamp.from(h)); }
 
-        Long total = jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria" + where, p, Long.class);
+        Long total = jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria e" + where, p, Long.class);
         p.addValue("lim", tam);
         p.addValue("off", (long) pag * tam);
+        // Un solo JOIN (sin N+1) por la clave compuesta (organizacion_id, actor_id): nunca resuelve identidades de otra organizacion.
         List<AuditoriaResponse> filas = new ArrayList<>(jdbc.query(
-                "SELECT id, actor_id, accion, entidad, entidad_id, despues::text AS detalle, creado_at, correlacion_id"
-                        + " FROM eventos_auditoria" + where + " ORDER BY creado_at DESC, id LIMIT :lim OFFSET :off",
-                p, (rs, n) -> new AuditoriaResponse(rs.getObject("id", UUID.class), rs.getObject("actor_id", UUID.class),
-                        rs.getString("accion"), rs.getString("entidad"), rs.getObject("entidad_id", UUID.class),
-                        rs.getString("detalle"), rs.getTimestamp("creado_at").toInstant(),
-                        rs.getObject("correlacion_id", UUID.class))));
+                "SELECT e.id, e.actor_id, e.accion, e.entidad, e.entidad_id, e.despues::text AS detalle, e.creado_at, e.correlacion_id,"
+                        + " u.nombre AS u_nombre, u.correo AS u_correo, u.activo AS u_activo, u.deleted_at AS u_eliminado"
+                        + " FROM eventos_auditoria e LEFT JOIN usuarios u ON u.organizacion_id = e.organizacion_id AND u.id = e.actor_id"
+                        + where + " ORDER BY e.creado_at DESC, e.id LIMIT :lim OFFSET :off",
+                p, (rs, n) -> fila(rs)));
         return new PaginaResponse<>(filas, pag, tam, total == null ? 0 : total);
+    }
+
+    private static AuditoriaResponse fila(java.sql.ResultSet rs) throws java.sql.SQLException {
+        UUID actorId = rs.getObject("actor_id", UUID.class);
+        String accion = rs.getString("accion");
+        String tipo;
+        String estado = null;
+        String nombre = null;
+        String correo = null;
+        if (actorId == null) {
+            tipo = accion.startsWith("INGESTA_") ? "INTEGRACION" : "SISTEMA";
+        } else {
+            tipo = "USUARIO";
+            nombre = rs.getString("u_nombre");
+            correo = rs.getString("u_correo");
+            if (nombre == null) estado = "NO_DISPONIBLE"; // identidad no resoluble: no se inventa nada
+            else if (rs.getTimestamp("u_eliminado") != null) estado = "ELIMINADO";
+            else estado = rs.getBoolean("u_activo") ? "ACTIVO" : "INACTIVO";
+        }
+        return new AuditoriaResponse(rs.getObject("id", UUID.class), actorId, accion, rs.getString("entidad"),
+                rs.getObject("entidad_id", UUID.class), rs.getString("detalle"), rs.getTimestamp("creado_at").toInstant(),
+                rs.getObject("correlacion_id", UUID.class), tipo, nombre, correo, estado);
     }
 
     private static Instant instante(String valor, String campo) {
