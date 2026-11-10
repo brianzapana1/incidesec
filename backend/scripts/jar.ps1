@@ -86,6 +86,9 @@ function Exigir-Entorno-Spring-Limpio {
             throw "La variable $n esta definida y prevalece sobre INCIDESEC_*: la aplicacion podria conectarse a una base distinta de la verificada. Eliminela (Remove-Item Env:$n) y reintente."
         }
     }
+    # Flyway esta apagado a proposito: ninguna migracion automatica al arrancar (ver docs/arquitectura/ESTRATEGIA_FLYWAY.md).
+    $fw = Get-ChildItem Env: | Where-Object { $_.Name -like 'SPRING_FLYWAY_*' } | Select-Object -First 1
+    if ($fw) { throw "La variable $($fw.Name) activa o altera Flyway: no se permite arrancar con SPRING_FLYWAY_*. Eliminela (Remove-Item Env:$($fw.Name)). La adopcion de Flyway es un procedimiento aparte con autorizacion." }
 }
 
 <# PIDs de un proceso y todos sus descendientes. #>
