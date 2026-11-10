@@ -8,6 +8,8 @@ export interface AuthContextValue {
   cargando: boolean
   /** true si la sesion termino porque el backend respondio 401 (vencida o revocada), no por logout voluntario. */
   sesionVencida: boolean
+  /** true tras un logout voluntario: el siguiente login entra a la pagina principal, no a la ultima ruta visitada. */
+  cierreVoluntario: boolean
   /** Devuelve el desafio (id y metodo) si el backend exige segundo factor; null si el login quedo completo. */
   iniciarSesion: (datos: LoginRequest) => Promise<DesafioMfa | null>
   completarMfa: (desafioId: string, codigo: string) => Promise<void>

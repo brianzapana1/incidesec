@@ -14,6 +14,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const [perfil, setPerfil] = useState<Perfil | null>(null)
   const [sesionVencida, setSesionVencida] = useState(false)
+  const [cierreVoluntario, setCierreVoluntario] = useState(false)
   const [cargando, setCargando] = useState(true)
 
   const limpiar = useCallback(() => {
@@ -111,6 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setPerfil(nuevo)
     ultimoRefresco.current = Date.now()
     setSesionVencida(false)
+    setCierreVoluntario(false)
   }, [])
 
   const valor = useMemo<AuthContextValue>(
@@ -134,14 +136,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } catch {
           /* aunque falle (red, 401), la sesion local se cierra siempre */
         } finally {
+          setCierreVoluntario(true)
           limpiar()
           setSesionVencida(false)
         }
       },
+      cierreVoluntario,
       tienePermiso: (codigo) => perfil?.permisos.includes(codigo) ?? false,
       refrescarPerfil,
     }),
-    [perfil, cargando, sesionVencida, abrirSesion, limpiar, refrescarPerfil],
+    [perfil, cargando, sesionVencida, cierreVoluntario, abrirSesion, limpiar, refrescarPerfil],
   )
 
   return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>

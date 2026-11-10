@@ -265,6 +265,23 @@ describe('sesion y rutas protegidas', () => {
     expect(screen.getByLabelText('Contraseña')).toHaveValue('') // sin datos privados en el formulario
   })
 
+  it('tras cerrar sesion desde otra pagina, un login nuevo entra a la pagina principal (no a la ultima ruta)', async () => {
+    const { router, usuario } = await autenticar(['INCIDENTES_LEER'])
+    simularApi({
+      'POST /api/auth/login': () => respuesta(200, LOGIN_OK),
+      'GET /api/auth/me': () => respuesta(200, perfilDe(['INCIDENTES_LEER'])),
+      'POST /api/auth/logout': () => respuesta(204, null),
+      'GET /api/incidentes': () => respuesta(200, { contenido: [], pagina: 0, tamano: 20, total: 0 }),
+    })
+    await router.navigate('/incidentes')
+    await usuario.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+    await completarLogin(usuario)
+    await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+    expect(router.state.location.pathname).toBe('/')
+  })
+
   it('cierra la sesion localmente aunque el logout falle', async () => {
     const { usuario } = await autenticar([])
     simularApi({ 'POST /api/auth/logout': () => Promise.reject(new TypeError('offline')) as never })
