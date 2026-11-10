@@ -26,7 +26,7 @@ public class SenalRepositorio {
 
     /** Criterios de la bandeja; los nulos no filtran. texto ya viene escapado para LIKE ... ESCAPE '\'. */
     public record Filtro(String fuenteTipo, String fuenteClave, String estado, Instant desde, Instant hasta, Integer severidadMin,
-            Integer severidadMax, String texto) {
+            Integer severidadMax, String texto, boolean soloTitulo) {
     }
 
     public record Fila(UUID id, String estado) {
@@ -65,9 +65,15 @@ public class SenalRepositorio {
         if (f.severidadMin() != null) { sql.append(" AND s.severidad_tecnica >= ?"); p.add(f.severidadMin()); }
         if (f.severidadMax() != null) { sql.append(" AND s.severidad_tecnica <= ?"); p.add(f.severidadMax()); }
         if (f.texto() != null) {
-            sql.append(" AND (s.titulo ILIKE ? ESCAPE '\\' OR s.descripcion ILIKE ? ESCAPE '\\')");
-            p.add("%" + f.texto() + "%");
-            p.add("%" + f.texto() + "%");
+            // sin SENALES_LEER_CONTENIDO la busqueda solo mira el titulo: buscar en la descripcion seria un oraculo del contenido
+            if (f.soloTitulo()) {
+                sql.append(" AND s.titulo ILIKE ? ESCAPE '\\'");
+                p.add("%" + f.texto() + "%");
+            } else {
+                sql.append(" AND (s.titulo ILIKE ? ESCAPE '\\' OR s.descripcion ILIKE ? ESCAPE '\\')");
+                p.add("%" + f.texto() + "%");
+                p.add("%" + f.texto() + "%");
+            }
         }
     }
 
@@ -113,22 +119,50 @@ public class SenalRepositorio {
                 rs.getString("payload")), org, id).stream().findFirst();
     }
 
-    /** Extension tecnica como JSON (sin claves de organizacion ni de senal); null si no existe. */
-    public String extensionCorreo(UUID org, UUID id) {
-        return jdbc.query("SELECT (to_jsonb(c) - 'organizacion_id' - 'senal_id')::text FROM senales_correo c WHERE c.organizacion_id = ? AND c.senal_id = ?",
-                (rs, n) -> rs.getString(1), org, id).stream().findFirst().orElse(null);
-    }
-
-    public String extensionWazuh(UUID org, UUID id) {
-        return jdbc.query("SELECT (to_jsonb(w) - 'organizacion_id' - 'senal_id')::text FROM senales_wazuh w WHERE w.organizacion_id = ? AND w.senal_id = ?",
-                (rs, n) -> rs.getString(1), org, id).stream().findFirst().orElse(null);
-    }
-
-    public List<AdjuntoMeta> adjuntos(UUID org, UUID id) {
+    /**
+     * Extension de correo como JSON con proyeccion EXPLICITA (no to_jsonb: una columna nueva no debe filtrarse sola a la API).
+     * Sin contenido: solo hechos tecnicos. Con contenido (SENALES_LEER_CONTENIDO): ademas remitente, destinatario, asunto, message-id,
+     * sesion SMTP, motivo tecnico y referencia de log. null si la senal no es de correo.
+     */
+    public String extensionCorreo(UUID org, UUID id, boolean contenido) {
         return jdbc.query("""
-                SELECT nombre_original, nombre_normalizado, mime, tamano_bytes, btrim(sha256) FROM adjuntos_correo
-                 WHERE organizacion_id = ? AND senal_id = ? ORDER BY detectado_at, id
-                """, (rs, n) -> new AdjuntoMeta(rs.getString(1), rs.getString(2), rs.getString(3), (Long) rs.getObject(4), rs.getString(5)), org, id);
+                SELECT (jsonb_build_object('smtpQueueId', c.smtp_queue_id, 'accionSmtp', c.accion_smtp, 'accionRspamd', c.accion_rspamd,
+                        'codigoRespuestaSmtp', c.codigo_respuesta_smtp, 'estadoRelay', c.estado_relay, 'resultadoSpf', c.resultado_spf,
+                        'resultadoDkim', c.resultado_dkim, 'resultadoDmarc', c.resultado_dmarc, 'puntuacionRspamd', c.puntuacion_rspamd,
+                        'simbolosRspamd', c.simbolos_rspamd, 'procesadaAt', c.procesada_at, 'registradaAt', c.registrada_at)
+                    || CASE WHEN ?::boolean THEN jsonb_build_object('smtpSesionId', c.smtp_sesion_id, 'messageId', c.message_id, 'remitente', c.remitente,
+                        'destinatario', c.destinatario, 'asunto', c.asunto, 'motivoTecnico', c.motivo_tecnico, 'referenciaLog', c.referencia_log)
+                       ELSE '{}'::jsonb END)::text
+                  FROM senales_correo c WHERE c.organizacion_id = ? AND c.senal_id = ?
+                """, (rs, n) -> rs.getString(1), contenido, org, id).stream().findFirst().orElse(null);
+    }
+
+    /** Extension Wazuh con proyeccion explicita; ip de origen, id de documento del Indexer y detalle tecnico solo con contenido. */
+    public String extensionWazuh(UUID org, UUID id, boolean contenido) {
+        return jdbc.query("""
+                SELECT (jsonb_build_object('wazuhAlertId', w.wazuh_alert_id, 'reglaId', w.wazuh_rule_id, 'reglaNivel', w.wazuh_rule_level,
+                        'agenteId', w.wazuh_agent_id, 'agenteNombre', w.wazuh_agent_name, 'eventoWindowsId', w.windows_event_id,
+                        'canalWindows', w.windows_channel, 'amenazaDefender', w.defender_amenaza, 'indexadaAt', w.indexada_at, 'registradaAt', w.registrada_at)
+                    || CASE WHEN ?::boolean THEN jsonb_build_object('ipOrigen', host(w.ip_origen), 'indexerDocumentoId', w.indexer_documento_id,
+                        'detalleTecnico', w.detalle_tecnico) ELSE '{}'::jsonb END)::text
+                  FROM senales_wazuh w WHERE w.organizacion_id = ? AND w.senal_id = ?
+                """, (rs, n) -> rs.getString(1), contenido, org, id).stream().findFirst().orElse(null);
+    }
+
+    /** Sin contenido, los nombres de archivo (pueden revelar datos del mensaje) se omiten; mime, tamano y huella se conservan. */
+    public List<AdjuntoMeta> adjuntos(UUID org, UUID id, boolean contenido) {
+        return jdbc.query("""
+                SELECT CASE WHEN ?::boolean THEN nombre_original END, CASE WHEN ?::boolean THEN nombre_normalizado END, mime, tamano_bytes, btrim(sha256)
+                  FROM adjuntos_correo WHERE organizacion_id = ? AND senal_id = ? ORDER BY detectado_at, id
+                """, (rs, n) -> new AdjuntoMeta(rs.getString(1), rs.getString(2), rs.getString(3), (Long) rs.getObject(4), rs.getString(5)), contenido, contenido, org, id);
+    }
+
+    public boolean desasociar(UUID org, UUID incidenteId, UUID senalId) {
+        return jdbc.update("DELETE FROM incidente_senal WHERE organizacion_id = ? AND incidente_id = ? AND senal_id = ?", org, incidenteId, senalId) == 1;
+    }
+
+    public long contarAsociaciones(UUID org, UUID senalId) {
+        return jdbc.queryForObject("SELECT count(*) FROM incidente_senal WHERE organizacion_id = ? AND senal_id = ?", Long.class, org, senalId);
     }
 
     public List<Asociacion> asociaciones(UUID org, UUID senalId) {

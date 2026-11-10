@@ -44,6 +44,8 @@ public final class Permisos {
     public static final String SENALES_LEER = "SENALES_LEER";
     public static final String SENALES_REVISAR = "SENALES_REVISAR";
     public static final String SENALES_ASOCIAR = "SENALES_ASOCIAR";
+    /** Contenido sensible de una senal: remitente, destinatario, asunto, payload original, nombres de adjuntos y detalle tecnico completo. */
+    public static final String SENALES_LEER_CONTENIDO = "SENALES_LEER_CONTENIDO";
 
     public static final Map<String, String> CATALOGO = Map.ofEntries(
             Map.entry(USUARIOS_LEER, "Listar usuarios de la organizacion"),
@@ -70,7 +72,8 @@ public final class Permisos {
             Map.entry(FUENTES_GESTIONAR, "Registrar, modificar, activar y desactivar fuentes de integracion"),
             Map.entry(SENALES_LEER, "Consultar la bandeja y el detalle tecnico de las senales de la organizacion"),
             Map.entry(SENALES_REVISAR, "Marcar senales como revisadas, descartarlas, marcarlas como falso positivo o reabrirlas"),
-            Map.entry(SENALES_ASOCIAR, "Asociar senales a incidentes de la organizacion"));
+            Map.entry(SENALES_ASOCIAR, "Asociar y desasociar senales de incidentes de la organizacion"),
+            Map.entry(SENALES_LEER_CONTENIDO, "Ver el contenido sensible de las senales: remitentes, destinatarios, asuntos, payload y detalle tecnico completo"));
 
     private Permisos() {
     }

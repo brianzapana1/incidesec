@@ -1,0 +1,67 @@
+/** Contratos reales de Spring Boot (senales/web/dto/SenalDtos.java y seguridad Dtos.PaginaResponse). */
+export type EstadoSenal = 'PENDIENTE' | 'REVISADA' | 'DESCARTADA' | 'FALSO_POSITIVO' | 'ASOCIADA'
+export type TipoFuente = 'CORREO' | 'WAZUH' | 'API' | 'MANUAL'
+
+export const ESTADOS_SENAL: EstadoSenal[] = ['PENDIENTE', 'REVISADA', 'DESCARTADA', 'FALSO_POSITIVO', 'ASOCIADA']
+export const ORIGENES: TipoFuente[] = ['CORREO', 'WAZUH', 'API', 'MANUAL']
+
+export interface Pagina<T> { contenido: T[]; pagina: number; tamano: number; total: number }
+
+export interface SenalResumen {
+  id: string
+  fuenteTipo: TipoFuente
+  fuenteClave: string
+  titulo: string
+  fechaEvento: string
+  recibidaAt: string
+  severidadTecnica: number | null
+  estado: EstadoSenal
+  asociaciones: number
+}
+
+export interface Asociacion {
+  incidenteId: string
+  /** null si la sesion no tiene INCIDENTES_LEER. */
+  incidenteCodigo: string | null
+  incidenteTitulo: string | null
+  incidenteEstado: string | null
+  vinculadaPor: string
+  vinculadaAt: string
+  motivo: string | null
+}
+
+export interface AdjuntoMeta { nombreOriginal: string | null; nombreNormalizado: string | null; mime: string | null; tamanoBytes: number | null; sha256: string | null }
+export interface EventoHistorial { accion: string; actorId: string | null; fecha: string; motivo: string | null }
+
+export interface SenalDetalle {
+  id: string
+  fuenteTipo: TipoFuente
+  fuenteClave: string
+  identificadorExterno: string | null
+  titulo: string
+  descripcion: string | null
+  fechaEvento: string
+  recibidaAt: string
+  severidadTecnica: number | null
+  estado: EstadoSenal
+  hashOrigen: string | null
+  /** null sin SENALES_LEER_CONTENIDO. */
+  payloadOriginal: Record<string, unknown> | null
+  correo: Record<string, unknown> | null
+  wazuh: Record<string, unknown> | null
+  adjuntos: AdjuntoMeta[]
+  asociaciones: Asociacion[]
+  historial: EventoHistorial[]
+}
+
+export interface FiltroSenales {
+  q?: string
+  fuenteTipo?: string
+  estado?: string
+  desde?: string
+  hasta?: string
+  severidadMin?: number
+  severidadMax?: number
+  pagina: number
+  tamano: number
+}

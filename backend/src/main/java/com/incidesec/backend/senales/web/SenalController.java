@@ -51,14 +51,26 @@ public class SenalController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant desde,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant hasta,
             @RequestParam(required = false) Integer severidadMin, @RequestParam(required = false) Integer severidadMax,
-            @RequestParam(required = false) String q, @RequestParam(required = false) Integer pagina, @RequestParam(required = false) Integer tamano) {
-        return servicio.listar(actor, fuenteTipo, fuenteClave, estado, desde, hasta, severidadMin, severidadMax, q, pagina, tamano);
+            @RequestParam(required = false) String q, @RequestParam(required = false) Integer pagina, @RequestParam(required = false) Integer tamano,
+            org.springframework.security.core.Authentication auth) {
+        return servicio.listar(actor, fuenteTipo, fuenteClave, estado, desde, hasta, severidadMin, severidadMax, q, pagina, tamano, tiene(auth, "PERM_SENALES_LEER_CONTENIDO"));
     }
 
     @GetMapping("/senales/{id}")
     @PreAuthorize("hasAuthority('PERM_SENALES_LEER')")
     public SenalDetalle detalle(@AuthenticationPrincipal UsuarioAutenticado actor, org.springframework.security.core.Authentication auth, @PathVariable UUID id) {
-        return servicio.detalle(actor, id, puedeVerIncidentes(auth));
+        return servicio.detalle(actor, id, puedeVerIncidentes(auth), tiene(auth, "PERM_SENALES_LEER_CONTENIDO"));
+    }
+
+    private static boolean tiene(org.springframework.security.core.Authentication auth, String permiso) {
+        return auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals(permiso));
+    }
+
+    @PostMapping("/senales/{id}/asociaciones/{incidenteId}/desasociar")
+    @PreAuthorize("hasAuthority('PERM_SENALES_ASOCIAR') and hasAuthority('PERM_INCIDENTES_LEER')")
+    public SenalResumen desasociar(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id, @PathVariable UUID incidenteId,
+            @Valid @RequestBody MotivoRequest req) {
+        return servicio.desasociar(actor, id, incidenteId, req.motivo());
     }
 
     /** Sin INCIDENTES_LEER no se muestran codigo, titulo ni estado del incidente asociado. */

@@ -297,6 +297,7 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Orden de `8f`:** consultar; inscribir; confirmar (200, 10 códigos que no se guardan); regenerar (200); regenerar con contraseña incorrecta (403 `REAUTENTICACION_REQUERIDA`); login paso 1; verificar con TOTP (200); login paso 1 de nuevo; verificar con recuperación (200); verificar con código `000000` (401 `MFA_INVALIDO`); inscribir sin método disponible (409 `MFA_NO_DISPONIBLE`); revocar (204).
 - **`8g`:** exigir cambio y restablecer MFA sobre `usuarioNuevoId` (204; revoca sus sesiones, así que su siguiente petición da 401); sin permisos con `accessTokenSinPermisos` (403); a un administrador con `usuarioAdminId` (403 `ELEVACION_NO_PERMITIDA`); a la propia cuenta (409 `AUTO_OPERACION`); a otra organización con `usuarioIdB` (404); con contraseña incorrecta (403 `REAUTENTICACION_REQUERIDA`).
 - Los valores de `codigoTotp`, `codigoRecuperacion` y `passwordActual` son sensibles: no exporte el entorno con valores.
+- **Prueba manual en el navegador (inscripción, login con código, recuperación, cookies y aislamiento):** `docs/pruebas/GUIA_PRUEBA_MFA_LABORATORIO.md`. Esta carpeta no la sustituye. Para los 200 de `8f` hace falta `-Totp` (ver `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` §2.3).
 
 ### 4.9 Sesión por cookie (carpeta «Sesión por cookie», 4 peticiones; informativa)
 
@@ -314,12 +315,13 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Datos:** la API no tiene `DELETE`. Las fuentes creadas quedan en la organización de laboratorio con sufijos de marca de tiempo.
 - Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md` §12.
 
-### 4.11 Bandeja de señales (carpeta `8i. Bandeja de senales (C5; ...)`, 24 peticiones; C5; no ejecutada)
+### 4.11 Bandeja de señales (carpeta `8i. Bandeja de senales (C5; ...)`, 29 peticiones; C5 y ajustes de 2026-11-10; no ejecutada)
 
-- **Precondición:** el ADMIN necesita `SENALES_LEER`, `SENALES_REVISAR` y `SENALES_ASOCIAR` (y `INCIDENTES_LEER` para asociar). Los ADMIN ya creados no los tienen hasta el bootstrap autorizado o un SQL aprobado (`conceder_permisos_fuentes.sql` aún no los incluye). Sin ello, las peticiones dan 403.
+- **Ajustes de 2026-11-10:** se añaden 5 peticiones: «Detalle sin SENALES_LEER_CONTENIDO» (usa `{{accessTokenSinContenido}}`, token manual de un usuario con `SENALES_LEER` y sin `SENALES_LEER_CONTENIDO`; `payloadOriginal` nulo y sin remitente, destinatario ni asunto) y cuatro de **desasociar** (`POST /api/senales/{{senalId}}/asociaciones/{{incidenteId}}/desasociar`): 400 sin motivo, 200 con motivo, 404 si se repite, 403 sin `SENALES_ASOCIAR`. El detalle comprueba claves camelCase (`accionSmtp`, `wazuhAlertId`). **La colección importada antes de estos cambios debe reemplazarse.**
+- **Precondición:** el ADMIN necesita `SENALES_LEER`, `SENALES_REVISAR` y `SENALES_ASOCIAR` (y `INCIDENTES_LEER` para asociar). Para el contenido sensible, `SENALES_LEER_CONTENIDO`. Los ADMIN ya creados no los tienen hasta el bootstrap autorizado o un SQL aprobado (`conceder_permisos_fuentes.sql` los incluye desde 2026-11-10, sin ejecutar). Sin ello, las peticiones dan 403.
 - **Datos:** debe existir al menos una señal `CORREO` en `PENDIENTE` en la organización de laboratorio. **La API no tiene endpoint para crear señales**: la carpeta no las genera. El origen de los datos de laboratorio está por definir (POR VERIFICAR).
 - **Incidente:** `{{incidenteId}}` debe ser un incidente no final (NUEVO, EN_REVISION o EN_TRATAMIENTO). Si la carpeta `8b` lo dejó en CERRADO o FALSO_POSITIVO, la asociación responde 409 `INCIDENTE_FINAL`.
-- **Orden:** listar (guarda `senalId` de la primera fila `CORREO` `PENDIENTE`), detalle, revisar, descartar, reabrir, falso positivo, reabrir, asociar, repetir la asociación, revisar una señal asociada, asociar a un incidente inexistente, asociar sin permiso y listado desde el incidente.
+- **Orden:** listar (guarda `senalId` de la primera fila `CORREO` `PENDIENTE`), detalle, detalle sin contenido, revisar, descartar, reabrir, falso positivo, reabrir, asociar, repetir la asociación, revisar una señal asociada, asociar a un incidente inexistente, asociar sin permiso, listado desde el incidente, desasociar (400, 200, 404 y 403). La desasociación va después del listado desde el incidente, que exige la asociación.
 - **Esperado:** 401 sin token; 403 sin permiso; 200 y 201 en las transiciones válidas; 400 `FILTRO_INVALIDO` (estado `FOO`, `tamano=101`) y `VALIDACION_FALLIDA` (descartar sin motivo); 409 `ESTADO_INVALIDO`, `SENAL_YA_ASOCIADA`, `SENAL_ASOCIADA`; 404 `NO_ENCONTRADO` (detalle de otra organización e incidente inexistente).
 - **Estado:** preparada, **NO EJECUTADA**. Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_SENALES.md` §12.
 

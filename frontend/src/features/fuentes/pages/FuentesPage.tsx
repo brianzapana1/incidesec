@@ -1,0 +1,124 @@
+import { CheckCircle2, MinusCircle, Plus } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useAuth } from '@/features/auth/state/authContext'
+import { fechaHora } from '@/shared/lib/format'
+import { mensajeDeError } from '@/shared/lib/errores'
+import { Alert } from '@/shared/ui/Alert'
+import { Button } from '@/shared/ui/Button'
+import { FuenteFormDialog } from '../components/FuenteFormDialog'
+import { useActivarFuente, useDesactivarFuente, useFuentes } from '../hooks/useFuentes'
+import type { Fuente } from '../types'
+
+export default function FuentesPage() {
+  const { t } = useTranslation()
+  const { tienePermiso } = useAuth()
+  const gestionar = tienePermiso('FUENTES_GESTIONAR')
+  const { data, isPending, isError, error, refetch, isFetching } = useFuentes()
+  const activar = useActivarFuente()
+  const desactivar = useDesactivarFuente()
+  const [dialogo, setDialogo] = useState<{ fuente?: Fuente } | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
+  const [falloAccion, setFalloAccion] = useState<unknown>(null)
+
+  const cambiar = async (f: Fuente) => {
+    setFalloAccion(null)
+    setAviso(null)
+    try {
+      if (f.activa) await desactivar.mutateAsync(f.id)
+      else await activar.mutateAsync(f.id)
+      setAviso(t(f.activa ? 'sources.form.deactivated' : 'sources.form.activated'))
+    } catch (e) {
+      setFalloAccion(e) // p. ej. 409 FUENTE_INCOMPLETA: la fuente NO queda activa; se muestra el error, no un exito
+    }
+  }
+  const pendiente = activar.isPending || desactivar.isPending
+  const errAccion = falloAccion ? mensajeDeError(falloAccion, t) : null
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('sources.title')}</h1>
+          <p className="mt-1 text-fg-muted">{t('sources.subtitle')}</p>
+        </div>
+        {gestionar && (
+          <Button onClick={() => setDialogo({})}><Plus className="size-4" aria-hidden />{t('sources.new')}</Button>
+        )}
+      </div>
+
+      {aviso && <Alert tipo="ok">{aviso}</Alert>}
+      {errAccion && <Alert tipo="error" referencia={errAccion.referencia}>{errAccion.texto}</Alert>}
+
+      {isError && (
+        <div className="space-y-3">
+          <Alert tipo="error" referencia={mensajeDeError(error, t).referencia}>{t('sources.loadError')} {mensajeDeError(error, t).texto}</Alert>
+          <Button variante="secondary" onClick={() => void refetch()} cargando={isFetching}>{t('common.retry')}</Button>
+        </div>
+      )}
+      {isPending && <p className="text-fg-muted" role="status">{t('common.loading')}</p>}
+
+      {data && data.length === 0 && (
+        <div className="rounded-xl border border-dashed border-line py-14 text-center">
+          <p className="font-medium">{t('sources.emptyTitle')}</p>
+          <p className="mt-1 text-fg-muted">{t('sources.emptyText')}</p>
+        </div>
+      )}
+
+      {data && data.length > 0 && (
+        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+          <table className="w-full min-w-[56rem] text-left text-sm">
+            <thead className="border-b border-line text-fg-muted">
+              <tr>
+                <th scope="col" className="px-4 py-3 font-medium">{t('sources.type')}</th>
+                <th scope="col" className="px-4 py-3 font-medium">{t('sources.key')}</th>
+                <th scope="col" className="px-4 py-3 font-medium">{t('sources.name')}</th>
+                <th scope="col" className="px-4 py-3 font-medium">{t('sources.mode')}</th>
+                <th scope="col" className="px-4 py-3 font-medium">{t('sources.secretRef')}</th>
+                <th scope="col" className="px-4 py-3 font-medium">{t('sources.state')}</th>
+                {gestionar && <th scope="col" className="px-4 py-3"><span className="sr-only">{t('senales.detail.actions')}</span></th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {data.map((f) => (
+                <tr key={f.id} className="hover:bg-surface-2">
+                  <td className="whitespace-nowrap px-4 py-3">{t(`sources.types.${f.tipo}`)}</td>
+                  <td className="px-4 py-3 font-mono text-xs">{f.clave}</td>
+                  <td className="max-w-xs truncate px-4 py-3" title={f.nombre}>{f.nombre}</td>
+                  <td className="whitespace-nowrap px-4 py-3">{f.modo}{f.intervaloSegundos ? ` · ${f.intervaloSegundos} s` : ''}</td>
+                  <td className="px-4 py-3">{f.tieneReferenciaSecreto ? t('sources.hasSecret') : t('sources.noSecret')}</td>
+                  <td className="px-4 py-3">
+                    <span className={f.activa ? 'inline-flex items-center gap-1.5 font-medium text-ok' : 'inline-flex items-center gap-1.5 font-medium text-fg-muted'}>
+                      {f.activa ? <CheckCircle2 className="size-4" aria-hidden /> : <MinusCircle className="size-4" aria-hidden />}
+                      {f.activa ? t('sources.active') : t('sources.inactive')}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-fg-muted">{fechaHora(f.updatedAt)}</span>
+                  </td>
+                  {gestionar && (
+                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                      <div className="flex justify-end gap-2">
+                        <Button variante="secondary" disabled={f.activa || pendiente} title={f.activa ? t('sources.deactivateFirst') : undefined} onClick={() => setDialogo({ fuente: f })}>{t('sources.edit')}</Button>
+                        <Button variante={f.activa ? 'secondary' : 'primary'} disabled={pendiente} onClick={() => void cambiar(f)}>{f.activa ? t('sources.deactivate') : t('sources.activate')}</Button>
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <section className="space-y-2 rounded-xl border border-dashed border-line p-5" aria-labelledby="fu-no-disp">
+        <h2 id="fu-no-disp" className="text-base font-semibold">{t('sources.unavailableTitle')}</h2>
+        <ul className="list-disc space-y-1 pl-5 text-sm text-fg-muted">
+          <li>{t('sources.unavailableCredentials')}</li>
+          <li>{t('sources.unavailableAgents')}</li>
+          <li>{t('sources.unavailableConnection')}</li>
+        </ul>
+      </section>
+
+      {dialogo && <FuenteFormDialog fuente={dialogo.fuente} alCerrar={() => setDialogo(null)} alGuardar={() => setAviso(t(dialogo.fuente ? 'sources.form.updated' : 'sources.form.created'))} />}
+    </div>
+  )
+}

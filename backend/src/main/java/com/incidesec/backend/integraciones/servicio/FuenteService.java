@@ -79,7 +79,9 @@ public class FuenteService {
         if (f.activa()) throw new ApiException(HttpStatus.CONFLICT, "FUENTE_ACTIVA", "Desactive la fuente antes de modificarla.");
         String modo = FuenteValidador.modo(f.tipo(), req.modo());
         repo.actualizar(org, id, FuenteValidador.nombre(req.nombre()), modo, FuenteValidador.endpoint(req.endpointPublico()),
-                configuracion(f.tipo(), req.configuracion()), FuenteValidador.referenciaSecreto(req.referenciaSecreto()),
+                configuracion(f.tipo(), req.configuracion()),
+                // la API no devuelve la referencia: omitirla conserva la actual (no hay que reescribirla en cada edicion)
+                java.util.Optional.ofNullable(FuenteValidador.referenciaSecreto(req.referenciaSecreto())).orElse(f.referenciaSecreto()),
                 FuenteValidador.intervalo(modo, req.intervaloSegundos()));
         auditoria.registrarAtomico(org, actor.usuarioId(), "FUENTE_ACTUALIZADA", ENTIDAD, id, "TIPO:" + f.tipo() + ",CLAVE:" + f.clave());
         return aRespuesta(repo.porId(org, id).orElseThrow());

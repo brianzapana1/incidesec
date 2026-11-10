@@ -69,7 +69,7 @@ public class SenalService {
 
     @Transactional(readOnly = true)
     public PaginaResponse<SenalResumen> listar(UsuarioAutenticado actor, String fuenteTipo, String fuenteClave, String estado, Instant desde,
-            Instant hasta, Integer severidadMin, Integer severidadMax, String q, Integer pagina, Integer tamano) {
+            Instant hasta, Integer severidadMin, Integer severidadMax, String q, Integer pagina, Integer tamano, boolean verContenido) {
         String tipo = fuenteTipo == null || fuenteTipo.isBlank() ? null : fuenteTipo.trim().toUpperCase(java.util.Locale.ROOT);
         if (tipo != null && !TIPOS.contains(tipo)) throw filtroInvalido("Tipo de fuente no valido.");
         String est = estado == null || estado.isBlank() ? null : estado.trim().toUpperCase(java.util.Locale.ROOT);
@@ -84,18 +84,18 @@ public class SenalService {
         String texto = q == null || q.isBlank() ? null : q.strip();
         if (texto != null && (texto.length() > 100 || texto.chars().anyMatch(Character::isISOControl))) throw filtroInvalido("Texto de busqueda invalido (maximo 100 caracteres).");
         int[] pt = pagina(pagina, tamano);
-        Filtro f = new Filtro(tipo, clave, est, desde, hasta, severidadMin, severidadMax, texto == null ? null : escaparLike(texto));
+        Filtro f = new Filtro(tipo, clave, est, desde, hasta, severidadMin, severidadMax, texto == null ? null : escaparLike(texto), !verContenido);
         UUID org = actor.organizacionId();
         return new PaginaResponse<>(repo.buscar(org, f, pt[0], pt[1]), pt[0], pt[1], repo.contar(org, f));
     }
 
     @Transactional(readOnly = true)
-    public SenalDetalle detalle(UsuarioAutenticado actor, UUID id, boolean verIncidentes) {
+    public SenalDetalle detalle(UsuarioAutenticado actor, UUID id, boolean verIncidentes, boolean verContenido) {
         UUID org = actor.organizacionId();
         Cabecera c = repo.cabecera(org, id).orElseThrow(() -> ApiException.noEncontrado("Senal"));
-        return new SenalDetalle(c.id(), c.fuenteTipo(), c.fuenteClave(), c.identificadorExterno(), c.titulo(), c.descripcion(), c.fechaEvento(), c.recibidaAt(),
-                c.severidadTecnica(), c.estado(), c.hashOrigen(), json(c.payload()), json(repo.extensionCorreo(org, id)), json(repo.extensionWazuh(org, id)),
-                repo.adjuntos(org, id), limitar(repo.asociaciones(org, id), verIncidentes), repo.historial(org, id));
+        return new SenalDetalle(c.id(), c.fuenteTipo(), c.fuenteClave(), verContenido ? c.identificadorExterno() : null, c.titulo(), verContenido ? c.descripcion() : null, c.fechaEvento(), c.recibidaAt(),
+                c.severidadTecnica(), c.estado(), c.hashOrigen(), verContenido ? json(c.payload()) : null, json(repo.extensionCorreo(org, id, verContenido)), json(repo.extensionWazuh(org, id, verContenido)),
+                repo.adjuntos(org, id, verContenido), limitar(repo.asociaciones(org, id), verIncidentes), repo.historial(org, id));
     }
 
     /** Sin INCIDENTES_LEER la asociacion solo muestra el id del incidente, no su codigo, titulo ni estado. */
@@ -156,6 +156,29 @@ public class SenalService {
         repo.cambiarEstado(org, id, destino);
         auditoria.registrarDetalle(org, actor.usuarioId(), accion, ENTIDAD, id, m == null ? Map.of("estado", destino) : Map.of("estado", destino, "motivo", m));
         return repo.resumen(org, id).orElseThrow(); // solo cabecera: las mutaciones no devuelven contenido a quien no tiene SENALES_LEER
+    }
+
+    /**
+     * Retira la asociacion de una senal con un incidente, con motivo. La fila de incidente_senal se elimina pero el historial se conserva
+     * (eventos_auditoria es append-only: SENAL_DESASOCIADA en la senal y en el incidente). Si no quedan asociaciones la senal vuelve a PENDIENTE (requiere nueva revision humana; el cambio queda en el detalle de la auditoria).
+     * No se desasocia de un incidente en estado final (no admite ediciones: reabralo antes).
+     */
+    @Transactional
+    public SenalResumen desasociar(UsuarioAutenticado actor, UUID senalId, UUID incidenteId, String motivo) {
+        UUID org = actor.organizacionId();
+        repo.bloquear(org, senalId).orElseThrow(() -> ApiException.noEncontrado("Senal"));
+        var inc = repo.incidente(org, incidenteId).orElseThrow(() -> ApiException.noEncontrado("Incidente"));
+        if (EstadoIncidente.de(inc.estado()).map(EstadoIncidente::esFinal).orElse(true)) {
+            throw new ApiException(HttpStatus.CONFLICT, "INCIDENTE_FINAL", "El incidente esta en un estado final: reabralo antes de modificar sus senales.");
+        }
+        if (!repo.desasociar(org, incidenteId, senalId)) throw ApiException.noEncontrado("Asociacion");
+        boolean sinAsociaciones = repo.contarAsociaciones(org, senalId) == 0;
+        if (sinAsociaciones) repo.cambiarEstado(org, senalId, "PENDIENTE");
+        String m = motivo.strip();
+        auditoria.registrarDetalle(org, actor.usuarioId(), "SENAL_DESASOCIADA", ENTIDAD, senalId,
+                Map.of("incidenteId", incidenteId.toString(), "motivo", m, "estado", sinAsociaciones ? "PENDIENTE" : "ASOCIADA"));
+        auditoria.registrarDetalle(org, actor.usuarioId(), "SENAL_DESASOCIADA", "incidente", incidenteId, Map.of("senalId", senalId.toString(), "motivo", m));
+        return repo.resumen(org, senalId).orElseThrow();
     }
 
     /**

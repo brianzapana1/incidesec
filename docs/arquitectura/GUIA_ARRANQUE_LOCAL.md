@@ -84,6 +84,27 @@ Mensajes ante fallos: base distinta de `Incidesec_test` ("no permitido…"), `ja
 - Ejemplo de sesión: `$PGBIN = 'D:\Program Files\bin'` y después `& "$PGBIN\psql.exe" --version`.
 - Ninguna contraseña se escribe en archivos: `PGPASSWORD` existe solo en el proceso (procedimiento en `docs/pruebas/PROCEDIMIENTO_RESPALDO_Y_PERMISOS_LABORATORIO.md` §5).
 
+## 2.3 MFA TOTP de laboratorio: `.\scripts\iniciar.cmd lab -Totp` (2026-11-10)
+
+Solo en modo `lab`. Habilita el TOTP **únicamente en esa ejecución**. No activa `mfaObligatorio` ni el OTP por correo. `application.properties` conserva `totp-disponible=false` y `correo-disponible=false`.
+
+- Carga las claves con `scripts\mfa-lab.ps1 Cargar`: `INCIDESEC_MFA_SECRET` e `INCIDESEC_MFA_TOTP_KEY`, Base64 de 32 bytes aleatorios y distintos. Se generan **una sola vez**, se guardan con DPAPI en `%LOCALAPPDATA%\IncideSec\mfa-secret.key` y `mfa-totp.key`, y nunca se regeneran. Si falta una de las dos, el script aborta.
+- Fija `INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE=true` solo en el proceso del servidor.
+- Sin `-Totp` el script elimina de su entorno esas variables y también `INCIDESEC_MFA_SECRET` e `INCIDESEC_MFA_TOTP_KEY`, así que el TOTP queda apagado.
+- Con `-Totp`, las claves se retiran del entorno al detener el servidor (bloque `finally`).
+- `GuardiaTotpLaboratorio`: si `totp-disponible=true` y el perfil activo no es `test`, el arranque **falla**. El TOTP es exclusivo de laboratorio.
+- Para habilitar TOTP en la política de A no hace falta SQL: se hace en `/seguridad` como ADMIN de A (`docs/pruebas/GUIA_PRUEBA_MFA_LABORATORIO.md` §4.1). El SQL `habilitar_totp_laboratorio.sql` queda como alternativa con autorización y respaldo.
+- Las claves nunca se imprimen ni se registran. `mfa-lab.ps1 Estado` muestra solo existencia y una huella corta.
+- **Perder `mfa-totp.key` deja inservibles los secretos TOTP ya inscritos.** Para recuperar: restablecer el factor desde Administración (acción de restablecer MFA) o restaurar una copia con `mfa-lab.ps1 Importar`.
+- `iniciar.ps1 -OlvidarSecretos` **no** borra las claves MFA. Se borran solo con `.\scripts\mfa-lab.ps1 Olvidar -Confirmo`, que deja inservibles los factores inscritos.
+- Copia de respaldo: `.\scripts\mfa-lab.ps1 Exportar -Ruta <archivo absoluto fuera del repositorio y de OneDrive>`. Formato `INCIDESEC-MFA-BACKUP-V2`: PBKDF2-HMAC-SHA256 con 600 000 iteraciones, 64 bytes (32 AES + 32 HMAC-SHA256), cifrar y autenticar. Frase de 14 caracteres como mínimo. `Importar` verifica el MAC en tiempo constante antes de descifrar y rechaza frase incorrecta o copia alterada. El parámetro `-Frase` existe solo para pruebas.
+- `Cargar` usa el mutex `Local\IncideSecMfaLab`: cuatro cargas simultáneas producen un solo par de claves.
+- Probado en Windows PowerShell 5.1 (5.1.26100) con el script en directorio temporal: exportar e importar, frase incorrecta y copia alterada rechazadas, restauración idéntica y cuatro cargas simultáneas.
+
+Procedimientos: prueba manual en `docs/pruebas/GUIA_PRUEBA_MFA_LABORATORIO.md`; habilitación de TOTP en la base y reversión en `docs/arquitectura/PROCEDIMIENTO_HABILITAR_TOTP_LABORATORIO.md`.
+
+Estado: el arranque con TOTP habilitado se verificó con `probar-arranque.ps1` (ARRANQUE VERIFICADO, ejecución registrada en el informe `docs/pruebas/2026-11-10/INFORME_CIERRE_MFA_LAB_Y_C6.md`). Tras los últimos cambios (guardia de perfil, retirada de claves al detener, copia V2, mutex) el arranque **no se repitió**: el JAR está bloqueado por el servidor de laboratorio en marcha. POR VERIFICAR con `probar-arranque.ps1` después de detener ese servidor. La prueba manual con usuarios reales **no está ejecutada**.
+
 ## 3. Cómo funciona el arranque (con ejemplos del proyecto)
 
 **3.1 Qué pasa con `mvn spring-boot:run`.** Maven lee `backend/pom.xml`, descarga dependencias a `~/.m2`, compila `src/main/java` a `target/classes` y, mediante `spring-boot-maven-plugin`, lanza una JVM con `BackendApplication.main`. Sin pasos de empaquetado. Con `mvn package` se genera `target/backend-0.0.1-SNAPSHOT.jar`: primero un JAR ordinario (`maven-jar-plugin`) y después, por `spring-boot:repackage`, el JAR ejecutable autocontenido (§3.14).

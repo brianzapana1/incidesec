@@ -2,6 +2,7 @@ package com.incidesec.backend.senales;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -38,7 +39,7 @@ class SenalesIT extends IntegracionBase {
     }
 
     private Op completo(OrgPrueba org) throws Exception {
-        return op(org, Permisos.SENALES_LEER, Permisos.SENALES_REVISAR, Permisos.SENALES_ASOCIAR, Permisos.INCIDENTES_LEER, Permisos.INCIDENTES_CREAR);
+        return op(org, Permisos.SENALES_LEER, Permisos.SENALES_LEER_CONTENIDO, Permisos.SENALES_REVISAR, Permisos.SENALES_ASOCIAR, Permisos.INCIDENTES_LEER, Permisos.INCIDENTES_CREAR);
     }
 
     private ResultActions enviar(MockHttpServletRequestBuilder req, String token, Object cuerpo) throws Exception {
@@ -113,6 +114,67 @@ class SenalesIT extends IntegracionBase {
                 .andExpect(jsonPath("$.asociaciones[0].incidenteTitulo").doesNotExist()).andExpect(jsonPath("$.asociaciones[0].incidenteCodigo").doesNotExist());
         enviar(get("/api/senales/" + s + "/asociaciones"), soloSenales.token(), null).andExpect(jsonPath("$[0].incidenteTitulo").doesNotExist());
         enviar(get("/api/senales/" + s), admin.token(), null).andExpect(jsonPath("$.asociaciones[0].incidenteTitulo").exists());
+    }
+
+    @Test
+    void lecturaGeneralNoExponeContenidoSensibleSoloConSenalesLeerContenido() throws Exception {
+        OrgPrueba org = crearOrg();
+        Op conContenido = completo(org);
+        Op general = op(org, Permisos.SENALES_LEER);
+        UUID c = senal(org, "CORREO", "gw-c", "Correo C", 40, "PENDIENTE", "2026-11-01T10:00:00Z");
+        jdbc.update("INSERT INTO senales_correo (organizacion_id, senal_id, smtp_queue_id, smtp_sesion_id, message_id, remitente, destinatario, asunto, accion_smtp, accion_rspamd, "
+                + "codigo_respuesta_smtp, motivo_tecnico, referencia_log) VALUES (?, ?, 'SINTQ9', 'SES9', '<m@lab.invalid>', 'rem@lab.invalid', 'dest@lab.invalid', 'Asunto secreto', 'RECHAZAR', 'reject', 550, 'motivo', 'log:1')", org.id(), c);
+        jdbc.update("INSERT INTO adjuntos_correo (organizacion_id, senal_id, nombre_original, nombre_normalizado, mime, tamano_bytes) VALUES (?, ?, 'factura.exe', 'factura.exe', 'application/octet-stream', 9)", org.id(), c);
+        String cuerpo = enviar(get("/api/senales/" + c), general.token(), null).andExpect(status().isOk()).andExpect(jsonPath("$.correo.accionSmtp").value("RECHAZAR"))
+                .andExpect(jsonPath("$.correo.codigoRespuestaSmtp").value(550)).andExpect(jsonPath("$.correo.smtpQueueId").value("SINTQ9"))
+                .andExpect(jsonPath("$.adjuntos[0].mime").value("application/octet-stream")).andReturn().getResponse().getContentAsString();
+        for (String prohibido : new String[] {"lab.invalid", "Asunto secreto", "factura.exe", "SES9", "log:1", "\"k\":\"v\"", "\"payloadOriginal\":{"}) {
+            assertTrue(!cuerpo.contains(prohibido), prohibido + " no debe aparecer sin SENALES_LEER_CONTENIDO: " + cuerpo);
+        }
+        enviar(get("/api/senales/" + c), conContenido.token(), null).andExpect(jsonPath("$.correo.remitente").value("rem@lab.invalid"))
+                .andExpect(jsonPath("$.correo.destinatario").value("dest@lab.invalid")).andExpect(jsonPath("$.correo.asunto").value("Asunto secreto"))
+                .andExpect(jsonPath("$.adjuntos[0].nombreOriginal").value("factura.exe")).andExpect(jsonPath("$.payloadOriginal.k").value("v"));
+        // la descripcion y el identificador externo (hash del destinatario) tambien son contenido; buscar en la descripcion seria un oraculo
+        jdbc.update("UPDATE senales SET descripcion = 'Motivo tecnico: 550 <[direccion]> victima-unica-xyz' WHERE id = ?", c);
+        enviar(get("/api/senales/" + c), general.token(), null).andExpect(jsonPath("$.descripcion").value(nullValue()))
+                .andExpect(jsonPath("$.identificadorExterno").value(nullValue()));
+        enviar(get("/api/senales?q=victima-unica-xyz"), general.token(), null).andExpect(jsonPath("$.total").value(0));
+        enviar(get("/api/senales?q=victima-unica-xyz"), conContenido.token(), null).andExpect(jsonPath("$.total").value(1));
+        enviar(get("/api/senales/" + c), conContenido.token(), null).andExpect(jsonPath("$.descripcion").exists()).andExpect(jsonPath("$.identificadorExterno").exists());
+        UUID w = senal(org, "WAZUH", "wz-c", "Alerta C", 60, "PENDIENTE", "2026-11-01T11:00:00Z");
+        jdbc.update("INSERT INTO senales_wazuh (organizacion_id, senal_id, wazuh_alert_id, wazuh_rule_id, wazuh_rule_level, wazuh_agent_id, ip_origen, indexer_documento_id) VALUES (?, ?, 'al-9', '62123', 12, '001', '203.0.113.7', 'doc-9')", org.id(), w);
+        String wz = enviar(get("/api/senales/" + w), general.token(), null).andExpect(jsonPath("$.wazuh.reglaNivel").value(12)).andReturn().getResponse().getContentAsString();
+        assertTrue(!wz.contains("203.0.113.7") && !wz.contains("doc-9"), wz);
+        enviar(get("/api/senales/" + w), conContenido.token(), null).andExpect(jsonPath("$.wazuh.ipOrigen").value("203.0.113.7")).andExpect(jsonPath("$.wazuh.indexerDocumentoId").value("doc-9"));
+    }
+
+    @Test
+    void desasociarConMotivoConservaElHistorialYRecalculaElEstado() throws Exception {
+        OrgPrueba org = crearOrg();
+        Op o = completo(org);
+        UUID s = senal(org);
+        String i1 = incidente(o);
+        String i2 = incidente(o);
+        enviar(post("/api/senales/" + s + "/asociaciones"), o.token(), Map.of("incidenteId", i1, "motivo", "a")).andExpect(status().isCreated());
+        enviar(post("/api/senales/" + s + "/asociaciones"), o.token(), Map.of("incidenteId", i2, "motivo", "b")).andExpect(status().isCreated());
+        enviar(post("/api/senales/" + s + "/asociaciones/" + i1 + "/desasociar"), o.token(), Map.of("motivo", " ")).andExpect(status().isBadRequest());
+        enviar(post("/api/senales/" + s + "/asociaciones/" + i1 + "/desasociar"), o.token(), Map.of("motivo", "asociada por error")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("ASOCIADA")).andExpect(jsonPath("$.asociaciones").value(1)); // aun queda otra
+        enviar(post("/api/senales/" + s + "/asociaciones/" + i1 + "/desasociar"), o.token(), Map.of("motivo", "otra vez")).andExpect(status().isNotFound()); // ya no existe
+        enviar(post("/api/senales/" + s + "/asociaciones/" + i2 + "/desasociar"), o.token(), Map.of("motivo", "tampoco corresponde")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("PENDIENTE")).andExpect(jsonPath("$.asociaciones").value(0)); // sin asociaciones vuelve a revision humana
+        // el historial de la senal conserva asociaciones y desasociaciones con actor y motivo
+        enviar(get("/api/senales/" + s), o.token(), null).andExpect(jsonPath("$.historial.length()").value(4)).andExpect(jsonPath("$.historial[2].accion").value("SENAL_DESASOCIADA"))
+                .andExpect(jsonPath("$.historial[2].motivo").value("asociada por error")).andExpect(jsonPath("$.historial[3].actorId").value(o.usuario().id().toString()));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'SENAL_DESASOCIADA' AND entidad = 'incidente' AND entidad_id = ?::uuid AND despues->>'motivo' = 'asociada por error'", Integer.class, org.id(), i1));
+        // reasociar es posible; incidente final no admite desasociar; permisos y aislamiento
+        enviar(post("/api/senales/" + s + "/asociaciones"), o.token(), Map.of("incidenteId", i1, "motivo", "ahora si")).andExpect(status().isCreated());
+        jdbc.update("UPDATE incidentes SET estado = 'CERRADO', cerrado_at = now() WHERE id = ?::uuid", i1);
+        enviar(post("/api/senales/" + s + "/asociaciones/" + i1 + "/desasociar"), o.token(), Map.of("motivo", "x")).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("INCIDENTE_FINAL"));
+        Op soloLeer = op(org, Permisos.SENALES_LEER, Permisos.INCIDENTES_LEER);
+        enviar(post("/api/senales/" + s + "/asociaciones/" + i1 + "/desasociar"), soloLeer.token(), Map.of("motivo", "x")).andExpect(status().isForbidden());
+        Op ajeno = completo(crearOrg());
+        enviar(post("/api/senales/" + s + "/asociaciones/" + i1 + "/desasociar"), ajeno.token(), Map.of("motivo", "x")).andExpect(status().isNotFound());
     }
 
     @Test
@@ -196,14 +258,14 @@ class SenalesIT extends IntegracionBase {
         jdbc.update("INSERT INTO senales_correo (organizacion_id, senal_id, smtp_queue_id, remitente, destinatario, accion_smtp, accion_rspamd, codigo_respuesta_smtp, estado_relay) "
                 + "VALUES (?, ?, 'SINTQ1', 'a@lab.invalid', 'b@lab.invalid', 'RECHAZAR', 'reject', 550, 'NO_APLICA')", org.id(), c);
         jdbc.update("INSERT INTO adjuntos_correo (organizacion_id, senal_id, nombre_original, mime, tamano_bytes) VALUES (?, ?, 'x.exe', 'application/octet-stream', 5)", org.id(), c);
-        enviar(get("/api/senales/" + c), o.token(), null).andExpect(status().isOk()).andExpect(jsonPath("$.correo.accion_smtp").value("RECHAZAR"))
-                .andExpect(jsonPath("$.correo.accion_rspamd").value("reject")).andExpect(jsonPath("$.correo.organizacion_id").doesNotExist())
+        enviar(get("/api/senales/" + c), o.token(), null).andExpect(status().isOk()).andExpect(jsonPath("$.correo.accionSmtp").value("RECHAZAR"))
+                .andExpect(jsonPath("$.correo.accionRspamd").value("reject")).andExpect(jsonPath("$.correo.organizacion_id").doesNotExist())
                 .andExpect(jsonPath("$.correo.senal_id").doesNotExist()).andExpect(jsonPath("$.wazuh").doesNotExist())
                 .andExpect(jsonPath("$.adjuntos[0].nombreOriginal").value("x.exe")).andExpect(jsonPath("$.payloadOriginal.k").value("v"))
                 .andExpect(jsonPath("$.identificadorExterno").exists()).andExpect(jsonPath("$.organizacionId").doesNotExist());
         UUID w = senal(org, "WAZUH", "wz-it", "Alerta de prueba", 60, "PENDIENTE", "2026-11-01T11:00:00Z");
         jdbc.update("INSERT INTO senales_wazuh (organizacion_id, senal_id, wazuh_alert_id, wazuh_rule_id, wazuh_rule_level, wazuh_agent_id) VALUES (?, ?, 'al-1', '62123', 12, '001')", org.id(), w);
-        enviar(get("/api/senales/" + w), o.token(), null).andExpect(jsonPath("$.wazuh.wazuh_agent_id").value("001")).andExpect(jsonPath("$.correo").doesNotExist());
+        enviar(get("/api/senales/" + w), o.token(), null).andExpect(jsonPath("$.wazuh.agenteId").value("001")).andExpect(jsonPath("$.correo").doesNotExist());
     }
 
     @Test

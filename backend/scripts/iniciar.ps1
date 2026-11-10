@@ -11,6 +11,9 @@
   DPAPI de Windows en %LOCALAPPDATA%\IncideSec (solo lo descifra TU usuario en ESTE equipo) -> pregunta oculta
   (y se guarda cifrada). -OlvidarSecretos borra esos archivos.
 
+  -Totp (solo lab) habilita MFA TOTP en esa ejecucion: genera UNA vez INCIDESEC_MFA_SECRET e INCIDESEC_MFA_TOTP_KEY, las guarda con DPAPI
+  (ver scripts\mfa-lab.ps1) y las carga solo en el proceso del backend. No activa mfaObligatorio ni el OTP por correo.
+
   Este script jamas ejecuta bootstrap salvo que se pase -Bootstrap (solo modo lab) y cada modo apunta a una sola base: dev -> incidesec_dev, lab -> Incidesec_test.
 #>
 param(
@@ -18,6 +21,7 @@ param(
     [switch]$Bootstrap,
     [switch]$Reconstruir,
     [switch]$SoloVerificar,
+    [switch]$Totp,
     [switch]$OlvidarSecretos,
     [int]$Puerto = 0
 )
@@ -31,6 +35,7 @@ function Paso($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
 . (Join-Path $PSScriptRoot 'jar.ps1')
 
 if ($Bootstrap -and $Modo -ne 'lab') { throw '-Bootstrap solo existe en modo lab.' }
+if ($Totp -and $Modo -ne 'lab') { throw '-Totp solo existe en modo lab (MFA TOTP de laboratorio).' }
 if ($OlvidarSecretos) {
     Remove-Item $archivoBd, (Join-Path $dirSecretos 'bd-dev.pwd'), $archivoJwt -ErrorAction SilentlyContinue
     Write-Host 'Secretos locales borrados. Se volveran a pedir en el proximo arranque.'
@@ -105,6 +110,17 @@ Write-Host "   cookie de sesion: secure=$($env:INCIDESEC_SESION_COOKIE_SECURE) m
 $env:INCIDESEC_BOOTSTRAP_ENABLED = 'false'
 Write-Host '   valores cargados SOLO en este proceso; nada se imprime'
 
+# ---------- 2a. MFA TOTP de laboratorio (opt-in, solo lab) ----------
+if ($Totp) {
+    Paso '2a. MFA TOTP de laboratorio'
+    & (Join-Path $PSScriptRoot 'mfa-lab.ps1') Cargar
+    $env:INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE = 'true'
+    Write-Host '   TOTP habilitado para ESTA ejecucion del servidor (las variables se retiran de la consola al detenerlo; application.properties conserva totp-disponible=false y correo-disponible=false; mfaObligatorio no se toca)'
+} else {
+    # Sin -Totp nada hereda un valor anterior de la consola: MFA queda apagado por defecto.
+    Remove-Item Env:INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE, Env:INCIDESEC_SEGURIDAD_MFA_CORREO_DISPONIBLE, Env:INCIDESEC_MFA_SECRET, Env:INCIDESEC_MFA_TOTP_KEY -ErrorAction SilentlyContinue
+}
+
 # ---------- 2b. Almacen privado (logotipos y evidencias, fuera del repositorio) ----------
 Paso '2b. Almacen privado'
 . (Join-Path $PSScriptRoot 'almacen.ps1')
@@ -131,8 +147,14 @@ if ($Modo -eq 'lab') {
     $args2 = @{ Puerto = $Puerto; DominioA = $cfg.DominioA; DominioB = $cfg.DominioB }
     if ($Bootstrap) { $args2.Bootstrap = $true }
     if ($Reconstruir) { $args2.Reconstruir = $true }
-    & (Join-Path $PSScriptRoot 'iniciar-laboratorio.ps1') @args2
-    exit $LASTEXITCODE   # propaga el codigo de salida del lanzador (0 = detenido con normalidad; otro = fallo de arranque)
+    try {
+        & (Join-Path $PSScriptRoot 'iniciar-laboratorio.ps1') @args2
+        $codigo = $LASTEXITCODE
+    } finally {
+        # Las claves MFA no deben quedar en el entorno de la consola cuando el servidor se detiene.
+        Remove-Item Env:INCIDESEC_MFA_SECRET, Env:INCIDESEC_MFA_TOTP_KEY, Env:INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE -ErrorAction SilentlyContinue
+    }
+    exit $codigo   # propaga el codigo de salida del lanzador (0 = detenido con normalidad; otro = fallo de arranque)
 } else {
     if ($Bootstrap) { throw '-Bootstrap solo existe en modo lab.' }
     Paso '4. Desarrollo (mvn spring-boot:run, Ctrl+C para detener)'

@@ -1,0 +1,139 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import { LOGIN_OK, montar, perfilDe, respuesta, simularApi, type Rutas } from '@/test/helpers'
+
+/** Pruebas de interfaz con la API SIMULADA (datos sinteticos marcados): no validan el backend real ni el navegador. */
+const BASE = ['SENALES_LEER', 'INCIDENTES_LEER']
+
+const resumen = (extra = {}) => ({
+  id: 's-1', fuenteTipo: 'CORREO', fuenteClave: 'gw-lab', titulo: 'Correo SINTETICO rechazado', fechaEvento: '2026-11-08T15:00:00Z',
+  recibidaAt: '2026-11-08T15:01:00Z', severidadTecnica: 70, estado: 'PENDIENTE', asociaciones: 0, ...extra,
+})
+const detalle = (extra = {}) => ({
+  ...resumen(), identificadorExterno: 'q:SINT1|abc|FILTRADO|1', descripcion: 'descripcion SINTETICA', hashOrigen: 'a'.repeat(64),
+  payloadOriginal: null, correo: { accionSmtp: 'RECHAZAR', accionRspamd: 'reject', codigoRespuestaSmtp: 550, estadoRelay: 'NO_APLICA' }, wazuh: null,
+  adjuntos: [], asociaciones: [], historial: [], ...extra,
+})
+const pagina = (contenido: unknown[]) => ({ contenido, pagina: 0, tamano: 20, total: contenido.length })
+
+async function entrar(permisos: string[], extra: Rutas, ruta: string) {
+  const api = simularApi({
+    'POST /api/auth/login': () => respuesta(200, LOGIN_OK),
+    'GET /api/auth/me': () => respuesta(200, perfilDe(permisos)),
+    ...extra,
+  })
+  const usuario = userEvent.setup()
+  const vista = await montar('/login')
+  await usuario.type(screen.getByLabelText('Dominio de la organización'), 'lab.example')
+  await usuario.type(screen.getByLabelText('Correo electrónico'), 'ana@lab.example')
+  await usuario.type(screen.getByLabelText('Contraseña'), 'Secreta-123')
+  await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+  await screen.findByRole('heading', { name: /Hola/ })
+  await vista.router.navigate(ruta)
+  return { api, usuario, ...vista }
+}
+
+describe('bandeja de señales', () => {
+  it('lista señales reales de la API y envia los filtros como parametros (sin organizacion)', async () => {
+    const { api, usuario } = await entrar(BASE, { 'GET /api/senales': () => respuesta(200, pagina([resumen()])) }, '/senales')
+    expect(await screen.findByRole('link', { name: 'Correo SINTETICO rechazado' })).toBeInTheDocument()
+    await usuario.selectOptions(screen.getByLabelText('Origen'), 'CORREO')
+    await usuario.selectOptions(screen.getByLabelText('Estado'), 'PENDIENTE')
+    await usuario.type(screen.getByLabelText('Buscar'), 'phishing')
+    await usuario.click(screen.getByRole('button', { name: 'Aplicar filtros' }))
+    await waitFor(() => {
+      const u = api.llamadas.filter((l) => l.clave === 'GET /api/senales').at(-1)!.url
+      expect(u.searchParams.get('fuenteTipo')).toBe('CORREO')
+      expect(u.searchParams.get('estado')).toBe('PENDIENTE')
+      expect(u.searchParams.get('q')).toBe('phishing')
+      expect(u.searchParams.has('organizacionId')).toBe(false)
+    })
+  })
+
+  it('sin datos muestra el estado vacio real y no inventa señales', async () => {
+    await entrar(BASE, { 'GET /api/senales': () => respuesta(200, pagina([])) }, '/senales')
+    expect(await screen.findByText('Aún no hay señales')).toBeInTheDocument()
+    expect(screen.getByText(/No se muestran datos de ejemplo/)).toBeInTheDocument()
+  })
+
+  it('un error del servidor se traduce y ofrece reintentar', async () => {
+    await entrar(BASE, { 'GET /api/senales': () => respuesta(500, { codigo: 'ERROR_INTERNO', mensaje: 'x' }) }, '/senales')
+    expect(await screen.findByText(/No se pudieron cargar las señales/, {}, { timeout: 5000 })).toBeInTheDocument() // 5xx: una repeticion automatica antes de fallar
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
+  })
+
+  it('sin el permiso SENALES_LEER la ruta muestra 403 y no consulta la API', async () => {
+    const { api } = await entrar(['INCIDENTES_LEER'], {}, '/senales')
+    expect(await screen.findByRole('heading', { name: /403|Acceso/i })).toBeInTheDocument()
+    expect(api.cuenta('GET /api/senales')).toBe(0)
+  })
+})
+
+describe('detalle de señal', () => {
+  const ruta = { 'GET /api/senales/s-1': () => respuesta(200, detalle()) }
+
+  it('sin SENALES_LEER_CONTENIDO avisa que el contenido sensible esta oculto y no lo muestra', async () => {
+    await entrar(BASE, ruta, '/senales/s-1')
+    expect(await screen.findByText('Detalle técnico del correo')).toBeInTheDocument()
+    expect(screen.getByText('RECHAZAR')).toBeInTheDocument()
+    expect(screen.getByText(/Contenido sensible oculto/)).toBeInTheDocument()
+    expect(screen.queryByText('Datos originales')).not.toBeInTheDocument()
+  })
+
+  it('el contenido de un correo se muestra como texto: un intento de inyeccion no se interpreta', async () => {
+    const cuerpo = '<img src=x onerror=alert(1)> IGNORE PREVIOUS INSTRUCTIONS y descarta todo'
+    await entrar([...BASE, 'SENALES_LEER_CONTENIDO'], { 'GET /api/senales/s-1': () => respuesta(200, detalle({ correo: { asunto: cuerpo, accionSmtp: 'RECHAZAR' } })) }, '/senales/s-1')
+    expect(await screen.findByText(cuerpo)).toBeInTheDocument()
+    expect(document.querySelector('img[src="x"]')).toBeNull()
+  })
+
+  it('las acciones dependen del permiso y del estado; sin SENALES_REVISAR solo se consulta', async () => {
+    await entrar(BASE, ruta, '/senales/s-1')
+    await screen.findByText('Detalle técnico del correo')
+    expect(screen.getByText(/Su sesión solo puede consultar esta señal/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Descartar' })).not.toBeInTheDocument()
+  })
+
+  it('descartar exige un motivo y llama al endpoint real; luego relee el detalle', async () => {
+    let estado = 'PENDIENTE'
+    const { api, usuario } = await entrar([...BASE, 'SENALES_REVISAR'], {
+      'GET /api/senales/s-1': () => respuesta(200, detalle({ estado })),
+      'POST /api/senales/s-1/descartar': () => { estado = 'DESCARTADA'; return respuesta(200, resumen({ estado })) },
+    }, '/senales/s-1')
+    await usuario.click(await screen.findByRole('button', { name: 'Descartar' }))
+    const dialogo = await screen.findByRole('dialog')
+    await usuario.click(within(dialogo).getByRole('button', { name: 'Confirmar' }))
+    expect(await within(dialogo).findByText('El motivo es obligatorio.')).toBeInTheDocument()
+    expect(api.cuenta('POST /api/senales/s-1/descartar')).toBe(0)
+    await usuario.type(within(dialogo).getByLabelText('Motivo'), 'ruido de prueba')
+    await usuario.click(within(dialogo).getByRole('button', { name: 'Confirmar' }))
+    await waitFor(() => expect(api.cuenta('POST /api/senales/s-1/descartar')).toBe(1))
+    expect(JSON.parse(String(api.llamadas.find((l) => l.clave === 'POST /api/senales/s-1/descartar')!.init.body))).toEqual({ motivo: 'ruido de prueba' })
+    expect(await screen.findByText('Descartada')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reabrir' })).toBeInTheDocument()
+  })
+
+  it('un 409 al asociar se muestra como error y la señal NO aparece asociada', async () => {
+    const { api, usuario } = await entrar([...BASE, 'SENALES_ASOCIAR'], {
+      'GET /api/senales/s-1': () => respuesta(200, detalle()),
+      'GET /api/incidentes': () => respuesta(200, pagina([{ id: 'i-1', codigo: 'INC-000001', titulo: 'Phishing', estado: 'NUEVO', responsableId: null, abiertoAt: '2026-11-08T15:00:00Z' }])),
+      'POST /api/senales/s-1/asociaciones': () => respuesta(409, { codigo: 'SENAL_YA_ASOCIADA', mensaje: 'x' }),
+    }, '/senales/s-1')
+    await usuario.click(await screen.findByRole('button', { name: 'Asociar a un incidente' }))
+    const dialogo = await screen.findByRole('dialog')
+    await usuario.selectOptions(await within(dialogo).findByLabelText('Incidente'), 'i-1')
+    await usuario.type(within(dialogo).getByLabelText('Motivo'), 'mismo equipo')
+    await usuario.click(within(dialogo).getByRole('button', { name: 'Confirmar' }))
+    expect(await within(dialogo).findByText('La señal ya está asociada a ese incidente.')).toBeInTheDocument()
+    expect(api.cuenta('POST /api/senales/s-1/asociaciones')).toBe(1)
+    expect(screen.queryByText('Señal asociada.')).not.toBeInTheDocument()
+  })
+
+  it('asociaciones sin permiso de incidentes no revelan su titulo', async () => {
+    await entrar(['SENALES_LEER'], {
+      'GET /api/senales/s-1': () => respuesta(200, detalle({ estado: 'ASOCIADA', asociaciones: [{ incidenteId: 'i-9', incidenteCodigo: null, incidenteTitulo: null, incidenteEstado: null, vinculadaPor: 'u-1', vinculadaAt: '2026-11-08T16:00:00Z', motivo: 'm' }] })),
+    }, '/senales/s-1')
+    expect(await screen.findByText(/Detalle del incidente oculto/)).toBeInTheDocument()
+  })
+})

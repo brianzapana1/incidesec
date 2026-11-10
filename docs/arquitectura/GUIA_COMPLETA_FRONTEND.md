@@ -304,6 +304,8 @@ Notas:
 
 ## 9. Estado de la aplicación
 
+> **Nota (2026-11-10, C6):** se añaden dos módulos de interfaz: bandeja de señales (`/senales`, `/senales/:id`, permiso `SENALES_LEER`) y fuentes de integración (`/integraciones/fuentes`, permiso `FUENTES_LEER`). Están en `features/senales` y `features/fuentes`. Se prueban con API simulada (suite de 264 pruebas comunicada), sin navegador ni E2E. Guía propia: `docs/arquitectura/GUIA_FRONTEND_SENALES_FUENTES.md`. Las dos pantallas siguen las mismas reglas de este documento (HTTP solo en `api/`, sin secretos, sin storage de datos, textos en i18n).
+
 | Tipo de estado | Dónde vive | Ejemplos |
 |---|---|---|
 | Sesión (perfil, sesión vencida) | `AuthProvider` (React state) | `perfil`, `sesionVencida` |

@@ -76,6 +76,10 @@ class MfaFuncionalIT extends IntegracionBase {
         r.add("incidesec.mfa.totp-key", () -> aleatoria(32));
         r.add("spring.mail.host", () -> "localhost");
         r.add("spring.mail.port", () -> String.valueOf(SMTP.getSmtp().getPort()));
+        // GreenMail es SMTP de laboratorio sin TLS ni autenticacion: solo aqui se relajan los requisitos de produccion
+        r.add("spring.mail.properties.mail.smtp.starttls.required", () -> "false");
+        r.add("spring.mail.properties.mail.smtp.starttls.enable", () -> "false");
+        r.add("spring.mail.properties.mail.smtp.auth", () -> "false");
     }
 
     private static String aleatoria(int bytes) {

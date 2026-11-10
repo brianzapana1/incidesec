@@ -6,6 +6,9 @@ import LoginPage from '@/features/auth/pages/LoginPage'
 import CuentaSeguridadPage from '@/features/cuenta/pages/CuentaSeguridadPage'
 import SeguridadPage from '@/features/seguridad/pages/SeguridadPage'
 import OrganizacionPage from '@/features/organizacion/pages/OrganizacionPage'
+import FuentesPage from '@/features/fuentes/pages/FuentesPage'
+import SenalDetailPage from '@/features/senales/pages/SenalDetailPage'
+import SenalesPage from '@/features/senales/pages/SenalesPage'
 import IncidentDetailPage from '@/features/incidents/pages/IncidentDetailPage'
 import IncidentFormPage from '@/features/incidents/pages/IncidentFormPage'
 import IncidentListPage from '@/features/incidents/pages/IncidentListPage'
@@ -31,6 +34,9 @@ export const rutas: RouteObject[] = [
           { path: 'incidentes', element: <RequirePermission permiso="INCIDENTES_LEER"><IncidentListPage /></RequirePermission> },
           { path: 'incidentes/nuevo', element: <RequirePermission permiso="INCIDENTES_CREAR"><IncidentFormPage /></RequirePermission> },
           { path: 'incidentes/:id', element: <RequirePermission permiso="INCIDENTES_LEER"><IncidentDetailPage /></RequirePermission> },
+          { path: 'senales', element: <RequirePermission permiso="SENALES_LEER"><SenalesPage /></RequirePermission> },
+          { path: 'senales/:id', element: <RequirePermission permiso="SENALES_LEER"><SenalDetailPage /></RequirePermission> },
+          { path: 'integraciones/fuentes', element: <RequirePermission permiso="FUENTES_LEER"><FuentesPage /></RequirePermission> },
           { path: 'riesgos', element: <RequirePermission permiso="RIESGOS_LEER"><RiesgosPage /></RequirePermission> },
           { path: 'usuarios', element: <RequirePermission permiso="USUARIOS_LEER"><UsersPage /></RequirePermission> },
           { path: 'roles', element: <RequirePermission permiso="ROLES_LEER"><RolesPage /></RequirePermission> },
