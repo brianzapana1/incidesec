@@ -68,14 +68,14 @@ class IngestaIT extends IntegracionBase {
 
     @Test
     void registraSenalesPendientesConProcedenciaYAudita() {
-        Fuente f = fuente(crearOrg(), "WAZUH", true);
+        Fuente f = fuente(crearOrg(), "API", true);
         String id = "al-" + aleatorio();
         IngestaResponse r = ingesta.ingerir(f.ctx(), lote(null, ev(id)));
         assertEquals("COMPLETADA", r.estado());
         assertEquals(1, r.registrados());
         var fila = jdbc.queryForMap("SELECT fuente_tipo, fuente_clave, estado, hash_origen, payload_original::text AS p, severidad_tecnica FROM senales WHERE organizacion_id = ? AND identificador_externo = ?",
                 f.org().id(), id);
-        assertEquals("WAZUH", fila.get("fuente_tipo"));
+        assertEquals("API", fila.get("fuente_tipo"));
         assertEquals(f.clave(), fila.get("fuente_clave"));
         assertEquals("PENDIENTE", fila.get("estado")); // una senal NO es un incidente
         assertEquals(64, ((String) fila.get("hash_origen")).trim().length());
@@ -102,9 +102,9 @@ class IngestaIT extends IntegracionBase {
     @Test
     void mismoIdentificadorEnOtraFuenteOOtraOrganizacionEsOtraSenal() {
         OrgPrueba o1 = crearOrg();
-        Fuente a = fuente(o1, "WAZUH", true);
-        Fuente b = fuente(o1, "WAZUH", true); // otra instancia Wazuh de la misma organizacion
-        Fuente c = fuente(crearOrg(), "WAZUH", true);
+        Fuente a = fuente(o1, "API", true);
+        Fuente b = fuente(o1, "API", true); // otra instancia Wazuh de la misma organizacion
+        Fuente c = fuente(crearOrg(), "API", true);
         String id = "mismo-" + aleatorio();
         for (Fuente f : List.of(a, b, c)) assertEquals(1, ingesta.ingerir(f.ctx(), lote(null, ev(id))).registrados());
         assertEquals(1, senales(a));
@@ -189,6 +189,16 @@ class IngestaIT extends IntegracionBase {
     }
 
     @Test
+    void elContratoGenericoSoloAceptaFuentesDeTipoAPI() {
+        OrgPrueba o = crearOrg();
+        for (String tipo : new String[] {"CORREO", "WAZUH"}) {
+            Fuente f = fuente(o, tipo, true);
+            assertEquals("FUENTE_NO_AUTORIZADA", assertThrows(ApiException.class, () -> ingesta.ingerir(f.ctx(), lote(null, ev("t-" + aleatorio())))).getCodigo());
+            assertEquals(0, senales(f));
+        }
+    }
+
+    @Test
     void loteVacioOExcesoDeEventosDa400() {
         Fuente f = fuente(crearOrg(), "API", true);
         assertEquals("LOTE_INVALIDO", assertThrows(ApiException.class, () -> ingesta.ingerir(f.ctx(), new LoteRequest(null, List.of()))).getCodigo());
@@ -201,7 +211,7 @@ class IngestaIT extends IntegracionBase {
 
     @Test
     void lotesConcurrentesConElMismoEventoCreanUnaSolaSenal() throws Exception {
-        Fuente f = fuente(crearOrg(), "WAZUH", true);
+        Fuente f = fuente(crearOrg(), "API", true);
         String id = "conc-" + aleatorio();
         IngestaResponse[] rs = concurrente(8, () -> ingesta.ingerir(f.ctx(), lote(null, ev(id))));
         assertEquals(1, senales(f));

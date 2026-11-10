@@ -17,8 +17,8 @@ class FuenteValidadorTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private static void cfg(String json) {
-        FuenteValidador.configuracion(JSON.readTree(json), json);
+    private static void cfg(String tipo, String json) {
+        FuenteValidador.configuracion(tipo, JSON.readTree(json), json);
     }
 
     @Test
@@ -71,21 +71,52 @@ class FuenteValidadorTest {
         assertThrows(ApiException.class, () -> FuenteValidador.referenciaSecreto("a".repeat(251)));
     }
 
+    private static String codigoDe(String tipo, String json) {
+        return assertThrows(ApiException.class, () -> cfg(tipo, json)).getCodigo();
+    }
+
     @Test
-    void configuracionRechazaSecretosYExcesos() {
-        cfg("{\"indice\":\"wazuh-alerts-*\",\"anidado\":{\"lista\":[1,2]}}");
-        FuenteValidador.configuracion(null, "{}");
-        assertThrows(ApiException.class, () -> cfg("[1]"));
-        assertThrows(ApiException.class, () -> cfg("{\"password\":\"x\"}"));
-        assertThrows(ApiException.class, () -> cfg("{\"a\":{\"b\":[{\"apiKey\":\"x\"}]}}"));
-        assertThrows(ApiException.class, () -> cfg("{\"Authorization\":\"Bearer abc\"}"));
-        assertThrows(ApiException.class, () -> cfg("{\"a\\npassword\":\"x\"}"));
-        assertThrows(ApiException.class, () -> cfg("{\"contrasena\":\"x\"}"));
+    void configuracionAceptaSoloElEsquemaPermitidoPorTipo() {
+        cfg("WAZUH", "{\"indice\":\"wazuh-alerts-*\",\"verificarTls\":true,\"etiqueta\":\"lab\"}");
+        cfg("CORREO", "{\"gateway\":\"gw-lab\"}");
+        cfg("API", "{\"version\":\"1\",\"etiqueta\":\"x\"}");
+        cfg("API", "{}");
+        FuenteValidador.configuracion("API", null, "{}");
+        // legitimos pero fuera del esquema del tipo: rechazados por no permitidos
+        assertEquals("FUENTE_INVALIDA", codigoDe("WAZUH", "{\"sesionesMaximas\":\"3\"}"));
+        assertEquals("FUENTE_INVALIDA", codigoDe("CORREO", "{\"indice\":\"x\"}")); // campo de otro tipo
+        assertEquals("FUENTE_INVALIDA", codigoDe("WAZUH", "{\"Indice\":\"x\"}")); // distingue mayusculas
+    }
+
+    @Test
+    void configuracionRechazaSecretosEnCualquierForma() {
+        for (String k : new String[] {"password", "Password", "PASSWORD", "clave", "Clave", "claveAcceso", "clave_acceso", "apiKey", "api-key",
+                "API_KEY", "token", "authToken", "DBPassword", "contrasena", "contraseña", "credenciales", "Authorization", "a\\npassword",
+                "pa$$word", "to ken", "secret", "client.secret", "passphrase"}) {
+            assertEquals("FUENTE_INVALIDA", codigoDe("API", "{\"" + k + "\":\"valor\"}"), k);
+        }
+    }
+
+    @Test
+    void configuracionRechazaAnidadosTiposIncorrectosYValoresPeligrosos() {
+        assertThrows(ApiException.class, () -> cfg("API", "[1]"));
+        assertThrows(ApiException.class, () -> cfg("API", "{\"etiqueta\":{\"clave\":\"x\"}}")); // anidado con secreto
+        assertThrows(ApiException.class, () -> cfg("API", "{\"etiqueta\":[{\"apiKey\":\"x\"}]}"));
+        assertThrows(ApiException.class, () -> cfg("API", "{\"etiqueta\":5}"));
+        assertThrows(ApiException.class, () -> cfg("WAZUH", "{\"verificarTls\":\"si\"}"));
+        assertThrows(ApiException.class, () -> cfg("API", "{\"etiqueta\":\"https://u:p@host/x\"}"));
+        assertThrows(ApiException.class, () -> cfg("API", "{\"etiqueta\":\"Bearer abc123\"}"));
+        assertThrows(ApiException.class, () -> cfg("API", "{\"etiqueta\":\" basic dXNlcjpwdw==\"}"));
+        assertThrows(ApiException.class, () -> cfg("API", "{\"etiqueta\":\"a\\nb\"}"));
+        // secretos escondidos en valores libres de claves permitidas (hallazgo M3)
+        for (String v : new String[] {"token=abc", "apikey: X", "password=1", "https://gw.lab/?apikey=X", "https://TOKEN@host", "https://u@host/x",
+                "x\\u202Ey", "a\\u2028b"}) {
+            assertThrows(ApiException.class, () -> cfg("API", "{\"etiqueta\":\"" + v + "\"}"), v);
+        }
+        cfg("API", "{\"etiqueta\":\"laboratorio: A\"}"); // ':' sin palabra de secreto es legitimo
+        assertThrows(ApiException.class, () -> cfg("API", "{\"etiqueta\":\"" + "a".repeat(201) + "\"}"));
+        assertThrows(ApiException.class, () -> cfg("API", "{\"etiqueta\":\"" + "a".repeat(9000) + "\"}"));
         assertEquals("http://x.example", FuenteValidador.endpoint("http://x.example"));
-        assertThrows(ApiException.class, () -> cfg("{\"url\":\"https://u:p@host/x\"}"));
-        assertThrows(ApiException.class, () -> cfg("{\"a\":{\"b\":{\"c\":{\"d\":{\"e\":{\"f\":1}}}}}}"));
-        String grande = "{\"x\":\"" + "a".repeat(9000) + "\"}";
-        assertThrows(ApiException.class, () -> cfg(grande));
     }
 
     @Test

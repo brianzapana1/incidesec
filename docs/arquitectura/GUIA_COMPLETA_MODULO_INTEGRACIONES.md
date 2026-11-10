@@ -1,14 +1,14 @@
-# Guía del módulo Integraciones (C1: fuentes de integración; C2: núcleo de ingesta)
+# Guía del módulo Integraciones (C1: fuentes de integración; C2: núcleo de ingesta; C3: adaptador de señales de correo)
 
-Fecha: 2026-11-09 · Commit de C1: `a22be65` · C2 (núcleo de ingesta): sin commit al redactar; su hash se registrará al commitear. Estado global: **C1 implementado y probado (automatizado)**; **C2 núcleo implementado y probado a nivel de servicio (automatizado)**; **no validado**. **Endpoint HTTP de ingesta y autenticación del colector: NO implementados (BLOQUEADOS hasta aprobar la migración D-C2-01).** C3 a C5 **no implementados**. Detalle de C2 en §17.
+Fecha: 2026-11-10 · Commit de C1: `a22be65` · Commit de C2: `70d8cff` · C3 (adaptador de correo): sin commit al redactar; su hash se registrará al commitear. Estado global: **C1 implementado y probado (automatizado)**; **C2 núcleo implementado y probado a nivel de servicio (automatizado)**; **C3 implementado y probado a nivel de servicio con datos sintéticos (automatizado)**; **ninguno validado con infraestructura real**. **Endpoint HTTP de ingesta (correo, API) y autenticación del colector: NO implementados (BLOQUEADOS hasta aprobar la migración D-C2-01).** C4 (Wazuh) y C5 **no implementados como funcionalidad** (hay código preparatorio de C4 sin commit: §14.14). Detalle de C2 en §17 y de C3 en §18.
 
 ## 1. Propósito y alcance
 - **Problema que resuelve:** una PYME necesita declarar qué orígenes de señales de seguridad autoriza (correo entrante, alertas de Wazuh, otra API) y en qué modo llegan (PUSH: el origen empuja; PULL: IncideSec consulta). Cada fuente queda registrada por organización, con su configuración no secreta y una **referencia** a un gestor de secretos, sin guardar nunca el secreto.
 - **Incluye (C1):** alta, consulta (con filtros), actualización, activación y desactivación de fuentes; validación de entrada; auditoría de cada cambio; permisos `FUENTES_LEER` y `FUENTES_GESTIONAR`.
 - **No incluye:**
   - **C2 (núcleo de ingesta): implementado a nivel de servicio, sin endpoint HTTP ni autenticación del colector** (BLOQUEADOS por la migración D-C2-01; §17).
-  - **C3 a C5: no implementados.** Solo se sabe por la auditoría que C4 incluye la petición saliente a `endpointPublico` (§14.1). El alcance de C3 y C5 no figura en la documentación (POR VERIFICAR con el plan).
-  - Recepción de señales de correo (Postfix/Rspamd) y de alertas de Wazuh por HTTP. Las tablas `senales_correo` y `senales_wazuh` no tienen uso. `senales` la escribe C2 solo a nivel de servicio (sin endpoint).
+  - **C3 (correo): solo servicio** (§18): sin HTTP y sin gateway real. **C4 y C5: no implementados.** La auditoría indica que C4 incluye la petición saliente a `endpointPublico` (§14.1). El alcance de C5 no figura en la documentación (POR VERIFICAR con el plan).
+  - Recepción por HTTP de señales de correo (Postfix/Rspamd) y de alertas de Wazuh. La tabla `senales_wazuh` no tiene uso. `senales`, `senales_correo` y `adjuntos_correo` las escriben C2 y C3 solo a nivel de servicio (sin endpoint). No hay gateway Postfix/Rspamd conectado.
   - Peticiones salientes a `endpointPublico` (la auditoría prevé su implementación en C4 con protección SSRF).
   - Asociación de señales con incidentes (`incidente_senal`).
   - Borrado de fuentes (no hay `DELETE`), paginación y pantalla de interfaz.
@@ -18,7 +18,8 @@ Fecha: 2026-11-09 · Commit de C1: `a22be65` · C2 (núcleo de ingesta): sin com
 |---|---|---|---|
 | Integraciones de la sección 4 (señales de correo), sección 5 (Wazuh) y sección 6 (normalización) de `docs/academico/REFERENCIA_ACADEMICA_INCIDESEC.md` §2 | Solo la **configuración** de fuentes (`fuentes_integracion`). La recepción y normalización no existen | D Sí · I Parcial (C1) · P Sí (automatizado) · V No | `FuentesIT` (7), `FuenteValidadorTest` (7) |
 | Aislamiento por organización y auditoría (RNF-01 y RNF-04 en la matriz; IDs por confirmar) | Organización desde la sesión; 404 entre organizaciones; `FUENTE_*` en `eventos_auditoria` | D Sí · I Sí · P Sí · V No | `FuentesIT.filtraPorTipoYNoVeFuentesDeOtraOrganizacion`, `creaInactivaNoDevuelveSecretoYAudita` |
-| Sección 6 del alcance (normalización de señales) y auditoría de ingesta (C2; IDs por confirmar) | Núcleo de ingesta a nivel de servicio: normalización, redacción de metadatos, deduplicación por identificador externo, ingesta parcial, idempotencia de lote e `INGESTA_REGISTRADA`. Sin endpoint HTTP | D Sí · I Parcial (C2 núcleo) · P Sí (automatizado, servicio) · V No | `IngestaIT` (12), `NormalizadorSenalTest` (5), `ClavesSecretasTest` (2), `FuenteServiceTest` (5) |
+| Sección 6 del alcance (normalización de señales) y auditoría de ingesta (C2; IDs por confirmar) | Núcleo de ingesta a nivel de servicio: normalización, redacción de metadatos, deduplicación por identificador externo, ingesta parcial, idempotencia de lote e `INGESTA_REGISTRADA`. Sin endpoint HTTP | D Sí · I Parcial (C2 núcleo) · P Sí (automatizado, servicio) · V No | `IngestaIT` (13), `NormalizadorSenalTest` (5), `ClavesSecretasTest` (2), `FuenteServiceTest` (5) |
+| Sección 4 del alcance (señales de correo) de `docs/academico/REFERENCIA_ACADEMICA_INCIDESEC.md` §2 (ID por confirmar) | Adaptador de correo a nivel de servicio (C3): contrato de evento, reglas de honestidad, identidad y conflicto, correlación ENTREGA/FILTRADO y adjuntos solo como metadatos. Sin controlador | D Sí · I Parcial (servicio) · P Sí (automatizado a nivel de servicio, datos sintéticos) · V No | `CorreoIngestaIT` (10), `CorreoNormalizadorTest` (12); `docs/pruebas/2026-11-10/INFORME_CIERRE_HITO_C3_CORREO.md` |
 
 No se verificó la redacción de los requisitos contra el documento académico (el PDF no está en el repositorio). Los identificadores RF/RNF de esta tabla **no se asignan** en C1; la correspondencia queda como POR VERIFICAR en `docs/academico/MATRIZ_TRAZABILIDAD.md`.
 
@@ -31,13 +32,17 @@ No se verificó la redacción de los requisitos contra el documento académico (
 - **Transacciones y auditoría:** cada cambio se hace en una transacción de Spring y su evento `FUENTE_*` se registra en la misma transacción (`AuditoriaService.registrarAtomico`).
 - **Señal (C2):** registro técnico recibido de una fuente autorizada. **No es un incidente**: nace `PENDIENTE`. Se identifica dentro de su fuente por el `identificadorExterno` que envía el origen; sin él no se acepta.
 - **Lote e ingesta parcial (C2):** un lote de 1 a 100 eventos se procesa en una transacción y cada evento se acepta o se rechaza por separado. Estado de la ejecución: `COMPLETADA` (sin rechazos), `PARCIAL` (algún evento aceptado y algún rechazo) o `FALLIDA` (ninguno aceptado).
+- **Evento de correo (C3):** hecho que declara el gateway de correo sobre un mensaje en una fase (`FILTRADO` o `ENTREGA`). IncideSec lo registra; no decide ni aplica el tratamiento SMTP.
+- **Acción SMTP ejecutada frente a propuesta de Rspamd (C3):** `accionSmtp` es lo que el MTA hizo; `accionRspamd` es solo la propuesta de Rspamd (texto). Si falta `accionSmtp` queda `DESCONOCIDA`; nunca se deduce de la propuesta.
+- **Identidad del evento de correo (C3):** instancia de la fuente, cola o sesión SMTP, huella del destinatario, fase y hora del log. Ningún identificador por sí solo (cola o `Message-ID`) es único.
+- **Lista blanca de configuración (C3):** la configuración no secreta solo admite claves del esquema de su tipo (§9).
 
 ## 4. Arquitectura
 - Paquete raíz: `backend/src/main/java/com/incidesec/backend/integraciones/`.
   - `web` y `web/dto`: `FuenteController` (REST, `@PreAuthorize`) y `FuentesDtos` (records; respuesta sin el valor de la referencia).
   - `servicio`: `FuenteService` (transacciones, auditoría, organización desde el principal) y `FuenteValidador` (reglas puras, sin BD).
   - `repositorio`: `FuenteRepositorio` (JDBC con `JdbcTemplate`, consultas con `organizacion_id` y `deleted_at IS NULL`).
-  - C2 (núcleo de ingesta, sin controlador): `servicio/IngestaService` (record `ContextoFuente` como frontera de confianza; transacción por lote), `servicio/NormalizadorSenal` (normalización sin BD), `servicio/ClavesSecretas` (regla de nombres con apariencia de secreto; la usan también `FuenteValidador` y `NormalizadorSenal`), `repositorio/IngestaRepositorio` (JDBC sobre `ejecuciones_ingesta` y `senales`) y `web/dto/IngestaDtos` (contrato del lote y de la respuesta).
+  - C2 (núcleo de ingesta, sin controlador): `servicio/IngestaService` (record `ContextoFuente` como frontera de confianza; transacción por lote), `servicio/NormalizadorSenal` (normalización sin BD), `servicio/ClavesSecretas` (regla de nombres con apariencia de secreto; la usan también `FuenteValidador` y `NormalizadorSenal`), `repositorio/IngestaRepositorio` (JDBC sobre `ejecuciones_ingesta` y `senales`) y `web/dto/IngestaDtos` (contrato del lote y de la respuesta). C3 (correo, sin controlador): `servicio/CorreoIngestaService` (adaptador; llama a `IngestaService.procesarLote` con el tipo `CORREO`), `servicio/CorreoNormalizador` (contrato y reglas sin BD), `repositorio/CorreoRepositorio` (JDBC sobre `senales_correo` y `adjuntos_correo`) y `web/dto/CorreoDtos` (`EventoCorreo`, `SimboloRspamd`, `AdjuntoCorreo`, `LoteCorreoRequest`).
 - Dependencias reales (constructores y llamadas): `FuenteController` → `FuenteService` → `FuenteRepositorio`, `AuditoriaService` (`seguridad/servicio`), `ApiException` (`seguridad/web`), `UsuarioAutenticado` (`seguridad/seguridad`). `FuenteService` llama a `FuenteValidador` (métodos estáticos).
 
 ```plantuml
@@ -80,8 +85,21 @@ FuenteController ..> UsuarioAutenticado
 | `src/test/.../seguridad/PermisosCatalogoTest.java` (**modificado**) | Unitaria | Cifra del catálogo | `elCatalogoTiene22PermisosYIncluyeLosDeSeguridad` | `Permisos` | Surefire | — | Cifra actualizada |
 | `src/test/.../seguridad/SeguridadPoliticaIT.java` (**modificado**) | Integración | Cifras de permisos del ADMIN de prueba | catálogo 22; ADMIN sin seguridad 18 → 20; `/api/admin/permisos` 22 | `Permisos` | Failsafe | — | Cifras actualizadas |
 | `backend/postman/IncideSec.postman_collection.json` (**modificado**) | Colección | Carpeta `8h. Integraciones - fuentes` (17 peticiones) | — | Variables de colección | Postman (manual) | — | Verificación HTTP manual |
+| `integraciones/web/dto/CorreoDtos.java` (C3, nuevo) | `EventoCorreo`, `SimboloRspamd`, `AdjuntoCorreo`, `LoteCorreoRequest` | Contrato del evento de correo y del lote; sin cuerpo del mensaje | — | Bean Validation (`@NotEmpty`, `@Size` del lote e `idempotenciaClave`) | `CorreoIngestaService` | — | Separar contrato y entidad |
+| `integraciones/servicio/CorreoNormalizador.java` (C3, nuevo) | `CorreoNormalizador`, `Normalizado`, `Adjunto` | Valida y normaliza un evento sin BD: honestidad, identidad, huella, redacción de direcciones y adjuntos | `normalizar`; privados `coherente`, `direccion`, `adjuntos`, `descripcion`, `payload` | `NormalizadorSenal` (`Rechazo`, `hash`, límites de fecha), Jackson | `CorreoIngestaService` | — | Reglas de correo con códigos de rechazo fijos |
+| `integraciones/servicio/CorreoIngestaService.java` (C3, nuevo) | `CorreoIngestaService` | Adaptador: lote de correo sobre el núcleo común; correlación ENTREGA/FILTRADO; escribe señal, extensión y adjuntos | `ingerir`; privado `verificarCorrelacion` | `IngestaService.procesarLote`, `IngestaRepositorio`, `CorreoRepositorio`, `CorreoNormalizador` | Ningún controlador (sin endpoint); `CorreoIngestaIT` | `senales` (W vía repositorio), `senales_correo` y `adjuntos_correo` (W), `senales` y `senales_correo` (R en la correlación) | Contrato propio de correo sobre el núcleo común |
+| `integraciones/repositorio/CorreoRepositorio.java` (C3, nuevo) | `CorreoRepositorio` | JDBC de la extensión de correo y de los adjuntos | `insertarExtension`, `accionesFiltrado` (`starts_with`), `insertarAdjunto` | `JdbcTemplate` | `CorreoIngestaService` | `senales_correo` (W), `adjuntos_correo` (W), `senales` (R) | Acceso aislado por organización |
+| `integraciones/repositorio/IngestaRepositorio.java` (C3, modificado) | `IngestaRepositorio` | `insertarSiNueva` devuelve `Optional<UUID>`; nuevo `hashExistente` | `insertarSiNueva`, `hashExistente` | `JdbcTemplate` | `IngestaService`, `CorreoIngestaService` | `senales` (R/W) | Detectar el conflicto de identidad sin sobrescribir |
+| `integraciones/servicio/IngestaService.java` (C3, modificado) | `IngestaService`, `procesarLote` | `ingerir` (genérico) solo acepta fuentes `API`; `procesarLote` es el núcleo común (autorización, idempotencia, eventos y auditoría) | `ingerir`, `procesarLote`, interfaz `Procesador` | `FuenteRepositorio.compartir`, `IngestaRepositorio`, `NormalizadorSenal`, `AuditoriaService` | `ingerir` (API); `CorreoIngestaService` | `fuentes_integracion` (R), `ejecuciones_ingesta` (R/W), `senales` (W), `eventos_auditoria` (W) | Un único flujo para API y correo |
+| `integraciones/servicio/FuenteValidador.java` (C3, modificado) | `FuenteValidador.configuracion` | Lista blanca de claves por tipo (`CONFIG_COMUN`, `CONFIG_POR_TIPO`); valores escalares; sin credenciales en los valores | `configuracion` | `ClavesSecretas`, `ApiException` | `FuenteService` | — | Esquema cerrado (D-C3-01) |
+| `integraciones/servicio/FuenteService.java` (C3, modificado) | `FuenteService` | Pasa la configuración a la validación de la lista blanca | `configuracion` (privado) | `FuenteValidador` | Métodos de alta y edición de la fuente (POR VERIFICAR cuáles) | — | Ajuste de la configuración |
+| `integraciones/servicio/ClavesSecretas.java` (C3, modificado) | `ClavesSecretas` | Regla conservadora para nombres con apariencia de secreto | `parece` | — | `NormalizadorSenal`, `FuenteValidador` | — | Cierra la discrepancia de D-C2-04 (D-C3-02) |
+| `integraciones/servicio/NormalizadorSenal.java` (C3, modificado) | `NormalizadorSenal` | Redacción de metadatos: tamaño bruto acotado antes de redactar; NUL en metadatos → `METADATOS_INVALIDOS` | `normalizar`, `redactar`, `hash` | `ClavesSecretas` | `IngestaService`, `CorreoNormalizador` | — | Metadatos sin secretos y sin lote tumbado |
+| `src/test/.../integraciones/CorreoNormalizadorTest.java` (C3, nuevo) | Unitaria | Contrato, honestidad, identidad, adjuntos, redacción, huella y payload | 12 `@Test` | `CorreoNormalizador` | Surefire | — | Pruebas sin base de datos |
+| `src/test/.../integraciones/CorreoIngestaIT.java` (C3, nuevo) | Integración (servicio, `Incidesec_test`) | Registro con extensión, identidad y conflicto, correlación ENTREGA/FILTRADO, fuente ajena o de otro tipo, adjuntos e idempotencia | 10 `@Test` | `IntegracionBase` (guarda), `CorreoIngestaService` | Failsafe (`-Pintegracion`) | `senales`, `senales_correo`, `adjuntos_correo`, `ejecuciones_ingesta` (lectura) | Prueba del adaptador sin HTTP |
+| `src/test/.../integraciones/FuenteValidadorTest.java`, `ClavesSecretasTest.java`, `NormalizadorSenalTest.java`, `IngestaIT.java` (C3, modificados) | Unitarias e integración | Lista blanca, regla conservadora, redacción y límites actualizados | 9, 2, 5 y 13 `@Test` (recuento estático de 2026-11-10) | — | Surefire / Failsafe | — | Cifras de la tabla §11 |
 
-Sin cambios de esquema ni de dependencias en C1. En C2 tampoco hay cambios de esquema en ninguna base ni de dependencias; el SQL de la propuesta V4 está en `backend/sql/propuestas/`, sin aplicar.
+Sin cambios de esquema ni de dependencias en C1 ni en C2. En C3 tampoco hay cambios de esquema (usa `senales`, `senales_correo` y `adjuntos_correo` de V1) ni de dependencias (`pom.xml` no aparece en el diff). El SQL de la propuesta V4 está en `backend/sql/propuestas/`, sin aplicar.
 
 ## 6. Modelo de datos
 - **Tabla usada:** `fuentes_integracion`. Definición en `backend/src/main/resources/db/migration/V1__esquema_integrado_39_tablas.sql` (líneas 412–434) y en el SQL oficial `docs/IncideSec_Esquema_Completo_34_Tablas.sql` (líneas 418–440). Columnas que usa C1: `id`, `organizacion_id`, `tipo`, `clave`, `nombre`, `modo`, `endpoint_publico`, `configuracion_no_secreta` (JSONB), `referencia_secreto`, `activa`, `intervalo_segundos`, `creada_at`, `updated_at`, `deleted_at` (solo se filtra; C1 no lo escribe).
@@ -95,11 +113,12 @@ Sin cambios de esquema ni de dependencias en C1. En C2 tampoco hay cambios de es
   - `ejecuciones_ingesta` (V1, líneas 437–468): `estado` (`INICIADA`, `COMPLETADA`, `PARCIAL`, `FALLIDA`), contadores `recibidos`, `registrados`, `duplicados`, `fallidos`, `idempotencia_clave` (VARCHAR(180)), `correlacion_id`, `iniciada_at`, `finalizada_at`. Índice único `ux_ingestas_idempotencia` sobre `(organizacion_id, fuente_id, idempotencia_clave)` con `WHERE idempotencia_clave IS NOT NULL`. FK compuesta a `fuentes_integracion`.
   - Invariantes del esquema que C2 cumple: longitudes de `titulo`, `identificador` y `fuente_clave`; severidad 0 a 100; `payload_original` objeto JSON.
   - Límites conocidos: `senales` no tiene clave foránea a `fuentes_integracion` (`fuente_tipo` y `fuente_clave` solo se copian) y el índice no filtra `deleted_at` (§14.10.e).
+  - **C3 usa tablas existentes de V1, sin DDL:** `senales_correo` (V1, línea 471): PK `(organizacion_id, senal_id)`, FK compuesta a `senales` y a `fuentes_integracion` (`fuente_id`), CHECK de dominio de `accion_smtp` (ENTREGAR, ADVERTIR, RETENER, RECHAZAR, DIFERIR, DESCARTAR, DESCONOCIDA) y de `estado_relay`, código SMTP entre 200 y 599, código 5xx con RECHAZAR y 4xx con DIFERIR, dominio de SPF, DKIM y DMARC, y `simbolos_rspamd` como array JSON. `adjuntos_correo` (V1, línea 522): `sha256` CHAR(64) hexadecimal, `ruta_privada` NULL en C3 (no se conserva contenido), `analisis` objeto JSON con valor por defecto `{}`. **No hay CHECK de coherencia entre `estado_relay` y `accion_smtp`** (`RELAY_INCONSISTENTE`) ni de `ENTREGA` con cola: esas reglas solo están en Java (M5, §14.13).
 
 ## 7. API
 Base: `/api/integraciones/fuentes`. La organización sale siempre de la sesión; ningún endpoint recibe `organizacionId`. Sin token: 401. Sin permiso: 403.
 
-**C2 no añade endpoints.** La ingesta (`IngestaService.ingerir`) no tiene ruta HTTP. El endpoint de ingesta y la autenticación del colector (credencial de máquina) están BLOQUEADOS hasta aprobar la migración de D-C2-01. Hasta entonces, ninguna petición externa puede enviar señales.
+**C2 y C3 no añaden endpoints.** La ingesta (`IngestaService.ingerir`) y la de correo (`CorreoIngestaService.ingerir`) no tienen ruta HTTP. El endpoint de ingesta y la autenticación del colector (credencial de máquina) están BLOQUEADOS hasta aprobar la migración de D-C2-01. Hasta entonces, ninguna petición externa puede enviar señales.
 
 | Método y ruta | Permiso | Controlador → Servicio → Repositorio | Tablas | Respuestas (códigos) |
 |---|---|---|---|---|
@@ -178,7 +197,7 @@ end
 `FuenteService.desactivar` bloquea la fila; si estaba activa, `fijarActiva(false)` y auditoría `FUENTE_DESACTIVADA`. Desde esta situación la fuente puede editarse.
 
 ### 8.5 Ingesta de un lote (C2; solo servicio, sin HTTP)
-1. `IngestaService.ingerir(ContextoFuente, LoteRequest)`, transaccional: **una transacción por lote**.
+1. `IngestaService.ingerir(ContextoFuente, LoteRequest)`, transaccional: **una transacción por lote**. Solo acepta fuentes de tipo `API` (desde C3); el correo usa su propio contrato (§8.6).
 2. Relee la fuente con `FuenteRepositorio.compartir` (`FOR SHARE`), filtrando organización, `id` y `deleted_at IS NULL`. Si no existe, es ajena o está inactiva, lanza 403 `FUENTE_NO_AUTORIZADA` con el mismo mensaje en los tres casos. El `FOR SHARE` hace que una desactivación concurrente (`FOR UPDATE`) espere al commit de la ingesta en curso (auditoría: carrera ingesta/desactivar, corregida).
 3. Valida el lote: entre 1 y 100 eventos (400 `LOTE_INVALIDO`). `idempotenciaClave` es opcional y admite de 1 a 180 caracteres de `[A-Za-z0-9_.:-]`.
 4. Idempotencia: `IngestaRepositorio.iniciar` inserta la ejecución con `ON CONFLICT ... DO NOTHING`. Si la clave ya se usó con esa fuente, devuelve el resultado guardado con `repetida = true` y no reprocesa nada.
@@ -189,34 +208,75 @@ end
 
 Códigos de rechazo por evento (fijos; nunca se devuelve el dato recibido): `EVENTO_VACIO`, `SIN_IDENTIFICADOR`, `IDENTIFICADOR_INVALIDO` (más de 255 caracteres o de control), `TITULO_INVALIDO` (vacío o más de 250), `DESCRIPCION_INVALIDA` (más de 8000 caracteres o caracteres de control, salvo saltos de línea, retornos de carro y tabulador; los caracteres C1 de 0x80 a 0x9F no se comprueban), `FECHA_INVALIDA` (antes de 2000-01-01 o más de 24 h en el futuro), `SEVERIDAD_INVALIDA` (fuera de 0 a 100), `METADATOS_INVALIDOS` (no es objeto o contiene NUL), `METADATOS_DEMASIADO_GRANDES` (más de 16384 bytes UTF-8 tras redactar) y `METADATOS_DEMASIADO_ANIDADOS` (profundidad mayor que 5).
 
+### 8.6 Ingesta de correo (C3; solo servicio, sin HTTP)
+1. `CorreoIngestaService.ingerir(ContextoFuente, LoteCorreoRequest)`, transaccional. Si el lote es nulo: 400 `LOTE_INVALIDO`. Delega en `IngestaService.procesarLote(ctx, "CORREO", ...)`.
+2. `procesarLote` autoriza la fuente con `FuenteRepositorio.compartir` (`FOR SHARE`): debe existir en la organización, estar activa y ser de tipo `CORREO`. Si no, 403 `FUENTE_NO_AUTORIZADA` (mismo mensaje en todos los casos). Después valida 1 a 100 eventos e idempotencia, como en §8.5.
+3. Por cada evento, `CorreoNormalizador.normalizar`: fase, identificadores, fecha (límites de `NormalizadorSenal`), resultados, puntuación, símbolos, acciones y reglas de honestidad (D-C3-03), adjuntos (solo metadatos), motivo y referencia (direcciones sustituidas por `[direccion]`), identidad, título y huella.
+4. `verificarCorrelacion` (solo `ENTREGA`): `CorreoRepositorio.accionesFiltrado` busca los `FILTRADO` de la misma fuente, cola y destinatario. Sin `FILTRADO`: `SIN_FILTRADO_PREVIO`. Con `RECHAZAR` o `DESCARTAR`: `CONTRADICE_FILTRADO`.
+5. `IngestaRepositorio.insertarSiNueva` (`ON CONFLICT DO NOTHING` sobre `ux_senales_externas`). Si no inserta: `hashExistente`; si la huella guardada difiere, `CONFLICTO_IDENTIDAD` (la señal original no se toca); si coincide, `DUPLICADA`.
+6. Si inserta: `CorreoRepositorio.insertarExtension` (`senales_correo`) e `insertarAdjunto` por cada adjunto, en la misma transacción.
+7. Resultado por evento: `REGISTRADA`, `DUPLICADA` o `RECHAZADA` con su código. Estado final, `finalizar` e `INGESTA_REGISTRADA` como en §8.5.
+8. Un error inesperado revierte todo el lote.
+
+```plantuml
+@startuml
+participant "Colector (futuro, sin HTTP)" as Gw
+participant CorreoIngestaService
+participant IngestaService
+participant FuenteRepositorio
+participant CorreoNormalizador
+participant CorreoRepositorio
+participant IngestaRepositorio
+Gw -> CorreoIngestaService: ingerir(ctx, lote)
+CorreoIngestaService -> IngestaService: procesarLote(ctx, "CORREO", ...)
+IngestaService -> FuenteRepositorio: compartir (FOR SHARE)
+loop cada evento
+  IngestaService -> CorreoNormalizador: normalizar(evento)
+  IngestaService -> CorreoIngestaService: procesador(evento)
+  CorreoIngestaService -> CorreoRepositorio: accionesFiltrado (solo ENTREGA)
+  CorreoIngestaService -> IngestaRepositorio: insertarSiNueva
+  alt insertada
+    CorreoIngestaService -> CorreoRepositorio: insertarExtension, insertarAdjunto
+  else ya existe
+    CorreoIngestaService -> IngestaRepositorio: hashExistente
+  end
+end
+IngestaService --> Gw: IngestaResponse
+@enduml
+```
+
 ## 9. Seguridad
 - **Autenticación y autorización:** `@PreAuthorize("hasAuthority('PERM_FUENTES_LEER')")` en las consultas y `PERM_FUENTES_GESTIONAR` en alta, edición, activación y desactivación. Sin token: 401; sin permiso: 403.
 - **Aislamiento:** la organización sale de `UsuarioAutenticado.organizacionId()`. Todas las consultas filtran por `organizacion_id`; una fuente de otra organización responde 404 (`NO_ENCONTRADO`). Cubierto por `FuentesIT`.
-- **Validación de entrada:** Bean Validation en los DTO (tamaños máximos) y `FuenteValidador` (formatos, listas blancas de tipo y modo, rango de intervalo, endpoint http/https sin credenciales, consulta ni fragmento, referencia con caracteres `[A-Za-z0-9_./:-]`, configuración sin claves con apariencia de secreto a cualquier profundidad y sin URL con credenciales). Los `DTO` están separados de la entidad (no hay entidad JPA: el acceso es JDBC).
+- **Validación de entrada:** Bean Validation en los DTO (tamaños máximos) y `FuenteValidador` (formatos, listas blancas de tipo y modo, rango de intervalo, endpoint http/https sin credenciales, consulta ni fragmento, referencia con caracteres `[A-Za-z0-9_./:-]`, configuración por lista blanca de claves por tipo, con valores escalares y sin credenciales en los valores; desde C3, D-C3-01). Los `DTO` están separados de la entidad (no hay entidad JPA: el acceso es JDBC).
 - **Secretos:** el valor del secreto nunca se guarda ni se devuelve. `referenciaSecreto` solo admite un identificador. La respuesta muestra `tieneReferenciaSecreto`. La auditoría registra `TIPO` y `CLAVE`, sin configuración ni endpoint.
 - **Errores sin fugas:** `ApiException` con mensajes fijos en español; no se devuelven trazas.
 - **Auditoría:** `FUENTE_CREADA`, `FUENTE_ACTUALIZADA`, `FUENTE_ACTIVADA` y `FUENTE_DESACTIVADA` en `eventos_auditoria` (`entidad = fuente_integracion`), en la misma transacción que el cambio.
 - **Ingesta (C2, núcleo):** la organización y la fuente salen solo de `ContextoFuente`, nunca del payload. Ese contexto lo producirá la futura capa de credenciales (D-C2-01; hoy no existe). Fuente ajena, inexistente o inactiva: mismo 403. Metadatos: los valores bajo nombres con apariencia de secreto se guardan como `[REDACTADO]` (se inspeccionan los nombres, no los valores). `payload_original` guarda los metadatos ya redactados. `hash_origen` (SHA-256) es informativo y **no** es la clave de deduplicación. Los rechazos devuelven códigos fijos; el dato recibido nunca se devuelve ni se registra.
+- **Correo (C3):** el remitente, el destinatario y el asunto se guardan solo en `senales_correo` (esquema existente); el título y el payload técnico no los llevan. Las direcciones de correo dentro de `motivoTecnico` y `referenciaLog` se sustituyen por `[direccion]`. Los adjuntos son solo metadatos (nombre, MIME, tamaño y SHA-256): `ruta_privada` queda NULL y no se conserva el cuerpo ni el contenido de los adjuntos. Sin autenticación del colector: la organización y la fuente salen de `ContextoFuente`, que hoy solo producen las pruebas (bloqueado por D-C2-01).
 - **Límites conocidos:** la auditoría no guarda valores antes y después; no hay límite de tamaño de cuerpo específico para `/api/integraciones/**`; el `endpointPublico` se acepta sin comprobar redirecciones ni direcciones internas (SSRF, ver §14). Un secreto escrito como valor de texto dentro de la configuración (no como clave) no se detecta (limitación de diseño).
 
 ## 10. Configuración
-- **Propiedades nuevas:** ninguna. No hay variables de entorno nuevas. C2 tampoco añade propiedades ni variables; no hay bootstrap nuevo. Flyway sigue apagado y `ddl-auto=validate` no revisa esta tabla (es JDBC).
+- **Propiedades nuevas:** ninguna. No hay variables de entorno nuevas. C2 y C3 tampoco añaden propiedades ni variables; no hay bootstrap nuevo. Flyway sigue apagado y `ddl-auto=validate` no revisa esta tabla (es JDBC).
 - **Permisos:** `FUENTES_LEER` y `FUENTES_GESTIONAR` se conceden a los roles ADMIN **solo al ejecutar el bootstrap**. Los ADMIN ya creados en `Incidesec_test` no los tienen hasta que se autorice un re-bootstrap (`iniciar-laboratorio.ps1 -Bootstrap`) o un SQL aprobado. Sin ello, las peticiones dan 403.
 - **Si falta algo:** la tabla `fuentes_integracion` debe existir en la base (esquema V1). Que el arranque falle o no sin ella no está comprobado (POR VERIFICAR, porque `ddl-auto=validate` no revisa las consultas JDBC). No hay valores por defecto que cambiar.
 
 ## 11. Pruebas
 | Clase | Tipo | Qué verifica | N | Resultado y fecha | Informe |
 |---|---|---|---|---|---|
-| `FuenteValidadorTest` | Unitaria | Tipo y modo, intervalo, clave y nombre, endpoint, referencia, configuración, requisitos para activar | 7 | Dentro de `mvn test`: OK (2026-11-09). Cifra total no comunicada | `docs/pruebas/2026-11-09/INFORME_CIERRE_HITO_C1_FUENTES.md` |
+| `FuenteValidadorTest` | Unitaria | Tipo y modo, intervalo, clave y nombre, endpoint, referencia, lista blanca de configuración (C3), requisitos para activar | 9 | Dentro de `mvn test` (2026-11-09: 7). Recuento estático de 2026-11-10: 9; la cifra de C3 no se comunicó por separado | `docs/pruebas/2026-11-09/INFORME_CIERRE_HITO_C1_FUENTES.md`; `docs/pruebas/2026-11-10/INFORME_CIERRE_HITO_C3_CORREO.md` |
 | `FuentesIT` | Integración (MockMvc, `SpringBootTest`, `Incidesec_test`) | 401/403; alta inactiva sin secreto y auditada; configuración inválida; duplicado 409 y otra organización puede usar la clave; activar exige configuración y desactivar permite editar; filtros y aislamiento; creación concurrente con la misma clave | 7 | 7/7 en `mvn verify -Pintegracion` (2026-11-09) | Ídem |
 | `NormalizadorSenalTest` (C2) | Unitaria | Normalización, códigos de rechazo, límites y redacción | 5 | Dentro de `mvn verify -Pintegracion` (2026-11-09; cifra por clase no comunicada) | `docs/pruebas/2026-11-09/INFORME_CIERRE_HITO_C2_NUCLEO_INGESTA.md` |
 | `ClavesSecretasTest` (C2) | Unitaria | Regla por palabras para nombres con apariencia de secreto | 2 | Ídem | Ídem |
 | `FuenteServiceTest` (C2) | Unitaria | Activación, actualización, duplicados y validación con repositorio simulado | 5 | Ídem | Ídem |
-| `IngestaIT` (C2) | Integración (servicio, `Incidesec_test`) | Registro, duplicados, ingesta parcial, redacción, idempotencia, fuente inactiva o ajena, NUL en metadatos, lote vacío o excesivo, desactivación concurrente, lotes concurrentes con el mismo evento y con la misma clave | 12 | Dentro de los 263 de `mvn verify -Pintegracion` (2026-11-09), 0 fallos | Ídem |
+| `IngestaIT` (C2) | Integración (servicio, `Incidesec_test`) | Registro, duplicados, ingesta parcial, redacción, idempotencia, fuente inactiva o ajena, NUL en metadatos, lote vacío o excesivo, desactivación concurrente, lotes concurrentes con el mismo evento y con la misma clave | 13 | Dentro de los 274 de `mvn verify -Pintegracion` (comunicado 2026-11-10), 0 fallos | Ídem. Recuento estático de 2026-11-10: 13 `@Test` (la guía de C2 decía 12) |
+| `CorreoNormalizadorTest` (C3) | Unitaria | Contrato del evento de correo, honestidad, identidad, adjuntos, redacción y huella | 12 | Dentro de `mvn verify -Pintegracion` (comunicado 2026-11-10; cifra por clase no comunicada) | `docs/pruebas/2026-11-10/INFORME_CIERRE_HITO_C3_CORREO.md` |
+| `CorreoIngestaIT` (C3) | Integración (servicio, `Incidesec_test`) | Registro con extensión, identidad y conflicto, correlación ENTREGA/FILTRADO, fuente ajena o de otro tipo, adjuntos e idempotencia | 10 | Dentro de los 274 (comunicado 2026-11-10), 0 fallos | Ídem |
 | `PropuestaCredencialesFuenteIT` (C2) | Integración (base temporal) | DDL de la propuesta V4 y su rollback | 3 | Ídem | Ídem; `docs/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md` |
 | `EmpaquetadoIT` | Integración | JAR ejecutable | 3 | 3/3 (2026-11-09) | Ídem |
 | `FlywayMigracionesIT` | Integración | Migraciones en base temporal (regresión) | 5 | 5/5 (2026-11-09) | Ídem |
 | Suite de integración | Integración | Todo el backend contra `Incidesec_test` | 248 | 248 pruebas, 0 fallos (2026-11-09) | Ídem |
+| Suite de integración tras C3 | Integración | Todo el backend contra `Incidesec_test`, `mvn -B -ntp verify -Pintegracion` | 274 | BUILD SUCCESS, 274 pruebas, 0 fallos (comunicado el 2026-11-10; fecha exacta de la ejecución POR VERIFICAR) | `docs/pruebas/2026-11-10/INFORME_CIERRE_HITO_C3_CORREO.md` |
 | Arranque del JAR | Operación | `probar-arranque.ps1 -Puerto 18080` | — | ARRANQUE VERIFICADO: proceso vivo, HTTP 401 en los endpoints sondeados. `/api/integraciones/fuentes` no se sondeó | Ídem |
 
 **Comandos para reproducir** (desde `backend\`, PowerShell; requieren las variables `INCIDESEC_TEST_DB_URL`, `INCIDESEC_TEST_DB_USER` e `INCIDESEC_TEST_DB_PASSWORD` en la sesión):
@@ -227,14 +287,14 @@ mvn -B -ntp verify -Pintegracion
 ```
 Base usada: `Incidesec_test`. Nunca `incidesec_dev`.
 
-**Qué NO se probó:** Postman (colección preparada, **no ejecutada**); navegador y E2E (no hay interfaz de C1); SSRF y redirecciones (no hay peticiones salientes); paginación (no existe); `FuenteService` solo con 5 pruebas unitarias (`FuenteServiceTest`, desde C2); en C2: ningún endpoint HTTP de ingesta, ni autenticación del colector, ni prueba de la ingesta a través de HTTP, ni concurrencia entre procesos (solo hilos en `IngestaIT`); concurrencia de actualización y activación (solo se prueba la creación concurrente); la auditoría antes y después; el arranque de `dev`; la consulta de `/api/integraciones/fuentes` con el JAR en marcha.
+**Qué NO se probó:** Postman (colección preparada, **no ejecutada**); navegador y E2E (no hay interfaz de C1); SSRF y redirecciones (no hay peticiones salientes); paginación (no existe); `FuenteService` solo con 5 pruebas unitarias (`FuenteServiceTest`, desde C2); en C2: ningún endpoint HTTP de ingesta, ni autenticación del colector, ni prueba de la ingesta a través de HTTP, ni concurrencia entre procesos (solo hilos en `IngestaIT`); concurrencia de actualización y activación (solo se prueba la creación concurrente); la auditoría antes y después; el arranque de `dev`; la consulta de `/api/integraciones/fuentes` con el JAR en marcha. En C3: ningún gateway Postfix/Rspamd real ni infraestructura de correo (NO VALIDADO), ningún endpoint de correo ni HTTP de ingesta. Los datos de prueba son sintéticos (prefijo `SINT`, dominio `lab.invalid`).
 
 ## 12. Postman
 - Carpeta `8h. Integraciones - fuentes (C1; ...)` en `backend/postman/IncideSec.postman_collection.json`, colocada **antes de `9. Logout`**. Contiene **17 peticiones**: crear WAZUH PULL y CORREO PUSH; CORREO con PULL (400); configuración con clave de apariencia secreta (400); sin token (401); sin `FUENTES_GESTIONAR` (403); listar (200); listar con filtros; consultar por id (200); consultar de otra organización (404); actualizar inactiva (200); clave duplicada (409); crear WAZUH sin referencia (201); activar incompleta (409 con `motivos`); activar completa (200); actualizar activa (409); desactivar (200).
 - Variables nuevas, vacías: `fuenteId`, `fuenteClave`, `fuenteIncompletaId` (se rellenan durante la ejecución).
 - **Precondición:** el ADMIN debe tener `FUENTES_LEER` y `FUENTES_GESTIONAR` (bootstrap o SQL aprobado), `accessTokenB` (carpeta 5) y `accessTokenSinPermisos` (carpeta 6).
 - **Estado:** **preparada, NO ejecutada** en Postman ni en Newman. Validación del JSON: **POR VERIFICAR** (no se ejecutó un parser en esta sesión; el balance de llaves se revisó a mano).
-- Recuento: 183 peticiones en 19 carpetas (166 en 18 antes de C1). **C2 no añade ni modifica peticiones** (no hay endpoints nuevos).
+- Recuento: 183 peticiones en 19 carpetas (166 en 18 antes de C1). **C2 y C3 no añaden ni modifican peticiones** (no hay endpoints nuevos).
 - Las pruebas no borran datos (la API no tiene `DELETE`): las fuentes creadas quedan en la organización de laboratorio con sufijos de marca de tiempo.
 - Una colección ya importada en Postman no contiene `8h`: debe reimportarse (reemplazar la anterior).
 
@@ -264,8 +324,22 @@ Hallazgos del auditor (`auditor-incidesec`, lectura estática, 2026-11-09). Sin 
     - (g) La descripción no rechaza los caracteres C1 (0x80 a 0x9F). Menor.
     - (h) Un lote totalmente rechazado queda `FALLIDA` y consume su clave de idempotencia: un reintento idéntico devuelve el mismo resultado (diseño). Un lote con error inesperado no consume la clave.
     - (i) C1: sin auditoría antes y después de los cambios, y sin límite de cuerpo específico en `/api/integraciones/**`.
-11. **Regla compartida por C1 y C2 (`ClavesSecretas`):** sustituye la lista de subcadenas de D118. Con la regla nueva, `clave` o `sesion` sueltas ya **no** se rechazan como nombres de configuración (sí `llave`, `clave_secreta`, `sesionId`, `apiKey`, `contrasena`, `password` o `cookie`). Esto es más permisivo que D118 y ningún test lo cubre (POR VERIFICAR; decisión pendiente de aceptar o revertir).
-12. Pendientes de C3 a C5 (no implementados; alcance POR VERIFICAR).
+11. **Regla compartida por C1, C2 y C3 (`ClavesSecretas`): cerrada en C3** (D-C3-02). Es conservadora: `clave`, `claveAcceso`, `password`, `apiKey` y `token` cuentan como secreto; `sesionesMaximas`, `agent_id` y `hostname` no. Falsos positivos aceptados (p. ej. `tokenizer`, `secretaria`, `otpEnabled`). La discrepancia previa con D118 (`clave` y `sesion` sueltas) queda resuelta. Límite: no inspecciona valores. Pruebas: `ClavesSecretasTest` (2) y `FuenteValidadorTest`.
+12. Pendientes de C4 y C5 (no implementados; alcance de C5 POR VERIFICAR). Para C3, ver el punto 13.
+13. **C3 (adaptador de correo, solo servicio; detalle en §18):**
+    - (a) No se ha validado con Postfix ni Rspamd reales. Las cifras son de datos sintéticos (`SINT`, `lab.invalid`).
+    - (b) Sin endpoint HTTP de correo ni autenticación del colector (bloqueados por D-C2-01 / V4).
+    - (c) **M5:** las reglas de coherencia entre `estado_relay` y `accion_smtp` (`RELAY_INCONSISTENTE`), la de `ENTREGADO` (solo con `ENTREGAR` o `ADVERTIR`, y solo con fase `ENTREGA`) y la de `ENTREGA` con cola están solo en Java. V1 sí tiene CHECK de dominio de ambos campos, de rango de código y de códigos 5xx con RECHAZAR y 4xx con DIFERIR. Añadir el CHECK que falta exige migración aprobada.
+    - (d) **B4:** un `ENTREGADO` sin `codigoRespuestaSmtp` se acepta. Decisión de contrato por confirmar.
+    - (e) **B6:** una dirección sin `@` se acepta (`DIRECCION` solo excluye espacios, `<>` y caracteres de control). Por confirmar.
+    - (f) **B7:** la identidad y `ux_senales_externas` usan `fuente_clave` (texto) y no `fuente_id`. C1 no borra fuentes; si una clave se reutilizara tras un borrado lógico, la deduplicación seguiría activa (POR VERIFICAR).
+    - (g) La huella de contenido cubre acción, código, relay, resultados y motivo. No cubre asunto, remitente ni adjuntos: un reenvío que solo cambie esos campos se marca `DUPLICADA`. El hash de la identidad del destinatario se trunca a 128 bits.
+    - (h) Una `ENTREGA` que llegue antes que su `FILTRADO` se rechaza con `SIN_FILTRADO_PREVIO`; el emisor debe reenviarla.
+    - (i) Adjuntos: solo metadatos. No hay análisis antivirus ni de contenido; `analisis` queda `{}`.
+    - (j) Sin límite de cuerpo JSON específico (requisito del futuro controlador). `ContextoFuente` es un `record` público (frontera por convención).
+    - (k) SSRF de `endpointPublico` pendiente para C4; C3 no lo cambia.
+    - (l) Auditoría sin valores antes y después.
+14. **Trabajo de C4 (Wazuh) sin commit y fuera del encargo de C3 (POR VERIFICAR):** en el árbol de trabajo hay `backend/src/main/java/com/incidesec/backend/integraciones/servicio/WazuhNormalizador.java` y `DestinoSaliente.java`, con sus pruebas `WazuhNormalizadorTest.java` y `DestinoSalienteTest.java`, y el análisis `docs/arquitectura/ANALISIS_AGENTES_WAZUH.md` (2026-11-10). Sin seguimiento en git y no documentados como funcionalidad. No tienen endpoint. Su estado y su pertenencia a C4 no se han verificado en esta documentación. `DestinoSaliente` (validación de destinos salientes) es relevante para el SSRF de `endpointPublico` (punto 13.k).
 
 ## 15. Defensa académica
 1. **¿Qué problema resuelve C1?** Declarar, por organización, qué orígenes de señales están autorizados y cómo llegan, sin guardar secretos.
@@ -283,6 +357,10 @@ Hallazgos del auditor (`auditor-incidesec`, lectura estática, 2026-11-09). Sin 
 13. **¿Por qué una señal no es un incidente?** Una señal es un dato técnico que aún no se ha evaluado. Nace `PENDIENTE` y solo un analista la convierte en incidente (paso fuera de C2). Así una alerta automática no genera incidentes sin revisión.
 14. **¿Cómo se evitan duplicados si el mismo evento llega dos veces?** El origen debe dar un identificador estable. El índice único `ux_senales_externas` rechaza la segunda copia de forma atómica, aunque lleguen lotes en paralelo. Un evento sin identificador se rechaza, porque una huella del contenido cambiaría con cualquier edición.
 15. **¿Qué pasa si el emisor reintenta un lote entero?** Con la misma `idempotenciaClave` se devuelve el resultado guardado y no se reprocesa. Si el fallo fue inesperado, toda la transacción se revierte y el reintento es seguro.
+16. **¿Por qué el correo no usa el endpoint genérico de ingesta?** Cada origen tiene su contrato. El correo exige fase, identificadores y reglas para no afirmar entregas que no constan, y el contrato genérico no las tiene. El genérico solo acepta fuentes `API`.
+17. **¿IncideSec decide si un correo se rechaza?** No. Documenta lo que declara el gateway. Si no llega la acción SMTP, queda `DESCONOCIDA` y nunca se deduce de la propuesta de Rspamd.
+18. **¿Qué pasa si un mismo mensaje llega con datos distintos?** Con la misma identidad y otro contenido, el evento se rechaza como `CONFLICTO_IDENTIDAD` y la señal original no se sobrescribe, para no ocultar un rechazo real.
+19. **¿Qué está VALIDADO en C3?** Nada todavía. C3 está implementado y probado a nivel de servicio con datos sintéticos. No hay gateway Postfix/Rspamd real ni HTTP.
 
 ## 16. Checklist de cierre del módulo
 - [x] Guía completa (esta plantilla) en `docs/arquitectura/`
@@ -296,8 +374,13 @@ Hallazgos del auditor (`auditor-incidesec`, lectura estática, 2026-11-09). Sin 
 - [x] `docs/estado/DECISIONES_TECNICAS.md` actualizado (D116 a D121; D-C2-01 a D-C2-04 en C2)
 - [x] C2 (núcleo): esta guía (§17), `docs/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md`, informe `docs/pruebas/2026-11-09/INFORME_CIERRE_HITO_C2_NUCLEO_INGESTA.md`
 - [ ] C2: endpoint HTTP de ingesta y autenticación del colector (BLOQUEADOS por D-C2-01)
-- [ ] C2: commit (el hash se registrará al commitear)
-- [ ] C2: colección Postman sin cambios (correcto: no hay endpoints nuevos)
+- [x] C2: commit `70d8cff`
+- [x] C2: colección Postman sin cambios (correcto: no hay endpoints nuevos)
+- [x] C3: guía (§18) e informe `docs/pruebas/2026-11-10/INFORME_CIERRE_HITO_C3_CORREO.md`
+- [x] C3: colección Postman sin cambios (correcto: C3 no añade endpoints)
+- [ ] C3: commit (el hash se registrará al commitear)
+- [ ] C3: salida de consola guardada en `docs/pruebas/2026-11-10/` (POR VERIFICAR; no consta en el encargo)
+- [ ] C3: decisiones pendientes B4, B6 y B7, y CHECK de coherencia de M5 (requiere migración aprobada)
 
 ## 17. Hito C2: núcleo de ingesta de señales (2026-11-09)
 
@@ -308,5 +391,71 @@ Hallazgos del auditor (`auditor-incidesec`, lectura estática, 2026-11-09). Sin 
 - **Archivos:** §4 y §5 (filas C2). **Flujo:** §8.5. **Modelo de datos:** §6 (tablas `senales` y `ejecuciones_ingesta`, sin DDL). **Seguridad:** §9. **Pruebas:** §11. **Pendientes:** §14, puntos 10 y 11.
 - **Decisiones:** D-C2-01 (credenciales de máquina; **pendiente de migración**), D-C2-02 (frontera de confianza y lote parcial), D-C2-03 (deduplicación e idempotencia), D-C2-04 (redacción y normalización), en `docs/estado/DECISIONES_TECNICAS.md`.
 - **Bloqueo:** el endpoint y la autenticación del colector esperan la aprobación de la migración V4 (tabla `credenciales_fuente`, aplicada a `Incidesec_test` con respaldo) y la implementación de la capa de credenciales. Sin ellos, `ContextoFuente` no puede producirse fuera de pruebas.
-- **Cifras:** `mvn -B -ntp verify -Pintegracion` contra `Incidesec_test`: BUILD SUCCESS, 263 pruebas de integración, 0 fallos, tras las correcciones de la auditoría (incluye la suite de C1 de 248). Antes de las correcciones: unitarias 234 con 0 fallos y 261 de integración con 0 fallos. Arranque: `probar-arranque.ps1` verificado antes de las correcciones; **no repetido después** (los cambios posteriores son de servicio, repositorio, pruebas y SQL propuesto). **Pendiente antes del cierre de C2** según `CLAUDE.md`.
+- **Cifras:** `mvn -B -ntp verify -Pintegracion` contra `Incidesec_test`: BUILD SUCCESS, 263 pruebas de integración, 0 fallos, tras las correcciones de la auditoría (incluye la suite de C1 de 248). Antes de las correcciones: unitarias 234 con 0 fallos y 261 de integración con 0 fallos. Arranque: `probar-arranque.ps1` verificado antes de las correcciones; **no repetido después** (los cambios posteriores son de servicio, repositorio, pruebas y SQL propuesto). Commit de C2: `70d8cff`. **Discrepancia:** esta sección dice que el arranque no se repitió tras las correcciones, y `docs/estado/ESTADO_ACTUAL.md` §5 dice que sí; POR VERIFICAR con el informe de C2.
 - **Postman:** sin cambios. **Navegador y E2E:** no ejecutados.
+
+## 18. Hito C3: adaptador de señales de correo (2026-11-10)
+
+**Estado: IMPLEMENTADO y PROBADO a nivel de servicio (automatizado, datos SINTÉTICOS); NO VALIDADO con Postfix ni Rspamd reales; sin endpoint HTTP; sin autenticación del colector.** Commit: pendiente de registrar al commitear (último commit de código: `70d8cff`, C2).
+
+- **Qué hace:** recibe lotes de eventos que el gateway de correo declara (cada evento es un hecho sobre un mensaje en fase `FILTRADO` o `ENTREGA`). Valida el contrato, correlaciona cada entrega con su filtrado previo y registra la señal `PENDIENTE` con su extensión de correo y sus adjuntos (solo metadatos) en una única transacción. Audita la ingesta con `INGESTA_REGISTRADA`.
+- **Qué NO hace:** no decide ni aplica el tratamiento SMTP (no rechaza ni reenvía); no conserva el cuerpo del mensaje ni el contenido de los adjuntos; no crea incidentes; no tiene ruta HTTP; no autentica al colector; no está conectado a ningún Postfix ni Rspamd.
+- **Archivos:** §4 y §5 (filas C3). **Flujo:** §8.6. **Datos:** §6. **Seguridad:** §9. **Pruebas:** §11. **Pendientes:** §14, punto 13. **Decisiones:** D-C3-01 a D-C3-07 en `docs/estado/DECISIONES_TECNICAS.md`.
+
+### 18.1 Contrato del evento (`CorreoDtos.EventoCorreo`)
+| Campo | Obligatorio | Regla (código de rechazo) |
+|---|---|---|
+| `fase` | Sí | `FILTRADO` o `ENTREGA` (`FASE_INVALIDA`) |
+| `smtpQueueId` / `smtpSesionId` | Al menos uno | Cola: `[A-Za-z0-9._-]{1,160}` (`IDENTIFICADOR_INVALIDO`). Sin ninguno: `SIN_IDENTIFICADOR`. `ENTREGA` exige cola |
+| `fechaEvento` | Sí | Hora del log del MTA, resolución de segundos; entre 2000-01-01 y 24 h en el futuro (`FECHA_INVALIDA`) |
+| `messageId`, `asunto` | No | ≤ 998 caracteres y sin control (`MESSAGE_ID_INVALIDO`, `ASUNTO_INVALIDO`) |
+| `remitente`, `destinatario` | No | Sin espacios, `<>` ni control, ≤ 320 (`REMITENTE_INVALIDO`, `DESTINATARIO_INVALIDO`). Remitente `<>` (rebote) queda ausente. No se exige `@` (B6). Sin destinatario, la identidad usa `*` |
+| `resultadoSpf` / `Dkim` / `Dmarc` | No | PASS, FAIL, SOFTFAIL, NEUTRAL, NONE, TEMPERROR o PERMERROR (`RESULTADO_*_INVALIDO`) |
+| `puntuacionRspamd` | No | \|x\| ≤ 1000; 3 decimales (`PUNTUACION_INVALIDA`) |
+| `simbolosRspamd` | No | ≤ 100 (`DEMASIADOS_SIMBOLOS`); nombre `[A-Za-z0-9_.:-]{1,100}`; puntuación opcional (`SIMBOLO_INVALIDO`) |
+| `accionRspamd` | No | Texto `[a-z0-9 _-]{1,80}`; solo informativo (`ACCION_RSPAMD_INVALIDA`) |
+| `accionSmtp` | No (ausente = `DESCONOCIDA`) | ENTREGAR, ADVERTIR, RETENER, RECHAZAR, DIFERIR, DESCARTAR o DESCONOCIDA (`ACCION_SMTP_INVALIDA`) |
+| `codigoRespuestaSmtp` | No | 200 a 599 (`CODIGO_SMTP_INVALIDO`), coherente con la acción (`CODIGO_INCONSISTENTE`) |
+| `estadoRelay` | No (ausente = `NO_APLICA`) | NO_APLICA, PENDIENTE, ENTREGADO o FALLIDO (`ESTADO_RELAY_INVALIDO`) |
+| `motivoTecnico` | No | Una sola línea, ≤ 2000 (`MOTIVO_INVALIDO`); direcciones → `[direccion]` |
+| `referenciaLog` | No | ≤ 500 (`REFERENCIA_LOG_INVALIDA`); direcciones → `[direccion]` |
+| `severidadTecnica` | No | 0 a 100 (`SEVERIDAD_INVALIDA`) |
+| `adjuntos` | No | ≤ 20 (`DEMASIADOS_ADJUNTOS`); nombre ≤ 255; MIME `[A-Za-z0-9!#$&^_.+/-]{1,120}`; tamaño ≥ 0; SHA-256 de 64 hexadecimales (`ADJUNTO_INVALIDO`). Sin contenido |
+| Lote | — | 1 a 100 eventos (`LOTE_INVALIDO`); `idempotenciaClave` ≤ 180 |
+
+Otros códigos fijos: `EVENTO_VACIO`, `FECHA_INVALIDA` (límites de `NormalizadorSenal`), `RELAY_INCONSISTENTE`, `CONFLICTO_IDENTIDAD`, `SIN_FILTRADO_PREVIO` y `CONTRADICE_FILTRADO` (§18.2 a §18.4).
+
+### 18.2 Reglas de honestidad (D-C3-03)
+- `accionSmtp` ausente → `DESCONOCIDA`. Nunca se deduce de `accionRspamd`.
+- `RECHAZAR`, `DESCARTAR` o `RETENER` con un relay distinto de `NO_APLICA` → `RELAY_INCONSISTENTE`.
+- `ENTREGADO` exige acción `ENTREGAR` o `ADVERTIR` y fase `ENTREGA` → `RELAY_INCONSISTENTE`.
+- Código coherente: RECHAZAR 5xx, DIFERIR 4xx, ENTREGAR, ADVERTIR, RETENER y DESCARTAR 2xx. `DESCONOCIDA` acepta cualquiera. Si no → `CODIGO_INCONSISTENTE`.
+- Sin cola ni sesión → `SIN_IDENTIFICADOR`. `ENTREGA` sin cola → `SIN_IDENTIFICADOR`.
+
+### 18.3 Identidad, duplicados y conflicto (D-C3-04)
+- Identidad: clave de la fuente (instancia) + `q:<cola>` (o `s:<sesión>`) + SHA-256 del destinatario en minúsculas, truncado a 32 hexadecimales (o `*`) + fase + epoch en segundos. Un mensaje con varios destinatarios no se fusiona.
+- Misma identidad y misma huella → `DUPLICADA`.
+- Misma identidad y huella distinta → `RECHAZADA` con `CONFLICTO_IDENTIDAD`. La señal original no se sobrescribe.
+- La misma cola en otra fuente u organización es otra señal.
+- Límite: la huella cubre acción, código, relay, resultados y motivo; no cubre asunto, remitente ni adjuntos (§14.13.g).
+
+### 18.4 Correlación ENTREGA y FILTRADO (D-C3-05)
+| Situación de la ENTREGA (misma fuente, cola y destinatario) | Resultado |
+|---|---|
+| Sin `FILTRADO` previo | `SIN_FILTRADO_PREVIO` |
+| `FILTRADO` previo con `RECHAZAR` o `DESCARTAR` | `CONTRADICE_FILTRADO` |
+| `FILTRADO` previo con `RETENER`, `ENTREGAR`, `ADVERTIR` o `DIFERIR` | Se registra (`RETENER` permite una entrega posterior, liberación de cuarentena) |
+
+La consulta usa `starts_with` (no `LIKE`, porque `_` sería comodín).
+
+### 18.5 Datos personales (D-C3-07)
+- El título es `Correo <ACCION> (<FASE>)`, sin asunto.
+- Las direcciones de correo en texto libre se sustituyen por `[direccion]`.
+- El motivo es de una sola línea. Se rechazan caracteres de control, formato bidi (Cf) y separadores Zl y Zp.
+- El payload técnico no lleva direcciones ni asunto.
+- Remitente, destinatario y asunto se guardan solo en `senales_correo`.
+
+### 18.6 Pruebas de C3
+- `CorreoNormalizadorTest` (12) y `CorreoIngestaIT` (10): casos, con su cifra, en §11.
+- Comando: `mvn -B -ntp verify -Pintegracion` desde `backend\`, con `INCIDESEC_TEST_DB_*` en la sesión (base `Incidesec_test`).
+- Cifras comunicadas: 274 de integración, 0 fallos; arranque `probar-arranque.ps1` verificado tras las correcciones. No hay cifra de unitarias por separado (§5 de `ESTADO_ACTUAL.md`).

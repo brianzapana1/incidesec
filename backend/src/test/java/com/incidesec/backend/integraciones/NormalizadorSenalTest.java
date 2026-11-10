@@ -95,7 +95,7 @@ class NormalizadorSenalTest {
         assertEquals("ana", p.get("usuario").asString());
         assertEquals("[REDACTADO]", p.get("password").asString());
         assertEquals("[REDACTADO]", p.get("anidado").get("apiKey").asString());
-        assertEquals("ok", p.get("anidado").get("claveAcceso").asString());
+        assertEquals("[REDACTADO]", p.get("anidado").get("claveAcceso").asString());
         assertEquals("[REDACTADO]", p.get("lista").get(0).get("token").asString());
         assertFalse(n.payloadJson().contains("p4ss"));
     }

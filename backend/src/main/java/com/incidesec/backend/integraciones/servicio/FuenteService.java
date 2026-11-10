@@ -56,7 +56,7 @@ public class FuenteService {
         String tipo = FuenteValidador.tipo(req.tipo());
         String clave = FuenteValidador.clave(req.clave());
         String modo = FuenteValidador.modo(tipo, req.modo());
-        String cfg = configuracion(req.configuracion());
+        String cfg = configuracion(tipo, req.configuracion());
         String nombre = FuenteValidador.nombre(req.nombre());
         String endpoint = FuenteValidador.endpoint(req.endpointPublico());
         String referencia = FuenteValidador.referenciaSecreto(req.referenciaSecreto());
@@ -79,7 +79,7 @@ public class FuenteService {
         if (f.activa()) throw new ApiException(HttpStatus.CONFLICT, "FUENTE_ACTIVA", "Desactive la fuente antes de modificarla.");
         String modo = FuenteValidador.modo(f.tipo(), req.modo());
         repo.actualizar(org, id, FuenteValidador.nombre(req.nombre()), modo, FuenteValidador.endpoint(req.endpointPublico()),
-                configuracion(req.configuracion()), FuenteValidador.referenciaSecreto(req.referenciaSecreto()),
+                configuracion(f.tipo(), req.configuracion()), FuenteValidador.referenciaSecreto(req.referenciaSecreto()),
                 FuenteValidador.intervalo(modo, req.intervaloSegundos()));
         auditoria.registrarAtomico(org, actor.usuarioId(), "FUENTE_ACTUALIZADA", ENTIDAD, id, "TIPO:" + f.tipo() + ",CLAVE:" + f.clave());
         return aRespuesta(repo.porId(org, id).orElseThrow());
@@ -111,9 +111,9 @@ public class FuenteService {
         return aRespuesta(repo.porId(org, id).orElseThrow());
     }
 
-    private static String configuracion(JsonNode n) {
+    private static String configuracion(String tipo, JsonNode n) {
         String s = n == null || n.isNull() ? "{}" : JSON.writeValueAsString(n);
-        FuenteValidador.configuracion(n, s);
+        FuenteValidador.configuracion(tipo, n, s);
         return s;
     }
 

@@ -1,0 +1,109 @@
+-- PROPUESTA (NO EJECUTADA sobre Incidesec_test): conceder FUENTES_LEER y FUENTES_GESTIONAR SOLO a los roles ADMIN de las
+-- organizaciones lab-brian-a.example y lab-brian-b.example. Requiere autorizacion expresa y respaldo verificado previo
+-- (docs/arquitectura/PROCEDIMIENTO_CONCEDER_PERMISOS_FUENTES.md). Probada solo en una base temporal que emula el estado.
+--
+-- Uso (la base esperada es un parametro OBLIGATORIO; sin el, psql falla antes de escribir):
+--   psql -h localhost -U postgres -d Incidesec_test -X -v ON_ERROR_STOP=1 -v base_esperada=Incidesec_test -f conceder_permisos_fuentes.sql
+-- Una sola transaccion: cualquier verificacion que falle hace ROLLBACK total. Idempotente: la segunda ejecucion no cambia nada
+-- (ni permisos, ni rol_permisos, ni auditoria). No toca usuarios, contrasenas, sesiones, organizaciones ni otros roles.
+
+\set ON_ERROR_STOP on
+BEGIN;
+SET LOCAL lock_timeout = '10s';
+SET LOCAL statement_timeout = '60s';
+SELECT set_config('incidesec.base_esperada', :'base_esperada', true);
+
+-- 1) Verificaciones previas: abortan si el estado no es el esperado
+DO $previas$
+DECLARE
+  d text; n int; v_org uuid; v_rol uuid; v_base int;
+BEGIN
+  IF current_database() <> current_setting('incidesec.base_esperada') THEN
+    RAISE EXCEPTION 'Base efectiva % distinta de la esperada %', current_database(), current_setting('incidesec.base_esperada');
+  END IF;
+  IF current_database() = 'incidesec_dev' THEN RAISE EXCEPTION 'Prohibido sobre incidesec_dev'; END IF;
+  IF to_regclass('public.rol_permisos') IS NULL OR to_regclass('public.eventos_auditoria') IS NULL THEN
+    RAISE EXCEPTION 'Faltan tablas del esquema de seguridad';
+  END IF;
+  SELECT count(*) INTO n FROM permisos WHERE codigo NOT IN ('FUENTES_LEER','FUENTES_GESTIONAR');
+  IF n <> 20 THEN RAISE EXCEPTION 'Se esperaban 20 permisos base y hay %', n; END IF;
+  FOREACH d IN ARRAY ARRAY['lab-brian-a.example','lab-brian-b.example'] LOOP
+    SELECT count(*) INTO n FROM organizaciones WHERE dominio = d AND deleted_at IS NULL;
+    IF n <> 1 THEN RAISE EXCEPTION 'Organizacion % : se esperaba 1 vigente y hay %', d, n; END IF;
+    SELECT id INTO v_org FROM organizaciones WHERE dominio = d AND deleted_at IS NULL;
+    SELECT count(*) INTO n FROM roles WHERE organizacion_id = v_org AND upper(codigo) = 'ADMIN' AND deleted_at IS NULL;
+    IF n <> 1 THEN RAISE EXCEPTION 'Organizacion % : se esperaba 1 rol ADMIN vigente y hay %', d, n; END IF;
+    SELECT id INTO v_rol FROM roles WHERE organizacion_id = v_org AND upper(codigo) = 'ADMIN' AND deleted_at IS NULL;
+    SELECT count(*) INTO v_base FROM rol_permisos rp JOIN permisos p ON p.id = rp.permiso_id
+     WHERE rp.organizacion_id = v_org AND rp.rol_id = v_rol AND p.codigo NOT IN ('FUENTES_LEER','FUENTES_GESTIONAR');
+    IF v_base <> 20 THEN RAISE EXCEPTION 'ADMIN de % : se esperaban 20 permisos base y tiene %', d, v_base; END IF;
+  END LOOP;
+END
+$previas$;
+
+-- 2) Instantanea de lo que NO debe cambiar (todo rol_permisos de roles que no sean los 2 ADMIN objetivo)
+CREATE TEMP TABLE objetivo ON COMMIT DROP AS
+  SELECT o.dominio, o.id AS organizacion_id, r.id AS rol_id
+    FROM organizaciones o JOIN roles r ON r.organizacion_id = o.id AND upper(r.codigo) = 'ADMIN' AND r.deleted_at IS NULL
+   WHERE o.dominio IN ('lab-brian-a.example','lab-brian-b.example') AND o.deleted_at IS NULL;
+CREATE TEMP TABLE antes_otros ON COMMIT DROP AS
+  SELECT count(*) AS filas, md5(coalesce(string_agg(rol_id::text||permiso_id::text, ',' ORDER BY rol_id, permiso_id), '')) AS huella
+    FROM rol_permisos WHERE rol_id NOT IN (SELECT rol_id FROM objetivo);
+CREATE TEMP TABLE antes_global ON COMMIT DROP AS
+  SELECT (SELECT count(*) FROM permisos) AS permisos, (SELECT count(*) FROM rol_permisos) AS rol_permisos,
+         (SELECT count(*) FROM eventos_auditoria) AS auditoria, (SELECT count(*) FROM usuarios) AS usuarios,
+         (SELECT count(*) FROM usuario_roles) AS usuario_roles, (SELECT count(*) FROM roles) AS roles,
+         (SELECT count(*) FROM organizaciones) AS organizaciones;
+
+-- 3) Catalogo global: solo los 2 permisos que falten (descripciones identicas a Permisos.java)
+INSERT INTO permisos (codigo, descripcion) VALUES
+  ('FUENTES_LEER', 'Consultar las fuentes de integracion de la organizacion'),
+  ('FUENTES_GESTIONAR', 'Registrar, modificar, activar y desactivar fuentes de integracion')
+ON CONFLICT (codigo) DO NOTHING;
+
+-- 4) Concesion solo a los 2 roles ADMIN objetivo, con auditoria (actor NULL) solo si realmente se inserto algo
+CREATE TEMP TABLE concedido ON COMMIT DROP AS
+  WITH ins AS (
+    INSERT INTO rol_permisos (organizacion_id, rol_id, permiso_id)
+    SELECT t.organizacion_id, t.rol_id, p.id FROM objetivo t CROSS JOIN permisos p
+     WHERE p.codigo IN ('FUENTES_LEER','FUENTES_GESTIONAR')
+    ON CONFLICT DO NOTHING
+    RETURNING organizacion_id, rol_id, permiso_id)
+  SELECT i.organizacion_id, i.rol_id, p.codigo FROM ins i JOIN permisos p ON p.id = i.permiso_id;
+
+CREATE TEMP TABLE correlacion ON COMMIT DROP AS SELECT gen_random_uuid() AS id;
+INSERT INTO eventos_auditoria (organizacion_id, actor_id, accion, entidad, entidad_id, antes, despues, correlacion_id)
+SELECT c.organizacion_id, NULL, 'CONCESION_PERMISOS_FUENTES', 'rol', c.rol_id, NULL,
+       jsonb_build_object('motivo', 'CONCESION_PERMISOS_FUENTES', 'agregados', jsonb_agg(c.codigo ORDER BY c.codigo), 'retirados', '[]'::jsonb),
+       (SELECT id FROM correlacion)
+  FROM concedido c GROUP BY c.organizacion_id, c.rol_id;
+
+-- 5) Verificaciones posteriores (dentro de la misma transaccion; si fallan, ROLLBACK total)
+DO $posteriores$
+DECLARE n int; a antes_global%ROWTYPE; o antes_otros%ROWTYPE; hoy_o record; nuevos int;
+BEGIN
+  SELECT * INTO a FROM antes_global; SELECT * INTO o FROM antes_otros;
+  SELECT count(*) INTO nuevos FROM concedido;
+  FOR hoy_o IN SELECT t.dominio, count(*) AS total, count(*) FILTER (WHERE p.codigo LIKE 'FUENTES\_%') AS fuentes
+                 FROM objetivo t JOIN rol_permisos rp ON rp.rol_id = t.rol_id JOIN permisos p ON p.id = rp.permiso_id GROUP BY t.dominio LOOP
+    IF hoy_o.total <> 22 OR hoy_o.fuentes <> 2 THEN RAISE EXCEPTION 'ADMIN de %: total % y FUENTES % (se esperaba 22 y 2)', hoy_o.dominio, hoy_o.total, hoy_o.fuentes; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM permisos) <> 22 THEN RAISE EXCEPTION 'El catalogo debe quedar en 22 permisos'; END IF;
+  IF (SELECT count(*) FROM rol_permisos) <> a.rol_permisos + nuevos THEN RAISE EXCEPTION 'rol_permisos cambio mas de lo concedido'; END IF;
+  IF (SELECT count(*) FROM rol_permisos WHERE rol_id NOT IN (SELECT rol_id FROM objetivo)) <> o.filas
+     OR (SELECT md5(coalesce(string_agg(rol_id::text||permiso_id::text, ',' ORDER BY rol_id, permiso_id), '')) FROM rol_permisos
+          WHERE rol_id NOT IN (SELECT rol_id FROM objetivo)) <> o.huella THEN
+    RAISE EXCEPTION 'Cambiaron permisos de roles que no son los ADMIN objetivo';
+  END IF;
+  IF (SELECT count(*) FROM eventos_auditoria) <> a.auditoria + (SELECT count(DISTINCT rol_id) FROM concedido) THEN RAISE EXCEPTION 'Auditoria inesperada'; END IF;
+  IF (SELECT count(*) FROM usuarios) <> a.usuarios OR (SELECT count(*) FROM usuario_roles) <> a.usuario_roles
+     OR (SELECT count(*) FROM roles) <> a.roles OR (SELECT count(*) FROM organizaciones) <> a.organizaciones THEN
+    RAISE EXCEPTION 'Cambiaron usuarios, usuario_roles, roles u organizaciones';
+  END IF;
+END
+$posteriores$;
+
+SELECT t.dominio, t.rol_id, (SELECT count(*) FROM rol_permisos rp WHERE rp.rol_id = t.rol_id) AS permisos_del_admin,
+       (SELECT count(*) FROM concedido c WHERE c.rol_id = t.rol_id) AS concedidos_ahora
+  FROM objetivo t ORDER BY t.dominio;
+COMMIT;

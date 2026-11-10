@@ -15,11 +15,10 @@ import com.incidesec.backend.integraciones.repositorio.IngestaRepositorio;
 import com.incidesec.backend.integraciones.repositorio.IngestaRepositorio.Ejecucion;
 import com.incidesec.backend.integraciones.servicio.NormalizadorSenal.Normalizada;
 import com.incidesec.backend.integraciones.servicio.NormalizadorSenal.Rechazo;
-import com.incidesec.backend.integraciones.web.dto.IngestaDtos.EventoEntrada;
+import com.incidesec.backend.integraciones.web.dto.IngestaDtos;
 import com.incidesec.backend.integraciones.web.dto.IngestaDtos.IngestaResponse;
 import com.incidesec.backend.integraciones.web.dto.IngestaDtos.LoteRequest;
 import com.incidesec.backend.integraciones.web.dto.IngestaDtos.ResultadoEvento;
-import com.incidesec.backend.integraciones.web.dto.IngestaDtos;
 import com.incidesec.backend.seguridad.servicio.AuditoriaService;
 import com.incidesec.backend.seguridad.web.ApiException;
 
@@ -27,7 +26,8 @@ import com.incidesec.backend.seguridad.web.ApiException;
  * Registro de senales tecnicas recibidas de una fuente autorizada. Una senal NO es un incidente: nace PENDIENTE.
  *
  * Frontera de confianza: {@link ContextoFuente} lo produce unicamente la capa que valido la credencial de la fuente; aqui jamas se
- * toma una organizacion del payload. Se vuelve a comprobar en BD que la fuente exista en esa organizacion y siga activa.
+ * toma una organizacion del payload. Se vuelve a comprobar en BD (FOR SHARE) que la fuente exista en esa organizacion, siga activa
+ * y sea del tipo esperado por el contrato (API generico, CORREO con su contrato propio, ...).
  *
  * Transaccion: UNA por lote. Ingesta PARCIAL: cada evento se acepta o se rechaza por separado (los validos se conservan; el rechazo
  * no depende de la BD, asi que no hace falta savepoint). Duplicado = el indice unico ux_senales_externas; el INSERT ... ON CONFLICT
@@ -40,6 +40,12 @@ public class IngestaService {
 
     /** Identidad ya autenticada de la fuente emisora. */
     public record ContextoFuente(UUID organizacionId, UUID fuenteId) {
+    }
+
+    /** Procesa un evento de un lote: devuelve true si creo una senal nueva, false si ya existia; lanza Rechazo si no es aceptable. */
+    @FunctionalInterface
+    public interface Procesador<T> {
+        boolean procesar(T evento, Fila fuente);
     }
 
     private final FuenteRepositorio fuentes;
@@ -59,16 +65,31 @@ public class IngestaService {
         this.reloj = reloj;
     }
 
+    /** Eventos genericos: solo fuentes de tipo API. Correo y Wazuh usan su contrato propio (mas estricto). */
     @Transactional
     public IngestaResponse ingerir(ContextoFuente ctx, LoteRequest lote) {
+        if (lote == null) throw loteInvalido();
+        return procesarLote(ctx, "API", lote.idempotenciaClave(), lote.eventos(), (e, f) -> {
+            Normalizada n = NormalizadorSenal.normalizar(e, reloj);
+            return repo.insertarSiNueva(ctx.organizacionId(), f.tipo(), f.clave(), n.identificadorExterno(), n.titulo(), n.descripcion(),
+                    n.fechaEvento(), n.severidadTecnica(), n.hashOrigen(), n.payloadJson()).isPresent();
+        });
+    }
+
+    private static ApiException loteInvalido() {
+        return new ApiException(HttpStatus.BAD_REQUEST, "LOTE_INVALIDO", "El lote debe traer entre 1 y " + IngestaDtos.MAX_EVENTOS + " eventos.");
+    }
+
+    /** Nucleo comun: autoriza la fuente, aplica idempotencia de lote, procesa cada evento por separado y audita. */
+    @Transactional
+    public <T> IngestaResponse procesarLote(ContextoFuente ctx, String tipoEsperado, String idempotenciaClave, List<T> eventos,
+            Procesador<T> procesador) {
         UUID org = ctx.organizacionId();
-        // Mensaje unico para fuente inexistente, ajena o inactiva: no revela cual de los casos fue.
-        Fila fuente = fuentes.compartir(org, ctx.fuenteId()).filter(Fila::activa)
+        // Mensaje unico para fuente inexistente, ajena, inactiva o de otro tipo: no revela cual de los casos fue.
+        Fila fuente = fuentes.compartir(org, ctx.fuenteId()).filter(Fila::activa).filter(f -> f.tipo().equals(tipoEsperado))
                 .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "FUENTE_NO_AUTORIZADA", "Fuente no autorizada."));
-        if (lote == null || lote.eventos() == null || lote.eventos().isEmpty() || lote.eventos().size() > IngestaDtos.MAX_EVENTOS) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "LOTE_INVALIDO", "El lote debe traer entre 1 y " + IngestaDtos.MAX_EVENTOS + " eventos.");
-        }
-        String clave = lote.idempotenciaClave() == null || lote.idempotenciaClave().isBlank() ? null : lote.idempotenciaClave().trim();
+        if (eventos == null || eventos.isEmpty() || eventos.size() > IngestaDtos.MAX_EVENTOS) throw loteInvalido();
+        String clave = idempotenciaClave == null || idempotenciaClave.isBlank() ? null : idempotenciaClave.trim();
         if (clave != null && !clave.matches("[A-Za-z0-9_.:-]{1,180}")) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "LOTE_INVALIDO", "La clave de idempotencia solo admite letras, numeros y . _ : -");
         }
@@ -82,12 +103,9 @@ public class IngestaService {
         int registrados = 0;
         int duplicados = 0;
         int fallidos = 0;
-        List<EventoEntrada> eventos = lote.eventos();
         for (int i = 0; i < eventos.size(); i++) {
             try {
-                Normalizada n = NormalizadorSenal.normalizar(eventos.get(i), reloj);
-                boolean nueva = repo.insertarSiNueva(org, fuente.tipo(), fuente.clave(), n.identificadorExterno(), n.titulo(), n.descripcion(),
-                        n.fechaEvento(), n.severidadTecnica(), n.hashOrigen(), n.payloadJson());
+                boolean nueva = procesador.procesar(eventos.get(i), fuente);
                 resultados.add(new ResultadoEvento(i, nueva ? "REGISTRADA" : "DUPLICADA", null));
                 if (nueva) registrados++; else duplicados++;
             } catch (Rechazo r) {

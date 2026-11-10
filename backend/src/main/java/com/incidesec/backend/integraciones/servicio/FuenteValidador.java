@@ -27,8 +27,10 @@ public final class FuenteValidador {
     static final int PROFUNDIDAD_MAXIMA = 5;
     private static final Pattern CLAVE = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,99}");
     private static final Pattern REFERENCIA = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_./:-]{0,249}");
-    private static final Pattern URL_CON_CREDENCIALES = Pattern.compile("(?is).*://[^/\\s]*:[^/\\s]*@.*");
-    private static final Pattern CONTROL = Pattern.compile(".*\\p{Cntrl}.*", Pattern.DOTALL);
+    private static final Pattern URL_CON_CREDENCIALES = Pattern.compile("(?is).*://[^/\\s]*@.*"); // cualquier userinfo, con o sin ':'
+    private static final Pattern CONTROL = Pattern.compile(".*[\\p{Cntrl}\\p{Cf}\\p{Zl}\\p{Zp}].*", Pattern.DOTALL);
+    /** Valores que parecen "clave=valor" de un secreto, o parametros de URL (pueden transportar secretos). */
+    private static final Pattern PAR_SECRETO = Pattern.compile("(?is).*(passw|pwd|secret|token|key|credential|bearer|auth)[a-z0-9_.-]*\\s*[=:].*");
 
     private FuenteValidador() {
     }
@@ -97,27 +99,44 @@ public final class FuenteValidador {
         return r;
     }
 
-    /** Objeto JSON acotado; cualquier clave con apariencia de secreto, a cualquier profundidad, se rechaza. Null = {}. */
-    public static void configuracion(JsonNode n, String serializado) {
+    private enum Tipo { TEXTO, BOOLEANO }
+
+    private static final Map<String, Tipo> CONFIG_COMUN = Map.of("etiqueta", Tipo.TEXTO);
+    /** Esquema de configuracion NO secreta permitido por tipo de fuente (ademas de la comun). Todo lo demas se rechaza. */
+    private static final Map<String, Map<String, Tipo>> CONFIG_POR_TIPO = Map.of(
+            "WAZUH", Map.of("indice", Tipo.TEXTO, "verificarTls", Tipo.BOOLEANO),
+            "CORREO", Map.of("gateway", Tipo.TEXTO),
+            "API", Map.of("version", Tipo.TEXTO));
+    private static final int MAX_VALOR_CONFIG = 200;
+
+    /**
+     * Configuracion NO secreta: solo claves del esquema del tipo, con valores escalares (texto corto o booleano), sin anidar.
+     * Una clave desconocida se rechaza; si ademas parece secreto el mensaje lo indica. Los valores de texto no pueden llevar
+     * URL con credenciales ni prefijos Bearer/Basic. Null equivale a {}. Los secretos viven fuera, en referenciaSecreto.
+     */
+    public static void configuracion(String tipo, JsonNode n, String serializado) {
         if (n == null || n.isNull()) return;
         if (!n.isObject()) throw invalido("La configuracion debe ser un objeto JSON.");
         if (serializado.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_CONFIG_BYTES) throw invalido("Configuracion demasiado grande.");
-        revisar(n, 1);
-    }
-
-    private static void revisar(JsonNode n, int nivel) {
-        if (nivel > PROFUNDIDAD_MAXIMA) throw invalido("Configuracion demasiado anidada.");
-        if (n.isObject()) {
-            for (Map.Entry<String, JsonNode> e : n.properties()) {
-                if (ClavesSecretas.parece(e.getKey())) {
-                    throw invalido("La configuracion no puede contener secretos; use referenciaSecreto.");
-                }
-                revisar(e.getValue(), nivel + 1);
+        Map<String, Tipo> permitidas = new java.util.HashMap<>(CONFIG_COMUN);
+        permitidas.putAll(CONFIG_POR_TIPO.getOrDefault(tipo, Map.of()));
+        for (Map.Entry<String, JsonNode> e : n.properties()) {
+            String k = e.getKey();
+            Tipo esperado = permitidas.get(k);
+            if (esperado == null) {
+                throw invalido(ClavesSecretas.parece(k) ? "La configuracion no puede contener secretos; use referenciaSecreto."
+                        : "Campo de configuracion no permitido para el tipo " + tipo + ".");
             }
-        } else if (n.isArray()) {
-            n.forEach(x -> revisar(x, nivel + 1));
-        } else if (n.isString() && URL_CON_CREDENCIALES.matcher(n.asString()).matches()) {
-            throw invalido("La configuracion no puede contener URL con credenciales.");
+            JsonNode v = e.getValue();
+            if (esperado == Tipo.BOOLEANO ? !v.isBoolean() : !v.isString()) throw invalido("Valor de configuracion con tipo incorrecto.");
+            if (v.isString()) {
+                String s = v.asString();
+                if (s.length() > MAX_VALOR_CONFIG || CONTROL.matcher(s).matches()) throw invalido("Valor de configuracion invalido.");
+                if (URL_CON_CREDENCIALES.matcher(s).matches() || s.matches("(?is)\\s*(bearer|basic)\\s+\\S.*") || PAR_SECRETO.matcher(s).matches()
+                        || s.matches("(?is).*\\?\\S*=.*")) {
+                    throw invalido("La configuracion no puede contener credenciales.");
+                }
+            }
         }
     }
 

@@ -31,8 +31,9 @@ public final class NormalizadorSenal {
     static final Duration FUTURO_TOLERADO = Duration.ofHours(24);
     static final Instant FECHA_MINIMA = Instant.parse("2000-01-01T00:00:00Z");
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final Pattern CONTROL = Pattern.compile(".*\\p{Cntrl}.*", Pattern.DOTALL);
-    private static final Pattern CONTROL_SALVO_SALTOS = Pattern.compile(".*[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F].*", Pattern.DOTALL);
+    /** Control (Cc), formato bidi/invisible (Cf) y separadores de linea/parrafo Unicode (Zl, Zp). */
+    private static final Pattern CONTROL = Pattern.compile(".*[\\p{Cntrl}\\p{Cf}\\p{Zl}\\p{Zp}].*", Pattern.DOTALL);
+    private static final Pattern CONTROL_SALVO_SALTOS = Pattern.compile(".*[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F\\p{Cf}\\p{Zl}\\p{Zp}].*", Pattern.DOTALL);
     static final String REDACTADO = "[REDACTADO]";
 
     /** Resultado normalizado listo para insertar. */
@@ -74,6 +75,8 @@ public final class NormalizadorSenal {
         JsonNode m = e.metadatos();
         if (m != null && !m.isNull()) {
             if (!m.isObject()) throw new Rechazo("METADATOS_INVALIDOS");
+            // el tamano se acota ANTES de redactar (la redaccion recorre y copia todo el arbol)
+            if (JSON.writeValueAsString(m).getBytes(StandardCharsets.UTF_8).length > MAX_METADATOS_BYTES) throw new Rechazo("METADATOS_DEMASIADO_GRANDES");
             payload = JSON.writeValueAsString(redactar(m, 1));
             if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_METADATOS_BYTES) throw new Rechazo("METADATOS_DEMASIADO_GRANDES");
         }
@@ -100,7 +103,7 @@ public final class NormalizadorSenal {
     }
 
     /** Huella informativa de integridad del evento tal como se guardo; NO es la clave de deduplicacion. */
-    private static String hash(String id, String titulo, Instant f, String payload) {
+    static String hash(String id, String titulo, Instant f, String payload) {
         try {
             byte[] d = MessageDigest.getInstance("SHA-256")
                     .digest((id + "\n" + titulo + "\n" + f + "\n" + (payload == null ? "" : payload)).getBytes(StandardCharsets.UTF_8));

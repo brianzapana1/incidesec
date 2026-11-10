@@ -48,16 +48,24 @@ public class IngestaRepositorio {
                 """, estado, recibidos, registrados, duplicados, fallidos, org, ejecucionId);
     }
 
-    /** true si la senal es nueva; false si ya existia (misma organizacion, tipo, clave de fuente e identificador). Atomico ante concurrencia. */
-    public boolean insertarSiNueva(UUID org, String fuenteTipo, String fuenteClave, String identificador, String titulo, String descripcion,
+    /** Huella guardada de una senal existente; permite distinguir un reenvio identico de un evento distinto con la misma identidad. */
+    public Optional<String> hashExistente(UUID org, String fuenteTipo, String fuenteClave, String identificador) {
+        return jdbc.query("""
+                SELECT btrim(hash_origen) FROM senales
+                 WHERE organizacion_id = ? AND fuente_tipo = ? AND fuente_clave = ? AND identificador_externo = ?
+                """, (rs, n) -> rs.getString(1), org, fuenteTipo, fuenteClave, identificador).stream().findFirst();
+    }
+
+    /** Id de la senal si es nueva; vacio si ya existia (misma organizacion, tipo, clave de fuente e identificador). Atomico ante concurrencia. */
+    public Optional<UUID> insertarSiNueva(UUID org, String fuenteTipo, String fuenteClave, String identificador, String titulo, String descripcion,
             Instant fechaEvento, Integer severidad, String hashOrigen, String payloadJson) {
-        return !jdbc.query("""
+        return jdbc.query("""
                 INSERT INTO senales (organizacion_id, fuente_tipo, fuente_clave, identificador_externo, titulo, descripcion,
                        fecha_evento, severidad_tecnica, hash_origen, payload_original)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)
                 ON CONFLICT (organizacion_id, fuente_tipo, fuente_clave, identificador_externo) WHERE identificador_externo IS NOT NULL DO NOTHING
                 RETURNING id
                 """, (rs, n) -> rs.getObject(1, UUID.class), org, fuenteTipo, fuenteClave, identificador, titulo, descripcion,
-                java.sql.Timestamp.from(fechaEvento), severidad, hashOrigen, payloadJson).isEmpty();
+                java.sql.Timestamp.from(fechaEvento), severidad, hashOrigen, payloadJson).stream().findFirst();
     }
 }
