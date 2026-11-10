@@ -238,7 +238,7 @@ Referencia: `docs/IncideSec_Esquema_Completo_34_Tablas.sql`, secciones **13** (`
 
 ## 7. API
 
-Prefijo `/api/riesgos`. Todas exigen token (JWT). Las respuestas de error tienen cuerpo `{ "codigo", "mensaje", "timestamp", "correlacion" }` (`seguridad/web/ApiError`).
+Prefijo `/api/riesgos`. Todas exigen sesión autenticada. Las respuestas de error tienen cuerpo `{ "codigo", "mensaje", "timestamp", "correlacion" }` (`seguridad/web/ApiError`).
 
 | Método y ruta | Permiso (`PERM_`) | Controlador → Servicio → Repositorio | Tablas | Respuestas (códigos) |
 |---|---|---|---|---|
@@ -249,7 +249,7 @@ Prefijo `/api/riesgos`. Todas exigen token (JWT). Las respuestas de error tienen
 | `GET /api/riesgos/incidentes/{id}/evaluaciones?pagina&tamano` | `RIESGOS_LEER` | `historial` → `historial` → `exigirIncidente`, `historial`, `contarHistorial` | `incidentes` R, `evaluaciones_riesgo` R, `modelos_riesgo` R | 200 `PaginaResponse<EvaluacionResponse>` (más reciente primero); 400 `FILTRO_INVALIDO`; 404 `NO_ENCONTRADO`; 401; 403 |
 | `GET /api/riesgos/incidentes?nivel=&pagina&tamano` | `RIESGOS_LEER` **y** `INCIDENTES_LEER` | `porNivel` → `porNivel` → `porNivel`, `contarPorNivel` | `incidentes` R, `evaluaciones_riesgo` R | 200 `PaginaResponse<IncidenteRiesgoResumen>` (ordenado por R descendente); 400 `FILTRO_INVALIDO` (nivel ausente o fuera de BAJO/MEDIO/ALTO/CRITICO, o paginación fuera de rango); 401; 403 |
 
-Transversales: sin token → 401; token sin el permiso → 403 `ACCESO_DENEGADO`; `pagina` por defecto 0 (máximo 100 000), `tamano` por defecto 20 (máximo 100). El nivel se compara en **mayúsculas** y exacto: `nivel=alto` da 400 (cubierto por `RiesgosIT.cuerposYParametrosMalformadosDan400`).
+Transversales: sin sesión → 401; sesión sin el permiso → 403 `ACCESO_DENEGADO`; `pagina` por defecto 0 (máximo 100 000), `tamano` por defecto 20 (máximo 100). El nivel se compara en **mayúsculas** y exacto: `nivel=alto` da 400 (cubierto por `RiesgosIT.cuerposYParametrosMalformadosDan400`).
 
 **Por qué `GET /incidentes` pide dos permisos.** Devuelve código, título y estado del incidente. Sin `INCIDENTES_LEER` un usuario con solo `RIESGOS_LEER` vería datos de incidentes. Es una corrección de auditoría (hallazgo #1 del auditor: permiso doble en `porNivel`).
 
@@ -335,7 +335,7 @@ Archivos: `frontend/src/features/riesgos/` (`pages/RiesgosPage.tsx`, `components
 
 ## 9. Seguridad
 
-- **Autenticación.** JWT del módulo de seguridad; cada petición revalida la sesión en BD (decisión D6).
+- **Autenticación.** Sesión opaca en cookie HttpOnly del módulo de seguridad; cada petición revalida la sesión en BD (D6, con el mecanismo actualizado por D99).
 - **Autorización.** `@PreAuthorize` por endpoint: `PERM_RIESGOS_LEER` (modelo, matriz, vigente, historial), `PERM_RIESGOS_EVALUAR` (evaluar), y `PERM_RIESGOS_LEER` **y** `PERM_INCIDENTES_LEER` (listado por nivel). Los permisos viven en `permisos` y `rol_permisos`; el bootstrap los asigna al rol ADMIN (decisión D34).
 - **Aislamiento por organización.** La organización sale del principal (`UsuarioAutenticado.organizacionId()`), nunca de la petición. Un incidente de otra organización responde 404 `NO_ENCONTRADO` (igual que uno inexistente). Todas las consultas filtran por `organizacion_id`. Probado en `RiesgoServiceTest.incidenteInexistenteOAjenoDa404SinEscribir` y `RiesgosIT.incidenteInexistenteOAjenoDa404`.
 - **Validación de entradas.** Bean Validation en `EvaluarRequest`; validación de rangos y paginación en el servicio; la justificación se recorta y se rechaza si queda vacía o solo con controles.
@@ -375,7 +375,7 @@ Archivos: `frontend/src/features/riesgos/` (`pages/RiesgosPage.tsx`, `components
 
 ```powershell
 mvn -B -ntp test                              # unitarias, sin base de datos (incluye RiesgoServiceTest)
-# integración: primero definir INCIDESEC_TEST_DB_URL / INCIDESEC_TEST_DB_USER / INCIDESEC_TEST_DB_PASSWORD y INCIDESEC_JWT_SECRET (ver backend/README.md §3)
+# integración: primero definir INCIDESEC_TEST_DB_URL / INCIDESEC_TEST_DB_USER / INCIDESEC_TEST_DB_PASSWORD (ver backend/README.md §3; ya no hay INCIDESEC_JWT_SECRET)
 mvn -B -ntp verify -Pintegracion              # suite de integración completa, solo Incidesec_test
 mvn -B -ntp verify -Pintegracion -Dit.test=RiesgosIT   # sugerido, no ejecutado en esta redacción (POR VERIFICAR)
 ```

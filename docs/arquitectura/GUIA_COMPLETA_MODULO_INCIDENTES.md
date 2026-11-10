@@ -106,7 +106,7 @@ package "seguridad" {
   class AuditoriaService
   interface OrganizacionRepository
   interface UsuarioRepository
-  class SesionJwtConverter
+  class SesionAutenticador
 }
 
 IncidenteController --> IncidenteService : constructor
@@ -125,7 +125,7 @@ IncidenteService ..> IncidenteDtos
 IncidenteRepository ..> Incidente
 AccionSeguimientoRepository ..> AccionSeguimiento
 
-SesionJwtConverter --> UsuarioRepository : carga permisos PERM_*
+SesionAutenticador --> UsuarioRepository : carga permisos PERM_*
 @enduml
 ```
 
@@ -179,7 +179,7 @@ Referencia: `docs/IncideSec_Esquema_Completo_34_Tablas.sql` (no se copia aquí).
 
 ## 7. API
 
-Prefijo `/api/incidentes`. Todas exigen token (JWT) y el permiso indicado. Respuestas de error con cuerpo `{ "codigo", "mensaje", "timestamp", "correlacion" }` (`web/ApiError.java`).
+Prefijo `/api/incidentes`. Todas exigen sesión autenticada y el permiso indicado. Respuestas de error con cuerpo `{ "codigo", "mensaje", "timestamp", "correlacion" }` (`web/ApiError.java`).
 
 | Método y ruta | Permiso (`PERM_`) | Controlador → Servicio → Repositorio | Tablas | Respuestas |
 |---|---|---|---|---|
@@ -192,7 +192,7 @@ Prefijo `/api/incidentes`. Todas exigen token (JWT) y el permiso indicado. Respu
 | `POST /api/incidentes/{id}/acciones` | `INCIDENTES_SEGUIMIENTO` | `registrarAccion` → `registrarAccion` → `acciones.save` | `acciones_seguimiento` W, `eventos_auditoria` W | 201; 400 `TIPO_RESERVADO`, `VALIDACION_FALLIDA`; 404 |
 | `GET /api/incidentes/{id}/acciones?pagina&tamano` | `INCIDENTES_LEER` | `acciones` → `listarAcciones` → `findByOrganizacionIdAndIncidenteIdOrderByCreadaAtDesc` | `acciones_seguimiento` R | 200 (`PaginaResponse<AccionResponse>`); 404 |
 
-Transversales: sin token → 401; token sin el permiso → 403 `ACCESO_DENEGADO`; `pagina` o `tamano` fuera de rango → 400 `FILTRO_INVALIDO`; conflicto de versión → 409 `CONFLICTO`.
+Transversales: sin sesión → 401; sesión sin el permiso → 403 `ACCESO_DENEGADO`; `pagina` o `tamano` fuera de rango → 400 `FILTRO_INVALIDO`; conflicto de versión → 409 `CONFLICTO`.
 
 ---
 
@@ -281,7 +281,7 @@ Reglas: `NUEVO → EN_REVISION | FALSO_POSITIVO`; `EN_REVISION → EN_TRATAMIENT
 
 ## 9. Seguridad
 
-**Autenticación.** La aplicación usa JWT y revalida la sesión en cada petición (módulo de seguridad, `seguridad/SesionJwtConverter`). El principal `UsuarioAutenticado(usuarioId, organizacionId, sesionId, correo, nombre)` llega al controlador con `@AuthenticationPrincipal`.
+**Autenticación.** La sesión es opaca, va en cookie HttpOnly, y se revalida en cada petición (módulo de seguridad, `seguridad/seguridad/SesionAutenticador`). El principal `UsuarioAutenticado(usuarioId, organizacionId, sesionId, correo, nombre)` llega al controlador con `@AuthenticationPrincipal`.
 
 **Autorización por operación.** Seis permisos separados, cada uno en su endpoint:
 
@@ -294,7 +294,7 @@ Reglas: `NUEVO → EN_REVISION | FALSO_POSITIVO`; `EN_REVISION → EN_TRATAMIENT
 | `PERM_INCIDENTES_ASIGNAR` | responsable |
 | `PERM_INCIDENTES_SEGUIMIENTO` | acciones de seguimiento |
 
-Los permisos se cargan por petición (`SesionJwtConverter` llama a `usuarios.permisosDe`), así que un cambio de permisos surte efecto de inmediato (verificado por `IncidentesIT.cambiarPermisosDelRolSurteEfectoInmediatoEnIncidentes`).
+Los permisos se cargan por petición (`SesionAutenticador` llama a `usuarios.permisosDe`), así que un cambio de permisos surte efecto de inmediato (verificado por `IncidentesIT.cambiarPermisosDelRolSurteEfectoInmediatoEnIncidentes`).
 
 **Aislamiento por organización.**
 - La organización sale siempre del principal, nunca del cliente.
@@ -339,7 +339,7 @@ Los permisos se cargan por petición (`SesionJwtConverter` llama a `usuarios.per
 **Comandos para reproducir** (desde `backend/`):
 ```powershell
 mvn -B -ntp test                       # unitarias, sin base de datos
-# integración: primero definir INCIDESEC_TEST_DB_URL/USER/PASSWORD y JWT (ver docs/pruebas/GUIA_POSTMAN_WINDOWS.md §1)
+# integración: primero definir INCIDESEC_TEST_DB_URL/USER/PASSWORD (ver docs/pruebas/GUIA_POSTMAN_WINDOWS.md §1; ya no hay clave JWT)
 mvn -B -ntp verify -Pintegracion       # solo Incidesec_test
 ```
 Nunca contra `incidesec_dev`.
@@ -401,7 +401,7 @@ Variables nuevas de colección (se rellenan con `pm.collectionVariables.set` en 
 2. **¿Cómo se garantiza que el historial no se altera?** Trigger `trg_proteger_acciones` en PostgreSQL más `updatable = false` en la entidad. Dos capas independientes.
 3. **¿Por qué el código es `INC-000001` y no un autoincremental?** Es legible para el cliente y correlativo por organización. Se obtiene con un bloqueo de la fila de la organización y se cuentan también los eliminados para no reutilizar códigos.
 4. **¿Qué pasa si dos usuarios cambian el mismo incidente a la vez?** El `@Version` detecta la segunda escritura y responde 409 `CONFLICTO`.
-5. **¿Puede un usuario ver el incidente de otra empresa?** No: la organización sale del token; las consultas filtran por ella; el resultado es 404.
+5. **¿Puede un usuario ver el incidente de otra empresa?** No: la organización sale de la sesión; las consultas filtran por ella; el resultado es 404.
 6. **¿Por qué seis permisos y no uno?** Para que un usuario pueda, por ejemplo, registrar seguimiento sin poder cerrar incidentes. Mínimo privilegio.
 7. **¿Asignar un responsable le da acceso?** No. El responsable debe tener `INCIDENTES_LEER` por sus propios permisos; si no, 409 `RESPONSABLE_SIN_ACCESO`.
 8. **¿Por qué no se puede crear una acción de tipo `CAMBIO_ESTADO`?** Esos tipos los escribe solo el sistema, para que el historial no sea falsificable (400 `TIPO_RESERVADO`).

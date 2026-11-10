@@ -1,0 +1,27 @@
+﻿Comparacion de catalogo 2026-11-09 (extraer_catalogo_SOLO_LECTURA.sql). '<=' = Incidesec_test real (V36); '=>' = DB definitivo.sql instalado en BD temporal (eliminada).
+Lineas: real=1230, consolidado=1228. Solo estas difieren (ordinal de usuarios es solo orden fisico):
+
+=> COL|politicas_autenticacion|3|rotacion_intervalo_valor|smallint|true|30
+=> COL|politicas_autenticacion|6|longitud_minima|smallint|true|15
+=> COL|usuarios|10|created_at|timestamp with time zone|true|now()
+=> COL|usuarios|11|updated_at|timestamp with time zone|true|now()
+=> COL|usuarios|12|deleted_at|timestamp with time zone|false|
+=> COL|usuarios|13|deleted_by|uuid|false|
+=> COL|usuarios|6|password_cambiada_at|timestamp with time zone|false|
+=> COL|usuarios|7|cambio_password_obligatorio|boolean|true|false
+=> COL|usuarios|8|activo|boolean|true|true
+=> COL|usuarios|9|version|integer|true|0
+=> CON|politicas_autenticacion|politicas_autenticacion_longitud_minima_check|c|CHECK (((longitud_minima >= 15) AND (longitud_minima <= 128)))
+<= COL|politicas_autenticacion|3|rotacion_intervalo_valor|smallint|true|90
+<= COL|politicas_autenticacion|6|longitud_minima|smallint|true|12
+<= COL|usuarios|10|deleted_at|timestamp with time zone|false|
+<= COL|usuarios|11|deleted_by|uuid|false|
+<= COL|usuarios|12|password_cambiada_at|timestamp with time zone|false|
+<= COL|usuarios|13|cambio_password_obligatorio|boolean|true|false
+<= COL|usuarios|6|activo|boolean|true|true
+<= COL|usuarios|7|version|integer|true|0
+<= COL|usuarios|8|created_at|timestamp with time zone|true|now()
+<= COL|usuarios|9|updated_at|timestamp with time zone|true|now()
+<= CON|politicas_autenticacion|politicas_autenticacion_longitud_minima_check|c|CHECK (((longitud_minima >= 12) AND (longitud_minima <= 128)))
+<= TRG|historial_contrasenas|trg_proteger_historial_contrasenas|CREATE TRIGGER trg_proteger_historial_contrasenas BEFORE DELETE OR UPDATE ON public.historial_contrasenas FOR EACH ROW EXECUTE FUNCTION fn_impedir_modificacion_historial()
+<= TRG|politicas_autenticacion|trg_politicas_autenticacion_updated|CREATE TRIGGER trg_politicas_autenticacion_updated BEFORE UPDATE ON public.politicas_autenticacion FOR EACH ROW EXECUTE FUNCTION fn_actualizar_updated_at()

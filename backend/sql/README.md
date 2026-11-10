@@ -3,7 +3,7 @@
 Nada de esta carpeta lo ejecuta la aplicación ni las pruebas. Son scripts **preparados** para revisión y aprobación.
 El SQL de referencia sigue siendo `docs/IncideSec_Esquema_Completo_34_Tablas.sql` (34 tablas, 394 columnas, 80 FK; no modificado). Desde el 2026-11-09 **`Incidesec_test` tiene 39 tablas, 453 columnas, 92 FK y 118 índices** (V36 aplicada, consulta de solo lectura). **`incidesec_dev` sigue con 34 tablas** (sin V36).
 
-No hay Flyway ni tabla `flyway_schema_history`. Las migraciones se aplican a mano con `backend/scripts/aplicar-sql.ps1` (ensayo con `ROLLBACK` por defecto; `-Aplicar` confirma; respaldo verificado de menos de 60 minutos fuera del repositorio; solo `Incidesec_test`). Decisiones D93 y D94 en `docs/estado/DECISIONES_TECNICAS.md`.
+Flyway está **preparado pero apagado** (`spring.flyway.enabled=false`; migraciones en `src/main/resources/db/migration`, probadas solo en bases temporales; ninguna base real tiene `flyway_schema_history`): ver `docs/arquitectura/ESTRATEGIA_FLYWAY.md`. Estos V35/V36 se conservan como historial y Flyway no los ve. Desde M8 (2026-11-09) la aplicación marca `usuarios.cambio_password_obligatorio` (columna de V36) al crear un usuario por la API; eso es un cambio de datos de la aplicación, no un script de esta carpeta (D110). Hoy las migraciones se aplican a mano con `backend/scripts/aplicar-sql.ps1` (ensayo con `ROLLBACK` por defecto; `-Aplicar` confirma; respaldo verificado de menos de 60 minutos fuera del repositorio; solo `Incidesec_test`). Decisiones D93 y D94 en `docs/estado/DECISIONES_TECNICAS.md`.
 
 | Archivo | Qué hace | Estado |
 |---|---|---|

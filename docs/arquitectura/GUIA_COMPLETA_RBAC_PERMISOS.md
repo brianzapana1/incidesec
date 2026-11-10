@@ -63,9 +63,9 @@ Nota: D57 citaba 16 permisos; D75 los fija en 18 (`docs/estado/DECISIONES_TECNIC
 
 ## 5. Permisos efectivos: cómo se calculan
 
-Archivo clave: `backend/src/main/java/com/incidesec/backend/seguridad/seguridad/SesionJwtConverter.java`.
+Archivo clave: `backend/src/main/java/com/incidesec/backend/seguridad/seguridad/SesionAutenticador.java` (sustituye al antiguo `SesionJwtConverter`, eliminado con el JWT).
 
-1. El JWT llega en `Authorization: Bearer`. Spring Security delega en `SesionJwtConverter`.
+1. La sesión llega en la cookie `__Host-incidesec_sid` (`SesionCookieFilter`). En laboratorio (perfil `test`) también puede llegar en `Authorization: Bearer`. `SesionAutenticador` la resuelve.
 2. Se valida la sesión en BD (`sesiones`): mismo token (hash), activa, misma organización y usuario.
 3. Se comprueba que el usuario y la organización estén vigentes (`deleted_at` nulo, usuario activo).
 4. **En cada petición** se ejecuta `UsuarioRepository.permisosDe(org, usuario)`: una consulta sobre `usuario_roles` → `roles` (vigentes) → `rol_permisos` → `permisos`, con `DISTINCT`.
@@ -238,7 +238,7 @@ Respaldo previo: `pg_dump -Fc` de `Incidesec_test` en `%LOCALAPPDATA%\IncideSec\
 | M1 | Asimetría del techo: ADMIN exento al asignar roles a usuarios, no al editar roles | Decisión del usuario (aplicar o documentar) |
 | L1 | `RolAdminService` no bloquea la organización: posible carrera en el techo | Auditor, pendiente |
 | L2 | Límite multipart antes de `@PreAuthorize` (hasta 11 MB sin permiso) | POR VERIFICAR (inferido) |
-| L3 | `JwtConfig` sin `iss` ni `aud`; mitigado por la tabla `sesiones` | Auditor, pendiente |
+| L3 | (Superado) Hallazgo de la versión con JWT: `JwtConfig` sin `iss` ni `aud`. `JwtConfig` se eliminó en `71b3363` | Auditor, cerrado por eliminación |
 | L5 | `UsersPage` permite desmarcar un rol no otorgable (el servidor responde 403) | Auditor, pendiente |
 | L7 | `RESPONSABLE_SIN_ACCESO` revela un dato menor | Auditor, pendiente |
 | L8 | `BootstrapService` concede permisos nuevos solo al ejecutar bootstrap; organizaciones fuera de laboratorio necesitan SQL aprobado | Procedimiento |
@@ -262,7 +262,7 @@ package "Frontend" {
 }
 package "Backend" {
   [AuthController /api/auth/me] as ME
-  [SesionJwtConverter] as CONV
+  [SesionAutenticador] as CONV
   [PreAuthorize en controladores] as PA
   [RolAdminService / UsuarioAdminService] as ADM
   [AuditoriaService] as AUD
@@ -296,8 +296,8 @@ database "BD" as DB
 Usuario -> FE: credenciales
 FE -> BE: POST /api/auth/login
 BE -> DB: crea sesion
-BE --> FE: token (solo en memoria)
-FE -> BE: GET /api/auth/me (Bearer)
+BE --> FE: cookie HttpOnly __Host-incidesec_sid (JavaScript no la lee)
+FE -> BE: GET /api/auth/me (con la cookie)
 BE -> DB: sesion, usuario, permisosDe(org, usuario)
 BE --> FE: permisos sin prefijo PERM_
 FE -> FE: validarPerfil y mostrar menu segun permisos
@@ -348,7 +348,7 @@ end
 | Archivo | Función |
 |---|---|
 | `backend/src/main/java/com/incidesec/backend/seguridad/Permisos.java` | Catálogo de 18 códigos |
-| `backend/src/main/java/com/incidesec/backend/seguridad/seguridad/SesionJwtConverter.java` | Permisos efectivos en cada petición |
+| `backend/src/main/java/com/incidesec/backend/seguridad/seguridad/SesionAutenticador.java` | Permisos efectivos en cada petición |
 | `backend/src/main/java/com/incidesec/backend/seguridad/repositorio/UsuarioRepository.java`, `RolRepository.java` | Consultas `permisosDe`, `permisosDeRol` |
 | `backend/src/main/java/com/incidesec/backend/seguridad/servicio/RolAdminService.java` | ROL_PROTEGIDO, techo de roles, auditoría de roles y escalada |
 | `backend/src/main/java/com/incidesec/backend/seguridad/servicio/UsuarioAdminService.java` | Techo de asignación, ADMIN, último administrador, auditoría de usuarios |

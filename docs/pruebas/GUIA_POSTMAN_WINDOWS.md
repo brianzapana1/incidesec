@@ -263,7 +263,7 @@ Carpeta añadida el 2026-11-09 (Hito A) y ampliada en el bloque MFA: longitud m�
 | `passwordNueva` | Nueva contraseña, de 12 o más caracteres, que cumpla la política | Usted, a mano |
 | `accessTokenNuevoAnterior` | Token vigente del usuario de prueba capturado **antes** del cambio | **Manual.** Ningún script lo rellena. Sin valor, la petición «Sesion anterior revocada (401)» da 401 aunque la revocación no funcione: no prueba nada |
 
-La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la genera en `usuarioNuevoPassword`, y `8e` la usa.
+La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la genera en `usuarioNuevoPassword`, y `8e` la usa. Desde M8 (2026-11-09), el usuario que crea `POST /api/admin/usuarios` debe cambiar su contraseña en el primer acceso: con su token solo responden `/api/auth/me`, `/api/auth/password`, `/api/auth/logout` y la inscripción de MFA; el resto responde 403. Una colección importada antes no tiene esta nota: reimportar. No ejecutado (F5 de `PLAN_TRABAJO_PENDIENTE.md`).
 
 `accessTokenNuevo` (usuario de prueba, carpeta `2`, script de «Login del usuario nuevo») debe ser un token vigente de ese usuario. La carpeta `2` desactiva y reactiva ese usuario; si la desactivación revoca sus sesiones, hace falta un nuevo login antes de `8e`. Esto se verifica **en una ejecución** (POR VERIFICAR).
 
