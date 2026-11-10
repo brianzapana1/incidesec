@@ -1765,6 +1765,7 @@
                   "pm.test(\"200\", () => pm.response.to.have.status(200));",
                   "const j = pm.response.json();",
                   "pm.test(\"pagina con total\", () => { pm.expect(j.contenido).to.be.an(\"array\"); pm.expect(j.tamano).to.eql(10); pm.expect(j.total).to.be.above(0); });",
+                  "pm.test(\"identidad legible del actor (nombre, correo, tipo y estado) y id tecnico conservado\", () => { j.contenido.forEach(e => { pm.expect([\"USUARIO\", \"SISTEMA\", \"INTEGRACION\"]).to.include(e.actorTipo); if (e.actorTipo === \"USUARIO\") { pm.expect(e.actorId).to.be.a(\"string\"); pm.expect([\"ACTIVO\", \"INACTIVO\", \"ELIMINADO\", \"NO_DISPONIBLE\"]).to.include(e.actorEstado); if (e.actorEstado !== \"NO_DISPONIBLE\") { pm.expect(e.actorNombre).to.be.a(\"string\"); pm.expect(e.actorCorreo).to.include(\"@\"); } } else { pm.expect(e.actorNombre).to.eql(null); pm.expect(e.actorEstado).to.eql(null); } }); });",
                   "pm.test(\"sin secretos\", () => { const t = pm.response.text().toLowerCase(); pm.expect(t).to.not.include(\"password\"); pm.expect(t).to.not.include(pm.collectionVariables.get(\"accessToken\")); });"
                 ],
                 "type": "text/javascript"
