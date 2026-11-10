@@ -794,6 +794,35 @@ class MfaFuncionalIT extends IntegracionBase {
     }
 
     @Test
+    void retirarTotpExigeReautenticacionNoExponeUsuariosYSeAutorizaSoloSinFactoresActivosConAuditoria() throws Exception {
+        OrgPrueba org = crearOrg();
+        politica(org, false, true, false);
+        UsuarioPrueba op = usuario(org, "OPER", Permisos.SEGURIDAD_CONFIGURAR);
+        UsuarioPrueba objetivo = usuario(org, "OBJ");
+        String tokenObjetivo = token(objetivo); // sesion previa a la inscripcion: despues del TOTP un login nuevo exige el segundo factor
+        Totp3 t = activarTotp(objetivo, tokenObjetivo);
+        String tokenOp = token(op);
+
+        // contrasena incorrecta: 403 de reautenticacion (no 401, no 500) y la politica no cambia
+        UsuarioPrueba conClaveMala = new UsuarioPrueba(op.id(), op.orgId(), op.dominio(), op.correo(), "no-es-la-clave-1");
+        ponerPolitica(tokenOp, conClaveMala, false).andExpect(status().isForbidden()).andExpect(jsonPath("$.codigo").value("REAUTENTICACION_REQUERIDA"));
+        // con factores activos: 409 de negocio, sin identidades ni cifras de otros usuarios en el cuerpo
+        String cuerpo = ponerPolitica(tokenOp, op, false).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("METODO_MFA_EN_USO"))
+                .andReturn().getResponse().getContentAsString();
+        assertFalse(cuerpo.contains(objetivo.correo()) || cuerpo.contains(objetivo.id().toString()) || cuerpo.contains("Usuario IT"), cuerpo);
+        assertEquals(0, auditoria(org.id(), "POLITICA_AUTENTICACION_ACTUALIZADA")); // un intento rechazado no genera evento de actualizacion
+
+        // factor REVOCADO (revocado de forma autorizada): ya no cuenta como uso y el metodo puede retirarse; queda auditado
+        envia(tokenObjetivo, "/api/auth/mfa/factores/" + t.factorId() + "/revocar", Map.of("passwordActual", objetivo.password(), "codigo", t.recuperacion().get(0)))
+                .andExpect(status().isNoContent());
+        assertEquals("REVOCADO", estadoFactor(t.factorId()));
+        int antes = auditoria(org.id(), "POLITICA_AUTENTICACION_ACTUALIZADA");
+        ponerPolitica(tokenOp, op, false).andExpect(status().isOk());
+        assertFalse(jdbc.queryForObject("SELECT totp_permitido FROM politicas_autenticacion WHERE organizacion_id = ?", Boolean.class, org.id()));
+        assertEquals(antes + 1, auditoria(org.id(), "POLITICA_AUTENTICACION_ACTUALIZADA"));
+    }
+
+    @Test
     void elIndiceUnicoParcialImpideDosFactoresVigentesDelMismoTipoPeroPermiteUnoPorTipo() {
         OrgPrueba org = crearOrg();
         UsuarioPrueba u = crearUsuario(org);
