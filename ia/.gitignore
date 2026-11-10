@@ -12,3 +12,10 @@ datos/*.parquet
 datos/*.manifiesto.json
 !datos/ejemplo_sintetico_prueba.csv
 !datos/README.md
+
+# Piloto VCDB (CC BY-SA 4.0): NO versionar datos derivados ni crudos; solo manifiesto, scripts y documentos
+datos/vcdb_piloto/*
+!datos/vcdb_piloto/manifiesto_vcdb_piloto.json
+datos/vcdb_crudo/
+# Anotaciones reales de evaluadores (la plantilla vacia si se versiona)
+datos/anotaciones_*.csv

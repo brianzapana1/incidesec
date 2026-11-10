@@ -1,27 +1,35 @@
 # Estado del componente de IA
 
-Fecha de corte: 2026-11-10. Maquina de desarrollo sin Python real: **todo el codigo Python esta NO EJECUTADO**. IMPLEMENTADO significa "codigo escrito", no funcionando comprobado.
+Fecha de corte: 2026-11-10. Python 3.12.10 (64 bits) instalado y venv en `%LOCALAPPDATA%\IncideSec\venv-ia`. **PROBADO** significa "pruebas de LOGICA ejecutadas sobre datos sinteticos/inventados, `45 passed`" (`ENTORNO_Y_RESULTADOS_PRUEBAS.md`). No es evaluacion cientifica; no existe modelo entrenado ni metricas; nada esta VALIDADO.
 
-| Capacidad | DISENADO | IMPLEMENTADO (codigo escrito) | PROBADO | VALIDADO |
+| Capacidad | DISENADO | IMPLEMENTADO | PROBADO (logica) | VALIDADO |
 |---|---|---|---|---|
-| Esquema/importacion de dataset | SI | SI (`esquema.py`, `importar.py`) | NO | NO |
-| Limpieza, deduplicacion, grupos | SI | SI (`limpieza.py`) | NO | NO |
-| Particion sin fuga | SI | SI (`particion.py`) | NO | NO |
-| Clasificacion TF-IDF + LinearSVC + baselines | SI | SI (`entrenar.py`; sin modelo entrenado) | NO | NO |
-| Evaluacion y abstencion | SI | SI (`evaluar.py`) | NO | NO |
-| Recuperacion de similares | SI | SI (`recuperar.py`) | NO | NO |
-| Resumen extractivo trazable | SI | SI (`resumir.py`) | NO | NO |
-| Asistente consultivo por reglas | SI | SI (`asistente.py`) | NO | NO |
-| Sugerencia (propuesta inmutable + decision) | SI | SI en memoria (`sugerencia.py`); sin persistencia Java | NO | NO |
-| Servicio FastAPI opcional | SI (opcional, por justificar) | SI (`ia/servicio/`) | NO | NO |
-| Integracion Spring Boot <-> IA | Parcial (contrato propuesto) | NO | NO | NO |
+| Esquema/importacion de dataset | SI | SI (`esquema.py`, `importar.py`; `REPORTE_PUBLICO` y `permitir_sin_etiqueta` nuevos) | SI | NO |
+| Limpieza, deduplicacion, grupos | SI | SI (`limpieza.py`) | SI | NO |
+| Particion por grupos sin fuga | SI | SI (`particion.py`) | SI | NO |
+| Clasificacion TF-IDF + LinearSVC + baselines | SI | SI (`entrenar.py`) | SI (tuberia, datos de prueba) | NO |
+| Evaluacion y abstencion | SI | SI (`evaluar.py`) | SI (1 prueba corregida: defecto de la prueba) | NO |
+| Recuperacion de similares (top-k, MRR) | SI | SI (`recuperar.py`) | SI | NO |
+| Resumen extractivo trazable | SI | SI (`resumir.py`) | SI | NO |
+| Asistente consultivo por reglas | SI | SI (`asistente.py`) | SI | NO |
+| Sugerencia (propuesta inmutable + decision) | SI | SI en memoria (`sugerencia.py`) | SI | NO |
+| Servicio FastAPI opcional | SI (por justificar) | SI (`ia/servicio/`) | SI (5 pruebas con `TestClient`) | NO |
+| Piloto VCDB (200 casos publicos, ingles, sin etiquetas) | SI | SI (`vcdb_piloto.py`) | SI (filtros y reproducibilidad con datos en linea; construccion real reproducida: mismo SHA-256 en 2 corridas) | NO |
+| Acuerdo entre evaluadores (kappa, desacuerdos) | SI | SI (`acuerdo.py`) | SI (valores conocidos) | NO |
+| Etiquetado humano / doble anotacion | SI (`GUIA_ETIQUETADO.md`, `PROTOCOLO_DESACUERDOS.md`) | NO (plantilla CSV lista) | NO | NO |
+| Integracion Spring Boot <-> IA | Parcial | NO | NO | NO |
 | Abstencion en BD | Discrepancia registrada | NO | NO | NO |
 
-Pruebas escritas (`ia/tests/`, ~40 casos de logica) pendientes de correr: `cd ia; python -m pytest -q`. No hay metricas de modelo.
+## Piloto VCDB (hechos)
+Fuente `vz-risk/VCDB` commit `f6f98c00f66ab35f5b49977a5852ce94a5bb31d1`, descargado 2026-11-10 (licencia CC BY-SA 4.0 verificada), 10 596 JSON `validated`, 3 548 pasan los filtros, piloto de **200** (semilla 42). Etiquetas IncideSec **vacias**. Particion provisional por grupos: 139/33/28 sin fuga detectada. Datos crudos y piloto **no versionados** (fuera del repo / `ia/.gitignore`). Detalle y SHA-256: `MANIFIESTO_PROCEDENCIA_VCDB_PILOTO.md`; correspondencias candidatas: `COMPARACION_VERIS_INCIDESEC.md`; evaluacion: `DISENO_EVALUACION_IA.md`.
 
-## Que debe aportar/decidir el estudiante
-1. Instalar Python 3.12+ y correr `pip install -r requirements-dev.txt` y `pytest`; corregir lo que falle (el codigo no se ejecuto nunca) y registrar versiones reales.
-2. Dataset aprobado: fuentes, tipo de ejemplo, autorizacion escrita para `REAL_AUTORIZADO`, anonimizacion, doble etiquetado.
-3. Decisiones academicas: taxonomia definitiva y su mapeo con `categorias_incidente`; umbral de abstencion; representacion de la abstencion en BD (hoy sin columna; requiere migracion aprobada o convencion en `salida`); si el servicio FastAPI se justifica; seccion y numero de RF del asistente (POR VERIFICAR en el PDF).
-4. Juicios de relevancia humanos para recuperacion y rubrica de resumen.
-5. Modulo Java futuro (fuera de este alcance) que persista `resultados_ia`/decisiones y registre el modelo en `modelos_ia`; actualizar `ESTADO_ACTUAL.md`, `MATRIZ_TRAZABILIDAD.md` y Postman cuando exista (no se tocaron aqui).
+## Que NO se hizo
+No se entreno ningun modelo (ni con el piloto ni definitivo), no se calcularon metricas academicas, no se tradujo ningun texto, no se convirtieron etiquetas VERIS a IncideSec, no se toco backend/frontend, `docs/estado/*`, BD ni git (sin commit).
+
+## Que debe hacer el estudiante
+1. Etiquetar el piloto con **dos evaluadores independientes** (`GUIA_ETIQUETADO.md`), ejecutar `python -m incidesec_ia.acuerdo` y resolver desacuerdos (`PROTOCOLO_DESACUERDOS.md`).
+2. Decidir: clase `FUERA_DE_ALCANCE` o `DESCONOCIDA`+comentario; taxonomia definitiva y su mapeo con `categorias_incidente`; umbral de abstencion; representacion de la abstencion en BD; si el servicio FastAPI se justifica; seccion y RF del asistente (POR VERIFICAR en el PDF).
+3. Decidir sobre la licencia CC BY-SA 4.0 si se quiere compartir el piloto o un modelo derivado (POR VERIFICAR con tutor/asesoria); por defecto no se versiona.
+4. Conseguir datos representativos (sinteticos rotulados en espanol y/o `REAL_AUTORIZADO` con autorizacion escrita y anonimizacion) antes de cualquier afirmacion sobre MYPES/PYMES bolivianas.
+5. Juicios de relevancia humanos para recuperacion y rubrica de resumen.
+6. Modulo Java futuro (fuera de este alcance); al existir, actualizar `ESTADO_ACTUAL.md`, `MATRIZ_TRAZABILIDAD.md` y Postman (no se tocaron aqui).

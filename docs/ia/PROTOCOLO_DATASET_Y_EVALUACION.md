@@ -10,7 +10,7 @@ Cada fila declara `tipo_ejemplo` y `procedencia` (obligatoria; reflejo de `conju
 - `SINTETICO_PRUEBA`: solo para pruebas de logica; el importador, el entrenador y el servicio lo rechazan salvo `--permitir-prueba`.
 
 ## 2. Esquema del dataset
-Columnas: `id_ejemplo, texto, etiqueta, fuente (CORREO|WAZUH), tipo_ejemplo, procedencia, grupo_escenario`. Etiquetas de `TAXONOMIA_PROPUESTA.md`. Validacion: `incidesec_ia.esquema`. Manifiesto: `importar` (SHA-256, conteos, autorizante, fecha) -> alimenta `conjuntos_datos_ia` (`sha256`, `total_registros`, `etiquetas`, `particiones`).
+Columnas: `id_ejemplo, texto, etiqueta, fuente (CORREO|WAZUH|REPORTE_PUBLICO), tipo_ejemplo, procedencia, grupo_escenario`. Etiquetas de `TAXONOMIA_PROPUESTA.md`. Validacion: `incidesec_ia.esquema`. Manifiesto: `importar` (SHA-256, conteos, autorizante, fecha) -> alimenta `conjuntos_datos_ia` (`sha256`, `total_registros`, `etiquetas`, `particiones`).
 
 ## 3. Deduplicacion y fuga
 - Normalizacion NFKC + minusculas + espacios; duplicado exacto y casi-duplicado (Jaccard de tokens >= 0.9) se conservan una vez; conflictos de etiqueta entre duplicados se reportan para revision humana.

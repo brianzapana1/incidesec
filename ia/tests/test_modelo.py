@@ -41,7 +41,10 @@ def test_abstencion_por_umbral_y_cobertura(filas):
     assert todo["tasa_abstencion"] == 1.0
     assert set(todo["con_abstencion"]["etiquetas"]) <= {"DESCONOCIDA"} | {f["etiqueta"] for f in filas}
     nada = evaluar(pipe, filas, umbral_margen=-1.0)
-    assert nada["tasa_abstencion"] == 0.0
+    # El dataset de prueba ya trae la clase DESCONOCIDA: el modelo puede predecirla sin umbral.
+    # Con umbral negativo solo cuenta esa prediccion directa, nunca una abstencion por margen.
+    pred, _ = margenes(pipe, [f["texto"] for f in filas])
+    assert nada["tasa_abstencion"] == pred.count("DESCONOCIDA") / len(pred)
     assert nada["con_abstencion"]["matriz_confusion"] == nada["sin_abstencion"]["matriz_confusion"]
 
 

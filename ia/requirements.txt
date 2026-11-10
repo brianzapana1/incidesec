@@ -1,4 +1,4 @@
-# Versiones exactas para Python 3.12. NO EJECUTADO: verificar con pip al instalar (ver README).
+# Versiones exactas verificadas con pip en Python 3.12.10 (2026-11-10): se instalaron sin cambios. Ver docs/ia/ENTORNO_Y_RESULTADOS_PRUEBAS.md.
 scikit-learn==1.5.2
 numpy==2.1.3
 scipy==1.14.1
