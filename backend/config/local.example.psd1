@@ -8,4 +8,11 @@
     Puerto   = 8080
     DominioA = 'lab-a.example'
     DominioB = 'lab-b.example'
+    # SMTP REAL (iniciar.ps1 lab -SmtpReal). Solo valores no sensibles; la contrasena de aplicacion se pide oculta y se guarda cifrada (DPAPI).
+    # SmtpModo: 'STARTTLS' (puerto 587, TLS tras EHLO, obligatorio) o 'SSL' (puerto 465, TLS implicito). El servidor SIEMPRE verifica identidad y certificado.
+    # SmtpHost = 'smtp.proveedor.example'
+    # SmtpPuerto = 587
+    # SmtpModo = 'STARTTLS'
+    # SmtpUsuario = 'cuenta@proveedor.example'
+    # SmtpRemitente = 'cuenta@proveedor.example'   # algunos proveedores exigen que coincida con la cuenta
 }

@@ -14,6 +14,10 @@
   -Totp (solo lab) habilita MFA TOTP en esa ejecucion: genera UNA vez INCIDESEC_MFA_SECRET e INCIDESEC_MFA_TOTP_KEY, las guarda con DPAPI
   (ver scripts\mfa-lab.ps1) y las carga solo en el proceso del backend. No activa mfaObligatorio ni el OTP por correo.
 
+  -SmtpReal (solo lab) usa un SMTP real aportado por el estudiante (configocal.psd1 + contrasena oculta cifrada); excluyente con -Correo.
+  -Correo (solo lab) habilita el OTP por correo contra Mailpit LOCAL (scripts\mailpit-lab.ps1: loopback, sin relay, panel http://127.0.0.1:8025).
+  No es entrega externa real: para un buzon privado se usa un SMTP autentico (docs\arquitectura\GUIA_SMTP_Y_OTP_CORREO.md).
+
   Este script jamas ejecuta bootstrap salvo que se pase -Bootstrap (solo modo lab) y cada modo apunta a una sola base: dev -> incidesec_dev, lab -> Incidesec_test.
 #>
 param(
@@ -22,6 +26,8 @@ param(
     [switch]$Reconstruir,
     [switch]$SoloVerificar,
     [switch]$Totp,
+    [switch]$Correo,
+    [switch]$SmtpReal,
     [switch]$OlvidarSecretos,
     [int]$Puerto = 0
 )
@@ -36,6 +42,9 @@ function Paso($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
 
 if ($Bootstrap -and $Modo -ne 'lab') { throw '-Bootstrap solo existe en modo lab.' }
 if ($Totp -and $Modo -ne 'lab') { throw '-Totp solo existe en modo lab (MFA TOTP de laboratorio).' }
+if ($Correo -and $Modo -ne 'lab') { throw '-Correo solo existe en modo lab (OTP por correo con Mailpit local).' }
+if ($SmtpReal -and $Modo -ne 'lab') { throw '-SmtpReal solo existe en modo lab.' }
+if ($SmtpReal -and $Correo) { throw '-SmtpReal y -Correo (Mailpit) son excluyentes.' }
 if ($OlvidarSecretos) {
     Remove-Item $archivoBd, (Join-Path $dirSecretos 'bd-dev.pwd'), $archivoJwt -ErrorAction SilentlyContinue
     Write-Host 'Secretos locales borrados. Se volveran a pedir en el proximo arranque.'
@@ -111,15 +120,44 @@ $env:INCIDESEC_BOOTSTRAP_ENABLED = 'false'
 Write-Host '   valores cargados SOLO en este proceso; nada se imprime'
 
 # ---------- 2a. MFA TOTP de laboratorio (opt-in, solo lab) ----------
-if ($Totp) {
-    Paso '2a. MFA TOTP de laboratorio'
+if ($Totp -or $Correo -or $SmtpReal) {
+    Paso '2a. MFA de laboratorio'
     & (Join-Path $PSScriptRoot 'mfa-lab.ps1') Cargar
+}
+if ($Totp) {
     $env:INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE = 'true'
     Write-Host '   TOTP habilitado para ESTA ejecucion del servidor (las variables se retiran de la consola al detenerlo; application.properties conserva totp-disponible=false y correo-disponible=false; mfaObligatorio no se toca)'
+} else { Remove-Item Env:INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE -ErrorAction SilentlyContinue }
+if ($Correo) {
+    # OTP por correo contra Mailpit LOCAL (loopback, STARTTLS con certificado autofirmado de laboratorio, sin autenticacion).
+    # GuardiaSmtpRelajado hace fallar el arranque si estas relajaciones se usan con un servidor que no sea localhost.
+    & (Join-Path $PSScriptRoot 'mailpit-lab.ps1') Iniciar
+    $env:INCIDESEC_SEGURIDAD_MFA_CORREO_DISPONIBLE = 'true'
+    $env:SPRING_MAIL_HOST = 'localhost'; $env:SPRING_MAIL_PORT = '1025'
+    $env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH = 'false'; $env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_TRUST = 'localhost'
+    Write-Host '   OTP por correo habilitado contra Mailpit local: panel http://127.0.0.1:8025 (las variables se retiran de la consola al detenerlo)'
+} elseif ($SmtpReal) {
+    # OTP por correo con un SMTP REAL aportado por el estudiante: host/puerto/modo/usuario en config\local.psd1 (no sensibles) y la
+    # contrasena de aplicacion pedida oculta y guardada cifrada (DPAPI). Se conservan los valores seguros por defecto: STARTTLS obligatorio
+    # (587) o TLS implicito (465), autenticacion y verificacion de identidad del servidor. Nada de esto relaja la seguridad.
+    foreach ($k in 'SmtpHost', 'SmtpPuerto', 'SmtpUsuario') { if (-not $cfg[$k]) { throw "Falta $k en config\local.psd1 (ver local.example.psd1)." } }
+    $modoSmtp = if ($cfg.SmtpModo) { [string]$cfg.SmtpModo } else { 'STARTTLS' }
+    if ($modoSmtp -cnotin 'STARTTLS', 'SSL') { throw "SmtpModo debe ser 'STARTTLS' o 'SSL'." }
+    $archivoSmtp = Join-Path $dirSecretos 'smtp-real.pwd'
+    $env:SPRING_MAIL_PASSWORD = Cargar-Secreto $archivoSmtp { A-Texto (Leer-Oculto "Contrasena de aplicacion SMTP de '$($cfg.SmtpUsuario)' (se guardara cifrada; no la pegue en el chat)") }
+    $env:INCIDESEC_SEGURIDAD_MFA_CORREO_DISPONIBLE = 'true'
+    $env:SPRING_MAIL_HOST = [string]$cfg.SmtpHost; $env:SPRING_MAIL_PORT = [string]$cfg.SmtpPuerto; $env:SPRING_MAIL_USERNAME = [string]$cfg.SmtpUsuario
+    $env:INCIDESEC_MFA_REMITENTE = if ($cfg.SmtpRemitente) { [string]$cfg.SmtpRemitente } else { [string]$cfg.SmtpUsuario }
+    if ($modoSmtp -eq 'SSL') {
+        $env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_ENABLE = 'true'
+        $env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE = 'false'; $env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED = 'false'
+    }
+    Write-Host "   OTP por correo con SMTP real ($($cfg.SmtpHost):$($cfg.SmtpPuerto), modo $modoSmtp). La entrega externa NO esta validada hasta recibir el mensaje en un buzon privado controlado."
 } else {
-    # Sin -Totp nada hereda un valor anterior de la consola: MFA queda apagado por defecto.
-    Remove-Item Env:INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE, Env:INCIDESEC_SEGURIDAD_MFA_CORREO_DISPONIBLE, Env:INCIDESEC_MFA_SECRET, Env:INCIDESEC_MFA_TOTP_KEY -ErrorAction SilentlyContinue
+    # Sin -Correo nada hereda un valor anterior de la consola: el OTP por correo queda apagado por defecto.
+    Remove-Item Env:INCIDESEC_SEGURIDAD_MFA_CORREO_DISPONIBLE, Env:SPRING_MAIL_HOST, Env:SPRING_MAIL_PORT, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_TRUST, Env:SPRING_MAIL_USERNAME, Env:SPRING_MAIL_PASSWORD, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_ENABLE, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED, Env:INCIDESEC_MFA_REMITENTE -ErrorAction SilentlyContinue
 }
+if (-not ($Totp -or $Correo -or $SmtpReal)) { Remove-Item Env:INCIDESEC_MFA_SECRET, Env:INCIDESEC_MFA_TOTP_KEY -ErrorAction SilentlyContinue }
 
 # ---------- 2b. Almacen privado (logotipos y evidencias, fuera del repositorio) ----------
 Paso '2b. Almacen privado'
@@ -152,7 +190,7 @@ if ($Modo -eq 'lab') {
         $codigo = $LASTEXITCODE
     } finally {
         # Las claves MFA no deben quedar en el entorno de la consola cuando el servidor se detiene.
-        Remove-Item Env:INCIDESEC_MFA_SECRET, Env:INCIDESEC_MFA_TOTP_KEY, Env:INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE -ErrorAction SilentlyContinue
+        Remove-Item Env:INCIDESEC_MFA_SECRET, Env:INCIDESEC_MFA_TOTP_KEY, Env:INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE, Env:INCIDESEC_SEGURIDAD_MFA_CORREO_DISPONIBLE, Env:SPRING_MAIL_HOST, Env:SPRING_MAIL_PORT, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_TRUST, Env:SPRING_MAIL_USERNAME, Env:SPRING_MAIL_PASSWORD, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_ENABLE, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED, Env:INCIDESEC_MFA_REMITENTE -ErrorAction SilentlyContinue
     }
     exit $codigo   # propaga el codigo de salida del lanzador (0 = detenido con normalidad; otro = fallo de arranque)
 } else {
