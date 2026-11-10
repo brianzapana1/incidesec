@@ -34,7 +34,7 @@ describe('fuentes de integración', () => {
     expect(screen.getByText(/Credenciales de colector \(ingesta HTTP\): no disponible/)).toBeInTheDocument()
     expect(screen.getByText(/Agentes Wazuh por organización .* no disponible/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Nueva fuente' })).not.toBeInTheDocument() // sin FUENTES_GESTIONAR
-    expect(screen.queryByRole('button', { name: 'Activar' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Activar/ })).not.toBeInTheDocument()
   })
 
   it('crear una fuente envia solo campos permitidos y nace inactiva segun el servidor', async () => {
@@ -71,7 +71,7 @@ describe('fuentes de integración', () => {
       'GET /api/integraciones/fuentes': () => respuesta(200, [fuente({ tieneReferenciaSecreto: false })]),
       'POST /api/integraciones/fuentes/f-1/activar': () => respuesta(409, { codigo: 'FUENTE_INCOMPLETA', mensaje: 'x', motivos: ['referenciaSecreto'] }),
     })
-    await usuario.click(await screen.findByRole('button', { name: 'Activar' }))
+    await usuario.click(await screen.findByRole('button', { name: /^Activar/ }))
     expect(await screen.findByText('Faltan datos para activar la fuente.')).toBeInTheDocument()
     expect(api.cuenta('POST /api/integraciones/fuentes/f-1/activar')).toBe(1)
     expect(screen.getByText('Inactiva')).toBeInTheDocument()
@@ -80,7 +80,7 @@ describe('fuentes de integración', () => {
 
   it('una fuente activa no se puede modificar desde la interfaz', async () => {
     await entrar(['FUENTES_LEER', 'FUENTES_GESTIONAR'], { 'GET /api/integraciones/fuentes': () => respuesta(200, [fuente({ activa: true })]) })
-    expect(await screen.findByRole('button', { name: 'Modificar' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Desactivar' })).toBeEnabled()
+    expect(await screen.findByRole('button', { name: /^Modificar/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /^Desactivar/ })).toBeEnabled()
   })
 })

@@ -71,6 +71,7 @@ const en: Recursos = {
     CSRF_INVALIDO: 'The page security check expired. Reload the page and try again; your session is still open.',
     ORIGEN_NO_PERMITIDO: 'The request was rejected for security (origin not allowed). Reload the page from the usual IncideSec address.',
     METODO_MFA_NO_DISPONIBLE: 'That second-factor method is not available on this server yet.',
+    MFA_FACTOR_ILEGIBLE: 'This factor could not be verified. Start the enrollment again.',
     POLITICA_INVALIDA: 'The policy is not valid. Check the minimum length, interval and history.',
     PASSWORD_ACTUAL_INCORRECTA: 'The current password is incorrect.',
     PASSWORD_DEBIL: 'The new password does not meet your organization’s policy.',
@@ -192,7 +193,7 @@ const en: Recursos = {
   },
   admin: {
     actions: 'Actions',
-    modules: { USUARIOS: 'Users', ROLES: 'Roles', AUDITORIA: 'Audit', INCIDENTES: 'Incidents', RIESGOS: 'Risks', ORGANIZACION: 'Organization', SEGURIDAD: 'Security', EVIDENCIAS: 'Evidence', FUENTES: 'Sources', SENALES: 'Signals' },
+    modules: { USUARIOS: 'Users', ROLES: 'Roles', AUDITORIA: 'Audit', INCIDENTES: 'Incidents', RIESGOS: 'Risks', ORGANIZACION: 'Organization', SEGURIDAD: 'Security', EVIDENCIAS: 'Evidence', FUENTES: 'Sources', SENALES: 'Signals', AGENTES: 'Agents' },
     perm: {
       INCIDENTES_LEER: { label: 'Read', desc: 'View the organization’s incidents and their details.' },
       INCIDENTES_CREAR: { label: 'Create', desc: 'Register new incidents.' },
@@ -202,6 +203,9 @@ const en: Recursos = {
       INCIDENTES_SEGUIMIENTO: { label: 'Follow-up', desc: 'Record follow-up actions and notes.' },
       RIESGOS_LEER: { label: 'Read', desc: 'View the risk assessments of incidents.' },
       RIESGOS_EVALUAR: { label: 'Assess', desc: 'Record the risk assessment of an incident.' },
+      AGENTES_LEER: { label: 'Read', desc: 'View the Wazuh agents of the organization and their link status.' },
+      AGENTES_SOLICITAR: { label: 'Request', desc: 'Request the link of a Wazuh agent and associate it with an asset.' },
+      AGENTES_APROBAR: { label: 'Approve', desc: 'Approve, reject or revoke Wazuh agent links.' },
       FUENTES_LEER: { label: 'Read', desc: 'View the integration sources of the organization.' },
       FUENTES_GESTIONAR: { label: 'Manage', desc: 'Create, modify, activate and deactivate integration sources.' },
       SENALES_LEER: { label: 'Read', desc: 'View the signal inbox and its basic technical detail.' },

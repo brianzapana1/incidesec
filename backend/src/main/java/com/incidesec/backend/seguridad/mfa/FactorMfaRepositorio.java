@@ -60,7 +60,7 @@ public class FactorMfaRepositorio {
     public void crearPendiente(UUID id, UUID org, UUID usuario, String tipo, byte[] secretoCifrado, Instant ahora) {
         jdbc.update("INSERT INTO factores_mfa (id, organizacion_id, usuario_id, tipo, secreto_cifrado, clave_cifrado_version, estado, creado_at) "
                 + "VALUES (?, ?, ?, ?, ?, ?, 'PENDIENTE', ?)", id, org, usuario, tipo, secretoCifrado,
-                secretoCifrado == null ? null : MfaCripto.VERSION_CLAVE, ts(ahora));
+                secretoCifrado == null ? null : MfaCripto.versionActual(), ts(ahora));
     }
 
     /** PENDIENTE -> ACTIVO. true solo si seguia pendiente (una sola llamada gana). */

@@ -39,7 +39,7 @@ class SenalesIT extends IntegracionBase {
     }
 
     private Op completo(OrgPrueba org) throws Exception {
-        return op(org, Permisos.SENALES_LEER, Permisos.SENALES_LEER_CONTENIDO, Permisos.SENALES_REVISAR, Permisos.SENALES_ASOCIAR, Permisos.INCIDENTES_LEER, Permisos.INCIDENTES_CREAR);
+        return op(org, Permisos.SENALES_LEER, Permisos.SENALES_LEER_CONTENIDO, Permisos.SENALES_REVISAR, Permisos.SENALES_ASOCIAR, Permisos.INCIDENTES_LEER, Permisos.INCIDENTES_SEGUIMIENTO, Permisos.INCIDENTES_CREAR);
     }
 
     private ResultActions enviar(MockHttpServletRequestBuilder req, String token, Object cuerpo) throws Exception {
@@ -103,7 +103,7 @@ class SenalesIT extends IntegracionBase {
         String cuerpo = enviar(post("/api/senales/" + s + "/revisar"), revisor.token(), null).andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("REVISADA"))
                 .andReturn().getResponse().getContentAsString();
         assertTrue(!cuerpo.contains("lab.invalid") && !cuerpo.contains("payloadOriginal") && !cuerpo.contains("historial"), cuerpo);
-        Op asociador = op(org, Permisos.SENALES_ASOCIAR, Permisos.INCIDENTES_LEER); // sin SENALES_LEER
+        Op asociador = op(org, Permisos.SENALES_ASOCIAR, Permisos.INCIDENTES_LEER, Permisos.INCIDENTES_SEGUIMIENTO); // sin SENALES_LEER
         String inc = incidente(admin);
         String r = enviar(post("/api/senales/" + s + "/asociaciones"), asociador.token(), Map.of("incidenteId", inc, "motivo", "m")).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
@@ -114,6 +114,21 @@ class SenalesIT extends IntegracionBase {
                 .andExpect(jsonPath("$.asociaciones[0].incidenteTitulo").doesNotExist()).andExpect(jsonPath("$.asociaciones[0].incidenteCodigo").doesNotExist());
         enviar(get("/api/senales/" + s + "/asociaciones"), soloSenales.token(), null).andExpect(jsonPath("$[0].incidenteTitulo").doesNotExist());
         enviar(get("/api/senales/" + s), admin.token(), null).andExpect(jsonPath("$.asociaciones[0].incidenteTitulo").exists());
+    }
+
+    @Test
+    void asociarYDesasociarExigenSeguimientoDeIncidentesAdemasDeLosOtrosPermisos() throws Exception {
+        OrgPrueba org = crearOrg();
+        Op admin = completo(org);
+        UUID s = senal(org);
+        String inc = incidente(admin);
+        Op sinSeguimiento = op(org, Permisos.SENALES_LEER, Permisos.SENALES_ASOCIAR, Permisos.INCIDENTES_LEER);
+        enviar(post("/api/senales/" + s + "/asociaciones"), sinSeguimiento.token(), Map.of("incidenteId", inc, "motivo", "m")).andExpect(status().isForbidden());
+        Op conTodo = op(org, Permisos.SENALES_LEER, Permisos.SENALES_ASOCIAR, Permisos.INCIDENTES_LEER, Permisos.INCIDENTES_SEGUIMIENTO);
+        enviar(post("/api/senales/" + s + "/asociaciones"), conTodo.token(), Map.of("incidenteId", inc, "motivo", "m")).andExpect(status().isCreated());
+        enviar(post("/api/senales/" + s + "/asociaciones/" + inc + "/desasociar"), sinSeguimiento.token(), Map.of("motivo", "x")).andExpect(status().isForbidden());
+        enviar(post("/api/senales/" + s + "/asociaciones/" + inc + "/desasociar"), conTodo.token(), Map.of("motivo", "x")).andExpect(status().isOk());
+        assertEquals("PENDIENTE", estado(s));
     }
 
     @Test

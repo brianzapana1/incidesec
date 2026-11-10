@@ -43,7 +43,7 @@ export default function SenalDetailPage() {
   const desasociar = useDesasociar()
 
   const puedeRevisar = tienePermiso('SENALES_REVISAR')
-  const puedeAsociar = tienePermiso('SENALES_ASOCIAR') && tienePermiso('INCIDENTES_LEER')
+  const puedeAsociar = tienePermiso('SENALES_ASOCIAR') && tienePermiso('INCIDENTES_LEER') && tienePermiso('INCIDENTES_SEGUIMIENTO')
   const puedeVerIncidente = tienePermiso('INCIDENTES_LEER')
 
   // Incidentes elegibles: solo se consulta al abrir el dialogo de asociar (y solo con los permisos para hacerlo).
@@ -67,7 +67,8 @@ export default function SenalDetailPage() {
   const asociados = new Set(s.asociaciones.map((a) => a.incidenteId))
   const elegibles = (incidentes.data?.contenido ?? []).filter((i) => !FINALES.includes(i.estado) && !asociados.has(i.id))
   const cerrar = () => { setAccion(null); setIncidenteId('') }
-  const hecho = (clave: string) => { setAviso(t(clave)); }
+  const hecho = (clave: string) => { setAviso(t(clave)) }
+  const abrir = (a: Accion) => { setAviso(null); setAccion(a) } // un aviso de exito anterior no debe persistir ante una accion nueva
   const estado = s.estado
   const puedeAsociarAhora = puedeAsociar && estado !== 'DESCARTADA' && estado !== 'FALSO_POSITIVO'
   const hayAcciones = (puedeRevisar && estado !== 'ASOCIADA') || puedeAsociarAhora
@@ -88,15 +89,15 @@ export default function SenalDetailPage() {
       <Seccion titulo={t('senales.detail.actions')}>
         {hayAcciones ? (
           <div className="flex flex-wrap gap-2">
-            {puedeRevisar && estado === 'PENDIENTE' && <Button variante="secondary" onClick={() => setAccion('revisar')}>{t('senales.detail.review')}</Button>}
+            {puedeRevisar && estado === 'PENDIENTE' && <Button variante="secondary" onClick={() => abrir('revisar')}>{t('senales.detail.review')}</Button>}
             {puedeRevisar && (estado === 'PENDIENTE' || estado === 'REVISADA') && (
               <>
-                <Button variante="secondary" onClick={() => setAccion('descartar')}>{t('senales.detail.discard')}</Button>
-                <Button variante="secondary" onClick={() => setAccion('falso')}>{t('senales.detail.falsePositive')}</Button>
+                <Button variante="secondary" onClick={() => abrir('descartar')}>{t('senales.detail.discard')}</Button>
+                <Button variante="secondary" onClick={() => abrir('falso')}>{t('senales.detail.falsePositive')}</Button>
               </>
             )}
-            {puedeRevisar && (estado === 'DESCARTADA' || estado === 'FALSO_POSITIVO') && <Button variante="secondary" onClick={() => setAccion('reabrir')}>{t('senales.detail.reopen')}</Button>}
-            {puedeAsociarAhora && <Button onClick={() => setAccion('asociar')}>{t('senales.detail.associate')}</Button>}
+            {puedeRevisar && (estado === 'DESCARTADA' || estado === 'FALSO_POSITIVO') && <Button variante="secondary" onClick={() => abrir('reabrir')}>{t('senales.detail.reopen')}</Button>}
+            {puedeAsociarAhora && <Button onClick={() => abrir('asociar')}>{t('senales.detail.associate')}</Button>}
           </div>
         ) : (
           <p className="text-sm text-fg-muted">{puedeRevisar || puedeAsociar ? t('senales.detail.noActionsAvailable') : t('senales.detail.noPermissionActions')}</p>
@@ -142,7 +143,7 @@ export default function SenalDetailPage() {
                   {a.motivo && <p className="break-words text-fg-muted">{t('senales.detail.reason')}: {a.motivo}</p>}
                   <p className="text-xs text-fg-muted">{t('senales.detail.linkedAt')}: {fechaHora(a.vinculadaAt)}</p>
                 </div>
-                {puedeAsociar && <Button variante="secondary" onClick={() => setAccion({ desasociar: a })}>{t('senales.detail.unlink')}</Button>}
+                {puedeAsociar && <Button variante="secondary" aria-label={`${t('senales.detail.unlink')}: ${a.incidenteCodigo ?? a.incidenteId}`} onClick={() => { setAviso(null); setAccion({ desasociar: a }) }}>{t('senales.detail.unlink')}</Button>}
               </li>
             ))}
           </ul>

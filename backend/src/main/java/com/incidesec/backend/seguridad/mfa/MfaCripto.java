@@ -34,8 +34,26 @@ public class MfaCripto {
 
     private final MfaDisponibilidad disp;
 
+    /** Version de la clave con la que se cifran los factores NUEVOS: "v1:" + huella corta (no reversible) de la clave AES vigente. */
+    private static volatile String versionActual = VERSION_CLAVE;
+
     public MfaCripto(MfaDisponibilidad disp) {
         this.disp = disp;
+        if (disp.claveTotp() != null) versionActual = versionDe(disp.claveTotp());
+    }
+
+    static String versionDe(SecretKey clave) {
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256").digest(clave.getEncoded());
+            return VERSION_CLAVE + ":" + java.util.HexFormat.of().formatHex(h, 0, 6);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Valor de clave_cifrado_version para factores nuevos; permite detectar despues un cambio de clave entre arranques. */
+    public static String versionActual() {
+        return versionActual;
     }
 
     // ---- AES-GCM del secreto TOTP ----

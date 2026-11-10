@@ -115,7 +115,7 @@ describe('detalle de señal', () => {
   })
 
   it('un 409 al asociar se muestra como error y la señal NO aparece asociada', async () => {
-    const { api, usuario } = await entrar([...BASE, 'SENALES_ASOCIAR'], {
+    const { api, usuario } = await entrar([...BASE, 'SENALES_ASOCIAR', 'INCIDENTES_SEGUIMIENTO'], {
       'GET /api/senales/s-1': () => respuesta(200, detalle()),
       'GET /api/incidentes': () => respuesta(200, pagina([{ id: 'i-1', codigo: 'INC-000001', titulo: 'Phishing', estado: 'NUEVO', responsableId: null, abiertoAt: '2026-11-08T15:00:00Z' }])),
       'POST /api/senales/s-1/asociaciones': () => respuesta(409, { codigo: 'SENAL_YA_ASOCIADA', mensaje: 'x' }),

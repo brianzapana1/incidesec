@@ -30,7 +30,8 @@ export function MotivoDialog({ titulo, etiqueta, obligatorio, confirmar, childre
   const [enviando, setEnviando] = useState(false)
   const [fallo, setFallo] = useState<unknown>(null)
 
-  useEffect(() => { ref.current?.showModal() }, [])
+  // devuelve el foco al elemento que abrio el dialogo al cerrarse
+  useEffect(() => { const previo = document.activeElement as HTMLElement | null; ref.current?.showModal(); return () => previo?.focus?.() }, [])
 
   const errorExtra = intento ? (validar?.() ?? null) : null
   const errorTexto = intento && obligatorio && !texto.trim() ? t('senales.detail.reasonRequired') : null

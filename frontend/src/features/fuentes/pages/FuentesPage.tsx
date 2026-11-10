@@ -97,8 +97,8 @@ export default function FuentesPage() {
                   {gestionar && (
                     <td className="whitespace-nowrap px-4 py-3 text-right">
                       <div className="flex justify-end gap-2">
-                        <Button variante="secondary" disabled={f.activa || pendiente} title={f.activa ? t('sources.deactivateFirst') : undefined} onClick={() => setDialogo({ fuente: f })}>{t('sources.edit')}</Button>
-                        <Button variante={f.activa ? 'secondary' : 'primary'} disabled={pendiente} onClick={() => void cambiar(f)}>{f.activa ? t('sources.deactivate') : t('sources.activate')}</Button>
+                        <Button variante="secondary" aria-label={`${t('sources.edit')}: ${f.clave}`} disabled={f.activa || pendiente} title={f.activa ? t('sources.deactivateFirst') : undefined} onClick={() => { setAviso(null); setDialogo({ fuente: f }) }}>{t('sources.edit')}</Button>
+                        <Button variante={f.activa ? 'secondary' : 'primary'} aria-label={`${f.activa ? t('sources.deactivate') : t('sources.activate')}: ${f.clave}`} disabled={pendiente} onClick={() => void cambiar(f)}>{f.activa ? t('sources.deactivate') : t('sources.activate')}</Button>
                       </div>
                     </td>
                   )}

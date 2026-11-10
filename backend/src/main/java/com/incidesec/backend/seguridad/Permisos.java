@@ -47,6 +47,11 @@ public final class Permisos {
     /** Contenido sensible de una senal: remitente, destinatario, asunto, payload original, nombres de adjuntos y detalle tecnico completo. */
     public static final String SENALES_LEER_CONTENIDO = "SENALES_LEER_CONTENIDO";
 
+    // Agentes Wazuh por organizacion (requiere la migracion V5): consultar, solicitar vinculacion y aprobar/rechazar/revocar
+    public static final String AGENTES_LEER = "AGENTES_LEER";
+    public static final String AGENTES_SOLICITAR = "AGENTES_SOLICITAR";
+    public static final String AGENTES_APROBAR = "AGENTES_APROBAR";
+
     public static final Map<String, String> CATALOGO = Map.ofEntries(
             Map.entry(USUARIOS_LEER, "Listar usuarios de la organizacion"),
             Map.entry(USUARIOS_CREAR, "Crear usuarios"),
@@ -73,6 +78,9 @@ public final class Permisos {
             Map.entry(SENALES_LEER, "Consultar la bandeja y el detalle tecnico de las senales de la organizacion"),
             Map.entry(SENALES_REVISAR, "Marcar senales como revisadas, descartarlas, marcarlas como falso positivo o reabrirlas"),
             Map.entry(SENALES_ASOCIAR, "Asociar y desasociar senales de incidentes de la organizacion"),
+            Map.entry(AGENTES_LEER, "Consultar los agentes Wazuh de la organizacion y su estado de vinculacion"),
+            Map.entry(AGENTES_SOLICITAR, "Solicitar la vinculacion de un agente Wazuh y asociarlo a un activo"),
+            Map.entry(AGENTES_APROBAR, "Aprobar, rechazar o revocar la vinculacion de agentes Wazuh"),
             Map.entry(SENALES_LEER_CONTENIDO, "Ver el contenido sensible de las senales: remitentes, destinatarios, asuntos, payload y detalle tecnico completo"));
 
     private Permisos() {

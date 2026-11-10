@@ -67,7 +67,7 @@ public class SenalController {
     }
 
     @PostMapping("/senales/{id}/asociaciones/{incidenteId}/desasociar")
-    @PreAuthorize("hasAuthority('PERM_SENALES_ASOCIAR') and hasAuthority('PERM_INCIDENTES_LEER')")
+    @PreAuthorize("hasAuthority('PERM_SENALES_ASOCIAR') and hasAuthority('PERM_INCIDENTES_LEER') and hasAuthority('PERM_INCIDENTES_SEGUIMIENTO')")
     public SenalResumen desasociar(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id, @PathVariable UUID incidenteId,
             @Valid @RequestBody MotivoRequest req) {
         return servicio.desasociar(actor, id, incidenteId, req.motivo());
@@ -110,7 +110,7 @@ public class SenalController {
 
     @PostMapping("/senales/{id}/asociaciones")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('PERM_SENALES_ASOCIAR') and hasAuthority('PERM_INCIDENTES_LEER')")
+    @PreAuthorize("hasAuthority('PERM_SENALES_ASOCIAR') and hasAuthority('PERM_INCIDENTES_LEER') and hasAuthority('PERM_INCIDENTES_SEGUIMIENTO')")
     public SenalResumen asociar(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id, @Valid @RequestBody AsociarRequest req) {
         return servicio.asociar(actor, id, req.incidenteId(), req.motivo());
     }

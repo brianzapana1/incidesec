@@ -68,6 +68,7 @@ const es = {
     CSRF_INVALIDO: 'La verificación de seguridad de la página venció. Recargue la página e intente de nuevo; su sesión sigue abierta.',
     ORIGEN_NO_PERMITIDO: 'La solicitud se rechazó por seguridad (origen no permitido). Recargue la página desde la dirección habitual de IncideSec.',
     METODO_MFA_NO_DISPONIBLE: 'Ese método de segundo factor aún no está disponible en este servidor.',
+    MFA_FACTOR_ILEGIBLE: 'No se pudo verificar este factor. Vuelva a iniciar la inscripción.',
     POLITICA_INVALIDA: 'La política no es válida. Revise longitud mínima, plazo e historial.',
     PASSWORD_ACTUAL_INCORRECTA: 'La contraseña actual es incorrecta.',
     PASSWORD_DEBIL: 'La contraseña nueva no cumple la política de su organización.',
@@ -189,7 +190,7 @@ const es = {
   },
   admin: {
     actions: 'Acciones',
-    modules: { USUARIOS: 'Usuarios', ROLES: 'Roles', AUDITORIA: 'Auditoría', INCIDENTES: 'Incidentes', RIESGOS: 'Riesgos', ORGANIZACION: 'Organización', SEGURIDAD: 'Seguridad', EVIDENCIAS: 'Evidencias', FUENTES: 'Fuentes', SENALES: 'Señales' },
+    modules: { USUARIOS: 'Usuarios', ROLES: 'Roles', AUDITORIA: 'Auditoría', INCIDENTES: 'Incidentes', RIESGOS: 'Riesgos', ORGANIZACION: 'Organización', SEGURIDAD: 'Seguridad', EVIDENCIAS: 'Evidencias', FUENTES: 'Fuentes', SENALES: 'Señales', AGENTES: 'Agentes' },
     perm: {
       INCIDENTES_LEER: { label: 'Leer', desc: 'Ver los incidentes de la organización y su detalle.' },
       INCIDENTES_CREAR: { label: 'Crear', desc: 'Registrar nuevos incidentes.' },
@@ -199,6 +200,9 @@ const es = {
       INCIDENTES_SEGUIMIENTO: { label: 'Seguimiento', desc: 'Registrar acciones y notas de seguimiento.' },
       RIESGOS_LEER: { label: 'Leer', desc: 'Ver las evaluaciones de riesgo de los incidentes.' },
       RIESGOS_EVALUAR: { label: 'Evaluar', desc: 'Registrar la evaluación de riesgo de un incidente.' },
+      AGENTES_LEER: { label: 'Leer', desc: 'Ver los agentes Wazuh de la organización y su estado de vinculación.' },
+      AGENTES_SOLICITAR: { label: 'Solicitar', desc: 'Solicitar la vinculación de un agente Wazuh y asociarlo a un activo.' },
+      AGENTES_APROBAR: { label: 'Aprobar', desc: 'Aprobar, rechazar o revocar la vinculación de agentes Wazuh.' },
       FUENTES_LEER: { label: 'Leer', desc: 'Ver las fuentes de integración de la organización.' },
       FUENTES_GESTIONAR: { label: 'Gestionar', desc: 'Crear, modificar, activar y desactivar fuentes de integración.' },
       SENALES_LEER: { label: 'Leer', desc: 'Ver la bandeja de señales y su detalle técnico básico.' },

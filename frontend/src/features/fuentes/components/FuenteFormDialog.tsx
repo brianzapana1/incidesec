@@ -31,7 +31,8 @@ export function FuenteFormDialog({ fuente, alCerrar, alGuardar }: { fuente?: Fue
   const [fallo, setFallo] = useState<unknown>(null)
   const enviando = crear.isPending || actualizar.isPending
 
-  useEffect(() => { ref.current?.showModal() }, [])
+  // devuelve el foco al elemento que abrio el dialogo al cerrarse
+  useEffect(() => { const previo = document.activeElement as HTMLElement | null; ref.current?.showModal(); return () => previo?.focus?.() }, [])
 
   const modos = MODOS_POR_TIPO[tipo]
   const pull = modo === 'PULL'

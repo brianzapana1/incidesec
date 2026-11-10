@@ -201,7 +201,7 @@ class MfaFuncionalIT extends IntegracionBase {
         Map<String, Object> fila = jdbc.queryForMap("SELECT estado, secreto_cifrado, clave_cifrado_version, confirmado_at FROM factores_mfa WHERE id = ?", factor);
         byte[] guardado = (byte[]) fila.get("secreto_cifrado");
         assertEquals("PENDIENTE", fila.get("estado"));
-        assertEquals("v1", fila.get("clave_cifrado_version"));
+        assertTrue(((String) fila.get("clave_cifrado_version")).matches("v1:[0-9a-f]{12}")); // huella no reversible de la clave AES: detecta cambios de clave entre arranques
         assertEquals(48, guardado.length);
         assertFalse(new String(guardado, StandardCharsets.ISO_8859_1).contains(secretoB32));
         assertNull(fila.get("confirmado_at"));
@@ -245,6 +245,24 @@ class MfaFuncionalIT extends IntegracionBase {
         assertFalse(todo.contains("otpauth"));
         codigos.forEach(c -> assertFalse(todo.contains(c)));
         hashes.forEach(h -> assertFalse(todo.contains(h)));
+    }
+
+    @Test
+    void confirmarConUnSecretoPendienteIlegibleDaUnErrorControladoSinDetalles() throws Exception {
+        OrgPrueba org = crearOrg();
+        politica(org, false, true, true);
+        UsuarioPrueba u = crearUsuario(org);
+        String token = token(u);
+        JsonNode ins = json(envia(token, "/api/auth/mfa/totp/inscribir", Map.of("passwordActual", u.password())).andExpect(status().isOk()));
+        UUID factor = UUID.fromString(ins.get("factorId").asString());
+        // simula un cambio de clave AES: el secreto guardado ya no se puede descifrar con la clave vigente
+        byte[] basura = new byte[48];
+        new java.security.SecureRandom().nextBytes(basura);
+        jdbc.update("UPDATE factores_mfa SET secreto_cifrado = ? WHERE id = ?", basura, factor);
+        String cuerpo = envia(token, "/api/auth/mfa/totp/confirmar", Map.of("factorId", factor.toString(), "codigo", "123456")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("MFA_FACTOR_ILEGIBLE")).andReturn().getResponse().getContentAsString();
+        assertFalse(cuerpo.contains("AES") || cuerpo.contains("GCM") || cuerpo.contains("Exception"), cuerpo);
+        assertEquals("PENDIENTE", estadoFactor(factor)); // el factor no se activa
     }
 
     @Test

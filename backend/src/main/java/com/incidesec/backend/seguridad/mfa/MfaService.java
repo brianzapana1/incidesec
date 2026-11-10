@@ -300,7 +300,15 @@ public class MfaService {
         FactorMfa f = factores.buscar(org, actor.usuarioId(), factorId)
                 .filter(x -> FactorMfa.TOTP.equals(x.tipo()) && FactorMfa.PENDIENTE.equals(x.estado()))
                 .orElseThrow(() -> ApiException.noEncontrado("Factor"));
-        byte[] secreto = cripto.descifrar(f.secretoCifrado(), f.id(), f.usuarioId());
+        byte[] secreto;
+        try {
+            secreto = cripto.descifrar(f.secretoCifrado(), f.id(), f.usuarioId());
+        } catch (IllegalStateException e) {
+            // secreto pendiente ilegible (p. ej. otra clave AES): error controlado, sin detalles ni 500; se registra solo el id del factor
+            log.error("MFA: secreto TOTP pendiente ilegible factor={}", f.id());
+            throw new ApiException(HttpStatus.CONFLICT, "MFA_FACTOR_ILEGIBLE",
+                    "No se pudo verificar este factor. Vuelva a iniciar la inscripcion.");
+        }
         long paso = Totp.verificar(secreto, codigo, Instant.now(), -1);
         if (paso < 0) {
             auditarFalloAcotado(org, actor.usuarioId(), "factor_mfa", factorId, "CONFIRMACION_TOTP");
