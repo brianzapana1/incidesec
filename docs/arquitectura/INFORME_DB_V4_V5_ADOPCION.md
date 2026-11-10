@@ -4,6 +4,22 @@ Fecha de las pruebas: 2026-11-10 (03:04 a 03:12, hora local -04). Estado: **PLAN
 
 Decisiones del estudiante conocidas: V5 (agentes_wazuh) es prioridad y no exige doble control; V4 sigue sin decidirse entre las opciones A y C.
 
+## 0. Resumen para decisión (revisión del 2026-11-10, sin cambios de estado de BD)
+
+| Pregunta | Respuesta (con su sección) |
+|---|---|
+| ¿Qué se aplicó? | **Nada.** Sin DDL, baseline, migrate ni bootstrap en `Incidesec_test`; `incidesec_dev` intacta (§9). |
+| A frente a C | A: historial Flyway veraz (`1 BASELINE, 2…5`) pero aplica V3 (sube a 15 la longitud mínima de ~679 filas de `politicas_autenticacion`) y exige tocar 3 pruebas y el JAR. C: alcance mínimo y sin código, pero sin historial y, si Flyway se adopta después, `baseline 1` falla (`42P07`) y `baseline 5` deja V3 sin aplicar (§1, §4). |
+| Efecto de V3 en políticas | Solo `UPDATE` de filas con `longitud_minima < 15` (12 o 14 → 15), CHECK `15..128` y defaults 15/30; **no deshacible sin respaldo** (§3, §6.5). Las pruebas no deben alterar esas políticas como efecto lateral. |
+| Historial Flyway hoy | No existe `flyway_schema_history`; `spring.flyway.enabled=false`; V1–V3 en `db/migration`, V4/V5 solo propuestas (§4). |
+| Respaldo y restauración | Respaldo de ensayo `20261110_030507` verificado (SHA-256, `pg_restore --list`, restauración en base temporal). **Debe repetirse justo antes de ejecutar**, con backend y pruebas detenidos (§5). |
+| Dependencias | V5 no depende de V4 (probado); V4 tampoco depende de V5. Ningún código Java actual usa `credenciales_fuente`: **V4 no bloquea ningún módulo implementado**. Si V4 se difiere, se renombra V6 (§2, §4). |
+| Permisos de laboratorio | El rol `incidesec_app` **no existe**; la aplicación conecta como `postgres`, así que V5 no requiere GRANT hoy; el SQL de privilegios mínimos sigue sin ejecutarse (§6.6). |
+| Módulo de agentes | Backend, permisos (`AGENTES_LEER/SOLICITAR/APROBAR`) y pruebas existen; **sin V5 toda operación responde 503 `AGENTES_NO_DISPONIBLE`** (nunca un éxito simulado). Con V5 aplicada, las pruebas de integración de agentes pasan a ejercer la tabla real. |
+| Ingesta | No depende de V4 ni V5 en el estado actual del código. |
+| Qué puede hacerse sin SQL | Ya hecho: módulo, permisos, 503 controlado, scripts, guía y pruebas con la tabla ausente. Pendiente solo lo que exige la tabla real. |
+| Autorizaciones faltantes | Las 8 de §8; recomendación: **A** si se acepta V3 (decisión 1) o **C solo para V5** si no. |
+
 ## 1. Qué significan las opciones A y C de V4
 
 | | A. Adoptar Flyway (baseline 1 + migrate) | C. Aplicación manual con `psql`, Flyway sin adoptar |
