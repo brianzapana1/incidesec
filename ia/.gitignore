@@ -1,0 +1,14 @@
+# No versionar modelos, datasets reales ni artefactos (CLAUDE.md: sin datos reales ni secretos en el repo)
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.joblib
+artefactos/
+salidas/
+datos/reales/
+datos/*.jsonl
+datos/*.parquet
+datos/*.manifiesto.json
+!datos/ejemplo_sintetico_prueba.csv
+!datos/README.md

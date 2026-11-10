@@ -1,0 +1,25 @@
+id_ejemplo,texto,etiqueta,fuente,tipo_ejemplo,procedencia,grupo_escenario
+E01,Correo urgente solicita verificar su cuenta bancaria en enlace falso banco.invalid,PHISHING,CORREO,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G01
+E02,Mensaje pide confirmar clave de acceso en sitio sospechoso pago.invalid,PHISHING,CORREO,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G01
+E03,Aviso falso de suspension de cuenta pide ingresar credenciales en portal.invalid,PHISHING,CORREO,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G02
+E04,Correo suplanta al gerente y solicita transferencia urgente a cuenta nueva,PHISHING,CORREO,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G02
+E05,Mensaje con enlace acortado solicita actualizar datos de tarjeta en tienda.invalid,PHISHING,CORREO,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G03
+E06,Factura falsa adjunta pide iniciar sesion para descargarla en facturas.invalid,PHISHING,CORREO,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G03
+E07,Windows Defender detecto troyano en archivo ejecutable de descargas,MALWARE,WAZUH,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G04
+E08,Alerta de ransomware cifrando archivos de documentos en equipo contable,MALWARE,WAZUH,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G04
+E09,Proceso desconocido ejecuta macro maliciosa desde documento adjunto,MALWARE,WAZUH,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G05
+E10,Defender bloqueo malware en carpeta temporal del equipo de ventas,MALWARE,WAZUH,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G05
+E11,Detectado software espia que captura pulsaciones de teclado en estacion,MALWARE,WAZUH,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G06
+E12,Archivo ejecutable firmado falsamente inicia proceso de cifrado de disco,MALWARE,WAZUH,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G06
+E13,Multiples intentos fallidos de inicio de sesion desde direccion externa,ACCESO_NO_AUTORIZADO,WAZUH,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G07
+E14,Inicio de sesion exitoso de administrador fuera del horario laboral,ACCESO_NO_AUTORIZADO,WAZUH,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G07
+E15,Intentos de fuerza bruta contra servicio de escritorio remoto,ACCESO_NO_AUTORIZADO,WAZUH,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G08
+E16,Cuenta de usuario bloqueada tras cientos de autenticaciones fallidas,ACCESO_NO_AUTORIZADO,WAZUH,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G08
+E17,Acceso a recurso compartido restringido por cuenta sin permisos,ACCESO_NO_AUTORIZADO,WAZUH,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G09
+E18,Escalada de privilegios detectada en cuenta de usuario estandar,ACCESO_NO_AUTORIZADO,WAZUH,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G09
+E19,Mensaje corto sin contexto reenviado por un empleado,DESCONOCIDA,CORREO,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G10
+E20,Evento informativo del sistema sin detalle adicional,DESCONOCIDA,WAZUH,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G10
+E21,Notificacion ambigua sin remitente identificable ni adjuntos,DESCONOCIDA,CORREO,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G11
+E22,Registro generico de servicio reiniciado sin causa clara,DESCONOCIDA,WAZUH,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G11
+E23,Consulta de un usuario sin descripcion del problema,DESCONOCIDA,CORREO,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G12
+E24,Alerta incompleta con campos vacios en el origen,DESCONOCIDA,WAZUH,SINTETICO_PRUEBA,fixture-manual-solo-pruebas-de-logica,G12

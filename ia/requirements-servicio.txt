@@ -1,0 +1,5 @@
+# OPCIONAL: solo para ia/servicio/ (FastAPI como servicio auxiliar).
+-r requirements-dev.txt
+fastapi==0.115.5
+uvicorn==0.32.1
+httpx==0.27.2

@@ -1,0 +1,10 @@
+[project]
+name = "incidesec-ia"
+version = "0.0.1"
+requires-python = ">=3.12"
+description = "Base reproducible del componente de IA de IncideSec (sin modelo final)"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+markers = ["servicio: pruebas del servicio opcional FastAPI"]
