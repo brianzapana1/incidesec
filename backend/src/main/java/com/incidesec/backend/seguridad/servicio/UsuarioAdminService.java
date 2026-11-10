@@ -94,6 +94,7 @@ public class UsuarioAdminService {
         exigirPuedeAsignar(actor, null, rolesPedidos);
         Usuario aAlta = new Usuario(actor.organizacionId(), correo, req.nombre().trim(), encoder.encode(req.password()));
         aAlta.setPasswordCambiadaAt(Instant.now());
+        aAlta.setCambioPasswordObligatorio(true); // M8: la clave la eligio el operador; la persona debe cambiarla al primer acceso
         Usuario nuevo = usuarios.saveAndFlush(aAlta);
         rolesPedidos.forEach(r -> usuarios.asignarRol(actor.organizacionId(), nuevo.getId(), r.getId()));
         auditoria.registrarCambio(actor.organizacionId(), actor.usuarioId(), "USUARIO_CREADO", "usuario", nuevo.getId(), "alta",

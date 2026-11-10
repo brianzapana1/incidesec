@@ -201,6 +201,7 @@ class AdminIT extends IntegracionBase {
         String correo = "r" + aleatorio() + "@" + a.org().dominio();
         String clave = "Pw-" + UUID.randomUUID();
         String id = crearUsuarioApi(a, correo, clave, List.of());
+        jdbc.update("UPDATE usuarios SET cambio_password_obligatorio = false WHERE id = ?", UUID.fromString(id)); // primer cambio ya hecho (M8 se prueba aparte)
         String tokenObjetivo = JSON.readTree(login(a.org().dominio(), correo, clave, ipAleatoria()).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString()).get("accessToken").asString();
         mvc.perform(get("/api/admin/usuarios").header("Authorization", bearer(tokenObjetivo))).andExpect(status().isForbidden());
@@ -211,6 +212,32 @@ class AdminIT extends IntegracionBase {
 
         json(put("/api/admin/usuarios/" + id + "/roles"), a.token(), Map.of("rolIds", List.of())).andExpect(status().isOk());
         mvc.perform(get("/api/admin/usuarios").header("Authorization", bearer(tokenObjetivo))).andExpect(status().isForbidden());
+    }
+
+    /** M8: el usuario creado por un administrador debe cambiar la clave en su primer acceso; las cuentas existentes no se alteran. */
+    @Test
+    void usuarioNuevoQuedaPendienteDeCambioYSoloUsaLaApiTrasCambiarla() throws Exception {
+        Admin a = crearAdmin();
+        Rol lector = crearRol(a.org(), "LECTOR", Permisos.USUARIOS_LEER);
+        String correo = "m8" + aleatorio() + "@" + a.org().dominio();
+        String clave = "Pw-" + UUID.randomUUID();
+        String id = crearUsuarioApi(a, correo, clave, List.of(lector.getId()));
+        assertTrue(jdbc.queryForObject("SELECT cambio_password_obligatorio FROM usuarios WHERE id = ?", Boolean.class, UUID.fromString(id)));
+        // El administrador que lo creo NO queda marcado (cuentas existentes intactas)
+        assertFalse(jdbc.queryForObject("SELECT cambio_password_obligatorio FROM usuarios WHERE id = ?", Boolean.class, a.usuario().id()));
+
+        String t1 = JSON.readTree(login(a.org().dominio(), correo, clave, ipAleatoria()).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).get("accessToken").asString();
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer(t1))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.cambioPasswordRequerido").value(true)).andExpect(jsonPath("$.permisos.length()").value(0));
+        mvc.perform(get("/api/admin/usuarios").header("Authorization", bearer(t1))).andExpect(status().isForbidden());
+
+        String nueva = "Nueva-" + UUID.randomUUID();
+        json(post("/api/auth/password"), t1, Map.of("passwordActual", clave, "passwordNueva", nueva)).andExpect(status().isNoContent());
+        assertFalse(jdbc.queryForObject("SELECT cambio_password_obligatorio FROM usuarios WHERE id = ?", Boolean.class, UUID.fromString(id)));
+        String t2 = JSON.readTree(login(a.org().dominio(), correo, nueva, ipAleatoria()).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).get("accessToken").asString();
+        mvc.perform(get("/api/admin/usuarios").header("Authorization", bearer(t2))).andExpect(status().isOk());
     }
 
     @Test
