@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -145,7 +146,8 @@ class AgenteServiceTest {
         when(repo.porId(org, id)).thenReturn(Optional.of(agente("REVOCADO", "001")));
         servicio.revocar(actor, id, "ok", " equipo dado de baja ");
         verify(repo).revocar(org, id, usuario, "equipo dado de baja");
-        verify(politicas).reautenticar(actor, "ok", "REVOCAR_AGENTE_WAZUH");
+        // se reautentica ANTES de mirar el estado: tambien en el intento rechazado por ESTADO_INVALIDO (2 llamadas en total)
+        verify(politicas, times(2)).reautenticar(actor, "ok", "REVOCAR_AGENTE_WAZUH");
     }
 
     @Test
