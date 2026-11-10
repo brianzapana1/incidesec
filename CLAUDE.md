@@ -45,8 +45,8 @@ Monolito modular en capas, API REST stateless. Paquete raíz
 - `web` y `web/dto`: controladores REST, DTO (records), manejo de errores. Valida entrada y autoriza (`@PreAuthorize`).
 - `servicio`: lógica transaccional. Nada de lógica en controladores.
 - `repositorio` y `entidad`: JPA/JDBC; las entidades nunca salen por la API.
-- `seguridad`: convierte el JWT en autenticación (valida sesión en BD en cada petición).
-- `config`: propiedades, Spring Security, JWT, CORS.
+- `seguridad`: convierte la cookie de sesión opaca en autenticación (valida sesión en BD en cada petición).
+- `config`: propiedades, Spring Security, CORS.
 - `mfa`: segundo factor por correo (apagado).
 Un módulo nuevo repite esta estructura dentro de su propio paquete.
 
@@ -72,7 +72,7 @@ mvn -B -ntp -DskipTests package           # jar en target\backend-0.0.1-SNAPSHOT
 .\scripts\mfa-lab.ps1 Cargar|Estado|Exportar|Importar|Olvidar   # claves MFA de laboratorio (DPAPI en %LOCALAPPDATA%\IncideSec; nunca imprime valores; Exportar -Ruta fuera de OneDrive)
 ```
 `iniciar.ps1` guarda los secretos cifrados con DPAPI fuera del repo (`%LOCALAPPDATA%\IncideSec`), apunta `dev` a `incidesec_dev` (solo arranque/lectura; no usarlo para pruebas que escriban) y `lab` a `Incidesec_test`, y nunca ejecuta bootstrap sin `-Bootstrap` explícito (autorizado por el usuario).
-Pruebas de integración y laboratorio exigen `INCIDESEC_TEST_DB_URL`, `INCIDESEC_TEST_DB_USER`, `INCIDESEC_TEST_DB_PASSWORD` y, para arrancar, `INCIDESEC_JWT_SECRET`. Lista completa: `backend/README.md` §3. No reejecutar toda la suite solo para documentar.
+Pruebas de integración y laboratorio exigen `INCIDESEC_TEST_DB_URL`, `INCIDESEC_TEST_DB_USER`, `INCIDESEC_TEST_DB_PASSWORD`. Lista completa: `backend/README.md` §3. No reejecutar toda la suite solo para documentar.
 
 ## Seguridad
 - Aislamiento entre organizaciones.
@@ -82,7 +82,7 @@ Pruebas de integración y laboratorio exigen `INCIDESEC_TEST_DB_URL`, `INCIDESEC
 - Auditoría de operaciones.
 - Evidencias privadas.
 - No exponer secretos.
-- Secretos (contraseñas de BD, `INCIDESEC_JWT_SECRET`, `INCIDESEC_MFA_SECRET`, SMTP, tokens) solo por variables de entorno de la sesión; nunca en archivos versionados, logs, capturas ni mensajes. No existe ni se usa archivo `.env`.
+- Secretos (contraseñas de BD, `INCIDESEC_MFA_SECRET`, SMTP, tokens) solo por variables de entorno de la sesión; nunca en archivos versionados, logs, capturas ni mensajes. No existe ni se usa archivo `.env`.
 - La organización efectiva sale siempre de la sesión, nunca del cliente. Recurso de otra organización: 404.
 
 ## Desarrollo

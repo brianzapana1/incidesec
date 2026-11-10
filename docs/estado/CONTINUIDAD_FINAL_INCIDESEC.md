@@ -8,9 +8,10 @@ Leyenda: **D** = diseñado · **I** = implementado · **P** = probado con ejecuc
 
 ## 1. Último commit y cambios pendientes
 
-**Último commit (`git log -1`):** `e4258fc` (2026-11-10 03:13 -0400) `docs(ia,db): piloto VCDB auditable ... informe de adopción V4/V5 con respaldo verificado`.
+**Último commit (`git log -1`):** `5b24833` (2026-11-10; bloque de estabilización, lista abajo). Anterior de la ronda: `e4258fc` (2026-11-10 03:13 -0400) `docs(ia,db): piloto VCDB auditable ... informe de adopción V4/V5 con respaldo verificado`.
 
 Commits de la ronda, del más reciente al más antiguo:
+- Bloque de estabilización (2026-11-10, sin push): `5b24833` (corrección de `AgenteServiceTest`), `70e5137` (guía QR con teléfono y prueba Postman de identidad), `5be998d` (resumen de decisión V4/V5), `6e3ae92` (docs IA: taxonomía v2), `930e197` (OTP por correo con Mailpit y SMTP configurable), `cb0d249` (bienvenida en el primer acceso), `7d48928` (identidad legible del actor en auditoría), `acdd358` (logout voluntario lleva a `/`), `54c0e2a` (QR TOTP local), `d0b3c4b` (`METODO_MFA_EN_USO` traducido), `3acaee5` (`entorno-pruebas.ps1`). Informe: `docs/pruebas/2026-11-10/INFORME_PRUEBAS_ESTABILIZACION_MFA_AUDITORIA.md`.
 - `e4258fc` piloto VCDB auditable (manifiesto, guías, kappa, partición por grupos) y `INFORME_DB_V4_V5_ADOPCION.md`.
 - `6930215` correcciones MFA/C5/UI (error `MFA_FACTOR_ILEGIBLE`, diagnóstico de clave, permiso de asociación) y agentes Wazuh backend sin V5.
 - `e74a7b8` base reproducible de IA (diseño, taxonomía, protocolo y paquete Python).
@@ -88,8 +89,9 @@ $dump='C:\Users\zapan\AppData\Local\IncideSec\respaldos\20261110_030507\Incidese
 |---|---|---|---|---|---|
 | Seguridad, sesiones por cookie, CSRF, RBAC | Sí | Sí | Sí (automatizado) | Parcial | Sin navegador. La V de 2026-11-07 era del JWT retirado. |
 | Políticas de contraseña, cambio y alta administrativa | Sí | Sí | Sí | No | Límites M8 A4 abiertos. |
+| Identidad del actor en auditoría y bienvenida de primer acceso (2026-11-10) | Sí | Sí | Sí (regresión de integración 306/0; Vitest 274/274 con API simulada) | No | Sin navegador. Instantánea del actor (D-AUD-02): propuesta NO aplicada. Prueba específica de `primerAcceso`: POR VERIFICAR. |
 | MFA TOTP de laboratorio (3.6 y 3.8) | Sí | Sí | Sí (`MfaFuncionalIT` 19, en regresión 295/0 comunicada) | **No** | Prueba manual NO EJECUTADA. |
-| MFA por correo (OTP) | Sí | Sí | Sí (GreenMail) | No | Apagado. Sin SMTP real verificado. |
+| MFA por correo (OTP) | Sí | Sí | Sí (GreenMail; Mailpit local con `MailpitRealIT` 4/4, 2026-11-10) | No | Apagado. SMTP real del estudiante y buzón externo: NO verificados. |
 | Incidentes | Sí | Sí | Sí | No | Postman no ejecutada. |
 | Evidencias | Sí | Sí | Sí | No | Sin procedencia en el esquema. |
 | Riesgos 5×5 | Sí | Sí | Sí | No | Modelo R01–R06 **no cargado**; umbrales no aprobados. |
@@ -118,7 +120,7 @@ $dump='C:\Users\zapan\AppData\Local\IncideSec\respaldos\20261110_030507\Incidese
 
 **Continuidad de clave:** factores nuevos guardan `v1:` + huella (12 hex SHA-256, no reversible). `DiagnosticoClaveTotp` avisa en el log si hay factores vigentes con otra clave (WARN; no bloquea). `MFA_FACTOR_ILEGIBLE` (409) reemplaza al 500 en secretos pendientes ilegibles. Decisiones D-MFA-LAB-12 y D-MFA-LAB-13.
 
-**Procedimiento exacto** (desde PowerShell; no imprimir valores; no pegar secretos en el chat):
+**Procedimiento exacto** (desde PowerShell; no imprimir valores; no pegar secretos en el chat). Estado 2026-11-10: los pasos 2 (`mvn verify -Pintegracion` 306/0 con `EmpaquetadoIT`) y `probar-arranque.ps1` (ARRANQUE VERIFICADO) se ejecutaron en la estabilización; la prueba manual de los pasos 5 a 8 sigue NO EJECUTADA:
 ```powershell
 # 1) Detener el servidor de laboratorio del puerto 8080 (Ctrl+C en su terminal). Comprobar que está libre:
 Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue

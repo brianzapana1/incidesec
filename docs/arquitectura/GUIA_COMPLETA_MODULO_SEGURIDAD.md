@@ -234,7 +234,7 @@ Convención de las tablas: **Usa** = a quién llama; **Lo invocan** = quién lo 
 | `web/ApiException`, `web/ApiError` | Excepción de negocio con estado HTTP + código; y su cuerpo JSON |
 | `web/dto/Dtos` | Records de entrada/salida con validaciones (`@NotBlank`, `@Size`, `@Pattern` sin NUL, `@AssertTrue` para "dominio o organizacionId, exactamente uno") |
 
-### C.7 MFA (apagado por defecto; implementado y probado automáticamente, 2026-11-09; ver J)
+### C.7 MFA (apagado por defecto; implementado y probado automáticamente, 2026-11-09; ampliado el 2026-11-10 con Mailpit local, guardia de SMTP y QR; ver J)
 | Archivo | Responsabilidad |
 |---|---|
 | `mfa/MfaService` | Inscripción TOTP y correo, confirmación, códigos de recuperación, revocación, `verificar` del login, `reenviar`; límites y reautenticación |
@@ -246,6 +246,7 @@ Convención de las tablas: **Usa** = a quién llama; **Lo invocan** = quién lo 
 | `mfa/MfaCripto` | AES-256-GCM para el secreto TOTP (AAD `factorId:usuarioId`, versión `v1`) y HMAC para códigos de correo y recuperación |
 | `mfa/FactorMfa`, `mfa/FactorMfaRepositorio`, `mfa/MfaDisponibilidad` | Factor TOTP o CORREO (`ACTIVO`, `PENDIENTE`, `REVOCADO`) y su repositorio; disponibilidad por despliegue (falla al arrancar si faltan claves o SMTP) |
 | `web/MfaController` | `/api/auth/mfa/*` (ver J) |
+| `mfa/GuardiaSmtpRelajado` | Impide relajar STARTTLS o la verificación del certificado fuera de localhost (2026-11-10; D-MFA-LAB-14; `GuardiaSmtpRelajadoTest`) |
 
 ### C.8 Scripts, SQL, herramientas, Postman
 | Archivo | Para qué |
@@ -414,6 +415,7 @@ Detalle del RBAC (permisos efectivos, catálogo de 22 hoy (18 en el hito RBAC), 
 - **Cómo se revoca**: `POST /api/auth/logout` → `AuthService.logout` → `SesionService.revocar` → `SesionRepository.revocar` (`UPDATE sesiones SET revocada_at = ahora WHERE id=? AND organizacion_id=? AND revocada_at IS NULL`). Primero se revoca y **después** se audita `LOGOUT` (si la auditoría fallara, el logout igual quedó hecho). También se revocan todas las sesiones de un usuario al desactivarlo (`UsuarioAdminService.cambiarEstado` → `revocarTodasDe`).
 - **Por qué una sesión revocada deja de funcionar**: el token de la cookie no cambia, pero `SesionAutenticador` consulta la fila: `revocada_at` ya no es `NULL` → `estaActiva` es falso → 401. Una sesión revocada **no se reactiva** al usarla (`SesionesIT.unaSesionRevocadaNoSeReactivaAlUsarla`).
 - **Limpieza**: `SesionService.limpiarVencidas` borra solo sesiones muertas hace más de 30 días y nunca toca la auditoría; el job diario (`LimpiezaSesionesJob`) está apagado por defecto.
+- **Primer acceso y bienvenida (2026-11-10, commits `cb0d249` y `acdd358`):** `AuthService` calcula `primerAcceso` con `UsuarioRepository.contarInicios` (eventos `LOGIN_EXITOSO` del usuario en `eventos_auditoria`; es verdadero si hay como máximo uno, el de la sesión actual). `PerfilResponse` lo expone en `GET /api/auth/me`. Sin DDL. La bienvenida se puede omitir solo para la sesión actual (estado de React, sin `localStorage` ni `sessionStorage`); recargar durante el primer acceso la vuelve a mostrar, y las sesiones restringidas no la ven. La oferta de MFA aparece solo si la política y el despliegue lo permiten y no hay factor activo. Tras un logout voluntario, el siguiente login entra a `/` y no a la última ruta (flag `cierreVoluntario`). Decisión D-INI-01; la alternativa `usuarios.bienvenida_vista_at` es una propuesta NO aplicada. Pruebas: `frontend/src/features/shell/bienvenida.test.tsx` (API simulada). Prueba backend de `primerAcceso`: POR VERIFICAR.
 
 ---
 
@@ -569,7 +571,7 @@ PS -> JVM : Parar-Servidor, luego arranque final (bootstrap=false)
 | Código desarrollado | Sí, `seguridad/mfa/*` + `web/MfaController` |
 | Encendido por defecto | Los beans se cargan siempre; cada método está apagado: `incidesec.seguridad.mfa.totp-disponible=false` y `correo-disponible=false`. Con un método apagado, sus operaciones responden 409 `MFA_NO_DISPONIBLE`. `incidesec.mfa.enabled` e `INCIDESEC_MFA_ENABLED` ya no existen |
 | Migración | `desafios_verificacion` nace en **V36** (2026-11-09), aplicada solo en `Incidesec_test`. V35 es obsoleta y nunca se aplicó. **Compatibilidad resuelta (2026-11-09):** `JdbcDesafioRepositorio` usa `finalidad` y `max_reenvios` (sin `enviado_at`); el último envío se deduce de `expira_at` menos la vigencia. Probado contra `Incidesec_test` en `MfaFuncionalIT` |
-| SMTP | Solo probado con GreenMail (SMTP local en memoria). Nunca se envió a un buzón real |
+| SMTP | GreenMail (pruebas) y, desde el 2026-11-10, Mailpit local en loopback con STARTTLS (`MailpitRealIT` 4/4 con Mailpit activo; `MfaSmtpCaidoIT` 1/1). SMTP real del estudiante (587 STARTTLS o 465 SSL, `-SmtpReal`) y buzón externo: NO verificados. Nunca se ha enviado un código a un buzón externo real. Guía: `docs/arquitectura/GUIA_SMTP_Y_OTP_CORREO.md` |
 | Pruebas | `MfaServiceTest` 22 (repositorio en memoria), `SmtpMfaMailerTest` 2, `MfaDisponibilidadIT` 4. SQL real de `JdbcDesafioRepositorio`: **no probado** |
 
 **Archivos**: `MfaService` (lógica), `DesafioRepositorio` (interfaz) + `JdbcDesafioRepositorio` (SQL), `Desafio` (record), `MfaMailer`/`SmtpMfaMailer`/`MfaEnvioException` (correo), `MfaController` (HTTP), `SeguridadProperties.Mfa`, `backend/sql/V36__autenticacion_politicas_mfa.sql` (tabla `desafios_verificacion` en su forma definitiva; la V35 provisional queda obsoleta).
@@ -580,6 +582,8 @@ PS -> JVM : Parar-Servidor, luego arranque final (bootstrap=false)
 3. `POST /api/auth/mfa/verificar` → `MfaService.verificar`: límite por IP (30) y por usuario (10), `registrarIntento` (UPDATE atómico), **valida el código** recalculando el HMAC y comparando en tiempo constante (`MessageDigest.isEqual`), `consumir` (uso único) y recién entonces `EmisorSesion.emitir` → cookie de sesión. Todos los fallos devuelven el mismo 401 `MFA_INVALIDO`.
 4. `POST /api/auth/mfa/reenviar`: respeta intervalo mínimo (30 s) y máximo de reenvíos (3); responde igual exista o no el desafío.
 La clave TOTP (`INCIDESEC_MFA_TOTP_KEY`) es distinta de `INCIDESEC_MFA_SECRET` (códigos de recuperación y OTP). Si una clave falta o es débil, el arranque falla con mensaje claro (POR VERIFICAR la prueba concreta de esa comprobación).
+
+**QR de inscripción TOTP (2026-11-10, commit `54c0e2a`):** `frontend/src/features/mfa/components/QrOtpauth.tsx` genera el QR en el navegador (`qrcode.react`, SVG) a partir de la URI `otpauth` con emisor y cuenta; no hay red externa ni almacenamiento, y al cancelar se descarta. La clave manual y la URI siguen como alternativa. Decisión D-MFA-LAB-15. Escaneo con teléfono real: NO EJECUTADO (`docs/pruebas/GUIA_PRUEBA_QR_TOTP_CON_TELEFONO.md`).
 
 ---
 
@@ -594,6 +598,7 @@ La clave TOTP (`INCIDESEC_MFA_TOTP_KEY`) es distinta de `INCIDESEC_MFA_SECRET` (
 - **Roles** (`/api/admin/roles`): `RolAdminService` crear (código en mayúsculas, `ADMIN` reservado), renombrar, fijar permisos (con techo de privilegios). **Catálogo de permisos** (`GET /api/admin/permisos`): solo lectura, no existe endpoint que lo modifique (405).
 - **Auditoría**: `AuditoriaService` escribe; acciones presentes en el código: `LOGIN_EXITOSO`, `LOGIN_FALLIDO`, `LOGIN_FALLIDO_LIMITADO`, `LOGOUT`, `USUARIO_CREADO`, `USUARIO_ACTIVADO`, `USUARIO_DESACTIVADO`, `ROLES_ASIGNADOS`, `ROL_CREADO`, `ROL_RENOMBRADO`, `ROL_PERMISOS_ACTUALIZADOS`, `BOOTSTRAP`, y las `MFA_*`. El campo `despues` solo admite motivos literales (`[A-Za-z0-9_,:. -]{1,300}`): no se puede inyectar JSON ni guardar datos libres del cliente. Los fallos de login masivos se acotan a 100 filas por organización y ventana más un resumen, porque la tabla no se puede purgar.
 - **Consulta de auditoría** (`GET /api/admin/auditoria`, `AUDITORIA_LEER`): paginada (máx. 100), filtros `accion`, `entidad`, `actorId`, `entidadId`, `desde`, `hasta` validados con listas blancas y SQL parametrizado; siempre `WHERE organizacion_id = :org`.
+- **Identidad legible del actor (2026-11-10, commit `7d48928`):** cada evento devuelve `actorTipo` (USUARIO, SISTEMA o INTEGRACION; INTEGRACION para las acciones `INGESTA_*`), `actorNombre`, `actorCorreo` y `actorEstado` (ACTIVO, INACTIVO, ELIMINADO o NO_DISPONIBLE, que nunca se inventa). Se resuelve con un único `LEFT JOIN usuarios` por (`organizacion_id`, `actor_id`) en `AuditoriaConsultaService`, sin consulta por evento. El `actor_id` original se conserva y los registros históricos no se modifican. Decisión D-AUD-01. La instantánea inmutable del actor es una propuesta NO aplicada (D-AUD-02). Prueba Postman «Consultar auditoria (paginada)»: no ejecutada.
 - **Último administrador**: `contarAdminsActivos(org, excluir)` + bloqueo de la organización: no se puede desactivar ni degradar al único admin activo (409 `ULTIMO_ADMIN`); `PoliticaPrivilegiosIT.dosAdminsQueSeDesactivanALaVezNuncaDejanLaOrganizacionSinAdmin` prueba la concurrencia.
 - **Consumo desde el frontend (hito de administración, 2026-11-08, sin commit)**: `frontend/src/features/admin` llama a `GET` y `POST /api/admin/usuarios`, `PATCH .../usuarios/{id}/estado`, `PUT .../usuarios/{id}/roles`, `GET` y `POST /api/admin/roles`, `PUT /api/admin/roles/{id}` (renombrar), `PUT .../roles/{id}/permisos`, `GET /api/admin/permisos` y `GET /api/admin/auditoria`. No se añadieron endpoints ni cambió la autorización. La interfaz solo oculta menús y acciones (espejo de UX); `@PreAuthorize` decide. Permisos reales usados por la interfaz: `ROLES_GESTIONAR` para crear rol y cambiar permisos (no existe `ROLES_CREAR`), `ROLES_LEER` para listar.
 - **Campo `despues` (hallazgo M9 del auditor del frontend)**: el escritor general de `eventos_auditoria` es `AuditoriaService.guardar`, que pasa el motivo por `json()` con la lista blanca `[A-Za-z0-9_,:. -]{1,300}` y lo guarda como `{"motivo":"..."}`. Desde 2026-11-09 hay un segundo escritor, `AuditoriaService.registrarCambio`, que guarda `{"ref":..., "agregados":[...], "retirados":[...]}` solo con códigos controlados (regex sin comillas ni barras) para roles y usuarios (`d3a5244`; D84). Esto está verificado en código. **POR VERIFICAR:** no se ha comprobado sobre las filas reales de `Incidesec_test`.

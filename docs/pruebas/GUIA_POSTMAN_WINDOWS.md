@@ -334,6 +334,12 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Sin secretos:** el `passwordActual` de la petición de 403 es un marcador (`placeholder-no-verificado`) que no se usa para autenticar nada.
 - **Estado:** preparada, **NO EJECUTADA**. Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_AGENTES.md` §12.
 
+### 4.13 Auditoría con identidad legible (carpeta `4. Auditoria`, petición «Consultar auditoria (paginada)»; 2026-11-10; NO ejecutada)
+- Precondición: `accessToken` de la carpeta `1` y permiso `AUDITORIA_LEER`. Petición: `GET {{baseUrl}}/api/admin/auditoria?pagina=0&tamano=10`.
+- Su script (commit `70e5137`) comprueba 200, página con `total` mayor que 0, que `actorTipo` vale USUARIO, SISTEMA o INTEGRACION, los campos del actor que el script indica y que la respuesta no contiene la palabra `password` ni el token de la colección. Es la única petición de la colección que prueba la identidad legible; no se ha ejecutado en Postman ni en Newman.
+- `primerAcceso` de `GET /api/auth/me` no tiene petición ni aserción propia (POR VERIFICAR si se añade).
+- Una colección importada antes de este cambio debe reemplazarse (Postman no se sincroniza sola).
+
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 
 1. Cree la carpeta `docs\pruebas\<fecha>\postman\`.
