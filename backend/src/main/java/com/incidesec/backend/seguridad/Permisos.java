@@ -40,6 +40,11 @@ public final class Permisos {
     public static final String FUENTES_LEER = "FUENTES_LEER";
     public static final String FUENTES_GESTIONAR = "FUENTES_GESTIONAR";
 
+    // Senales tecnicas: bandeja, revision y asociacion con incidentes (una senal NO es un incidente)
+    public static final String SENALES_LEER = "SENALES_LEER";
+    public static final String SENALES_REVISAR = "SENALES_REVISAR";
+    public static final String SENALES_ASOCIAR = "SENALES_ASOCIAR";
+
     public static final Map<String, String> CATALOGO = Map.ofEntries(
             Map.entry(USUARIOS_LEER, "Listar usuarios de la organizacion"),
             Map.entry(USUARIOS_CREAR, "Crear usuarios"),
@@ -62,7 +67,10 @@ public final class Permisos {
             Map.entry(SEGURIDAD_LEER, "Consultar la politica de autenticacion de la organizacion"),
             Map.entry(SEGURIDAD_CONFIGURAR, "Modificar la politica de autenticacion de la organizacion"),
             Map.entry(FUENTES_LEER, "Consultar las fuentes de integracion de la organizacion"),
-            Map.entry(FUENTES_GESTIONAR, "Registrar, modificar, activar y desactivar fuentes de integracion"));
+            Map.entry(FUENTES_GESTIONAR, "Registrar, modificar, activar y desactivar fuentes de integracion"),
+            Map.entry(SENALES_LEER, "Consultar la bandeja y el detalle tecnico de las senales de la organizacion"),
+            Map.entry(SENALES_REVISAR, "Marcar senales como revisadas, descartarlas, marcarlas como falso positivo o reabrirlas"),
+            Map.entry(SENALES_ASOCIAR, "Asociar senales a incidentes de la organizacion"));
 
     private Permisos() {
     }

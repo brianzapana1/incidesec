@@ -2,6 +2,8 @@
 
 Estado: **PREPARADO, NO EJECUTADO** sobre `Incidesec_test`. Fecha: 2026-11-09. El SQL (`backend/sql/propuestas/conceder_permisos_fuentes.sql`) se probó **solo en bases temporales `incidesec_fw_it_*`** (ya eliminadas) y sus verificaciones previas se comprobaron contra `Incidesec_test` en una transacción de **solo lectura** (pasaron; el primer intento de escritura falló como se esperaba, sin cambiar nada).
 
+**Pendiente (2026-11-10):** este SQL concede solo `FUENTES_LEER` y `FUENTES_GESTIONAR`. Los permisos `SENALES_LEER`, `SENALES_REVISAR` y `SENALES_ASOCIAR` (hito C5) no están incluidos. Sin esa concesión, la bandeja de señales responde 403 a los ADMIN de bases existentes. Ampliar el SQL es tarea pendiente; no se ha hecho ni ejecutado.
+
 ## 1. Qué haría el bootstrap existente (lectura de `BootstrapService`, `BootstrapRunner`, `RolRepository`, `iniciar-laboratorio.ps1`)
 
 Con `.\scripts\iniciar.cmd lab -Bootstrap` (o `iniciar-laboratorio.ps1 -Bootstrap`) el script pide 3 contraseñas, arranca el JAR dos veces con el bootstrap encendido (B y luego A) y por cada organización ejecuta una transacción:

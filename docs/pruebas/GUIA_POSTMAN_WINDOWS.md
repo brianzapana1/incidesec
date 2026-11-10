@@ -314,6 +314,15 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Datos:** la API no tiene `DELETE`. Las fuentes creadas quedan en la organización de laboratorio con sufijos de marca de tiempo.
 - Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md` §12.
 
+### 4.11 Bandeja de señales (carpeta `8i. Bandeja de senales (C5; ...)`, 24 peticiones; C5; no ejecutada)
+
+- **Precondición:** el ADMIN necesita `SENALES_LEER`, `SENALES_REVISAR` y `SENALES_ASOCIAR` (y `INCIDENTES_LEER` para asociar). Los ADMIN ya creados no los tienen hasta el bootstrap autorizado o un SQL aprobado (`conceder_permisos_fuentes.sql` aún no los incluye). Sin ello, las peticiones dan 403.
+- **Datos:** debe existir al menos una señal `CORREO` en `PENDIENTE` en la organización de laboratorio. **La API no tiene endpoint para crear señales**: la carpeta no las genera. El origen de los datos de laboratorio está por definir (POR VERIFICAR).
+- **Incidente:** `{{incidenteId}}` debe ser un incidente no final (NUEVO, EN_REVISION o EN_TRATAMIENTO). Si la carpeta `8b` lo dejó en CERRADO o FALSO_POSITIVO, la asociación responde 409 `INCIDENTE_FINAL`.
+- **Orden:** listar (guarda `senalId` de la primera fila `CORREO` `PENDIENTE`), detalle, revisar, descartar, reabrir, falso positivo, reabrir, asociar, repetir la asociación, revisar una señal asociada, asociar a un incidente inexistente, asociar sin permiso y listado desde el incidente.
+- **Esperado:** 401 sin token; 403 sin permiso; 200 y 201 en las transiciones válidas; 400 `FILTRO_INVALIDO` (estado `FOO`, `tamano=101`) y `VALIDACION_FALLIDA` (descartar sin motivo); 409 `ESTADO_INVALIDO`, `SENAL_YA_ASOCIADA`, `SENAL_ASOCIADA`; 404 `NO_ENCONTRADO` (detalle de otra organización e incidente inexistente).
+- **Estado:** preparada, **NO EJECUTADA**. Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_SENALES.md` §12.
+
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 
 1. Cree la carpeta `docs\pruebas\<fecha>\postman\`.

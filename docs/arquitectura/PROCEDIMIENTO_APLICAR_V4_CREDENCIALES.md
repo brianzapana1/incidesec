@@ -1,6 +1,8 @@
 # Procedimiento preparado: aplicar V4 (credenciales_fuente) a Incidesec_test y adoptar Flyway
 
-Estado: **PREPARADO, NO EJECUTADO** sobre `Incidesec_test` ni `incidesec_dev`. Fecha de preparación: 2026-11-09. Todo lo que dice "probado" se probó **solo en bases temporales `incidesec_fw_it_*`** (ya eliminadas). Nada de lo siguiente se ejecuta sin autorización explícita del usuario (lista en §10).
+Estado: **PREPARADO, NO EJECUTADO** sobre `Incidesec_test` ni `incidesec_dev`.
+
+**Orden con V5 (2026-11-10):** la propuesta V5 de `agentes_wazuh` (`backend/sql/propuestas/V5__agentes_wazuh.sql`, NO APLICADA) no depende de V4. El orden previsto de versiones es V4 y después V5. Si Flyway se adopta y V5 se aplica antes que V4, Flyway puede rechazar la V4 posterior por estar fuera de orden (POR VERIFICAR). Ver `docs/arquitectura/PROPUESTA_AGENTES_WAZUH_V5.md` §11. Fecha de preparación: 2026-11-09. Todo lo que dice "probado" se probó **solo en bases temporales `incidesec_fw_it_*`** (ya eliminadas). Nada de lo siguiente se ejecuta sin autorización explícita del usuario (lista en §10).
 
 ## 1. Hechos comprobados por SELECT de solo lectura en Incidesec_test (2026-11-09)
 

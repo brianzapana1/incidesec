@@ -43,7 +43,21 @@ public class AuditoriaService {
         guardar(organizacionId, actorId, accion, entidad, entidadId, motivo);
     }
 
-    private static final java.util.regex.Pattern CODIGO = java.util.regex.Pattern.compile("[A-Za-z0-9_:. -]{1,120}");
+    /**
+     * Evento con detalle estructurado en `despues` (JSONB), construido con un serializador JSON (sin concatenar texto): admite texto
+     * libre acotado (p. ej. el motivo de un descarte) sin riesgo de inyeccion. Participa en la transaccion del llamador.
+     */
+    public void registrarDetalle(UUID organizacionId, UUID actorId, String accion, String entidad, UUID entidadId, java.util.Map<String, String> campos) {
+        var obj = DETALLE.createObjectNode();
+        campos.forEach((k, v) -> {
+            if (v != null && v.length() > 1000) throw new IllegalArgumentException("Detalle de auditoria demasiado largo");
+            obj.put(k, v);
+        });
+        repo.saveAndFlush(new EventoAuditoria(organizacionId, actorId, accion, entidad, entidadId, DETALLE.writeValueAsString(obj), UUID.randomUUID())); // flush: el historial se lee por JDBC en la misma transaccion
+    }
+
+    private static final tools.jackson.databind.json.JsonMapper DETALLE = tools.jackson.databind.json.JsonMapper.builder().build();
+    private static final java.util.regex.Pattern CODIGO =java.util.regex.Pattern.compile("[A-Za-z0-9_:. -]{1,120}");
 
     /**
      * Cambio de roles o permisos CON detalle: {"ref":..., "agregados":[...], "retirados":[...]} en la columna despues (JSONB).

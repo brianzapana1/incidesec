@@ -535,3 +535,19 @@ h. Validar con un Wazuh de laboratorio, que todavía no está instalado (`PLAN_T
 - Fila «Alertas de Wazuh» de `docs/academico/MATRIZ_TRAZABILIDAD.md`: **I Parcial, P Unitario, V No.** El ID académico está por confirmar.
 - La severidad técnica no es el nivel de riesgo. Los umbrales de riesgo siguen sin aprobar (`ESTADO_ACTUAL.md` §4).
 - Para la entrega del 12 de noviembre de 2026, el flujo de ingesta PULL de Wazuh **no está implementado**. Solo el contrato, la normalización y la validación de destinos.
+
+## 20. Hito C5: bandeja de señales (2026-11-10)
+
+- **Qué es:** la revisión humana de las señales ya registradas por este módulo (CORREO, WAZUH, API): listado, detalle, revisar, descartar, falso positivo, reabrir y asociación a incidentes. Una señal **nunca** crea ni cambia un incidente.
+- **Dónde está:** paquete `backend/src/main/java/com/incidesec/backend/senales/` (`SenalController`, `SenalService`, `SenalRepositorio`, `SenalDtos`). Permisos `SENALES_LEER`, `SENALES_REVISAR`, `SENALES_ASOCIAR` en `Permisos.java`.
+- **Estado:** IMPLEMENTADO y PROBADO por HTTP simulado (`SenalesIT` 11, MockMvc, `Incidesec_test`; comunicado). **NO VALIDADO**: sin frontend, sin navegador, sin datos reales.
+- **Guía completa:** `docs/arquitectura/GUIA_COMPLETA_MODULO_SENALES.md`. Informe: `docs/pruebas/2026-11-10/INFORME_CIERRE_HITO_C5_SENALES.md`.
+- **Sin cambios de esquema.** Usa las tablas de V1 (`senales`, `incidente_senal`, extensiones de correo y Wazuh, `eventos_auditoria`).
+- **Límites abiertos:** M2 (el contenido de la señal es visible a quien tiene `SENALES_LEER`), M3 (no hay desasociación), M4 (sin índice `pg_trgm`). Decisiones pendientes del estudiante.
+
+## 21. Referencia: propuesta V5 `agentes_wazuh` (2026-11-10; NO APLICADA)
+
+- La tabla `agentes_wazuh` (registro de agentes Wazuh por organización y fuente) existe **solo como DDL propuesto** en `backend/sql/propuestas/V5__agentes_wazuh.sql` con su rollback. No está en `db/migration`, no se ha aplicado a ninguna base y no tiene capa de aplicación.
+- Probada solo en base temporal (`AgentesWazuhMigracionIT`, 7 pruebas; comunicado). Discrepancia D1 abierta: un agente `APROBADO` puede volver a `SOLICITADO` o `RECHAZADO` sin que lo impida ningún trigger.
+- Impacto, reversibilidad, orden respecto a V4 y autorizaciones pendientes: `docs/arquitectura/PROPUESTA_AGENTES_WAZUH_V5.md`.
+- Esta propuesta sustituye la afirmación de D-C4-05 («sin DDL») en cuanto al diseño; la decisión de crear la tabla sigue pendiente del estudiante.
