@@ -150,6 +150,7 @@ public class AuthService {
                 .orElse(new PoliticaAutenticacionService.EstadoPassword(false, null));
         boolean mfaPendiente = !estado.cambioRequerido() && usuario.map(mfa::inscripcionRequerida).orElse(false);
         return new PerfilResponse(p.usuarioId(), p.organizacionId(), nombreOrg, p.correo(), p.nombre(),
-                usuarios.rolesDe(p.organizacionId(), p.usuarioId()), permisos, estado.cambioRequerido(), estado.venceEn(), mfaPendiente);
+                usuarios.rolesDe(p.organizacionId(), p.usuarioId()), permisos, estado.cambioRequerido(), estado.venceEn(), mfaPendiente,
+                usuarios.contarInicios(p.organizacionId(), p.usuarioId()) <= 1); // primer acceso: la sesion actual es el unico LOGIN_EXITOSO
     }
 }

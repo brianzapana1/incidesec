@@ -62,7 +62,7 @@ public final class Dtos {
     /** Con la contrasena vencida o el cambio obligatorio: cambioPasswordRequerido=true y permisos=[]. passwordVenceEn es null si no rota. */
     public record PerfilResponse(UUID usuarioId, UUID organizacionId, String organizacion, String correo,
             String nombre, List<String> roles, List<String> permisos, boolean cambioPasswordRequerido,
-            java.time.Instant passwordVenceEn, boolean mfaInscripcionRequerida) {
+            java.time.Instant passwordVenceEn, boolean mfaInscripcionRequerida, boolean primerAcceso) {
     }
 
     public record CambioPasswordRequest(

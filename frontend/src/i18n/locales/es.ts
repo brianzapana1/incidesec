@@ -129,6 +129,7 @@ const es = {
   shell: {
     organization: 'Organización', logout: 'Cerrar sesión', loggingOut: 'Cerrando sesión…',
     account: 'Cuenta', roles: 'Roles', permissions: 'Permisos',
+    firstAccess: { title: 'Le damos la bienvenida a IncideSec', text: 'Desde aquí puede registrar y dar seguimiento a incidentes de seguridad de su organización. Los módulos visibles dependen de sus permisos.', mfaOffer: 'Para proteger su cuenta puede activar la verificación en dos pasos ahora o más tarde desde «Mi cuenta y seguridad».', setup: 'Configurar verificación en dos pasos', skip: 'Omitir por ahora' },
     welcome: 'Hola, {{name}}', welcomeText: 'Esta es su sesión actual. Los módulos disponibles dependen de sus permisos.',
     sessionCard: 'Su sesión', moduleStatus: 'Estado de los módulos',
     noPermissions: 'Su cuenta no tiene permisos asignados. Pida a un administrador que le asigne un rol.',

@@ -183,6 +183,17 @@ class AuthIT extends IntegracionBase {
     }
 
     @Test
+    void perfilIndicaPrimerAccesoSoloEnElPrimerLoginCompletado() throws Exception {
+        UsuarioPrueba u = crearUsuario(crearOrg());
+        String primero = token(u);
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer(primero)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.primerAcceso").value(true));
+        String segundo = token(u);
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer(segundo)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.primerAcceso").value(false));
+    }
+
+    @Test
     void sinTokenOTokenInvalidoDa401EnJson() throws Exception {
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.codigo").value("NO_AUTENTICADO"));

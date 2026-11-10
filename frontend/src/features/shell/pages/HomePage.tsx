@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/features/auth/state/authContext'
 import { Alert } from '@/shared/ui/Alert'
+import { BienvenidaPrimerAcceso } from '../components/BienvenidaPrimerAcceso'
 import { MODULOS_PENDIENTES, NAVEGACION } from '../navigation'
 
 /** Inicio: solo datos reales de la sesion (GET /api/auth/me). No hay indicadores hasta que exista el modulo de reportes. */
@@ -16,6 +17,8 @@ export default function HomePage() {
         <h1 className="text-2xl font-semibold tracking-tight">{t('shell.welcome', { name: perfil.nombre })}</h1>
         <p className="mt-1 text-fg-muted">{t('shell.welcomeText')}</p>
       </div>
+
+      <BienvenidaPrimerAcceso />
 
       {perfil.permisos.length === 0 && <Alert tipo="info">{t('shell.noPermissions')}</Alert>}
 

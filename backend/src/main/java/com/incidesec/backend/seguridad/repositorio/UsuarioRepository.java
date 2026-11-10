@@ -79,4 +79,8 @@ public interface UsuarioRepository extends JpaRepository<Usuario, UUID> {
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
     void asignarRol(@Param("org") UUID organizacionId, @Param("usuario") UUID usuarioId, @Param("rol") UUID rolId);
+
+    /** Inicios de sesion completados (LOGIN_EXITOSO, ya con MFA) del usuario: la auditoria es inmutable, no se purga como las sesiones. */
+    @Query(value = "SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = :org AND actor_id = :usuario AND accion = 'LOGIN_EXITOSO'", nativeQuery = true)
+    long contarInicios(@Param("org") UUID organizacionId, @Param("usuario") UUID usuarioId);
 }

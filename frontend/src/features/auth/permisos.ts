@@ -61,5 +61,5 @@ export function validarPerfil(p: unknown): Perfil {
     nombre: String(o.nombre ?? ''), roles: o.roles, permisos: o.permisos,
     // Respuestas antiguas no traen estos campos: se tratan como "sin cambio exigido" (no concede nada).
     cambioPasswordRequerido: o.cambioPasswordRequerido === true, passwordVenceEn: typeof o.passwordVenceEn === 'string' ? o.passwordVenceEn : null,
-    mfaInscripcionRequerida: o.mfaInscripcionRequerida === true }
+    mfaInscripcionRequerida: o.mfaInscripcionRequerida === true, primerAcceso: o.primerAcceso === true }
 }

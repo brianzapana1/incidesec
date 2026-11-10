@@ -36,4 +36,6 @@ export interface Perfil {
   passwordVenceEn: string | null
   /** true = sesion restringida (permisos []): solo permite inscribir un segundo factor, /password y /logout. */
   mfaInscripcionRequerida: boolean
+  /** true = es el primer inicio de sesion completado del usuario (muestra la bienvenida omitible). */
+  primerAcceso: boolean
 }

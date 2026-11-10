@@ -132,6 +132,7 @@ const en: Recursos = {
   shell: {
     organization: 'Organization', logout: 'Sign out', loggingOut: 'Signing out…',
     account: 'Account', roles: 'Roles', permissions: 'Permissions',
+    firstAccess: { title: 'Welcome to IncideSec', text: 'From here you can record and follow up your organization security incidents. The visible modules depend on your permissions.', mfaOffer: 'To protect your account you can turn on two-step verification now or later from "My account and security".', setup: 'Set up two-step verification', skip: 'Skip for now' },
     welcome: 'Hello, {{name}}', welcomeText: 'This is your current session. The modules available depend on your permissions.',
     sessionCard: 'Your session', moduleStatus: 'Module status',
     noPermissions: 'Your account has no permissions. Ask an administrator to assign you a role.',
