@@ -67,6 +67,25 @@ describe('asistente de inscripcion TOTP (Mi cuenta)', () => {
     expect(api.cuenta('GET /api/auth/mfa/factores')).toBeGreaterThanOrEqual(2) // se relee el estado real
   })
 
+  it('muestra un QR local (SVG) con emisor y cuenta, sin peticiones externas ni storage, y lo descarta al cancelar', async () => {
+    const { api, usuario } = await cuenta(FACTORES_VACIOS, rutasTotp)
+    await usuario.click((await screen.findAllByRole('button', { name: 'Activar' }))[0])
+    await usuario.type(asistente().getByLabelText('Contraseña actual'), 'Secreta-123')
+    await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
+    const qr = await screen.findByRole('img', { name: /Código QR/ })
+    expect(qr.querySelector('svg')).not.toBeNull()
+    const leyenda = within(qr.closest('figure')!)
+    expect(leyenda.getByText('IncideSec')).toBeInTheDocument()
+    expect(leyenda.getByText('ana')).toBeInTheDocument()
+    expect(screen.getByText(/Compatible con Google Authenticator/)).toBeInTheDocument()
+    expect(document.querySelector('img[src], iframe')).toBeNull() // el QR no es una imagen remota
+    expect(api.llamadas.every((l) => l.clave.split(' ')[1].startsWith('/api/'))).toBe(true)
+    expect(localStorage.length + sessionStorage.length).toBe(0)
+    await usuario.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('img', { name: /Código QR/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('JBSWY3DPEHPK3PXP')).not.toBeInTheDocument()
+  })
+
   it('un codigo incorrecto (400 MFA_CODIGO_INCORRECTO) muestra el error, conserva el paso y no cierra la sesion', async () => {
     const { usuario } = await cuenta(FACTORES_VACIOS, { ...rutasTotp, 'POST /api/auth/mfa/totp/confirmar': () => respuesta(400, { codigo: 'MFA_CODIGO_INCORRECTO', mensaje: 'x' }) })
     await usuario.click((await screen.findAllByRole('button', { name: 'Activar' }))[0])

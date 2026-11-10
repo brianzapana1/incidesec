@@ -9,13 +9,14 @@ import { Field } from '@/shared/ui/Field'
 import { mfaApi } from '../api/mfaApi'
 import type { InscripcionTotp } from '../types'
 import { CodigosRecuperacion } from './CodigosRecuperacion'
+import { QrOtpauth } from './QrOtpauth'
 
 type Paso = 'password' | 'clave' | 'codigo' | 'codigos' | 'listo'
 
 /**
  * Asistente de inscripcion TOTP (contrasena -> clave y URI + codigo -> codigos de recuperacion) o CORREO (contrasena -> codigo).
  * Secreto, URI, contrasena y codigos viven solo en el estado de este componente (sin storage ni cache de consultas) y se descartan al desmontarse.
- * Sin dependencia de QR: la clave manual y la URI otpauth bastan para cualquier aplicacion autenticadora.
+ * El QR se genera localmente (qrcode.react, SVG) desde la URI otpauth; la clave manual y la URI quedan como alternativa.
  */
 export function AsistenteInscripcion({ metodo, alTerminar, alCancelar }: { metodo: 'TOTP' | 'CORREO'; alTerminar: () => void; alCancelar: () => void }) {
   const { t } = useTranslation()
@@ -134,6 +135,7 @@ export function AsistenteInscripcion({ metodo, alTerminar, alCancelar }: { metod
         <form onSubmit={enviarCodigo} noValidate className="space-y-4">
           <h3 className="font-semibold">{t('mfa.step.key')}</h3>
           <Alert tipo="info">{t('mfa.totp.once')}</Alert>
+          <QrOtpauth uri={secreto.otpauthUri} />
           <p className="text-sm text-fg-muted">{t('mfa.totp.keyText')}</p>
           {fila(t('mfa.totp.manualKey'), secreto.secreto, t('mfa.totp.copyKey'))}
           {fila(t('mfa.totp.uri'), secreto.otpauthUri, t('mfa.totp.copyUri'), true)}
