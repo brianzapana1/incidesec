@@ -1,6 +1,6 @@
 # Estado del componente de IA
 
-Fecha de corte: 2026-11-10. Python 3.12.10 (64 bits) instalado y venv en `%LOCALAPPDATA%\IncideSec\venv-ia`. **PROBADO** significa "pruebas de LOGICA ejecutadas sobre datos sinteticos/inventados, `45 passed`" (`ENTORNO_Y_RESULTADOS_PRUEBAS.md`). No es evaluacion cientifica; no existe modelo entrenado ni metricas; nada esta VALIDADO.
+Fecha de corte: 2026-11-10 (commits `e74a7b8` y `e4258fc`; sin push). Python 3.12.10 (64 bits) instalado y venv en `%LOCALAPPDATA%\IncideSec\venv-ia`. **PROBADO** significa "pruebas de LOGICA ejecutadas sobre datos sinteticos/inventados, `45 passed`" (`ENTORNO_Y_RESULTADOS_PRUEBAS.md`). No es evaluacion cientifica; no existe modelo entrenado ni metricas; nada esta VALIDADO.
 
 | Capacidad | DISENADO | IMPLEMENTADO | PROBADO (logica) | VALIDADO |
 |---|---|---|---|---|
@@ -23,8 +23,11 @@ Fecha de corte: 2026-11-10. Python 3.12.10 (64 bits) instalado y venv en `%LOCAL
 ## Piloto VCDB (hechos)
 Fuente `vz-risk/VCDB` commit `f6f98c00f66ab35f5b49977a5852ce94a5bb31d1`, descargado 2026-11-10 (licencia CC BY-SA 4.0 verificada), 10 596 JSON `validated`, 3 548 pasan los filtros, piloto de **200** (semilla 42). Etiquetas IncideSec **vacias**. Particion provisional por grupos: 139/33/28 sin fuga detectada. Datos crudos y piloto **no versionados** (fuera del repo / `ia/.gitignore`). Detalle y SHA-256: `MANIFIESTO_PROCEDENCIA_VCDB_PILOTO.md`; correspondencias candidatas: `COMPARACION_VERIS_INCIDESEC.md`; evaluacion: `DISENO_EVALUACION_IA.md`.
 
+## Comando de pruebas (2026-11-10)
+Desde `ia/`, en PowerShell: `& "$env:LOCALAPPDATA\IncideSec\venv-ia\Scripts\python.exe" -m pytest -q` → `45 passed, 1 warning` (starlette, ajeno). SHA-256 de `vcdb_piloto.jsonl` (no versionado): `f038afa23e294d857415af1cbed23f27c865ab4f76c4891e0331c61efe35cce9` (`MANIFIESTO_PROCEDENCIA_VCDB_PILOTO.md`). Entorno y versiones: `ENTORNO_Y_RESULTADOS_PRUEBAS.md`.
+
 ## Que NO se hizo
-No se entreno ningun modelo (ni con el piloto ni definitivo), no se calcularon metricas academicas, no se tradujo ningun texto, no se convirtieron etiquetas VERIS a IncideSec, no se toco backend/frontend, `docs/estado/*`, BD ni git (sin commit).
+No se entreno ningun modelo (ni con el piloto ni definitivo), no se calcularon metricas academicas, no se tradujo ningun texto, no se convirtieron etiquetas VERIS a IncideSec, no se toco backend/frontend, `docs/estado/*`, BD ni git (solo los commits `e74a7b8` y `e4258fc`).
 
 ## Que debe hacer el estudiante
 1. Etiquetar el piloto con **dos evaluadores independientes** (`GUIA_ETIQUETADO.md`), ejecutar `python -m incidesec_ia.acuerdo` y resolver desacuerdos (`PROTOCOLO_DESACUERDOS.md`).

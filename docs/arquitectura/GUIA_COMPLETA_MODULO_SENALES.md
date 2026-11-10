@@ -51,7 +51,7 @@ Dependencias reales (constructores y llamadas):
 - `SenalController` → `SenalService`.
 - `SenalService` → `SenalRepositorio`, `AuditoriaService` (paquete `seguridad.servicio`), `EstadoIncidente` (paquete `incidentes.servicio`, solo para `esFinal` y `de`), `ApiException` y `PaginaResponse` (paquete `seguridad.web`).
 - `SenalRepositorio` → `JdbcTemplate`.
-- `Permisos` (paquete `seguridad`): constantes `SENALES_LEER`, `SENALES_REVISAR`, `SENALES_ASOCIAR`.
+- `Permisos` (paquete `seguridad`): constantes `SENALES_LEER`, `SENALES_LEER_CONTENIDO`, `SENALES_REVISAR`, `SENALES_ASOCIAR`. Desde 2026-11-10, asociar y desasociar exigen además `INCIDENTES_LEER` e `INCIDENTES_SEGUIMIENTO` (D-C5-14).
 
 ```plantuml
 @startuml
@@ -199,7 +199,7 @@ Decisiones que la rigen: D-C5-11 y D-C5-12 (estado resultante `PENDIENTE`) en `d
 - **Inyección.** Todos los valores van como parámetros (`?`). El texto de búsqueda se escapa para LIKE (`escaparLike`). `SenalesIT` busca `' OR '1'='1` y obtiene 0 resultados.
 - **Auditoría.** Cada transición y cada asociación escribe en `eventos_auditoria` con actor, fecha y motivo.
 - **Datos sensibles (M2, cerrado 2026-11-10).** El contenido (remitente, destinatario, asunto, `messageId`, `payloadOriginal`, detalle técnico y nombres de adjuntos) requiere el permiso separado `SENALES_LEER_CONTENIDO` (D-C5-10). Sin él, el detalle entrega solo los hechos técnicos de §8.2. `SenalesIT` lo comprueba en la lectura general sin contenido. Pendiente operativo: concederlo al ADMIN de laboratorio con el SQL de §10 (no ejecutado).
-- **Desasociación con motivo (M3, cerrado 2026-11-10).** `SENALES_ASOCIAR` + `INCIDENTES_LEER` (§8.6, D-C5-11).
+- **Desasociación con motivo (M3, cerrado 2026-11-10).** `SENALES_ASOCIAR` + `INCIDENTES_LEER` (§8.6, D-C5-11) y, desde el mismo día, también `INCIDENTES_SEGUIMIENTO` (D-C5-14).
 - **Mutaciones sin contenido.** Las respuestas de revisar, descartar, falso-positivo, reabrir y asociar devuelven solo cabecera (`SenalResumen`). Así un usuario con permiso de revisión, sin `SENALES_LEER`, no recibe el contenido (`lasMutacionesNoDevuelvenContenido...`).
 - **Secretos.** Ninguno en el código, en las pruebas ni en la colección Postman.
 
@@ -238,7 +238,7 @@ mvn -B -ntp verify -Pintegracion
 Carpeta **`8i. Bandeja de senales (C5; ...)`** en `backend/postman/IncideSec.postman_collection.json`, colocada después de `8h` y antes de `9. Logout y sesion revocable`. **29 peticiones** (24 de C5 y 5 de los ajustes de 2026-11-10: detalle sin `SENALES_LEER_CONTENIDO`, y cuatro de desasociar: 400, 200, 404 y 403). **Estado: preparada, NO ejecutada.** Variables de colección: `senalId` (la rellena el listado) e `incidenteId` (carpeta `8b`); nueva `accessTokenSinContenido` (vacía; token a mano de un usuario con `SENALES_LEER` y sin `SENALES_LEER_CONTENIDO`). Las claves de la respuesta del detalle se comprueban en camelCase (`accionSmtp`, `wazuhAlertId`) y se verifica que no aparezcan las formas snake_case.
 
 Precondiciones:
-- El ADMIN necesita `SENALES_LEER`, `SENALES_REVISAR` y `SENALES_ASOCIAR` (y `INCIDENTES_LEER` para la asociación). Sin ellos las peticiones dan 403.
+- El ADMIN necesita `SENALES_LEER`, `SENALES_REVISAR` y `SENALES_ASOCIAR` (y `INCIDENTES_LEER` e `INCIDENTES_SEGUIMIENTO` para asociar y desasociar). Sin ellos las peticiones dan 403.
 - Debe existir al menos una señal `CORREO` en `PENDIENTE` en la organización de laboratorio. **No hay endpoint para crearla**: la colección no puede generarla. Se necesita un dato previo (núcleo de ingesta por servicio o SQL de laboratorio aprobado). POR VERIFICAR cómo se preparará.
 - `{{incidenteId}}` debe ser un incidente no final (NUEVO, EN_REVISION o EN_TRATAMIENTO). Si la carpeta `8b` lo dejó en CERRADO o FALSO_POSITIVO, la asociación dará 409 `INCIDENTE_FINAL`.
 - `accessTokenB` (organización B) y `accessTokenSinPermisos` (sin permisos), de las carpetas 5 y 6.
@@ -268,7 +268,7 @@ Hallazgos de la auditoría estática de `auditor-incidesec` sobre C5 (2026-11-10
 - **Pendientes de revisión:** transacciones de lectura sin `REPEATABLE READ`; orden del historial por `creado_at` (no por secuencia); pruebas que faltan (incidente en `FALSO_POSITIVO`, señal con `deleted_at`, concurrencia entre asociar y cambiar el estado del incidente, pruebas unitarias de `escaparLike`).
 - **Operativo.** Los permisos `SENALES_*` no llegan a los ADMIN de bases existentes sin bootstrap o un SQL de concesión. Ampliar `conceder_permisos_fuentes.sql` es tarea pendiente.
 - **Sin navegador, sin Postman ejecutada, sin datos reales.** El estado es IMPLEMENTADO y PROBADO, **NO VALIDADO**. El frontend (C6) se prueba con API simulada.
-- **Hallazgos de la auditoría de los ajustes, ABIERTOS (2026-11-10):** (a) la autorización para vincular y desvincular usa `SENALES_ASOCIAR` + `INCIDENTES_LEER`; el auditor sugiere exigir `INCIDENTES_EDITAR` o `SEGUIMIENTO`. Decisión del estudiante, no aplicada. (b) El hash del destinatario ya no se expone sin contenido: cambio de comportamiento registrado como abierto, sin decisión. (c) La interfaz no tiene pruebas de desasociar ni de edición de fuente (C6, ver `GUIA_FRONTEND_SENALES_FUENTES.md` §13).
+- **Hallazgos de la auditoría de los ajustes, ABIERTOS (2026-11-10):** (a) CERRADO 2026-11-10: vincular y desvincular exige también `INCIDENTES_SEGUIMIENTO` (decisión del estudiante, D-C5-14; la UI ya lo exige en `SenalDetailPage.tsx`). (b) El hash del destinatario ya no se expone sin contenido: cambio de comportamiento registrado como abierto, sin decisión. (c) La interfaz no tiene pruebas de desasociar ni de edición de fuente (C6, ver `GUIA_FRONTEND_SENALES_FUENTES.md` §13).
 - **Pendientes de los ajustes (2026-11-10):** `SENALES_LEER_CONTENIDO` aún no concedido a ninguna base; la desasociación no requiere segunda aprobación (decisión de diseño, D-C5-11; queda registrada con motivo y auditoría); el selector del frontend solo muestra 100 incidentes.
 - **Discrepancia de terminología.** «IT por HTTP» significa MockMvc (pila Spring MVC completa, sin socket TCP). No es un servidor HTTP escuchando.
 - **Relación con C4.** Las señales Wazuh se leen con su extensión (`senales_wazuh`), pero el origen de las señales Wazuh sigue sin cliente ni conexión. Sin consecuencias para C5.

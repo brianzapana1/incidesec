@@ -298,6 +298,8 @@ Después, reinicie sin `-Totp` (`.\scripts\iniciar.cmd lab`) y compruebe que el 
 | Error 403 al abrir `/seguridad` | Falta `SEGURIDAD_LEER` | Ver P4 |
 | El código TOTP «no vale» | Reloj del equipo desincronizado o código ya usado | Esperar al siguiente código; sincronizar la hora de Windows |
 | El servidor responde `DEMASIADOS_INTENTOS` (429) | Límite de intentos por usuario, IP o desafío | Esperar el tiempo indicado; no es un fallo del TOTP |
+| `MFA_FACTOR_ILEGIBLE` (409) al confirmar la inscripción | El secreto pendiente no se puede descifrar con la clave actual (p. ej. `mfa-totp.key` cambiada) | Repetir la inscripción con un factor nuevo. No hay detalle en la respuesta; el log solo registra el id del factor. Decisión D-MFA-LAB-12 |
+| En el log al arrancar: `MFA TOTP: ... factor(es) ... OTRA clave AES` (WARN) | Hay factores vigentes cifrados con una clave distinta de la actual (`DiagnosticoClaveTotp`, D-MFA-LAB-13) | Es solo un aviso: no bloquea, no regenera ni descifra nada. Comprobar que `mfa-lab.ps1 Estado` corresponde a la clave esperada; no regenerar claves |
 
 ---
 

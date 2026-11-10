@@ -52,7 +52,7 @@ Rutas y navegación:
 | Ruta | Guarda de ruta | Acciones visibles según permiso |
 |---|---|---|
 | `/senales` | `SENALES_LEER` | Solo lectura |
-| `/senales/:id` | `SENALES_LEER` | Revisar, descartar, falso positivo, reabrir: `SENALES_REVISAR`. Asociar y desasociar: `SENALES_ASOCIAR` **y** `INCIDENTES_LEER`. Código, título y estado del incidente: `INCIDENTES_LEER` |
+| `/senales/:id` | `SENALES_LEER` | Revisar, descartar, falso positivo, reabrir: `SENALES_REVISAR`. Asociar y desasociar: `SENALES_ASOCIAR`, `INCIDENTES_LEER` **e** `INCIDENTES_SEGUIMIENTO` (`SenalDetailPage.tsx`, D-C5-14). Código, título y estado del incidente: `INCIDENTES_LEER` |
 | `/integraciones/fuentes` | `FUENTES_LEER` | Alta, modificación, activar y desactivar: `FUENTES_GESTIONAR` |
 
 Notas:
@@ -103,8 +103,8 @@ Solo estos endpoints existen en el backend (`SenalController` y `FuenteControlle
 | `POST /api/senales/{id}/descartar` | `senalesApi.descartar` (motivo) | `SENALES_REVISAR` |
 | `POST /api/senales/{id}/falso-positivo` | `senalesApi.falsoPositivo` (motivo) | `SENALES_REVISAR` |
 | `POST /api/senales/{id}/reabrir` | `senalesApi.reabrir` (motivo) | `SENALES_REVISAR` |
-| `POST /api/senales/{id}/asociaciones` | `senalesApi.asociar` (`incidenteId`, motivo) | `SENALES_ASOCIAR` + `INCIDENTES_LEER` |
-| `POST /api/senales/{id}/asociaciones/{incidenteId}/desasociar` | `senalesApi.desasociar` (motivo) | `SENALES_ASOCIAR` + `INCIDENTES_LEER` |
+| `POST /api/senales/{id}/asociaciones` | `senalesApi.asociar` (`incidenteId`, motivo) | `SENALES_ASOCIAR` + `INCIDENTES_LEER` + `INCIDENTES_SEGUIMIENTO` |
+| `POST /api/senales/{id}/asociaciones/{incidenteId}/desasociar` | `senalesApi.desasociar` (motivo) | `SENALES_ASOCIAR` + `INCIDENTES_LEER` + `INCIDENTES_SEGUIMIENTO` |
 | `GET /api/integraciones/fuentes` | `fuentesApi.listar` | `FUENTES_LEER` |
 | `POST /api/integraciones/fuentes` | `fuentesApi.crear` | `FUENTES_GESTIONAR` |
 | `PUT /api/integraciones/fuentes/{id}` | `fuentesApi.actualizar` | `FUENTES_GESTIONAR` |

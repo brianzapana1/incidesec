@@ -2,7 +2,7 @@
 
 Todo se ejecuta contra **`Incidesec_test`**. Nunca contra `incidesec_dev`: el script lo comprueba y el bootstrap aborta si la base efectiva no es exactamente `Incidesec_test`.
 
-Requisitos: JDK 21, Maven, PostgreSQL con `Incidesec_test` ya creada (34 tablas), Postman, PowerShell. Directorio de trabajo: `InsideSec\backend`.
+Requisitos: JDK 21, Maven, PostgreSQL con `Incidesec_test` ya creada (39 tablas, V1 consolidado; `incidesec_dev` sigue en 34), Postman, PowerShell. Directorio de trabajo: `InsideSec\backend`.
 
 **Estado y verificación (2026-11-08).** Esta guía se contrastó con el código y la colección del repositorio, sin ejecutar nada: los endpoints coinciden con `AuthController`/`AdminController`/`MfaController`; el puerto es 8080 (valor por defecto de Spring Boot, `server.port` no se fija; el script usa `-Puerto 8080`); la colección tiene 99 peticiones en 12 carpetas (incluye `8b` y `8c` de incidentes, con la precondición de la sección 4.4, y `8d` de riesgos, con sus precondiciones en la misma sección); el bootstrap lo hace `iniciar-laboratorio.ps1 -Bootstrap`. La colección **sigue sin haberse ejecutado en Postman** (ver `docs/estado/ESTADO_ACTUAL.md` §8): hasta que lo haga y guarde evidencias, su estado es "implementada, no validada". Explicación de cada paso interno: `docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md` (secciones H, I y M).
 
@@ -318,12 +318,21 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 ### 4.11 Bandeja de señales (carpeta `8i. Bandeja de senales (C5; ...)`, 29 peticiones; C5 y ajustes de 2026-11-10; no ejecutada)
 
 - **Ajustes de 2026-11-10:** se añaden 5 peticiones: «Detalle sin SENALES_LEER_CONTENIDO» (usa `{{accessTokenSinContenido}}`, token manual de un usuario con `SENALES_LEER` y sin `SENALES_LEER_CONTENIDO`; `payloadOriginal` nulo y sin remitente, destinatario ni asunto) y cuatro de **desasociar** (`POST /api/senales/{{senalId}}/asociaciones/{{incidenteId}}/desasociar`): 400 sin motivo, 200 con motivo, 404 si se repite, 403 sin `SENALES_ASOCIAR`. El detalle comprueba claves camelCase (`accionSmtp`, `wazuhAlertId`). **La colección importada antes de estos cambios debe reemplazarse.**
-- **Precondición:** el ADMIN necesita `SENALES_LEER`, `SENALES_REVISAR` y `SENALES_ASOCIAR` (y `INCIDENTES_LEER` para asociar). Para el contenido sensible, `SENALES_LEER_CONTENIDO`. Los ADMIN ya creados no los tienen hasta el bootstrap autorizado o un SQL aprobado (`conceder_permisos_fuentes.sql` los incluye desde 2026-11-10, sin ejecutar). Sin ello, las peticiones dan 403.
+- **Precondición:** el ADMIN necesita `SENALES_LEER`, `SENALES_REVISAR` y `SENALES_ASOCIAR` (y `INCIDENTES_LEER` e `INCIDENTES_SEGUIMIENTO` para asociar y desasociar; D-C5-14). Para el contenido sensible, `SENALES_LEER_CONTENIDO`. Los ADMIN ya creados no los tienen hasta el bootstrap autorizado o un SQL aprobado (`conceder_permisos_fuentes.sql` los incluye desde 2026-11-10, sin ejecutar). Sin ello, las peticiones dan 403.
 - **Datos:** debe existir al menos una señal `CORREO` en `PENDIENTE` en la organización de laboratorio. **La API no tiene endpoint para crear señales**: la carpeta no las genera. El origen de los datos de laboratorio está por definir (POR VERIFICAR).
 - **Incidente:** `{{incidenteId}}` debe ser un incidente no final (NUEVO, EN_REVISION o EN_TRATAMIENTO). Si la carpeta `8b` lo dejó en CERRADO o FALSO_POSITIVO, la asociación responde 409 `INCIDENTE_FINAL`.
 - **Orden:** listar (guarda `senalId` de la primera fila `CORREO` `PENDIENTE`), detalle, detalle sin contenido, revisar, descartar, reabrir, falso positivo, reabrir, asociar, repetir la asociación, revisar una señal asociada, asociar a un incidente inexistente, asociar sin permiso, listado desde el incidente, desasociar (400, 200, 404 y 403). La desasociación va después del listado desde el incidente, que exige la asociación.
 - **Esperado:** 401 sin token; 403 sin permiso; 200 y 201 en las transiciones válidas; 400 `FILTRO_INVALIDO` (estado `FOO`, `tamano=101`) y `VALIDACION_FALLIDA` (descartar sin motivo); 409 `ESTADO_INVALIDO`, `SENAL_YA_ASOCIADA`, `SENAL_ASOCIADA`; 404 `NO_ENCONTRADO` (detalle de otra organización e incidente inexistente).
 - **Estado:** preparada, **NO EJECUTADA**. Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_SENALES.md` §12.
+
+### 4.12 Agentes Wazuh (carpeta `Agentes Wazuh (V5 NO aplicada: ...)`, 10 peticiones; 2026-11-10; NO ejecutada)
+
+- **Estado de V5:** la tabla `agentes_wazuh` **no existe** en `Incidesec_test` (propuesta `backend/sql/propuestas/V5__agentes_wazuh.sql`, sin aplicar). Mientras tanto toda operación responde **503 `AGENTES_NO_DISPONIBLE`**; nunca un éxito simulado. Esa es la respuesta esperada hoy.
+- **Esperado hoy:** 401 sin token; 503 en el listado, la solicitud, la consulta, el activo, aprobar, rechazar y revocar; 403 `ACCESO_DENEGADO` al solicitar sin `AGENTES_SOLICITAR` y al aprobar sin `AGENTES_APROBAR` (la comprobación de permiso precede a la lógica del servicio).
+- **Con V5 aplicada (no ocurre hoy):** la solicitud responde 201 y guarda `agenteId`. Las rutas de la carpeta usan un UUID de ceros: sustituirlo por `{{agenteId}}`. Aprobar y revocar exigen el `passwordActual` real del ADMIN; un id inexistente responde 404 `NO_ENCONTRADO`. Los códigos esperados aparecen en el nombre de cada petición.
+- **Precondiciones:** `AGENTES_LEER`, `AGENTES_SOLICITAR` y `AGENTES_APROBAR` en el ADMIN (hoy ninguna base los concede: `conceder_permisos_fuentes.sql` aún no los incluye); `{{fuenteId}}` de la carpeta `8h` (fuente de tipo `WAZUH`); `passwordActual` escrito a mano (no se guarda en la colección); `accessTokenSinPermisos`.
+- **Sin secretos:** el `passwordActual` de la petición de 403 es un marcador (`placeholder-no-verificado`) que no se usa para autenticar nada.
+- **Estado:** preparada, **NO EJECUTADA**. Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_AGENTES.md` §12.
 
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 

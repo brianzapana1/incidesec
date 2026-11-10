@@ -60,6 +60,8 @@ Fuente: `backend/src/main/java/com/incidesec/backend/seguridad/Permisos.java`.
 | Evidencias | `EVIDENCIAS_LEER`, `EVIDENCIAS_GESTIONAR` | `EvidenciaController` |
 | Seguridad | `SEGURIDAD_LEER`, `SEGURIDAD_CONFIGURAR` | `SeguridadController` (`GET` y `PUT /api/seguridad/politica`) |
 | Integraciones (C1) | `FUENTES_LEER`, `FUENTES_GESTIONAR` | `FuenteController` (`/api/integraciones/fuentes`; `FUENTES_GESTIONAR` para alta, edición, activación y desactivación) |
+| Señales (C5) | `SENALES_LEER`, `SENALES_LEER_CONTENIDO`, `SENALES_REVISAR`, `SENALES_ASOCIAR` | `SenalController` (`/api/senales/**`); asociar y desasociar exigen además `INCIDENTES_LEER` e `INCIDENTES_SEGUIMIENTO` (D-C5-14); sin `SENALES_LEER_CONTENIDO` se ocultan remitente, asunto y contenido |
+| Agentes Wazuh (V5 pendiente) | `AGENTES_LEER`, `AGENTES_SOLICITAR`, `AGENTES_APROBAR` | `AgenteController` (`/api/integraciones/agentes-wazuh`); aprobar y revocar exigen reautenticación (D-V5-07); sin la tabla V5 responden 503 (D-V5-08) |
 
 Nota: D57 citaba 16 permisos; D75 los fija en 18 (`docs/estado/DECISIONES_TECNICAS.md`). Después se añadieron `SEGURIDAD_LEER` y `SEGURIDAD_CONFIGURAR` (20) y, en C1, `FUENTES_LEER` y `FUENTES_GESTIONAR` (22, `Permisos.CATALOGO`). Las cifras de 18 de otros apartados de esta guía corresponden al hito RBAC.
 

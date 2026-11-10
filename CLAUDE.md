@@ -41,7 +41,7 @@ seguridad para MYPES y PYMES bolivianas.
 
 ## Arquitectura (resumen)
 Monolito modular en capas, API REST stateless. Paquete raíz
-`backend/src/main/java/com/incidesec/backend/<modulo>/`; el módulo existente es `seguridad`:
+`backend/src/main/java/com/incidesec/backend/<modulo>/`; los módulos son `seguridad`, `incidentes`, `riesgos`, `evidencias`, `organizaciones`, `integraciones`, `senales` y `agentes`:
 - `web` y `web/dto`: controladores REST, DTO (records), manejo de errores. Valida entrada y autoriza (`@PreAuthorize`).
 - `servicio`: lógica transaccional. Nada de lógica en controladores.
 - `repositorio` y `entidad`: JPA/JDBC; las entidades nunca salen por la API.
@@ -51,23 +51,25 @@ Monolito modular en capas, API REST stateless. Paquete raíz
 Un módulo nuevo repite esta estructura dentro de su propio paquete.
 
 ## Base de datos
-- Existe un esquema integrado de 34 tablas.
+- Esquema integrado de 39 tablas (V1 consolidado: `backend/src/main/resources/db/migration/V1__esquema_integrado_39_tablas.sql`). `Incidesec_test` tiene 39 tablas / 453 columnas / 92 FK / 118 índices / 21 triggers (verificado el 2026-11-10); `incidesec_dev` sigue en 34 (ver D-DB-02).
 - No recrear ni eliminar el esquema.
 - No inventar columnas ni relaciones.
-- Revisar el SQL definitivo (`docs/IncideSec_Esquema_Completo_34_Tablas.sql`) antes de implementar entidades JPA.
+- Revisar el SQL definitivo (`docs/IncideSec_Esquema_Completo_34_Tablas.sql`, versión original de 34 tablas; el estado actual es el de V1) antes de implementar entidades JPA.
 - Migraciones únicamente controladas: scripts en `backend/sql/`, nunca ejecutados por la aplicación, con aprobación explícita y respaldo verificable. `ddl-auto=validate`.
 - `incidesec_dev`: base de desarrollo. NO escribir en ella; sin pruebas, bootstrap ni datos de prueba.
 - `Incidesec_test` (mayúscula inicial, el nombre se compara con `equals`): única base de pruebas, laboratorio y bootstrap.
 - Pruebas destructivas o que escriben datos: prohibidas sobre `incidesec_dev`. Las guardas `GuardiaBdPruebas`, `PerfilTestGuard` y `BootstrapRunner` abortan si la base efectiva no es `Incidesec_test`.
+- Flyway: PREPARADO y APAGADO (`spring.flyway.enabled=false`). V1 a V3 en `db/migration`, sin adoptar en ninguna base (no hay `flyway_schema_history`). V4 y V5 son propuestas en `backend/sql/propuestas/`, no aplicadas. La adopción requiere autorización y respaldo verificable (`docs/arquitectura/INFORME_DB_V4_V5_ADOPCION.md`).
 
 ## Comandos (desde `backend/`, PowerShell)
 ```powershell
 mvn -B -ntp test                          # unitarias (*Test), sin PostgreSQL
 mvn -B -ntp verify -Pintegracion          # integración (*IT) contra Incidesec_test
 mvn -B -ntp -DskipTests package           # jar en target\backend-0.0.1-SNAPSHOT.jar
-.\scripts\iniciar.cmd dev|lab [-SoloVerificar] [-Bootstrap solo lab]   # arranque cotidiano (ver docs/arquitectura/GUIA_ARRANQUE_LOCAL.md); lab valida/reconstruye el JAR ejecutable y solo anuncia "DISPONIBLE" tras confirmar HTTP
+.\scripts\iniciar.cmd dev|lab [-SoloVerificar] [-Bootstrap solo lab] [-Totp solo lab]   # arranque cotidiano (ver docs/arquitectura/GUIA_ARRANQUE_LOCAL.md); lab valida/reconstruye el JAR ejecutable y solo anuncia "DISPONIBLE" tras confirmar HTTP
 .\scripts\probar-arranque.ps1 [-Puerto 18080]                          # prueba de arranque del JAR (código 0 = verificado)
 .\scripts\iniciar-laboratorio.ps1 [-Bootstrap] [-Reconstruir] [-Puerto 8080]   # servidor de laboratorio (lo usa iniciar.ps1)
+.\scripts\mfa-lab.ps1 Cargar|Estado|Exportar|Importar|Olvidar   # claves MFA de laboratorio (DPAPI en %LOCALAPPDATA%\IncideSec; nunca imprime valores; Exportar -Ruta fuera de OneDrive)
 ```
 `iniciar.ps1` guarda los secretos cifrados con DPAPI fuera del repo (`%LOCALAPPDATA%\IncideSec`), apunta `dev` a `incidesec_dev` (solo arranque/lectura; no usarlo para pruebas que escriban) y `lab` a `Incidesec_test`, y nunca ejecuta bootstrap sin `-Bootstrap` explícito (autorizado por el usuario).
 Pruebas de integración y laboratorio exigen `INCIDESEC_TEST_DB_URL`, `INCIDESEC_TEST_DB_USER`, `INCIDESEC_TEST_DB_PASSWORD` y, para arrancar, `INCIDESEC_JWT_SECRET`. Lista completa: `backend/README.md` §3. No reejecutar toda la suite solo para documentar.
@@ -75,7 +77,7 @@ Pruebas de integración y laboratorio exigen `INCIDESEC_TEST_DB_URL`, `INCIDESEC
 ## Seguridad
 - Aislamiento entre organizaciones.
 - Autenticación y autorización backend.
-- Permisos por recurso.
+- Permisos por recurso. Permisos de señales (`SENALES_LEER`, `SENALES_LEER_CONTENIDO`, `SENALES_REVISAR`, `SENALES_ASOCIAR`), fuentes (`FUENTES_LEER`, `FUENTES_GESTIONAR`) y agentes (`AGENTES_LEER`, `AGENTES_SOLICITAR`, `AGENTES_APROBAR`). Asociar o desasociar señales exige además `INCIDENTES_LEER` e `INCIDENTES_SEGUIMIENTO`.
 - Validación de entradas.
 - Auditoría de operaciones.
 - Evidencias privadas.
