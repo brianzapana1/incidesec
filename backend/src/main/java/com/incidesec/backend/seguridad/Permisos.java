@@ -36,6 +36,10 @@ public final class Permisos {
     public static final String SEGURIDAD_LEER = "SEGURIDAD_LEER";
     public static final String SEGURIDAD_CONFIGURAR = "SEGURIDAD_CONFIGURAR";
 
+    // Integraciones: fuentes autorizadas de senales (CORREO, WAZUH, API)
+    public static final String FUENTES_LEER = "FUENTES_LEER";
+    public static final String FUENTES_GESTIONAR = "FUENTES_GESTIONAR";
+
     public static final Map<String, String> CATALOGO = Map.ofEntries(
             Map.entry(USUARIOS_LEER, "Listar usuarios de la organizacion"),
             Map.entry(USUARIOS_CREAR, "Crear usuarios"),
@@ -56,7 +60,9 @@ public final class Permisos {
             Map.entry(EVIDENCIAS_GESTIONAR, "Registrar evidencias y cambiar su estado de conservacion"),
             Map.entry(ORGANIZACION_CONFIGURAR, "Modificar nombre visible, colores, preferencias y logotipo de la organizacion"),
             Map.entry(SEGURIDAD_LEER, "Consultar la politica de autenticacion de la organizacion"),
-            Map.entry(SEGURIDAD_CONFIGURAR, "Modificar la politica de autenticacion de la organizacion"));
+            Map.entry(SEGURIDAD_CONFIGURAR, "Modificar la politica de autenticacion de la organizacion"),
+            Map.entry(FUENTES_LEER, "Consultar las fuentes de integracion de la organizacion"),
+            Map.entry(FUENTES_GESTIONAR, "Registrar, modificar, activar y desactivar fuentes de integracion"));
 
     private Permisos() {
     }

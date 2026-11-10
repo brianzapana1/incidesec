@@ -1,0 +1,124 @@
+package com.incidesec.backend.integraciones.servicio;
+
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.incidesec.backend.integraciones.repositorio.FuenteRepositorio;
+import com.incidesec.backend.integraciones.repositorio.FuenteRepositorio.Fila;
+import com.incidesec.backend.integraciones.web.dto.FuentesDtos.ActualizarFuenteRequest;
+import com.incidesec.backend.integraciones.web.dto.FuentesDtos.CrearFuenteRequest;
+import com.incidesec.backend.integraciones.web.dto.FuentesDtos.FuenteResponse;
+import com.incidesec.backend.seguridad.seguridad.UsuarioAutenticado;
+import com.incidesec.backend.seguridad.servicio.AuditoriaService;
+import com.incidesec.backend.seguridad.web.ApiException;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Fuentes autorizadas de senales (CORREO, WAZUH, API). La organizacion sale siempre del principal; una fuente ajena es 404.
+ * Nunca se guardan credenciales: solo una referencia a un gestor de secretos, que la API no devuelve. Toda fuente nace
+ * inactiva y solo se activa si su configuracion esta completa. Cada cambio se audita en la misma transaccion.
+ */
+@Service
+public class FuenteService {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String ENTIDAD = "fuente_integracion";
+
+    private final FuenteRepositorio repo;
+    private final AuditoriaService auditoria;
+
+    public FuenteService(FuenteRepositorio repo, AuditoriaService auditoria) {
+        this.repo = repo;
+        this.auditoria = auditoria;
+    }
+
+    @Transactional(readOnly = true)
+    public List<FuenteResponse> listar(UsuarioAutenticado actor, String tipo, Boolean activa) {
+        String t = tipo == null || tipo.isBlank() ? null : FuenteValidador.tipo(tipo);
+        return repo.listar(actor.organizacionId(), t, activa).stream().map(FuenteService::aRespuesta).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public FuenteResponse obtener(UsuarioAutenticado actor, UUID id) {
+        return repo.porId(actor.organizacionId(), id).map(FuenteService::aRespuesta).orElseThrow(() -> ApiException.noEncontrado("Fuente"));
+    }
+
+    @Transactional
+    public FuenteResponse crear(UsuarioAutenticado actor, CrearFuenteRequest req) {
+        UUID org = actor.organizacionId();
+        String tipo = FuenteValidador.tipo(req.tipo());
+        String clave = FuenteValidador.clave(req.clave());
+        String modo = FuenteValidador.modo(tipo, req.modo());
+        String cfg = configuracion(req.configuracion());
+        String nombre = FuenteValidador.nombre(req.nombre());
+        String endpoint = FuenteValidador.endpoint(req.endpointPublico());
+        String referencia = FuenteValidador.referenciaSecreto(req.referenciaSecreto());
+        Integer intervalo = FuenteValidador.intervalo(modo, req.intervaloSegundos());
+        UUID id;
+        try {
+            id = repo.insertar(org, tipo, clave, nombre, modo, endpoint, cfg, referencia, intervalo);
+        } catch (DuplicateKeyException e) {
+            throw new ApiException(HttpStatus.CONFLICT, "FUENTE_DUPLICADA", "Ya existe una fuente de ese tipo con esa clave.");
+        }
+        auditoria.registrarAtomico(org, actor.usuarioId(), "FUENTE_CREADA", ENTIDAD, id, "TIPO:" + tipo + ",CLAVE:" + clave);
+        return aRespuesta(repo.porId(org, id).orElseThrow());
+    }
+
+    /** Una fuente activa no se edita: se desactiva primero (evita cambiar el origen de una ingesta en curso). */
+    @Transactional
+    public FuenteResponse actualizar(UsuarioAutenticado actor, UUID id, ActualizarFuenteRequest req) {
+        UUID org = actor.organizacionId();
+        Fila f = repo.bloquear(org, id).orElseThrow(() -> ApiException.noEncontrado("Fuente"));
+        if (f.activa()) throw new ApiException(HttpStatus.CONFLICT, "FUENTE_ACTIVA", "Desactive la fuente antes de modificarla.");
+        String modo = FuenteValidador.modo(f.tipo(), req.modo());
+        repo.actualizar(org, id, FuenteValidador.nombre(req.nombre()), modo, FuenteValidador.endpoint(req.endpointPublico()),
+                configuracion(req.configuracion()), FuenteValidador.referenciaSecreto(req.referenciaSecreto()),
+                FuenteValidador.intervalo(modo, req.intervaloSegundos()));
+        auditoria.registrarAtomico(org, actor.usuarioId(), "FUENTE_ACTUALIZADA", ENTIDAD, id, "TIPO:" + f.tipo() + ",CLAVE:" + f.clave());
+        return aRespuesta(repo.porId(org, id).orElseThrow());
+    }
+
+    @Transactional
+    public FuenteResponse activar(UsuarioAutenticado actor, UUID id) {
+        UUID org = actor.organizacionId();
+        Fila f = repo.bloquear(org, id).orElseThrow(() -> ApiException.noEncontrado("Fuente"));
+        if (!f.activa()) {
+            List<String> faltan = FuenteValidador.faltantesParaActivar(f.modo(), f.endpointPublico(), f.referenciaSecreto(), f.intervaloSegundos());
+            if (!faltan.isEmpty()) {
+                throw new ApiException(HttpStatus.CONFLICT, "FUENTE_INCOMPLETA", "Faltan datos para activar la fuente.").conMotivos(faltan);
+            }
+            repo.fijarActiva(org, id, true);
+            auditoria.registrarAtomico(org, actor.usuarioId(), "FUENTE_ACTIVADA", ENTIDAD, id, "TIPO:" + f.tipo() + ",CLAVE:" + f.clave());
+        }
+        return aRespuesta(repo.porId(org, id).orElseThrow());
+    }
+
+    @Transactional
+    public FuenteResponse desactivar(UsuarioAutenticado actor, UUID id) {
+        UUID org = actor.organizacionId();
+        Fila f = repo.bloquear(org, id).orElseThrow(() -> ApiException.noEncontrado("Fuente"));
+        if (f.activa()) {
+            repo.fijarActiva(org, id, false);
+            auditoria.registrarAtomico(org, actor.usuarioId(), "FUENTE_DESACTIVADA", ENTIDAD, id, "TIPO:" + f.tipo() + ",CLAVE:" + f.clave());
+        }
+        return aRespuesta(repo.porId(org, id).orElseThrow());
+    }
+
+    private static String configuracion(JsonNode n) {
+        String s = n == null || n.isNull() ? "{}" : JSON.writeValueAsString(n);
+        FuenteValidador.configuracion(n, s);
+        return s;
+    }
+
+    private static FuenteResponse aRespuesta(Fila f) {
+        return new FuenteResponse(f.id(), f.tipo(), f.clave(), f.nombre(), f.modo(), f.endpointPublico(), JSON.readTree(f.configuracion()),
+                f.referenciaSecreto() != null, f.activa(), f.intervaloSegundos(), f.creadaAt(), f.updatedAt());
+    }
+}

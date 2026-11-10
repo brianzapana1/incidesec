@@ -12,7 +12,7 @@ Relación con otras guías: el modelo de autenticación, sesiones y usuarios est
 
 Explica el control de acceso por permisos (RBAC) de IncideSec:
 
-- qué permisos existen (catálogo de 18) y cómo se agrupan en roles;
+- qué permisos existen (catálogo de 22 hoy; 18 en el hito RBAC) y cómo se agrupan en roles;
 - cómo un usuario obtiene **permisos efectivos** en cada petición;
 - qué protege cada endpoint y qué oculta la interfaz;
 - qué reglas impiden que un administrador se eleve o que bloquee la organización;
@@ -38,14 +38,14 @@ Los identificadores E08, E09, RF-10 y RNF-05 se citan como confirmados por el us
 
 | Concepto | Dónde vive | Qué significa |
 |---|---|---|
-| **Permiso en el catálogo** | tabla `permisos` (y `seguridad/Permisos.java`, `CATALOGO`) | Código existente en el sistema (18 entradas). Un permiso del catálogo no está concedido a nadie por el hecho de existir |
+| **Permiso en el catálogo** | tabla `permisos` (y `seguridad/Permisos.java`, `CATALOGO`) | Código existente en el sistema (22 entradas hoy; 18 en el hito RBAC). Un permiso del catálogo no está concedido a nadie por el hecho de existir |
 | **Permiso asignado a un rol** | tabla `rol_permisos` | El rol contiene ese permiso |
 | **Rol asignado a un usuario** | tabla `usuario_roles` | El usuario tiene ese rol vigente |
 | **Permiso efectivo** | calculado en cada petición | Unión de permisos de los roles vigentes del usuario, con rol y permisos de la misma organización |
 
 Un permiso de catálogo que ningún rol contiene **no se puede otorgar desde la API** a un usuario (ver §6, techo de delegación). Esto explica el caso de laboratorio de §8.
 
-## 4. Catálogo de permisos (18)
+## 4. Catálogo de permisos (22)
 
 Fuente: `backend/src/main/java/com/incidesec/backend/seguridad/Permisos.java`.
 
@@ -58,8 +58,10 @@ Fuente: `backend/src/main/java/com/incidesec/backend/seguridad/Permisos.java`.
 | Riesgos | `RIESGOS_LEER`, `RIESGOS_EVALUAR` | `RiesgoController` (ver §7) |
 | Organización | `ORGANIZACION_CONFIGURAR` | `PUT`, `POST` y `DELETE` de `/api/organizacion/*` |
 | Evidencias | `EVIDENCIAS_LEER`, `EVIDENCIAS_GESTIONAR` | `EvidenciaController` |
+| Seguridad | `SEGURIDAD_LEER`, `SEGURIDAD_CONFIGURAR` | `SeguridadController` (`GET` y `PUT /api/seguridad/politica`) |
+| Integraciones (C1) | `FUENTES_LEER`, `FUENTES_GESTIONAR` | `FuenteController` (`/api/integraciones/fuentes`; `FUENTES_GESTIONAR` para alta, edición, activación y desactivación) |
 
-Nota: D57 citaba 16 permisos; D75 los fija en 18 (`docs/estado/DECISIONES_TECNICAS.md`).
+Nota: D57 citaba 16 permisos; D75 los fija en 18 (`docs/estado/DECISIONES_TECNICAS.md`). Después se añadieron `SEGURIDAD_LEER` y `SEGURIDAD_CONFIGURAR` (20) y, en C1, `FUENTES_LEER` y `FUENTES_GESTIONAR` (22, `Permisos.CATALOGO`). Las cifras de 18 de otros apartados de esta guía corresponden al hito RBAC.
 
 ## 5. Permisos efectivos: cómo se calculan
 
@@ -347,7 +349,7 @@ end
 
 | Archivo | Función |
 |---|---|
-| `backend/src/main/java/com/incidesec/backend/seguridad/Permisos.java` | Catálogo de 18 códigos |
+| `backend/src/main/java/com/incidesec/backend/seguridad/Permisos.java` | Catálogo de 22 códigos (2026-11-09) |
 | `backend/src/main/java/com/incidesec/backend/seguridad/seguridad/SesionAutenticador.java` | Permisos efectivos en cada petición |
 | `backend/src/main/java/com/incidesec/backend/seguridad/repositorio/UsuarioRepository.java`, `RolRepository.java` | Consultas `permisosDe`, `permisosDeRol` |
 | `backend/src/main/java/com/incidesec/backend/seguridad/servicio/RolAdminService.java` | ROL_PROTEGIDO, techo de roles, auditoría de roles y escalada |

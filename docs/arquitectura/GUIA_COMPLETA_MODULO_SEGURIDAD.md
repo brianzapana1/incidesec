@@ -401,7 +401,7 @@ Configuración, línea por línea:
 6. No se puede desactivar la propia cuenta (409 `AUTODESACTIVACION`).
 7. (2026-11-09) Cada intento de conceder o retirar permisos no poseídos se registra como `ESCALADA_DENEGADA` (motivo `ELEVACION_NO_PERMITIDA`) en transacción propia, de modo que sobrevive al rollback.
 Pruebas: `PoliticaPrivilegiosIT` (13), `UsuarioAdminServiceTest` (18), `RolAdminServiceTest` (8), `RbacModulosNuevosIT` (5; 2026-11-09, comunicado).
-Detalle del RBAC (permisos efectivos, catálogo de 18, relectura en frontend, O02): `docs/arquitectura/GUIA_COMPLETA_RBAC_PERMISOS.md`.
+Detalle del RBAC (permisos efectivos, catálogo de 22 hoy (18 en el hito RBAC), relectura en frontend, O02): `docs/arquitectura/GUIA_COMPLETA_RBAC_PERMISOS.md`.
 
 ---
 

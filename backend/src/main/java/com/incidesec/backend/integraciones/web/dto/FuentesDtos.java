@@ -1,0 +1,42 @@
+package com.incidesec.backend.integraciones.web.dto;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import tools.jackson.databind.JsonNode;
+
+/** DTO de fuentes de integracion. La referencia al secreto NO se devuelve: solo si existe. */
+public final class FuentesDtos {
+
+    private FuentesDtos() {
+    }
+
+    public record CrearFuenteRequest(
+            @NotBlank @Size(max = 15) String tipo,
+            @NotBlank @Size(max = 100) String clave,
+            @NotBlank @Size(max = 160) String nombre,
+            @NotBlank @Size(max = 10) String modo,
+            @Size(max = 500) String endpointPublico,
+            JsonNode configuracion,
+            @Size(max = 250) String referenciaSecreto,
+            Integer intervaloSegundos) {
+    }
+
+    /** tipo y clave no cambian despues de crear la fuente (identidad estable para la deduplicacion). */
+    public record ActualizarFuenteRequest(
+            @NotBlank @Size(max = 160) String nombre,
+            @NotBlank @Size(max = 10) String modo,
+            @Size(max = 500) String endpointPublico,
+            @NotNull JsonNode configuracion,
+            @Size(max = 250) String referenciaSecreto,
+            Integer intervaloSegundos) {
+    }
+
+    public record FuenteResponse(UUID id, String tipo, String clave, String nombre, String modo, String endpointPublico,
+            JsonNode configuracion, boolean tieneReferenciaSecreto, boolean activa, Integer intervaloSegundos,
+            Instant creadaAt, Instant updatedAt) {
+    }
+}

@@ -181,7 +181,7 @@ Recorrido mínimo a mano (login → perfil → permisos → logout), sin correr 
 | Paso | Petición | Esperado |
 |---|---|---|
 | 1 | `POST {{baseUrl}}/api/auth/login` con dominio, correo y clave del admin A, y cabecera `X-Incidesec-Token-Mode: body` (modo laboratorio) | 200, `accessToken`, `tokenType: Bearer`, `expiresIn: 28800`; sin la cabecera no hay `accessToken` (la sesión viaja en cookie HttpOnly) |
-| 2 | `GET {{baseUrl}}/api/auth/me` con `Authorization: Bearer <token>` | 200, roles `ADMIN`, 7 permisos antes del re-bootstrap, 13 tras el bootstrap con incidentes o 15 tras el bootstrap con incidentes y riesgos (cifras de hitos anteriores); el catálogo actual tiene 18 permisos (incluidos `ORGANIZACION_CONFIGURAR` y `EVIDENCIAS_*`, D75), así que un ADMIN recién creado por el bootstrap actual debería tener 18 (POR VERIFICAR con una ejecución), sin hash ni token |
+| 2 | `GET {{baseUrl}}/api/auth/me` con `Authorization: Bearer <token>` | 200, roles `ADMIN`, 7 permisos antes del re-bootstrap, 13 tras el bootstrap con incidentes o 15 tras el bootstrap con incidentes y riesgos (cifras de hitos anteriores); el catálogo actual tiene 22 permisos (los 18 de D75 más `SEGURIDAD_*` y `FUENTES_*`), así que un ADMIN recién creado por el bootstrap actual debería tener 22 (POR VERIFICAR con una ejecución), sin hash ni token |
 | 3 | `GET {{baseUrl}}/api/admin/usuarios` con el token del admin | 200 |
 | 4 | El mismo `GET` con el token del usuario sin permisos | 403 `ACCESO_DENEGADO` |
 | 5 | `POST {{baseUrl}}/api/auth/logout` | 204 |
@@ -306,6 +306,14 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Logout** con `X-XSRF-TOKEN` (204) y **perfil posterior** (401).
 - El valor de `xsrfToken` queda en una variable de colección: es sensible y no debe exportarse.
 
+### 4.10 Fuentes de integración (carpeta `8h. Integraciones - fuentes`, 17 peticiones; C1; no ejecutada)
+
+- **Precondición:** el ADMIN necesita `FUENTES_LEER` y `FUENTES_GESTIONAR`. Los ADMIN ya creados no los tienen hasta el bootstrap autorizado (`iniciar-laboratorio.ps1 -Bootstrap`) o un SQL aprobado. Sin ello, las peticiones dan 403. Además se usan `accessTokenB` (carpeta 5) y `accessTokenSinPermisos` (carpeta 6).
+- **Orden:** la carpeta va antes de `9. Logout`. Crea la fuente WAZUH (guarda `fuenteId`, `fuenteClave`), la fuente CORREO, la fuente incompleta (`fuenteIncompletaId`), y después activa, modifica y desactiva.
+- **Esperado:** alta inactiva sin el valor del secreto (201); CORREO con PULL (400 `FUENTE_INVALIDA`); clave de configuración con apariencia de secreto (400); sin token (401); sin `FUENTES_GESTIONAR` (403); listado y filtros (200); otra organización (404); clave duplicada (409 `FUENTE_DUPLICADA`); activar una fuente incompleta (409 `FUENTE_INCOMPLETA` con `motivos`); activar la completa (200); modificar una activa (409 `FUENTE_ACTIVA`); desactivar (200).
+- **Datos:** la API no tiene `DELETE`. Las fuentes creadas quedan en la organización de laboratorio con sufijos de marca de tiempo.
+- Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md` §12.
+
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 
 1. Cree la carpeta `docs\pruebas\<fecha>\postman\`.
@@ -337,7 +345,8 @@ Mientras no se registren resultados, el módulo de incidentes sigue en **PROBADO
 | _pendiente_ | | evidencias (no añadida a la colección) | 5 | | | |
 | _pendiente_ | | 8e (política, cambio de contraseña y rotación) | 24 | | | |
 | _pendiente_ | | 8f (MFA), 8g (exigir cambio y restablecer MFA) y sesión por cookie | 25 | | | |
-| _pendiente_ | | colección completa | 166 (con Organizacion, Evidencias, 8e, 8f, 8g y sesión por cookie) | | | |
+| _pendiente_ | | 8h (fuentes de integración, C1) | 17 | | | |
+| _pendiente_ | | colección completa | 183 (con Organizacion, Evidencias, 8e, 8f, 8g, sesión por cookie y 8h) | | | |
 
 Cobertura de permisos en la colección: `8b` usa el ADMIN con `INCIDENTES_LEER/CREAR/EDITAR/CAMBIAR_ESTADO/ASIGNAR/SEGUIMIENTO`; `8c` prueba 403 sin permisos (usuario sin rol), 404 entre organizaciones A/B y 404 de id inexistente. Los JSON de ejemplo se contrastaron el 2026-11-08 con los DTO de `IncidenteDtos` (campos `titulo`, `descripcion`, `estado`, `detalle`, `responsableId`, `tipo`).
 
