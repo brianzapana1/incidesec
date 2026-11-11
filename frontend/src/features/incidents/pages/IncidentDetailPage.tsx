@@ -12,6 +12,8 @@ import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { EvidenciasPanel } from '@/features/evidencias/components/EvidenciasPanel'
 import { RiesgoPanel } from '@/features/riesgos/components/RiesgoPanel'
+import { IaPanel } from '@/features/ia/components/IaPanel'
+import { PERM } from '@/features/auth/permisos'
 import { StateBadge } from '../components/StateBadge'
 import { useChangeState, useIncident, useIncidentActions, useRegisterAction } from '../hooks/useIncidents'
 import { accionSchema, type AccionForm } from '../schemas/incidentSchemas'
@@ -87,6 +89,8 @@ export default function IncidentDetailPage() {
           <EvidenciasPanel incidenteId={id} cerrado={esFinal(i.estado)} />
 
           {tienePermiso('RIESGOS_LEER') && <RiesgoPanel incidenteId={id} />}
+
+          {tienePermiso(PERM.IA_USAR) && <IaPanel incidenteId={id} />}
 
           {tienePermiso('INCIDENTES_SEGUIMIENTO') && <AccionForm id={id} />}
         </div>

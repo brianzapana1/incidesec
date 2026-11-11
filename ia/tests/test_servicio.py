@@ -21,7 +21,24 @@ def _modelo(filas, d, **extra):
 
 
 def _c(**kw):
-    return TestClient(create_app(token=kw.pop("token", ""), permitir_ensayo=kw.pop("permitir_ensayo", False), **kw))
+    token = kw.pop("token", "")
+    return TestClient(create_app(token=token, permitir_ensayo=kw.pop("permitir_ensayo", False), permitir_sin_token=not token, **kw))
+
+
+def test_sin_token_configurado_rechaza_todo():
+    c = TestClient(create_app(token=""))
+    r = c.get("/v1/estado")
+    assert r.status_code == 401 and r.json()["codigo"] == "TOKEN_NO_CONFIGURADO"
+
+
+def test_modelo_pickle_corrupto_no_tumba_el_servicio(filas, tmp_path):
+    d = _modelo(filas, tmp_path)
+    import hashlib
+    (tmp_path / "modelo.joblib").write_bytes(b"\x80\x04no-es-un-pickle")
+    m = json.loads((tmp_path / "manifiesto_modelo.json").read_text(encoding="utf-8"))
+    m["sha256_modelo"] = hashlib.sha256(b"\x80\x04no-es-un-pickle").hexdigest()  # hash coherente, contenido corrupto
+    (tmp_path / "manifiesto_modelo.json").write_text(json.dumps(m), encoding="utf-8")
+    assert _c(modelo_dir=d, permitir_ensayo=True).get("/v1/estado").json()["clasificador"]["motivo"] == "MODELO_INVALIDO"
 
 
 def test_estado_y_clasificar_503_sin_modelo():

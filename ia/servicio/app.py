@@ -2,7 +2,8 @@
 
 Limites de diseno: sin acceso a PostgreSQL, sin credenciales de BD, sin organizacion ni permisos (los decide Spring); recibe SOLO
 datos ya autorizados; escucha unicamente en 127.0.0.1; no ejecuta acciones; no guarda estado entre llamadas; no registra textos.
-Variables de entorno: INCIDESEC_IA_MODELO_DIR (opcional), INCIDESEC_IA_TOKEN (opcional; si existe se exige en X-Incidesec-Ia-Token),
+Variables de entorno: INCIDESEC_IA_MODELO_DIR (opcional), INCIDESEC_IA_TOKEN (OBLIGATORIO; se exige en X-Incidesec-Ia-Token; sin el
+todo responde 401 TOKEN_NO_CONFIGURADO),
 INCIDESEC_IA_PERMITIR_MODELO_ENSAYO=1 (solo laboratorio: permite cargar un modelo entrenado con datos sinteticos de ensayo).
 Arranque: uvicorn servicio.app:app --host 127.0.0.1 --port 8090"""
 from __future__ import annotations
@@ -74,7 +75,8 @@ def _cargar(modelo_dir: str | None, permitir_ensayo: bool) -> dict:
         return {"disponible": False, "motivo": "SIN_MODELO"}
     try:
         pipe, man = cargar_modelo(modelo_dir)
-    except (OSError, ValueError, KeyError) as e:
+    except Exception as e:  # pickle corrupto, EOF, import ausente...: el servicio arranca y el clasificador queda NO DISPONIBLE
+
         log.warning("modelo no cargado: %s", type(e).__name__)
         return {"disponible": False, "motivo": "MODELO_INVALIDO"}
     if man.get("datos_ensayo") and not permitir_ensayo:
@@ -86,7 +88,9 @@ def _cargar(modelo_dir: str | None, permitir_ensayo: bool) -> dict:
     return {"disponible": True, "motivo": None, "pipe": pipe, **info}
 
 
-def create_app(modelo_dir: str | None = None, token: str | None = None, permitir_ensayo: bool | None = None) -> FastAPI:
+def create_app(modelo_dir: str | None = None, token: str | None = None, permitir_ensayo: bool | None = None,
+               permitir_sin_token: bool = False) -> FastAPI:
+    """Sin token configurado el servicio rechaza todo (401 TOKEN_NO_CONFIGURADO), salvo permitir_sin_token (solo pruebas)."""
     app = FastAPI(title="IncideSec IA (auxiliar)", docs_url=None, redoc_url=None, openapi_url=None)
     modelo_dir = modelo_dir or os.environ.get("INCIDESEC_IA_MODELO_DIR")
     token = token if token is not None else os.environ.get("INCIDESEC_IA_TOKEN") or None
@@ -95,6 +99,8 @@ def create_app(modelo_dir: str | None = None, token: str | None = None, permitir
 
     @app.middleware("http")
     async def frontera(request: Request, call_next):
+        if not token and not permitir_sin_token:
+            return _error(401, "TOKEN_NO_CONFIGURADO")
         if token and not hmac.compare_digest(request.headers.get(CABECERA_TOKEN, "").encode(), token.encode()):
             return _error(401, "TOKEN_INVALIDO")
         if request.method == "POST":

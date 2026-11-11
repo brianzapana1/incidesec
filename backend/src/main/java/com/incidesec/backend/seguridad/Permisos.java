@@ -52,7 +52,13 @@ public final class Permisos {
     public static final String AGENTES_SOLICITAR = "AGENTES_SOLICITAR";
     public static final String AGENTES_APROBAR = "AGENTES_APROBAR";
 
+    // Asistencia de IA (D-IA-12): solicitar sugerencias/consultas y decidir sobre ellas. La IA sugiere; la decision es humana.
+    public static final String IA_USAR = "IA_USAR";
+    public static final String IA_DECIDIR = "IA_DECIDIR";
+
     public static final Map<String, String> CATALOGO = Map.ofEntries(
+            Map.entry(IA_USAR, "Solicitar sugerencias de IA (clasificacion, similares, resumen) y usar el asistente sobre datos autorizados"),
+            Map.entry(IA_DECIDIR, "Aceptar, modificar o rechazar sugerencias de IA con motivo registrado"),
             Map.entry(USUARIOS_LEER, "Listar usuarios de la organizacion"),
             Map.entry(USUARIOS_CREAR, "Crear usuarios"),
             Map.entry(USUARIOS_EDITAR, "Activar o desactivar usuarios"),

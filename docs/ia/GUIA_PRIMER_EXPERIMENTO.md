@@ -14,9 +14,13 @@ Fecha: 2026-11-10. Estado: **DISEÑADA**. No se ejecutó ningún experimento ni 
 - Un corpus por tarea: VCDB (incidentes en inglés), SpaPhish (phishing/legítimo en español) y corpus C (laboratorio) **no se mezclan** salvo decisión registrada, porque sus etiquetas no son equivalentes.
 - Casos `FUERA_DE_ALCANCE` fuera del entrenamiento del clasificador; `EVIDENCIA_INSUFICIENTE` se usa solo para evaluar la abstención.
 
-## 2. Pasos
-1. Desde `ia/`: `python -m incidesec_ia.importar` (dataset etiquetado y aprobado, SHA-256), `python -m incidesec_ia.entrenar --dataset … --salida artefactos\modelo_v0 --version v0.1-borrador --semilla 42` y `python -m incidesec_ia.evaluar --dataset … --modelo-dir artefactos\modelo_v0 --particion val --umbral-margen <valor>` (ver `ia/README.md`). Repetir con **varias semillas** y reportar el rango. Los artefactos no se versionan.
-2. `test` se abre **una sola vez**, al final.
+## 2. Pasos (actualizado el 2026-11-10: `experimento.py` sustituye a los CLI `entrenar`/`evaluar`)
+1. Convertir las fichas aprobadas a un dataset v2 (`id_ejemplo, texto, etiqueta, estado, fuente, tipo_ejemplo, corpus, procedencia, grupo_escenario`) y calcular su SHA-256.
+2. Escribir la configuración **antes** de correr: `dataset`, `sha256_dataset`, `particiones` (recomendado: los ids congelados del piloto, decisión E-02), `semillas` (p. ej. `[42, 7, 1234]`), `rejilla`, `criterio_abstencion` (`{"riesgo_max": …}` o `{"cobertura_min": …}`, decisión E-05) y, si se desea, `palabras_clave`. Versionar la configuración (no los datos).
+3. `python -m incidesec_ia.experimento ejecutar --config <cfg> --salida <corrida>`. Elige los hiperparámetros por validación cruzada agrupada dentro de train, entrena, elige el umbral en validación y escribe el informe de validación con SVG. Las corridas no se versionan.
+4. Revisar e interpretar validación. Si se cambia algo (clases, rasgos, criterio), se usa una **nueva versión de dataset o configuración**, nunca mirando test.
+5. `python -m incidesec_ia.experimento abrir-test --corrida <corrida>`: **una sola vez** por versión de dataset (deja un sello; un segundo intento aborta).
+6. Ensayo del procedimiento sin datos reales: `ia/README.md` (dataset sintético de ensayo; sus cifras no son resultados).
 3. Reportar: precisión, recall y F1 por clase y macro, con el soporte por clase; matriz de confusión; accuracy solo de apoyo; comparación con ambos baselines.
 4. Abstención: cobertura y riesgo **juntos**, por umbral; resultados con y sin abstención; contraste con `EVIDENCIA_INSUFICIENTE`.
 5. Interpretar errores (pares más confundidos, casos de varias acciones) y las amenazas a la validez: tamaño, sesgo de VCDB, idioma, autor único del corpus C, etiquetado por pocas personas.

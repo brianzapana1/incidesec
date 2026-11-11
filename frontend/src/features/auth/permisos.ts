@@ -26,6 +26,8 @@ export const PERM = {
   ORGANIZACION_CONFIGURAR: 'ORGANIZACION_CONFIGURAR',
   SEGURIDAD_LEER: 'SEGURIDAD_LEER',
   SEGURIDAD_CONFIGURAR: 'SEGURIDAD_CONFIGURAR',
+  IA_USAR: 'IA_USAR',
+  IA_DECIDIR: 'IA_DECIDIR',
 } as const
 
 /** Prefijo de clave de TanStack Query -> permiso de lectura que la protege. Al perder el permiso, esa cache se descarta. */
@@ -38,6 +40,7 @@ export const CACHE_POR_PERMISO: { clave: string; subclave?: string; permiso: str
   { clave: 'riesgos', permiso: PERM.RIESGOS_LEER },
   { clave: 'evidencias', permiso: PERM.EVIDENCIAS_LEER },
   { clave: 'seguridad', permiso: PERM.SEGURIDAD_LEER },
+  { clave: 'ia', permiso: PERM.IA_USAR },
 ]
 
 /** Descarta de la cache lo que el perfil vigente ya no autoriza (los datos protegidos no deben quedar visibles tras una revocacion). */

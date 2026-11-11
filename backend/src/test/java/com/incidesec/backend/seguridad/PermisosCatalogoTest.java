@@ -16,7 +16,7 @@ class PermisosCatalogoTest {
 
     @Test
     void elCatalogoTiene29PermisosEIncluyeLosDeSeguridad() {
-        assertEquals(29, Permisos.CATALOGO.size());
+        assertEquals(31, Permisos.CATALOGO.size());
         assertTrue(Permisos.CATALOGO.containsKey(Permisos.SEGURIDAD_LEER));
         assertTrue(Permisos.CATALOGO.containsKey(Permisos.SEGURIDAD_CONFIGURAR));
     }

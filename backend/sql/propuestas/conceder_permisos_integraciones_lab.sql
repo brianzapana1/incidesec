@@ -3,6 +3,7 @@
 -- los roles ADMIN de lab-brian-a.example y lab-brian-b.example (sustituye a conceder_permisos_fuentes.sql, que no cubria AGENTES_*).
 -- NO es un bootstrap ni una concesion general: no toca usuarios, contrasenas, sesiones, organizaciones ni otros roles, y no concede nada a otras organizaciones.
 -- Estado real el 2026-11-10: el catalogo ya tiene los 29 codigos (los crearon las pruebas); los 2 ADMIN tienen 20 permisos base cada uno.
+-- Hito IA (2026-11-10): las pruebas agregan IA_USAR e IA_DECIDIR al catalogo (31); se excluyen de los permisos 'base' y este script no los concede.
 -- Efecto esperado en Incidesec_test: +18 filas en rol_permisos (9 por ADMIN), 0 filas nuevas en permisos, +2 eventos de auditoria (actor NULL).
 -- Uso (la base esperada es un parametro OBLIGATORIO; sin el, psql falla antes de escribir):
 --   psql -h localhost -U <usuario> -d Incidesec_test -X -v ON_ERROR_STOP=1 -v base_esperada=Incidesec_test -f conceder_permisos_integraciones_lab.sql
@@ -27,7 +28,7 @@ BEGIN
   IF to_regclass('public.rol_permisos') IS NULL OR to_regclass('public.eventos_auditoria') IS NULL THEN
     RAISE EXCEPTION 'Faltan tablas del esquema de seguridad';
   END IF;
-  SELECT count(*) INTO n FROM permisos WHERE codigo !~ '^(FUENTES|SENALES|AGENTES)_';
+  SELECT count(*) INTO n FROM permisos WHERE codigo !~ '^(FUENTES|SENALES|AGENTES|IA)_';
   IF n <> 20 THEN RAISE EXCEPTION 'Se esperaban 20 permisos base y hay %', n; END IF;
   FOREACH d IN ARRAY ARRAY['lab-brian-a.example','lab-brian-b.example'] LOOP
     SELECT count(*) INTO n FROM organizaciones WHERE dominio = d AND deleted_at IS NULL;
@@ -37,7 +38,7 @@ BEGIN
     IF n <> 1 THEN RAISE EXCEPTION 'Organizacion % : se esperaba 1 rol ADMIN vigente y hay %', d, n; END IF;
     SELECT id INTO v_rol FROM roles WHERE organizacion_id = v_org AND upper(codigo) = 'ADMIN' AND deleted_at IS NULL;
     SELECT count(*) INTO v_base FROM rol_permisos rp JOIN permisos p ON p.id = rp.permiso_id
-     WHERE rp.organizacion_id = v_org AND rp.rol_id = v_rol AND p.codigo !~ '^(FUENTES|SENALES|AGENTES)_';
+     WHERE rp.organizacion_id = v_org AND rp.rol_id = v_rol AND p.codigo !~ '^(FUENTES|SENALES|AGENTES|IA)_';
     IF v_base <> 20 THEN RAISE EXCEPTION 'ADMIN de % : se esperaban 20 permisos base y tiene %', d, v_base; END IF;
   END LOOP;
 END
@@ -94,11 +95,12 @@ DECLARE n int; a antes_global%ROWTYPE; o antes_otros%ROWTYPE; hoy_o record; nuev
 BEGIN
   SELECT * INTO a FROM antes_global; SELECT * INTO o FROM antes_otros;
   SELECT count(*) INTO nuevos FROM concedido;
-  FOR hoy_o IN SELECT t.dominio, count(*) AS total, count(*) FILTER (WHERE p.codigo ~ '^(FUENTES|SENALES|AGENTES)_') AS fuentes
+  FOR hoy_o IN SELECT t.dominio, count(*) FILTER (WHERE p.codigo !~ '^IA_') AS total, count(*) FILTER (WHERE p.codigo ~ '^(FUENTES|SENALES|AGENTES)_') AS fuentes
                  FROM objetivo t JOIN rol_permisos rp ON rp.rol_id = t.rol_id JOIN permisos p ON p.id = rp.permiso_id GROUP BY t.dominio LOOP
     IF hoy_o.total <> 29 OR hoy_o.fuentes <> 9 THEN RAISE EXCEPTION 'ADMIN de %: total % y FUENTES/SENALES % (se esperaba 29 y 9)', hoy_o.dominio, hoy_o.total, hoy_o.fuentes; END IF;
   END LOOP;
-  IF (SELECT count(*) FROM permisos) <> 29 THEN RAISE EXCEPTION 'El catalogo debe quedar en 29 permisos'; END IF;
+  -- Desde el hito IA el catalogo puede tener tambien IA_USAR e IA_DECIDIR (los insertan las pruebas): solo se exige que no se agregue nada ajeno.
+  IF (SELECT count(*) FROM permisos) NOT BETWEEN a.permisos AND a.permisos + 9 THEN RAISE EXCEPTION 'El catalogo cambio mas de lo esperado'; END IF;
   IF (SELECT count(*) FROM rol_permisos) <> a.rol_permisos + nuevos THEN RAISE EXCEPTION 'rol_permisos cambio mas de lo concedido'; END IF;
   IF (SELECT count(*) FROM rol_permisos WHERE rol_id NOT IN (SELECT rol_id FROM objetivo)) <> o.filas
      OR (SELECT md5(coalesce(string_agg(rol_id::text||permiso_id::text, ',' ORDER BY rol_id, permiso_id), '')) FROM rol_permisos
