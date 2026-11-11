@@ -1,12 +1,17 @@
 # Continuidad final de IncideSec (autónomo)
 
-Fecha de corte: 2026-11-10. Este documento permite retomar el trabajo sin leer el historial. Los hechos se citan con su fuente. Cualquier cifra no ejecutada en esta fecha figura como **NO EJECUTADA** o **POR VERIFICAR**. Lo que no está en la lista de verificados no debe darse por funcionando.
+Fecha de corte: 2026-11-11 (hito IA-DATA, sección 0; el resto conserva la fecha de su sección). Este documento permite retomar el trabajo sin leer el historial. Los hechos se citan con su fuente. Cualquier cifra no ejecutada en esta fecha figura como **NO EJECUTADA** o **POR VERIFICAR**. Lo que no está en la lista de verificados no debe darse por funcionando.
 
 Leyenda: **D** = diseñado · **I** = implementado · **P** = probado con ejecución citada · **V** = validado (además, criterio académico o entorno real).
 
-## 0. Estado vigente (HITO IA INTEGRAL, 2026-11-10; HITO D como antecedente)
+## 0. Estado vigente (HITO IA-DATA, 2026-11-11; HITO IA INTEGRAL y HITO D como antecedente)
 
-- **HITO IA INTEGRAL (2026-11-10, sin push):** commits `539b4d9` (pipeline Python v2) y `1a3c593` (integración Spring Boot ↔ Python, panel web, permisos `IA_USAR` / `IA_DECIDIR`, pruebas). Último commit: `1a3c593`. El hash del commit de esta documentación lo registra el usuario.
+- **HITO IA-DATA (2026-11-11, sin push):** commit `746d18f`: corpus públicos ampliados con procedencia verificada (VCDB ampliado 3 548; EuRepoC 3 410; SpaPhish 1 395; MeAJOR 104 529; AIT-ADS muestra de 50 245 de 2 600 263 líneas, simulado), herramientas de anotación a escala (lote L1 preparado, sin etiquetas) y experimento binario exploratorio en SpaPhish. **Último commit: `746d18f`.** El hash de esta documentación lo registra el usuario al commitear. Java no modificado; sin cambio de esquema; `Incidesec_test` e `incidesec_dev` sin tocar en esta ronda.
+- **Pruebas comunicadas (no reejecutadas por el documentador):** `pytest` 101 passed (antes 78). **NO EJECUTADO:** anotación humana, kappa y consolidación con etiquetas reales.
+- **Experimento SpaPhish (EJECUTADO, exploratorio, NO VALIDADO):** test F1 macro 0,924 (IC 95 % 0,887–0,957), phishing recall 0,865, baseline ComplementNB 0,875. Etiquetas de los autores; no valida la taxonomía IncideSec. Detalle: `docs/ia/EXPERIMENTO_SPAPHISH_BINARIO.md`.
+- **Pendientes:** `docs/estado/PLAN_TRABAJO_PENDIENTE.md` §0, V23 a V30. **Siguiente paso:** anotar piloto y lote L1 con el evaluador B (V23).
+
+- **[HISTÓRICO; último commit superado por `746d18f`] HITO IA INTEGRAL (2026-11-10, sin push):** commits `539b4d9` (pipeline Python v2) y `1a3c593` (integración Spring Boot ↔ Python, panel web, permisos `IA_USAR` / `IA_DECIDIR`, pruebas). Último commit: `1a3c593`. El hash del commit de esta documentación lo registra el usuario.
 - **Pruebas comunicadas (no reejecutadas por el documentador):** pytest 78 passed; backend unitarias 294/0; integración 336/0 con 0 omitidas (`IaIT` 13/13, `IaPythonRealIT` 5/5, `SesionHttpRealIT` 2/2); arranque real VERIFICADO; Vitest 283/283; tsc, lint y build OK. **NO EJECUTADO:** Newman y Postman (256 peticiones), Playwright, `conceder_permisos_ia_lab.sql` en `Incidesec_test`. Detalle: `docs/pruebas/2026-11-10/INFORME_HITO_IA_INTEGRAL.md`.
 - **Cambio de esquema:** ninguno (41 tablas; V3 sin aplicar; Flyway apagado; `incidesec_dev` intacta). Catálogo de permisos: 31 (antes 29).
 - **IA:** estado por capacidad en `docs/estado/ESTADO_ACTUAL.md` §0.1 y `docs/ia/ESTADO_IA.md`. Pendientes en `docs/estado/PLAN_TRABAJO_PENDIENTE.md` §0 (V9, V13, V17 a V22).
@@ -29,7 +34,7 @@ Lo que sigue en este documento es el estado previo a HITO D, conservado como his
 
 ## 1. Último commit y cambios pendientes
 
-**Último commit (`git log -1`):** `1a3c593` (HITO IA INTEGRAL, ver §0). Anteriores: `539b4d9` (IA, pipeline v2); `425ba54` (documentación del cierre del HITO D); `329c67d` (HITO D, ver §0). Anterior (histórico): `5b24833` (2026-11-10; bloque de estabilización, lista abajo). Anterior de la ronda: `e4258fc` (2026-11-10 03:13 -0400) `docs(ia,db): piloto VCDB auditable ... informe de adopción V4/V5 con respaldo verificado`.
+**Último commit (`git log -1`):** `746d18f` (HITO IA-DATA, ver §0). Anteriores: `1a3c593` (HITO IA INTEGRAL, ver §0); `539b4d9` (IA, pipeline v2); `425ba54` (documentación del cierre del HITO D); `329c67d` (HITO D, ver §0). Anterior (histórico): `5b24833` (2026-11-10; bloque de estabilización, lista abajo). Anterior de la ronda: `e4258fc` (2026-11-10 03:13 -0400) `docs(ia,db): piloto VCDB auditable ... informe de adopción V4/V5 con respaldo verificado`.
 
 Commits de la ronda, del más reciente al más antiguo:
 - Bloque de estabilización (2026-11-10, sin push): `5b24833` (corrección de `AgenteServiceTest`), `70e5137` (guía QR con teléfono y prueba Postman de identidad), `5be998d` (resumen de decisión V4/V5), `6e3ae92` (docs IA: taxonomía v2), `930e197` (OTP por correo con Mailpit y SMTP configurable), `cb0d249` (bienvenida en el primer acceso), `7d48928` (identidad legible del actor en auditoría), `acdd358` (logout voluntario lleva a `/`), `54c0e2a` (QR TOTP local), `d0b3c4b` (`METODO_MFA_EN_USO` traducido), `3acaee5` (`entorno-pruebas.ps1`). Informe: `docs/pruebas/2026-11-10/INFORME_PRUEBAS_ESTABILIZACION_MFA_AUDITORIA.md`.
@@ -127,7 +132,7 @@ $dump='C:\Users\zapan\AppData\Local\IncideSec\respaldos\20261110_030507\Incidese
 | **Agentes Wazuh (backend)** | Sí | Sí | Sí (`AgentesIT` 6/6 contra la tabla real; `AgenteServiceTest` 9) | No | V5 aplicada en `Incidesec_test` (2026-11-10). Sin UI. Sin conexión a Wazuh. Permisos `AGENTES_*` sin conceder en la base de laboratorio. Ver `docs/arquitectura/GUIA_COMPLETA_MODULO_AGENTES.md`. |
 | Agentes Wazuh, esquema V5 | Sí | Sí (2026-11-10, estrategia C) | Sí (`AgentesWazuhMigracionIT` 8/8, base temporal) | No | — |
 | Permisos de integraciones y agentes a los ADMIN de A y B (HITO D) | Sí (script) | No (no ejecutado) | Restauración temporal (+18 filas en `rol_permisos`) | No | `backend/sql/propuestas/conceder_permisos_integraciones_lab.sql` (D-DB-43). |
-| IA (Python) | Sí | Sí | Lógica (`pytest` 51 passed, HITO D) | No | Sin modelo ni métricas. Taxonomía v2 NO aprobada. Sin integración con Spring Boot. |
+| IA (Python) | Sí | Sí | Lógica (`pytest` 101 passed, IA-DATA, 2026-11-11, comunicado); experimento binario exploratorio SpaPhish EJECUTADO | No | Sin modelo validado; métricas solo del experimento exploratorio (no valida la taxonomía). Taxonomía v2 NO aprobada. Integración con Spring Boot desde `1a3c593`. |
 | Frontend (general) | Sí | Sí | Vitest 274/274 (API simulada, HITO D) | No | Sin validación visual. |
 | E2E Playwright | Sí | Sí (config y 2 specs) | **Humo** (5 passed, 3 skipped) | No | MFA real NO EJECUTADO. Sin commit. |
 | Procedimientos de IA sobre datos reales | No | No | No | No | Requieren etiquetado humano y autorización. |
@@ -180,9 +185,10 @@ Pasos 5 a 8 (manuales, en navegador):
 ```powershell
 & "$env:LOCALAPPDATA\IncideSec\venv-ia\Scripts\python.exe" -m pytest -q
 ```
-Resultado del 2026-11-10 (hito IA integral, `539b4d9`): **78 passed** (antes 45 en HITO D, superado). El aviso de starlette es ajeno. Es prueba de lógica con datos sintéticos inventados, no evaluación científica.
+Resultado vigente: **101 passed** (2026-11-11, hito IA-DATA, `746d18f`; comunicado por el agente principal, no reejecutado). Anterior, superado: 2026-11-10 (hito IA integral, `539b4d9`): **78 passed** (antes 45 en HITO D, superado). El aviso de starlette es ajeno. Es prueba de lógica con datos sintéticos inventados, no evaluación científica.
 - **Piloto VCDB:** fuente `vz-risk/VCDB`, commit `f6f98c00f66ab35f5b49977a5852ce94a5bb31d1`, CC BY-SA 4.0, obtenido 2026-11-10 (07:06:33 UTC). Piloto de 200 casos (semilla 42, de 3 548 candidatos). SHA-256 de `vcdb_piloto.jsonl`: `f038afa23e294d857415af1cbed23f27c865ab4f76c4891e0331c61efe35cce9`. **No versionado** (solo manifiesto, scripts y docs). **Sin etiquetas**: la anotación humana está pendiente. Partición provisional 139/33/28 por grupos. Documentación: `docs/ia/MANIFIESTO_PROCEDENCIA_VCDB_PILOTO.md`.
-- **Modelo entrenado:** ninguno. **Métricas:** ninguna. **Dataset representativo de MYPES/PYMES bolivianas:** no existe. Los datos VCDB son en inglés, de EE. UU. en su mayoría (143 de 200), y no representan el contexto boliviano.
+- **Corpus ampliados (IA-DATA, 2026-11-11):** VCDB 3 548, EuRepoC 3 410, SpaPhish 1 395, MeAJOR 104 529, AIT-ADS muestra 50 245 (simulado). Manifiestos en `ia/datos/manifiestos/`; datos fuera de Git en `%LOCALAPPDATA%\IncideSec\datos-ia`. Detalle: `docs/ia/MANIFIESTOS_FUENTES.md`.
+- **Modelo entrenado:** ninguno de uso. Solo el experimento binario exploratorio SpaPhish (NO VALIDADO; etiquetas de los autores). **Métricas:** solo las de ese experimento. **Dataset representativo de MYPES/PYMES bolivianas:** no existe. Los datos VCDB son en inglés, de EE. UU. en su mayoría (143 de 200), y no representan el contexto boliviano.
 - **Lo que falta:** dos evaluadores independientes (`docs/ia/GUIA_ETIQUETADO.md`), `python -m incidesec_ia.acuerdo` y resolución de desacuerdos; decisiones académicas (clase `FUERA_DE_ALCANCE` o `DESCONOCIDA`, taxonomía, umbral de abstención, representación de la abstención en BD (resuelta sin DDL en `salida`; E-12 pendiente de aceptación), mapeo a `categorias_incidente`, justificación de FastAPI).
 - **Licencia:** CC BY-SA 4.0. Compartir el piloto o un derivado requiere decisión con el tutor (POR VERIFICAR). Por defecto no se versiona (D-IA-09).
 
@@ -196,6 +202,7 @@ Ejecutado el 2026-11-10 por el agente principal (comunicado; el documentador no 
 |---|---|---|---|
 | **HITO D (2026-11-10, comunicado por el agente principal; el documentador no reejecutó)** | `mvn -B -ntp test`; `mvn -B -ntp verify -Pintegracion` contra `Incidesec_test`; `ColectorIngestaIT` y `ClaveApiTest` tras correcciones; `AgentesIT`; `AgentesWazuhMigracionIT` | Unitarias **291/0**; integración **317/0** (antes de las correcciones del auditor); colector **11/11** y **3/3**; agentes **6/6** y **8/8** | PROBADO (cifras citadas en `docs/pruebas/2026-11-10/INFORME_CIERRE_HITO_D.md` §3) |
 | **HITO IA INTEGRAL (2026-11-10, comunicado por el agente principal; el documentador no reejecutó)** | `mvn -B -ntp test`; `mvn -B -ntp verify -Pintegracion` contra `Incidesec_test`; `pytest -q` en `ia\`; `pnpm exec vitest run`; `pnpm build`; `probar-arranque.ps1` | Unitarias **294/0**; integración **336/0**, 0 omitidas (`IaIT` 13/13, `IaPythonRealIT` 5/5, `SesionHttpRealIT` 2/2); Python **78 passed**; Vitest **283/283**; build OK; ARRANQUE VERIFICADO | PROBADO (cifras en `docs/pruebas/2026-11-10/INFORME_HITO_IA_INTEGRAL.md` §1) |
+| **HITO IA-DATA (2026-11-11, comunicado por el agente principal; el documentador no reejecutó)** | `pytest -q` en `ia\` (venv fuera de OneDrive); descargas oficiales con hash verificado e importación (`python -m incidesec_ia.corpus.*`); `experimento ejecutar` y `abrir-test` sobre SpaPhish | `pytest` **101 passed**; experimento binario exploratorio: test F1 macro **0,924** (IC 95 % 0,887–0,957), phishing recall 0,865 | PROBADO (lógica). Experimento **EJECUTADO, exploratorio, NO VALIDADO** (`docs/ia/EXPERIMENTO_SPAPHISH_BINARIO.md`) |
 | **HITO IA INTEGRAL, Postman** | Recuento por búsqueda de `"request":` | **256 peticiones** (`8k` con 14). JSON no validado con parser; el recuento por `"method":` da otra cifra (POR VERIFICAR) | POR VERIFICAR; **NO ejecutada** |
 | **HITO D, frontend y IA** | `pnpm exec tsc -b`; `pnpm lint`; `pnpm test`; `pnpm build`; `pytest -q` en `ia\` | OK; Vitest **274/274**; build OK; **51 passed** | PROBADO |
 | **HITO D, Postman** | Recuento por búsqueda de `"request":` | **242 peticiones** (`8j` con 14). JSON no validado con parser | POR VERIFICAR; **NO ejecutada** |
@@ -290,7 +297,7 @@ Comandos de respaldo (verificar antes de cualquier migración): ver §2.3. Postm
 7. **Permisos en bases:** `conceder_permisos_integraciones_lab.sql`, con autorización y respaldo.
 8. **Interfaz de agentes** (no existe). Las pruebas con la tabla real ya están hechas (`AgentesIT` 6/6).
 9. **Pruebas faltantes de señales y fuentes:** desasociar y edición de fuente; `FUENTE_INCOMPLETA` con motivos.
-10. **IA:** etiquetado humano del piloto (evaluadores A y B), decisiones del estudiante E-01 a E-13 (`docs/ia/AUDITORIA_CIENTIFICA_IA.md` §16) y demostración del servicio Python; no entrenar con datos reales antes. Tareas en `PLAN_TRABAJO_PENDIENTE.md` §0 (V9, V13, V17 a V22).
+10. **IA:** etiquetado humano del piloto y del lote L1 (evaluadores A y B; IA-DATA, V23 a V30 en `PLAN_TRABAJO_PENDIENTE.md`), decisiones del estudiante E-01 a E-13 (`docs/ia/AUDITORIA_CIENTIFICA_IA.md` §16) y demostración del servicio Python; no entrenar con datos reales antes. Tareas en `PLAN_TRABAJO_PENDIENTE.md` §0 (V9, V13, V17 a V22).
 11. **Limpieza de documentación:** restos de JWT en `CLAUDE.md` (`seguridad`, `config`, `INCIDESEC_JWT_SECRET`) y avisos «sin commit» antiguos en las guías; POR VERIFICAR su alcance.
 
 ---
@@ -323,7 +330,8 @@ Lo siguiente **no** debe presentarse como validado, funcionando o aprobado:
 - Que el colector funciona por HTTP real, ni que hay pantalla de credenciales: solo hay pruebas con MockMvc.
 - Que los permisos de integraciones y agentes están concedidos en la base de laboratorio: el script no se ha ejecutado.
 - Que Flyway está adoptado. Está apagado.
-- Que la IA clasifica bien, ni que hay métricas, modelo o dataset representativo de MYPES/PYMES bolivianas.
+- Que la IA clasifica bien. Las únicas métricas son las del experimento exploratorio SpaPhish (etiquetas de los autores), que no valida la taxonomía IncideSec ni los correos bolivianos. No hay modelo validado ni dataset representativo de MYPES/PYMES bolivianas.
+- Que AIT-ADS representa incidentes reales (es simulado) ni que los corpus públicos se suman entre sí.
 - Que el piloto VCDB está etiquetado. No lo está.
 - Que la colección Postman funciona. No se ha ejecutado en Postman ni Newman, y `JSON.parse` no se ha verificado.
 - Que las pruebas de navegador o de usabilidad con usuarios se han hecho. No.

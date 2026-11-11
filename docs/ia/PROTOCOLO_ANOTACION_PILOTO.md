@@ -30,3 +30,9 @@ Fecha: 2026-11-10. Estado: herramienta **IMPLEMENTADA y probada con datos sinté
 
 ## 4. Lo que NO se hizo ni se afirma
 Ninguna persona anotó; no se simuló un segundo evaluador; no hay kappa real, etiquetas finales, modelo ni métricas. Los resultados de `test_anotacion.py` son de **lógica** con textos inventados.
+
+## 5. Escala y lotes (IA-DATA, 2026-11-11)
+- Procedimiento a escala: `docs/ia/PLAN_ANOTACION.md` (lotes, adjudicación y consolidación; la consolidación conserva el test sellado). Lote **L1** preparado: 300 casos principales de train+val y 60 sellados de `test_nuevo`, con fichas A/B vacías. Sin etiquetas humanas ni kappa.
+- Las letras A y B de este protocolo son **evaluadores**, no corpus. En `FUENTES_Y_CORPUS.md`, A es VCDB/EuRepoC y B es SpaPhish. El tercer evaluador de `PROTOCOLO_DESACUERDOS.md` se llama C por la misma razón: no es el corpus C (MeAJOR).
+- El código no puede comprobar que el adjudicador sea distinto de A y B (la ficha solo indica A o B). Registrar el nombre y el motivo de cada adjudicación.
+- Los datos del piloto y las fichas A/B con texto de VCDB están dentro de OneDrive (`ia/datos/vcdb_piloto/`, `ia/datos/anotacion/ficha_*.csv`), aunque Git los ignora. Pendiente de decisión del estudiante: moverlos a `%LOCALAPPDATA%\IncideSec\datos-ia` (V25).

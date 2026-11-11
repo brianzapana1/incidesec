@@ -25,7 +25,7 @@ CONFIRMADO (C-01): el código de clasificación todavía implementa la **taxonom
 - RIESGO (R-01) **cambio de dominio y de idioma**: un modelo TF-IDF entrenado con vocabulario inglés no comparte rasgos con texto en español. Aplicado a IncideSec, se abstendría o acertaría por azar. **Un modelo entrenado con VCDB no debe desplegarse como clasificador de IncideSec.** VCDB sirve como piloto de procedimiento (anotación, acuerdo, partición sin fuga, evaluación), no como modelo de producción.
 - RIESGO (R-02) **sesgo de divulgación y geográfico**: el 72 % de los casos del piloto son de EE. UU. VCDB solo contiene incidentes divulgados, sesgados a salud y sector público. Casi no hay eventos benignos.
 - RIESGO (R-03) **tarea distinta**: un resumen VCDB describe un incidente ya analizado (método, actor, efecto). Una señal de IncideSec es evidencia inicial e incompleta. El rendimiento en A no predice el rendimiento en B/C.
-- CONFIRMADO (C-02): no hay corpus B ni C descargados o generados. SpaPhish (B) tiene licencia y versión por confirmar. El corpus C necesita el laboratorio Wazuh/Postfix.
+- CONFIRMADO (C-02): no hay corpus B ni C descargados o generados. SpaPhish (B) tiene licencia y versión por confirmar. El corpus C necesita el laboratorio Wazuh/Postfix. [ACTUALIZACIÓN IA-DATA, 2026-11-11, `746d18f`: los corpus B (SpaPhish v5) y C (MeAJOR 2.0) están descargados e importados con hash verificado; el laboratorio pasa a llamarse corpus E (antes «C»). Sigue abierto el corpus E.]
 
 ## 3. Taxonomía v2 y criterios
 
@@ -138,7 +138,7 @@ Corregido en este hito: contrato `/v1`, token compartido opcional, límite de cu
 | E-10 | Umbral de relevancia de similares | Provisional 0,10 hasta tener juicios humanos | Evaluación de similares |
 | E-11 | Publicar modelo o dataset derivado de CC BY-SA | No publicar sin consultar | Difusión |
 | E-12 | Abstención en BD sin DDL (dentro de `resultados_ia.salida`) | Aceptar para esta entrega | Ninguno (ya implementado) |
-| E-13 | Corpus de producción en español (B: SpaPhish; C: laboratorio; o `REAL_AUTORIZADO`) | Corpus C en cuanto exista el laboratorio | Clasificador desplegable |
+| E-13 | Corpus de producción en español (B: SpaPhish; E: laboratorio, antes «C»; o `REAL_AUTORIZADO`) | Corpus E en cuanto exista el laboratorio | Clasificador desplegable |
 
 ## 17. Qué se corrigió en este hito y qué no
 

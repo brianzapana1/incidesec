@@ -61,5 +61,5 @@ Son **ilustrativos, inventados por el autor del documento** para calibrar a los 
 ## 5. Riesgos y límites
 
 - Cinco/seis clases con pocos ejemplos por clase en español pueden no sostener un modelo estable: el corpus decide si alguna clase se fusiona (decisión basada en soporte real, no antes).
-- `EVENTO_BENIGNO` casi no existe en VCDB (solo incidentes): su soporte deberá venir de los corpus B/C (`FUENTES_Y_CORPUS.md`).
+- `EVENTO_BENIGNO` casi no existe en VCDB (solo incidentes): su soporte deberá venir de los corpus B y E (`FUENTES_Y_CORPUS.md`; E es el laboratorio, antes llamado «C»).
 - Cualquier cambio de taxonomía crea una nueva `version_dataset`.

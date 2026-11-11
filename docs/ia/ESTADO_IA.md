@@ -1,6 +1,6 @@
 # Estado del componente de IA
 
-Fecha de corte: 2026-11-10 (hito IA integral: commits `539b4d9` y `1a3c593`, sin push; anteriores `e74a7b8`, `e4258fc` y `3a40d6e`). Python 3.12.10 (64 bits) instalado y venv en `%LOCALAPPDATA%\IncideSec\venv-ia`. **PROBADO** significa "pruebas de LOGICA e INTEGRACION sobre datos sinteticos/inventados y registros de `Incidesec_test`, `78 passed` (2026-11-10; antes `45 passed`, superado)" (`ENTORNO_Y_RESULTADOS_PRUEBAS.md`). No es evaluacion cientifica; no existe modelo entrenado ni metricas; nada esta VALIDADO.
+Fecha de corte: 2026-11-11 (hito IA-DATA: commit `746d18f`, sin push; ver «Hito IA-DATA»). Anterior, 2026-11-10 (hito IA integral: commits `539b4d9` y `1a3c593`, sin push; anteriores `e74a7b8`, `e4258fc` y `3a40d6e`). Python 3.12.10 (64 bits) instalado y venv en `%LOCALAPPDATA%\IncideSec\venv-ia`. **PROBADO** significa "pruebas de LOGICA e INTEGRACION sobre datos sinteticos/inventados y registros de `Incidesec_test`, `78 passed` (2026-11-10; antes `45 passed`, superado)" (`ENTORNO_Y_RESULTADOS_PRUEBAS.md`). No es evaluacion cientifica; no existe modelo entrenado ni metricas; nada esta VALIDADO.
 
 | Capacidad | DISENADO | IMPLEMENTADO | PROBADO (logica) | VALIDADO |
 |---|---|---|---|---|
@@ -25,6 +25,39 @@ Fecha de corte: 2026-11-10 (hito IA integral: commits `539b4d9` y `1a3c593`, sin
 | Experimento con test sellado (`experimento ejecutar` / `abrir-test`, D-IA-16) | SI | SI (`experimento.py`) | SI solo con ensayo `SINTETICO_PRUEBA` (`test_experimento.py`; cifras sin validez) | NO |
 | Panel web de IA (`frontend/src/features/ia`) | SI | SI (`IaPanel` en el detalle del incidente) | SI (`ia.test.tsx` 9; API simulada) | NO (sin navegador) |
 
+## Hito IA-DATA (2026-11-11): corpus públicos, anotación a escala y experimento exploratorio
+
+Commit local `746d18f` (sin push). Java no modificado: sin regresión Spring y sin cambio de esquema. Pruebas comunicadas por el agente principal (el documentador **no** las reejecutó): `pytest` **101 passed** (antes 78, superado). Cifras por corpus: `docs/ia/MANIFIESTOS_FUENTES.md` y `ia/datos/manifiestos/*.json` (conteos y hashes, sin textos).
+
+| Capacidad | DISEÑADO | IMPLEMENTADO | PROBADO | VALIDADO |
+|---|---|---|---|---|
+| Importadores y manifiestos de corpus (`ia/incidesec_ia/corpus/`: VCDB ampliado, SpaPhish, MeAJOR, EuRepoC, AIT-ADS; `descarga`, `cruce`, `tarea`) | SI | SI | SI (lógica en `ia/tests/test_corpus.py`; importación real comunicada; auditoría de importadores aplicada) | NO |
+| Descarga oficial con hash publicado (solo Zenodo y Mendeley) | SI | SI | SI (hash verificado en la descarga real, comunicado) | NO |
+| Anotación a escala (`anotacion.py`: `lote`, `adjudicar`, `consolidar`) | SI (`PLAN_ANOTACION.md`) | SI | SI (lógica con datos sintéticos). Lote L1 preparado con fichas vacías | NO: sin etiquetas humanas ni kappa |
+| Experimento binario exploratorio SpaPhish (etiquetas de los autores) | SI | SI (`experimento.py`, `corpus/tarea.py`) | **EJECUTADO** (corrida real; test abierto una vez). Exploratorio | NO: no valida la taxonomía IncideSec ni el clasificador multiclase |
+| Tareas con etiquetas de la fuente (clave `categorias` en la configuración) | SI (D-IA-18) | SI | SI (lógica) | NO |
+| AIT-ADS: muestra estratificada reproducible (simulado) | SI (D-IA-19) | SI | SI (lógica; muestra importada, comunicada). Sin tarea compatible definida | NO |
+
+**Corpus (estado real; sin etiquetas IncideSec):**
+
+| Corpus | Letra | Real o simulado | Importado | Licencia (manifiesto) |
+|---|---|---|---|---|
+| VCDB ampliado | A | Real (incidentes públicos) | 3 548 de 10 596 (piloto de 200 intacto; test sellado de 28; 4 excluidos por vínculo con el sellado) | CC BY-SA 4.0 |
+| EuRepoC 1.3.2 | A | Real (relevancia política) | 3 410 de 3 414 | CC BY-NC 4.0: solo uso no comercial |
+| SpaPhish v5 | B | Real, anonimizado según los autores | 1 395 (731 phishing, 664 legítimo; etiquetas de los autores) | CC BY 4.0 |
+| MeAJOR 2.0 | C | Real (TREC 2005–2007) | 104 529 de 108 685 (4 155 duplicados exactos; etiqueta agregada spam/fraude/phishing) | CC BY 4.0 |
+| AIT-ADS | D | **Simulado** | Muestra de 50 245 de 2 600 263 líneas Wazuh | CC BY 4.0 |
+| Laboratorio IncideSec | E | Propio | No existe | — |
+
+Convención de letras desde IA-DATA: A = incidentes públicos; B = SpaPhish; C = MeAJOR; D = AIT-ADS; E = laboratorio propio. Antes, C era el laboratorio: esa lectura queda superada.
+
+- **Cruces:** VCDB–EuRepoC, 0 textos idénticos y 6 pares con coseno TF-IDF ≥ 0,6 (pendiente de revisión a mano); SpaPhish–MeAJOR, 0.
+- **Experimento binario exploratorio (SpaPhish; EJECUTADO; NO VALIDADO):** test F1 macro **0,924** (IC 95 % 0,887–0,957), accuracy 0,925, phishing recall 0,865 (77 de 89), baseline TF-IDF + ComplementNB 0,875; validación F1 macro 0,887. Tras quitar 149 casi duplicados: train 872, validación 188, test 186. Límites: test pequeño, etiquetas de los autores, no representa correos de MYPES bolivianas, sin análisis de rasgos. Detalle: `docs/ia/EXPERIMENTO_SPAPHISH_BINARIO.md`.
+- **Anotación:** piloto de 200 (20 calibración, 152 principal, 28 sellado) y lote L1 de 300 principal + 60 sellado: fichas vacías. Sin etiquetas humanas, sin kappa, sin adjudicación. Procedimiento: `docs/ia/PLAN_ANOTACION.md`.
+- **Discrepancias registradas (no corregidas):** SpaPhish: el README dice `;` y el CSV usa `,`. MeAJOR: solo trec5/6/7 (la descripción cita cinco fuentes) y una fila sin etiqueta ni texto. EuRepoC: 3 414 filas frente a 3 416 de la ficha. AIT-ADS: 2 600 263 líneas frente a 2 293 628 de la ficha (sin explicación).
+
+**NO EJECUTADO:** anotación humana y evaluador B; kappa; adjudicación y consolidación con etiquetas reales; revisión de los 6 pares; prueba de lotes AIT-ADS contra el normalizador Java; experimento de la taxonomía v2. **Pendientes manuales:** V23 a V30 de `docs/estado/PLAN_TRABAJO_PENDIENTE.md` §0.
+
 ## Hito IA integral (2026-11-10): documentos y pendientes
 
 Resultados comunicados por el agente principal en `docs/pruebas/2026-11-10/INFORME_HITO_IA_INTEGRAL.md` (no reejecutados por el documentador): `pytest` 78 passed; backend unitarias 294/0; integracion 336/0 (0 omitidas); arranque real VERIFICADO; Vitest 283/283; `tsc`, `lint` y `build` OK. **NO EJECUTADOS:** Newman y Postman (256 solicitudes), Playwright, pruebas de carga, rendimiento y usabilidad.
@@ -45,7 +78,7 @@ Dependencias: sin etiquetas humanas de dos evaluadores (E-07) no hay entrenamien
 ## Piloto VCDB (hechos)
 Fuente `vz-risk/VCDB` commit `f6f98c00f66ab35f5b49977a5852ce94a5bb31d1`, descargado 2026-11-10 (licencia CC BY-SA 4.0 verificada), 10 596 JSON `validated`, 3 548 pasan los filtros, piloto de **200** (semilla 42). Etiquetas IncideSec **vacias**. Particion provisional por grupos: 139/33/28 sin fuga detectada. Datos crudos y piloto **no versionados** (fuera del repo / `ia/.gitignore`). Detalle y SHA-256: `MANIFIESTO_PROCEDENCIA_VCDB_PILOTO.md`; correspondencias candidatas: `COMPARACION_VERIS_INCIDESEC.md`; evaluacion: `DISENO_EVALUACION_IA.md`.
 
-## Comando de pruebas (2026-11-10)
+## Comando de pruebas (vigente: 101 passed el 2026-11-11, IA-DATA; el bloque siguiente es de 2026-11-10 e historial)
 Desde `ia/`, en PowerShell: `& "$env:LOCALAPPDATA\IncideSec\venv-ia\Scripts\python.exe" -m pytest -q` → `78 passed` (2026-11-10, commit `539b4d9`; antes `45 passed, 1 warning`, superado). El aviso de starlette es ajeno al proyecto. SHA-256 de `vcdb_piloto.jsonl` (no versionado): `f038afa23e294d857415af1cbed23f27c865ab4f76c4891e0331c61efe35cce9` (`MANIFIESTO_PROCEDENCIA_VCDB_PILOTO.md`). Entorno y versiones: `ENTORNO_Y_RESULTADOS_PRUEBAS.md`.
 
 ## Que NO se hizo

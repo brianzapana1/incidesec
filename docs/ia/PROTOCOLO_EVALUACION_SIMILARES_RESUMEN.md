@@ -12,7 +12,7 @@ Fecha: 2026-11-10. Estado: **DISEÑADO**. El código de medición está implemen
 
 **Juicios humanos (pendiente):**
 1. Muestra de consultas:
-   - Laboratorio: incidentes de prueba de `Incidesec_test`, redactados en español para la evaluación (corpus C).
+   - Laboratorio: incidentes de prueba de `Incidesec_test`, redactados en español para la evaluación (corpus E; antes «C»).
    - Piloto: casos VCDB, en inglés, solo para el procedimiento.
 2. Para cada consulta, una persona marca todos los candidatos relevantes, o ninguno.
    - Relevante significa que sirve como antecedente para tratar este incidente: misma técnica, mismo activo o misma respuesta útil.

@@ -56,5 +56,5 @@ Matriz de confusión del test (filas = real; columnas = predicción): legítimo 
   - después, `abrir-test`.
 - **Modelo:** SHA-256 `f6f76c84372d07a88bf5763a86c82ca9873d1d3a3033d954d233c72eed64adb5`, en estado BORRADOR.
 - **Sello:** `<datos-ia>\experimentos\sellos\02eced13….json`. Un nuevo diseño sobre este dataset aborta.
-- **Código:** la corrida registró `commit_codigo = 4102d78` con cambios sin confirmar (los importadores y la generalización de `experimento.py` de este hito). Ese código quedó confirmado en el commit del hito IA-DATA.
+- **Código:** la corrida registró `commit_codigo = 4102d78` con cambios sin confirmar (los importadores y la generalización de `experimento.py` de este hito). Ese código quedó confirmado en el commit `746d18f` (hito IA-DATA, 2026-11-11).
 - **Informes y gráficas:** `informe_validacion.*`, `informe_test.*` y los SVG, en `corrida_1/`, fuera del repositorio.

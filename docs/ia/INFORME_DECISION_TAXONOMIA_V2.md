@@ -33,7 +33,7 @@ Hechos del esquema real: `categorias_incidente(id, organizacion_id, codigo ≤ 6
 ## 5. Límites de aplicar estas categorías a cada corpus
 - **VCDB (corpus A):** resúmenes de incidentes públicos en inglés, 72 % de EE. UU., sesgo de divulgación; la tarea (clasificar un incidente ya analizado) no es la de IncideSec (alertas y correos al inicio). `EVENTO_BENIGNO` no existe aquí. Sirve como **piloto de procedimiento**, no como evidencia de utilidad en MYPES bolivianas.
 - **Correos (corpus B):** SpaPhish cubre solo phishing frente a legítimo; sin remitente real (anonimizado). Las demás categorías no tienen soporte en correo.
-- **Wazuh (corpus C, laboratorio):** alertas sintéticas de un autor único; apoyan `ACCESO_NO_AUTORIZADO`, `VULNERABILIDAD_CONFIGURACION` y `EVENTO_BENIGNO`, pero describen el laboratorio, no una organización real.
+- **Wazuh (corpus E, laboratorio; antes «C»):** alertas sintéticas de un autor único; apoyan `ACCESO_NO_AUTORIZADO`, `VULNERABILIDAD_CONFIGURACION` y `EVENTO_BENIGNO`, pero describen el laboratorio, no una organización real.
 - Etiquetas VERIS, de SpaPhish y de Wazuh **no son equivalentes**: se mantienen corpus y tareas separados salvo decisión humana registrada (`FUENTES_Y_CORPUS.md`).
 
 ## 6. Decisiones que usted debe tomar (recomendación entre paréntesis)

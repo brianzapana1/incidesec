@@ -22,7 +22,7 @@ Esta guía sigue `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`. Donde algo no est
 - Ningún LLM generativo (la propuesta RAG es solo diseño: `docs/ia/DISENO_LLM_RAG.md`).
 - Escritura automática de negocio: aceptar una sugerencia **no** cambia el incidente.
 - Entrenamiento con datos reales, etiquetas humanas o métricas científicas (no existen todavía).
-- Corpus de laboratorio Wazuh/Postfix (corpus C pendiente).
+- Corpus de laboratorio Wazuh/Postfix (corpus E pendiente; antes llamado «C»).
 - Retención de `resultados_ia` (riesgo B9 aceptado y documentado).
 
 ---
@@ -315,7 +315,7 @@ Carpeta `8k. Asistencia de IA` en `backend/postman/IncideSec.postman_collection.
 - **Margen no calibrado.** El margen de LinearSVC es distancia; no es probabilidad ni se compara entre modelos.
 - **Dominio y idioma.** VCDB (inglés, EE. UU., divulgados) no representa incidentes de MYPES bolivianas. Un modelo entrenado con VCDB no debe desplegarse como clasificador de IncideSec (R-01, R-02, E-03).
 - **Umbral de similares provisional (0,10)** sin juicios de relevancia (E-10). La salida lo declara con `umbralValidado = false`.
-- **Corpus C (laboratorio Wazuh/Postfix)** no existe todavía (C-02, E-13).
+- **Corpus E (laboratorio Wazuh/Postfix; antes «C»)** no existe todavía (C-02, E-13). Los corpus públicos B, C y D sí están importados (IA-DATA, `docs/ia/MANIFIESTOS_FUENTES.md`).
 - **Documentación de respuestas.** `GET /api/ia/estado` responde 200 con `habilitada = false`; los POST responden 503. Ver §7.
 - **Riesgos aceptados:** B1, B5, B6, B8, B9, M2 (§9).
 - **Circuit breaker.** No existe: el control es timeout, semáforo y 503 `IA_NO_DISPONIBLE`.

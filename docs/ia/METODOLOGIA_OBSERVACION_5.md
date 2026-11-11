@@ -18,7 +18,7 @@ Redacción segura para el documento: "se diseñó e implementó la tubería; las
 2. Normalización NFKC + minúsculas; duplicado exacto y casi-duplicado (Jaccard ≥ 0.9) se conservan una vez; `agrupar_relacionados` une grupos con Jaccard ≥ 0.6 (umbral a justificar).
 3. `verificar_fuga` debe devolver vacío antes de entrenar (`experimento ejecutar` aborta si no; sustituye a los CLI `entrenar`/`evaluar`); `clases_ausentes` informa si una clase falta en val/test.
 4. `test` se usa **una sola vez** al final; hiperparámetros y umbral de abstención se eligen en `val`. Repetir con varias semillas y reportar el rango.
-5. Corpus C: el grupo es el **escenario de laboratorio completo** (todas las alertas de una misma corrida), no la alerta individual.
+5. Corpus E (laboratorio; antes «C»): el grupo es el **escenario de laboratorio completo** (todas las alertas de una misma corrida), no la alerta individual.
 
 ## Métricas
 
