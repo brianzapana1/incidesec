@@ -1,0 +1,101 @@
+# IncideSec - staging PRIVADO para demostracion (Hito P). NO publicado: preparado y revisado, sin ejecutar en un servidor real.
+# Un solo origen HTTPS: Caddy sirve el frontend compilado y reenvia /api al backend. PostgreSQL y el servicio de IA no publican puertos.
+# Secretos: archivo .env junto a este compose (copiado de .env.ejemplo, modo 600, NUNCA versionado).
+# Uso: docs/despliegue/GUIA_STAGING_PRIVADO.md
+name: incidesec-staging
+
+x-logs: &logs
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }   # rotacion de registros
+
+services:
+  db:
+    image: postgres:18.3
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PG_SUPERUSUARIO}            # solo para crear la base y los roles (preparar-bd.sh); la aplicacion NO lo usa
+      POSTGRES_PASSWORD: ${PG_SUPERUSUARIO_PASSWORD}
+      POSTGRES_DB: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./respaldos:/respaldos
+    networks: [interna]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
+      interval: 10s
+      retries: 10
+    logging: *logs
+
+  backend:
+    build: { context: ../.., dockerfile: deploy/staging/backend.Dockerfile }
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      SPRING_PROFILES_ACTIVE: staging
+      INCIDESEC_DB_URL: jdbc:postgresql://db:5432/incidesec_staging
+      # Rol de privilegios minimos (preparar-bd.sh). Solo el arranque UNICO de bootstrap define en .env BOOTSTRAP_DB_USER/PASSWORD (propietario).
+      INCIDESEC_DB_USER: ${BOOTSTRAP_DB_USER:-incidesec_app}
+      INCIDESEC_DB_PASSWORD: ${BOOTSTRAP_DB_PASSWORD:-${INCIDESEC_APP_PASSWORD}}
+      INCIDESEC_CORS_ORIGINS: ${ORIGEN_PUBLICO}         # mismo origen que sirve Caddy (p. ej. https://demo.ejemplo.invalid)
+      INCIDESEC_EVIDENCIAS_DIR: /datos/evidencias
+      INCIDESEC_LOGO_DIR: /datos/logos
+      INCIDESEC_MFA_SECRET: ${INCIDESEC_MFA_SECRET}
+      INCIDESEC_IA_HABILITADA: ${INCIDESEC_IA_HABILITADA:-false}
+      INCIDESEC_IA_URL: http://127.0.0.1:8090           # el servicio de IA comparte la red de este contenedor (loopback)
+      INCIDESEC_IA_TOKEN: ${INCIDESEC_IA_TOKEN}
+      INCIDESEC_BOOTSTRAP_ENABLED: ${INCIDESEC_BOOTSTRAP_ENABLED:-false}   # solo una vez, para crear el administrador (guia)
+      INCIDESEC_BOOTSTRAP_ORG_DOMINIO: ${INCIDESEC_BOOTSTRAP_ORG_DOMINIO:-}
+      INCIDESEC_BOOTSTRAP_ORG_NOMBRE: ${INCIDESEC_BOOTSTRAP_ORG_NOMBRE:-}
+      INCIDESEC_BOOTSTRAP_ADMIN_CORREO: ${INCIDESEC_BOOTSTRAP_ADMIN_CORREO:-}
+      INCIDESEC_BOOTSTRAP_ADMIN_PASSWORD: ${INCIDESEC_BOOTSTRAP_ADMIN_PASSWORD:-}
+    volumes:
+      - datos:/datos
+    networks: [interna]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/auth/me HTTP/1.0\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q ' 401'"]
+      interval: 15s
+      retries: 10
+      start_period: 60s
+    logging: *logs
+
+  ia:
+    build: { context: ../.., dockerfile: deploy/staging/ia.Dockerfile }
+    restart: unless-stopped
+    network_mode: "service:backend"                     # misma interfaz de red que el backend: escucha SOLO en 127.0.0.1:8090
+    environment:
+      INCIDESEC_IA_TOKEN: ${INCIDESEC_IA_TOKEN}
+      # Sin INCIDESEC_IA_MODELO_DIR: el clasificador queda NO DISPONIBLE (no hay modelo validado). Nunca el modelo de ensayo en staging.
+    logging: *logs
+    profiles: ["ia"]                                    # se levanta solo con: docker compose --profile ia up -d
+
+  web:
+    image: caddy:2.8
+    restart: unless-stopped
+    depends_on: [backend]
+    ports:
+      - "443:443"
+      - "80:80"
+    environment:
+      DOMINIO_PUBLICO: ${DOMINIO_PUBLICO}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../../frontend/dist:/srv:ro                    # pnpm build antes de levantar
+      - caddy_datos:/data
+    networks: [interna]
+    logging: *logs
+
+  # Alternativa temporal SIN abrir puertos: Cloudflare Tunnel + Access (lista de correos). Desactivada; ver la guia.
+  # tunel:
+  #   image: cloudflare/cloudflared:2024.10.0
+  #   command: tunnel --no-autoupdate run
+  #   environment: { TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN}" }
+  #   networks: [interna]
+  #   profiles: ["tunel"]
+
+volumes:
+  pgdata:
+  datos:
+  caddy_datos:
+
+networks:
+  interna:

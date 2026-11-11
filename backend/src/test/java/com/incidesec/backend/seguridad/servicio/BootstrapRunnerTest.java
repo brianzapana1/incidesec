@@ -36,6 +36,19 @@ class BootstrapRunnerTest {
     }
 
     @Test
+    void staging_seAceptaSoloConSuNombreExacto() {
+        when(jdbc.queryForObject("SELECT current_database()", String.class)).thenReturn("incidesec_staging");
+        runner().run(null);
+        verify(servicio).ejecutar(any());
+        for (String otra : new String[] { "Incidesec_staging", "incidesec_staging2", "postgres", "incidesec_prod" }) {
+            BootstrapService s = mock(BootstrapService.class);
+            when(jdbc.queryForObject("SELECT current_database()", String.class)).thenReturn(otra);
+            assertThrows(IllegalStateException.class, () -> new BootstrapRunner(s, PropsTest.props(15, 10), jdbc).run(null));
+            verify(s, never()).ejecutar(any());
+        }
+    }
+
+    @Test
     void ejecutaSoloSiLaBaseEfectivaCoincideExactamente() {
         when(jdbc.queryForObject("SELECT current_database()", String.class)).thenReturn("Incidesec_test");
         runner().run(null);

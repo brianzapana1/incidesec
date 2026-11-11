@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+# Plantilla de staging sin valores reales (solo marcadores CAMBIAR-...)
+!deploy/staging/.env.ejemplo
 *.pem
 *.key
 *.p12

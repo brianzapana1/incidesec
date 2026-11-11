@@ -14,6 +14,7 @@
       }
     ]
   },
+  "protocolProfileBehavior": { "disableCookies": true },
   "variable": [
     { "key": "sugerenciaId", "value": "" },
     { "key": "sugerenciaResumenId", "value": "" },
@@ -184,6 +185,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-Incidesec-Token-Mode",
+                "value": "body"
               }
             ],
             "url": {
@@ -231,6 +236,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-Incidesec-Token-Mode",
+                "value": "body"
               }
             ],
             "url": {
@@ -278,6 +287,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-Incidesec-Token-Mode",
+                "value": "body"
               }
             ],
             "url": {
@@ -325,6 +338,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-Incidesec-Token-Mode",
+                "value": "body"
               }
             ],
             "url": {
@@ -396,8 +413,8 @@
                 "exec": [
                   "pm.test(\"200\", () => pm.response.to.have.status(200));",
                   "const j = pm.response.json();",
-                  "pm.test(\"perfil con roles y permisos\", () => { pm.expect(j.correo).to.eql(pm.collectionVariables.get(\"correo\")); pm.expect(j.permisos).to.be.an(\"array\"); });",
-                  "pm.test(\"no expone secretos\", () => { const t = pm.response.text().toLowerCase(); pm.expect(t).to.not.include(\"password\"); pm.expect(t).to.not.include(pm.collectionVariables.get(\"accessToken\")); });",
+                  "pm.test(\"perfil con roles y permisos\", () => { pm.expect(j.correo).to.eql(pm.variables.get(\"correo\")); pm.expect(j.permisos).to.be.an(\"array\"); });",
+                  "pm.test(\"no expone secretos\", () => { const t = pm.response.text().toLowerCase(); pm.expect(j).to.not.have.any.keys(\"password\", \"passwordHash\", \"hash\", \"accessToken\"); pm.expect(t).to.not.include(pm.collectionVariables.get(\"accessToken\")); });",
                   "pm.collectionVariables.set(\"miUsuarioId\", j.usuarioId);"
                 ],
                 "type": "text/javascript"
@@ -6757,6 +6774,7 @@
     },
     {
       "name": "Sesion por cookie (informativa: el navegador usa cookie HttpOnly; Postman solo la comprueba; Origin permitido: http://localhost:5173)",
+      "protocolProfileBehavior": { "disableCookies": false },
       "item": [
         {"name":"Login sin cabecera de modo: 200 sin accessToken y con cookie de sesion","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"},{"key":"Origin","value":"http://localhost:5173"}],"url":{"raw":"{{baseUrl}}/api/auth/login","host":["{{baseUrl}}"],"path":["api","auth","login"]},"body":{"mode":"raw","raw":"{\"dominio\":\"{{dominio}}\",\"correo\":\"{{correo}}\",\"password\":\"{{password}}\"}","options":{"raw":{"language":"json"}}},"auth":{"type":"noauth"}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('200 sin accessToken', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().accessToken).to.not.be.ok; });","pm.test('Set-Cookie presente (POR VERIFICAR en Postman)', () => pm.expect(pm.response.headers.get('Set-Cookie')).to.be.ok);","if (pm.cookies.get('XSRF-TOKEN')) { pm.collectionVariables.set('xsrfToken', pm.cookies.get('XSRF-TOKEN')); }"]}}]},
         {"name":"Perfil con la cookie y sin Authorization (POR VERIFICAR: Postman puede no reenviar la cookie Secure sobre http)","request":{"method":"GET","header":[],"url":{"raw":"{{baseUrl}}/api/auth/me","host":["{{baseUrl}}"],"path":["api","auth","me"]},"auth":{"type":"noauth"}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('200 o 401 segun el reenvio de cookies de Postman (informativa)', () => pm.expect([200, 401]).to.include(pm.response.code));"]}}]},
