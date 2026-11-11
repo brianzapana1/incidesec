@@ -1,0 +1,99 @@
+-- Estrategia C (D-DB-41): aplica V4 (credenciales_fuente) y V5 (agentes_wazuh) JUNTAS en UNA transaccion, con psql.
+-- NO usa Flyway, NO ejecuta V3, NO toca filas existentes. Autorizado por el estudiante solo para Incidesec_test.
+-- Uso (desde la raiz del repositorio; la clave va en PGPASSWORD, nunca en este archivo):
+--   psql -h localhost -U <usuario> -d Incidesec_test -X -v base=Incidesec_test ^
+--        -v v4=backend/sql/propuestas/V4__credenciales_fuente.sql -v v5=backend/sql/propuestas/V5__agentes_wazuh.sql ^
+--        -f backend/sql/propuestas/aplicar_v4_v5_estrategia_c.psql
+-- Los ensayos usan una base temporal cuyo nombre empieza por incidesec_ensayo_ (se pasa como -v base=...).
+\set ON_ERROR_STOP on
+SELECT current_database() = :'base'
+   AND (:'base' = 'Incidesec_test' OR :'base' LIKE 'incidesec\_ensayo\_%') AS ok_base \gset
+\if :ok_base
+\else
+  \echo 'ABORTA: la base conectada no coincide con -v base o no es Incidesec_test / incidesec_ensayo_*'
+  \quit
+\endif
+BEGIN;
+SET LOCAL lock_timeout = '10s';
+SET LOCAL statement_timeout = '120s';
+
+-- Precondiciones: estado inicial exacto 39/453/92/118/21 sin ningun objeto de V4/V5 ni Flyway.
+DO $g$
+DECLARE nt int; c int; f int; i int; g int;
+BEGIN
+  IF to_regclass('public.credenciales_fuente') IS NOT NULL THEN RAISE EXCEPTION 'credenciales_fuente ya existe: V4 ya aplicada'; END IF;
+  IF to_regclass('public.agentes_wazuh') IS NOT NULL THEN RAISE EXCEPTION 'agentes_wazuh ya existe: V5 ya aplicada'; END IF;
+  IF to_regclass('public.flyway_schema_history') IS NOT NULL THEN RAISE EXCEPTION 'existe flyway_schema_history: la estrategia C exige Flyway sin adoptar'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('fn_validar_agente_wazuh', 'fn_proteger_agente_wazuh')) THEN
+    RAISE EXCEPTION 'ya existen funciones de V5'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname IN
+       ('uq_credenciales_fuente_publico','ix_credenciales_fuente_activas','uq_agentes_wazuh_tenant_id','ux_agentes_wazuh_vigente',
+        'ix_agentes_wazuh_estado','ix_agentes_wazuh_fuente','ix_agentes_wazuh_activo')) THEN
+    RAISE EXCEPTION 'ya existen indices con nombres de V4/V5'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgname IN ('trg_agentes_wazuh_updated','trg_validar_agente_wazuh','trg_proteger_agente_wazuh')) THEN
+    RAISE EXCEPTION 'ya existen triggers de V5'; END IF;
+  IF to_regclass('public.organizaciones') IS NULL OR to_regclass('public.fuentes_integracion') IS NULL
+     OR to_regclass('public.activos') IS NULL OR to_regclass('public.usuarios') IS NULL THEN
+    RAISE EXCEPTION 'faltan tablas destino de las FK'; END IF;
+  IF (SELECT count(*) FROM pg_constraint WHERE conname IN ('uq_fuentes_integracion_tenant_id', 'uq_usuarios_organizacion_id', 'uq_activos_organizacion_id')) <> 3 THEN
+    RAISE EXCEPTION 'faltan las UNIQUE (organizacion_id, id) que usan las FK compuestas'; END IF;
+  IF to_regprocedure('public.fn_actualizar_updated_at()') IS NULL THEN RAISE EXCEPTION 'falta fn_actualizar_updated_at()'; END IF;
+  SELECT count(*) INTO nt FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r','p');
+  SELECT count(*) INTO c FROM pg_attribute a JOIN pg_class k ON k.oid = a.attrelid WHERE k.relnamespace = 'public'::regnamespace AND k.relkind IN ('r','p') AND a.attnum > 0 AND NOT a.attisdropped;
+  SELECT count(*) INTO f FROM pg_constraint WHERE connamespace = 'public'::regnamespace AND contype = 'f';
+  SELECT count(*) INTO i FROM pg_index x JOIN pg_class k ON k.oid = x.indrelid WHERE k.relnamespace = 'public'::regnamespace;
+  SELECT count(*) INTO g FROM pg_trigger x JOIN pg_class k ON k.oid = x.tgrelid WHERE k.relnamespace = 'public'::regnamespace AND NOT x.tgisinternal;
+  IF (nt, c, f, i, g) <> (39, 453, 92, 118, 21) THEN
+    RAISE EXCEPTION 'estado inicial inesperado tablas/cols/fk/idx/trg = %/%/%/%/% (se esperaba 39/453/92/118/21)', nt, c, f, i, g; END IF;
+END
+$g$;
+
+-- Huella de filas preexistentes (dentro de la transaccion, para compararla al final).
+CREATE TEMP TABLE _antes ON COMMIT DROP AS
+SELECT 'permisos' t, count(*) n FROM permisos UNION ALL SELECT 'rol_permisos', count(*) FROM rol_permisos
+UNION ALL SELECT 'usuarios', count(*) FROM usuarios UNION ALL SELECT 'organizaciones', count(*) FROM organizaciones
+UNION ALL SELECT 'politicas_autenticacion', count(*) FROM politicas_autenticacion UNION ALL SELECT 'fuentes_integracion', count(*) FROM fuentes_integracion
+UNION ALL SELECT 'eventos_auditoria', count(*) FROM eventos_auditoria UNION ALL SELECT 'sesiones', count(*) FROM sesiones
+UNION ALL SELECT 'activos', count(*) FROM activos
+UNION ALL SELECT 'pol_menor15', count(*) FROM politicas_autenticacion WHERE longitud_minima < 15
+UNION ALL SELECT 'pol_suma_longitud', coalesce(sum(longitud_minima), 0) FROM politicas_autenticacion;
+
+\i :v4
+\i :v5
+
+-- Postcondiciones: 41/484/102/127/24, tablas nuevas vacias, nada preexistente alterado.
+DO $v$
+DECLARE nt int; c int; f int; i int; g int; r record;
+BEGIN
+  SELECT count(*) INTO nt FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r','p');
+  SELECT count(*) INTO c FROM pg_attribute a JOIN pg_class k ON k.oid = a.attrelid WHERE k.relnamespace = 'public'::regnamespace AND k.relkind IN ('r','p') AND a.attnum > 0 AND NOT a.attisdropped;
+  SELECT count(*) INTO f FROM pg_constraint WHERE connamespace = 'public'::regnamespace AND contype = 'f';
+  SELECT count(*) INTO i FROM pg_index x JOIN pg_class k ON k.oid = x.indrelid WHERE k.relnamespace = 'public'::regnamespace;
+  SELECT count(*) INTO g FROM pg_trigger x JOIN pg_class k ON k.oid = x.tgrelid WHERE k.relnamespace = 'public'::regnamespace AND NOT x.tgisinternal;
+  IF (nt, c, f, i, g) <> (41, 484, 102, 127, 24) THEN
+    RAISE EXCEPTION 'resultado inesperado tablas/cols/fk/idx/trg = %/%/%/%/% (se esperaba 41/484/102/127/24)', nt, c, f, i, g; END IF;
+  SELECT count(*) INTO c FROM pg_attribute WHERE attrelid = 'public.credenciales_fuente'::regclass AND attnum > 0 AND NOT attisdropped;
+  SELECT count(*) INTO f FROM pg_constraint WHERE conrelid = 'public.credenciales_fuente'::regclass AND contype = 'f';
+  SELECT count(*) INTO i FROM pg_index WHERE indrelid = 'public.credenciales_fuente'::regclass;
+  SELECT count(*) INTO g FROM pg_trigger WHERE tgrelid = 'public.credenciales_fuente'::regclass AND NOT tgisinternal;
+  IF (c, f, i, g) <> (12, 4, 3, 0) THEN RAISE EXCEPTION 'credenciales_fuente cols/fk/idx/trg = %/%/%/%', c, f, i, g; END IF;
+  SELECT count(*) INTO c FROM pg_attribute WHERE attrelid = 'public.agentes_wazuh'::regclass AND attnum > 0 AND NOT attisdropped;
+  SELECT count(*) INTO f FROM pg_constraint WHERE conrelid = 'public.agentes_wazuh'::regclass AND contype = 'f';
+  SELECT count(*) INTO i FROM pg_index WHERE indrelid = 'public.agentes_wazuh'::regclass;
+  SELECT count(*) INTO g FROM pg_trigger WHERE tgrelid = 'public.agentes_wazuh'::regclass AND NOT tgisinternal;
+  IF (c, f, i, g) <> (19, 6, 6, 3) THEN RAISE EXCEPTION 'agentes_wazuh cols/fk/idx/trg = %/%/%/%', c, f, i, g; END IF;
+  IF (SELECT count(*) FROM credenciales_fuente) <> 0 OR (SELECT count(*) FROM agentes_wazuh) <> 0 THEN RAISE EXCEPTION 'las tablas nuevas deben nacer vacias'; END IF;
+  FOR r IN SELECT 'permisos' t, count(*) n FROM permisos UNION ALL SELECT 'rol_permisos', count(*) FROM rol_permisos
+    UNION ALL SELECT 'usuarios', count(*) FROM usuarios UNION ALL SELECT 'organizaciones', count(*) FROM organizaciones
+    UNION ALL SELECT 'politicas_autenticacion', count(*) FROM politicas_autenticacion UNION ALL SELECT 'fuentes_integracion', count(*) FROM fuentes_integracion
+    UNION ALL SELECT 'eventos_auditoria', count(*) FROM eventos_auditoria UNION ALL SELECT 'sesiones', count(*) FROM sesiones
+    UNION ALL SELECT 'activos', count(*) FROM activos
+    UNION ALL SELECT 'pol_menor15', count(*) FROM politicas_autenticacion WHERE longitud_minima < 15
+    UNION ALL SELECT 'pol_suma_longitud', coalesce(sum(longitud_minima), 0) FROM politicas_autenticacion
+  LOOP
+    IF r.n IS DISTINCT FROM (SELECT a.n FROM _antes a WHERE a.t = r.t) THEN RAISE EXCEPTION 'cambio inesperado en % (antes % ahora %)', r.t, (SELECT a.n FROM _antes a WHERE a.t = r.t), r.n; END IF;
+  END LOOP;
+END
+$v$;
+COMMIT;
+\echo 'V4 y V5 aplicadas (una transaccion)'
