@@ -13,7 +13,7 @@ Secciones 3.8 (construccion y dataset) y 3.6 (experimentos). Version legible del
 | Metodo | `git clone --depth 1` |
 | Fecha/hora de obtencion (UTC) | 2026-11-10T07:06:33Z (hora de creacion del clon) |
 | Ubicacion de los datos crudos | `%LOCALAPPDATA%\IncideSec\datos-ia\vcdb\repo` (fuera del repo y fuera de OneDrive) + `obtencion.json` |
-| Licencia | **CC BY-SA 4.0**, verificada en `LICENSE.txt` del repositorio (SHA-256 `5f29667fd9a73473e00b36d4d3da3560adc4f3434ab5d1be390d105d37c37d3d`; el titulo del texto es "Creative Commons Attribution-ShareAlike 4.0 International Public License") |
+| Licencia | **CC BY-SA 4.0**, verificada en `LICENSE.txt` del repositorio (SHA-256 `5f29667fd9a73473e00b36d4d3db3560adc4f3434ab5d1be390d105d37c37d3d`; el titulo del texto es "Creative Commons Attribution-ShareAlike 4.0 International Public License") |
 | Estructura usada | `data/json/validated/*.json` (10 596 JSON, esquema VERIS 1.x; `README` de `data/json` explica que `validated` pasa las validaciones de VCDB). No se usaron `submitted/` ni `overridden/`. |
 | Campos leidos | `incident_id`, `summary`, `action`, `plus.analyst_notes`, `timeline.incident.year`, `victim.{victim_id,country,industry}`, `security_incident`, `schema_version` |
 

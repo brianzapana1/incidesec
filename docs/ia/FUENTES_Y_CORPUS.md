@@ -36,3 +36,13 @@ Principios: generar en un laboratorio propio (equipo del estudiante), **datos 10
 - VCDB/SpaPhish: texto público/anonimizado; igualmente se evita publicar el piloto en un repositorio público sin decisión sobre CC BY-SA.
 - `REAL_AUTORIZADO`: autorización escrita de la organización, anonimización de personas, dominios, IP y credenciales **antes** de salir de su entorno; registro de quién autorizó y cuándo (columna `procedencia`).
 - Ningún texto pasa a un servicio externo para etiquetarse o traducirse.
+
+## 5. Verificación de licencias (2026-11-10, búsqueda web; sigue siendo POR CONFIRMAR en la página de la versión exacta)
+| Fuente | Lo que se pudo comprobar | Pendiente |
+|---|---|---|
+| VCDB | `LICENSE.txt` del clon (CC BY-SA 4.0), SHA-256 coincide con el manifiesto | Decisión sobre compartir derivados (modelo/datos) |
+| SpaPhish | [Mendeley Data](https://data.mendeley.com/datasets/hz2d6gz7pc): 1 395 correos, 47 variables, etiqueta binaria (664 legítimos / 731 phishing); el artículo de datos enlaza CC BY 4.0, pero la página consultada **no mostraba el campo de licencia** y las fuentes citan versiones distintas (3, 4 y 5) | Confirmar licencia y número de versión en la ficha antes de descargar |
+| MITRE ATT&CK | [Términos de uso](https://attack.mitre.org/resources/legal-and-branding/terms-of-use/): licencia no exclusiva y sin regalías (investigación, desarrollo y uso comercial); exige citar "MITRE ATT&CK®" y prohíbe sugerir respaldo de MITRE | Incluir el aviso de atribución si se usa el vocabulario |
+| CIC (p. ej. CIC-IDS2017) | [UNB/CIC](https://www.unb.ca/cic/datasets/ids-2017.html): públicos para investigación y se pide citar el artículo de Ghorbani et al. (ICISSP 2018); el texto completo de la licencia no pudo verificarse | Leer la sección License de cada dataset; no aplican al clasificador de texto |
+| EuRepoC | Sin cambios respecto de §1 (CC BY-NC 4.0 desde 2025-04-02 según su sitio) | Verificar por versión |
+Nada se descargó en esta verificación.

@@ -19,3 +19,7 @@ datos/vcdb_piloto/*
 datos/vcdb_crudo/
 # Anotaciones reales de evaluadores (la plantilla vacia si se versiona)
 datos/anotaciones_*.csv
+
+# Fichas de anotacion: contienen texto de VCDB (CC BY-SA 4.0) y anotaciones de evaluadores. Solo se versiona el manifiesto.
+datos/anotacion/*
+!datos/anotacion/manifiesto_anotacion.json

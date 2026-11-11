@@ -1,0 +1,26 @@
+{
+  "version_taxonomia": "v2-PROPUESTA-no-aprobada",
+  "semilla": 42,
+  "n_calibracion": 20,
+  "casos_por_fase": {
+    "CALIBRACION": 20,
+    "PRINCIPAL": 152,
+    "SELLADO_TEST": 28
+  },
+  "particion_origen": {
+    "semilla": 42,
+    "provisional": true,
+    "tamanos": {
+      "train": 139,
+      "val": 33,
+      "test": 28
+    }
+  },
+  "sha256_piloto_csv": "f54e57719b665dcba192bee79a04fa907549351423357d545578d87fda1ed848",
+  "sha256_archivos": {
+    "ficha_A.csv": "e227b96c5cf34ef4f19e383ca8437f7f5e00eb6a981bb91b52f3c2a48b1a427a",
+    "ficha_B.csv": "0fb380bb8a183b9b1340b5fd935445d732135f79e7e69f27a89ae8e1b40a04ec",
+    "registro_ambiguos_plantilla.csv": "a54bf6a329ceb8cd0dba37d844fa783560c0c644e3f33eb44979403d0f6fca4a"
+  },
+  "nota": "Fichas vacias: sin etiquetas predichas ni referencia VERIS. Los CSV contienen texto de VCDB (CC BY-SA 4.0): no versionar. SELLADO_TEST no se usa para ajustar la taxonomia."
+}
