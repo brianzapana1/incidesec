@@ -8,6 +8,16 @@ Regla de lectura: "VALIDADO" solo aparece donde hay un informe con una ejecució
 ## 0. Estado vigente (HITO P, 2026-11-11; HITO IA-DATA, HITO IA INTEGRAL y HITO D como antecedente)
 Este bloque manda sobre el resto del documento. Lo demás es historial cronológico; las viñetas marcadas [HISTÓRICO] o [SUPERADO] están contradichas por este bloque.
 
+### 0.000 Evidencias de Etapa 3 (2026-11-11, commit `9101f21`)
+- Regresión completa sobre `9101f21`, ejecutada con `Incidesec_test`:
+  - unitarias backend **295/295**;
+  - integración **336/336** (`verify -Pintegracion`, 37 clases, incluida `IaPythonRealIT` 5/5 con Python real y modelo de ensayo sintético);
+  - Vitest **283/283**;
+  - pytest **101/101**.
+- Una prueba inestable de `mfa.test.tsx` (282/283 con la CPU cargada) se corrigió en `9101f21`.
+- Paquete en `docs/pruebas/2026-11-12/`: matriz, instrucciones de captura, índice, resumen, borrador 3.6 y plantilla de usabilidad. Los reportes crudos están en `raw/` (local, no versionado).
+- La usabilidad con personas sigue **NO EJECUTADA**.
+
 ### 0.00 Hito P (2026-11-11): staging privado, E2E real, Newman parcial y carga acotada (manda sobre §0.0 y §0.1 en staging, E2E, Newman y carga)
 
 - **Base:** commit `93ea95b`. **Commit del Hito P:** ver `git log` (este documento no registra su propio hash). Sin push. El commit no incluye `postman/`, `.postman/` ni `INCIDESEC_SEGURIDAD_MIGRACION_Y_DICCIONARIO/`.
