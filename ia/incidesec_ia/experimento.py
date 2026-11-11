@@ -200,7 +200,7 @@ def a_markdown(inf: dict, titulo: str) -> str:
     return "\n".join(l)
 
 
-def _limitaciones(inf, etiquetas) -> list[str]:
+def _limitaciones(inf, etiquetas, categorias=CATEGORIAS_V2) -> list[str]:
     out = []
     sop = (inf.get("sin_abstencion") or {}).get("por_clase", {})
     pocas = [e for e, v in sop.items() if v["soporte"] < 5]
@@ -208,9 +208,9 @@ def _limitaciones(inf, etiquetas) -> list[str]:
         out.append(f"Clases con menos de 5 casos en esta particion (metricas por clase muy inestables): {', '.join(pocas)}")
     if inf["n_categoria_conocida"] < 50:
         out.append(f"Solo {inf['n_categoria_conocida']} casos evaluables: diferencias pequenas entre sistemas no son interpretables (ver IC bootstrap).")
-    faltan = [c for c in CATEGORIAS_V2 if c not in etiquetas]
+    faltan = [c for c in categorias if c not in etiquetas]
     if faltan:
-        out.append(f"Categorias v2 sin casos en el dataset (no evaluadas): {', '.join(faltan)}")
+        out.append(f"Categorias declaradas sin casos en el dataset (no evaluadas): {', '.join(faltan)}")
     out.append("Una sola anotacion final por caso; el acuerdo entre evaluadores se informa aparte (anotacion.py acuerdo).")
     return out
 
@@ -250,7 +250,9 @@ def ejecutar(ruta_config, salida, permitir_prueba=False, sellos=SELLOS_POR_DEFEC
     ruta_ds = (base / cfg["dataset"]).resolve()
     sha = sha256_archivo(ruta_ds)
     filas = leer_filas(ruta_ds)
-    exigir_valido_v2(filas, permitir_prueba=permitir_prueba)
+    categorias = tuple(cfg.get("categorias") or CATEGORIAS_V2)  # tarea independiente: etiquetas ORIGINALES declaradas en la configuracion
+    tarea = cfg.get("tarea") or VERSION_TAXONOMIA
+    exigir_valido_v2(filas, permitir_prueba=permitir_prueba, categorias=categorias)
     tipos = {f["tipo_ejemplo"] == TIPO_PRUEBA for f in filas}
     if len(tipos) > 1:
         raise Abortado("el dataset mezcla datos de ensayo sinteticos con datos reales/publicos")
@@ -276,7 +278,7 @@ def ejecutar(ruta_config, salida, permitir_prueba=False, sellos=SELLOS_POR_DEFEC
         raise Abortado("fuga entre particiones")
 
     cls_train = [f for f in parts["train"] if f["estado"] == CATEGORIA_CONOCIDA]
-    etiquetas = [c for c in CATEGORIAS_V2 if any(f["estado"] == CATEGORIA_CONOCIDA and f["etiqueta"] == c for f in unicas)]
+    etiquetas = [c for c in categorias if any(f["estado"] == CATEGORIA_CONOCIDA and f["etiqueta"] == c for f in unicas)]
     if len({f["etiqueta"] for f in cls_train}) < 2:
         raise Abortado("train necesita al menos 2 categorias")
     sel = seleccionar_hiperparametros(cls_train, grupos, etiquetas, semillas, cfg.get("cv_pliegues", 5), cfg.get("rejilla", REJILLA_POR_DEFECTO))
@@ -301,20 +303,20 @@ def ejecutar(ruta_config, salida, permitir_prueba=False, sellos=SELLOS_POR_DEFEC
     ids = {p: [f["id_ejemplo"] for f in v] for p, v in parts.items()}
     man = guardar(pipe, salida / "modelo", cfg.get("version_modelo", "v0-borrador"), semillas[0], params, sha, ids,
                   notas=AVISO_ENSAYO if ensayo else "", extra={
-                      "tipo": "CLASIFICACION", "version_taxonomia": VERSION_TAXONOMIA, "etiquetas": etiquetas,
+                      "tipo": "CLASIFICACION", "version_taxonomia": tarea, "categorias_tarea": list(categorias), "etiquetas": etiquetas,
                       "umbral_abstencion": elegido["umbral"], "criterio_abstencion": elegido["criterio"],
                       "criterio_cumplido_en_validacion": elegido["cumple"], "datos_ensayo": ensayo, "sha256_config": sha_cfg,
                       "commit_codigo": env["commit_codigo"], "codigo_con_cambios_sin_confirmar": env["codigo_con_cambios_sin_confirmar"],
                       "sha256_pip_freeze": env["sha256_pip_freeze"], "origen_particion": origen_particion,
                       "metrica_confianza": "margen top1-top2 de decision_function (no es probabilidad)"})
     val.pop("_curva", None)
-    inf = {**val, "particion": "val", "version_modelo": man["version_modelo"], "version_taxonomia": VERSION_TAXONOMIA,
+    inf = {**val, "particion": "val", "version_modelo": man["version_modelo"], "version_taxonomia": tarea,
            "sha256_dataset": sha, "sha256_modelo": man["sha256_modelo"], "commit_codigo": env["commit_codigo"],
            "umbral_abstencion": elegido["umbral"], "criterio_abstencion": elegido["criterio"], "curva_cobertura_riesgo": elegido["curva"],
            "datos_ensayo": ensayo, "origen_particion": origen_particion, "seleccion_hiperparametros": sel,
            "deduplicacion": {k: len(v) for k, v in dedup.items()}, "fuga": fuga,
            "distribucion": distribucion({p: [etiqueta_combinada(f) for f in v] for p, v in parts.items()})}
-    inf["limitaciones"] = _limitaciones(inf, etiquetas)
+    inf["limitaciones"] = _limitaciones(inf, etiquetas, categorias)
     inf["graficas"] = _graficas(inf, salida, "val", "Validacion" + (" (ENSAYO SINTETICO)" if ensayo else ""))
     _json(salida / "informe_validacion.json", inf)
     (salida / "informe_validacion.md").write_text(a_markdown(inf, "Informe de validacion"), encoding="utf-8")
@@ -349,7 +351,7 @@ def abrir_test(corrida, sellos=SELLOS_POR_DEFECTO) -> dict:
            "umbral_abstencion": man["umbral_abstencion"], "criterio_abstencion": man["criterio_abstencion"], "curva_cobertura_riesgo": curva,
            "datos_ensayo": man["datos_ensayo"], "abierto_utc": datetime.now(timezone.utc).isoformat(),
            "distribucion": distribucion({"test": [etiqueta_combinada(f) for f in test]})}
-    inf["limitaciones"] = _limitaciones(inf, man["etiquetas"])
+    inf["limitaciones"] = _limitaciones(inf, man["etiquetas"], man.get("categorias_tarea") or CATEGORIAS_V2)
     inf["graficas"] = _graficas(inf, corrida, "test", "Test sellado" + (" (ENSAYO SINTETICO)" if man["datos_ensayo"] else ""))
     sha_inf = _json(corrida / "informe_test.json", inf)
     (corrida / "informe_test.md").write_text(a_markdown(inf, "Informe de test (apertura unica)"), encoding="utf-8")

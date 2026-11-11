@@ -1,0 +1,21 @@
+{
+  "generado_utc": "2026-11-11T05:05:03+00:00",
+  "umbral_coseno": 0.6,
+  "vcdb_eurepoc": {
+    "vcdb": 3548,
+    "eurepoc": 3410,
+    "exactos": 0,
+    "pares_coseno_ge_umbral": 6,
+    "vcdb_con_algun_par": 6,
+    "eurepoc_con_algun_par": 6,
+    "nota": "POSIBLES coincidencias del mismo hecho publico (idioma ingles ambos); confirmar a mano antes de excluir"
+  },
+  "spaphish_meajor": {
+    "spaphish": 1395,
+    "meajor": 104529,
+    "exactos": 0,
+    "prefijo300": 0
+  },
+  "detalle_privado": "%LOCALAPPDATA%\\IncideSec\\datos-ia\\cruces\\cruces_detalle.json",
+  "fuente": "cruces"
+}

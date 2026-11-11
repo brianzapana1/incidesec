@@ -27,6 +27,17 @@ python -m incidesec_ia.ensayo_sintetico --salida "$env:LOCALAPPDATA\IncideSec\ia
 python -m incidesec_ia.experimento ejecutar --config "$env:LOCALAPPDATA\IncideSec\ia-ensayos\datos\config_ensayo.json" --salida "$env:LOCALAPPDATA\IncideSec\ia-ensayos\corrida" --permitir-prueba --sellos "$env:LOCALAPPDATA\IncideSec\ia-ensayos\sellos"
 ```
 
+## Corpus públicos ampliados (hito IA-DATA)
+Datos en `%LOCALAPPDATA%\IncideSec\datos-ia\` (fuera de Git y OneDrive); en el repo solo `datos/manifiestos/*.json` (conteos y hashes, sin textos). Detalle: `docs/ia/MANIFIESTOS_FUENTES.md`.
+```powershell
+python -m incidesec_ia.corpus.descarga spaphish|meajor|eurepoc|ait_ads   # solo URLs oficiales; verifica md5/sha256 publicados
+python -m incidesec_ia.corpus.spaphish ; python -m incidesec_ia.corpus.meajor ; python -m incidesec_ia.corpus.eurepoc
+python -m incidesec_ia.corpus.ait_ads --muestra 50000 --semilla 42          # streaming del ZIP con protecciones
+python -m incidesec_ia.corpus.vcdb_ampliado                                  # todos los candidatos VCDB; piloto y test sellado intactos
+python -m incidesec_ia.corpus.cruce                                          # posibles duplicados entre corpus
+python -m incidesec_ia.corpus.tarea spaphish                                 # dataset y configuración del experimento binario independiente
+```
+
 ## Anotación humana del piloto VCDB
 ```powershell
 python -m incidesec_ia.anotacion validar --ficha datos\anotacion\ficha_A.csv --evaluador A --permitir-vacias

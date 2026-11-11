@@ -1,0 +1,103 @@
+{
+  "fuente": "ait_ads",
+  "titulo": "AIT Alert Data Set",
+  "autores": "Landauer, M.; Skopik, F.; Wurzenberger, M.",
+  "version": "1",
+  "doi": "10.5281/zenodo.8263181",
+  "url": "https://zenodo.org/records/8263181",
+  "licencia": "CC BY 4.0",
+  "fecha_publicacion": "2023-08-18",
+  "fecha_obtencion_utc": "2026-11-11T04:36:25+00:00",
+  "archivos_fuente": [
+    {
+      "nombre": "ait_ads.zip",
+      "tamano": 96202946,
+      "sha256": "9f0595c4ebe56ac9223763881f55369dd4f249a8108064e4ae108eb3309aeeb9",
+      "md5": "43db6b1f0996e0024befd617706c50e9"
+    },
+    {
+      "nombre": "labels.csv",
+      "tamano": 3703,
+      "sha256": "633e09b42772eabbbe5b48598220860eead60b7352efb01973fc45a5034290c0",
+      "md5": "60ff33796c77fd2136c4d1a4bc841bd9"
+    }
+  ],
+  "conteo_fuente": 2600263,
+  "importados": 50245,
+  "excluidos_por_motivo": {},
+  "por_idioma": {
+    "en": 50245
+  },
+  "por_etiqueta_original": {
+    "dirb": 32154,
+    "SIN_VENTANA_DE_ATAQUE": 16990,
+    "wpscan": 580,
+    "dnsteal": 193,
+    "cracking": 126,
+    "service_scans": 76,
+    "privilege_escalation": 45,
+    "network_scans": 41,
+    "webshell": 19,
+    "reverse_shell": 19,
+    "service_stop": 2
+  },
+  "grupos": 8,
+  "tipo_ejemplo": {
+    "SIMULADO_LABORATORIO": 50245
+  },
+  "sha256_derivado_jsonl": "019835ef7cf79ff2143bdd2f8e185e6905f3650af87c0839bd63801b83e32c01",
+  "derivado_privado": "%LOCALAPPDATA%\\IncideSec\\datos-ia\\ait_ads\\derivado\\ait_ads_muestra_50000_s42.jsonl",
+  "generado_utc": "2026-11-11T05:03:24+00:00",
+  "aviso": "Etiquetas ORIGINALES de la fuente: no son categorias IncideSec ni etiquetas humanas del proyecto.",
+  "tarea": "alertas Wazuh de laboratorio simulado: normalizacion, similitud, correlacion y lotes (NO incidentes reales)",
+  "naturaleza": "SIMULACION de testbeds del AIT; no son incidentes reales de empresas ni datos bolivianos",
+  "alertas_wazuh_por_escenario": {
+    "fox": 462523,
+    "harrison": 583754,
+    "russellmitchell": 41488,
+    "santos": 126513,
+    "shaw": 68539,
+    "wardbeck": 88204,
+    "wheeler": 603939,
+    "wilson": 625303
+  },
+  "alertas_por_etiqueta_de_ventana": {
+    "dirb": 1671940,
+    "SIN_VENTANA_DE_ATAQUE": 882739,
+    "wpscan": 28021,
+    "dnsteal": 8603,
+    "cracking": 5271,
+    "service_scans": 1768,
+    "network_scans": 1570,
+    "privilege_escalation": 158,
+    "webshell": 109,
+    "reverse_shell": 80,
+    "service_stop": 4
+  },
+  "estratos": 585,
+  "muestra": {
+    "objetivo": 50000,
+    "obtenida": 50245,
+    "semilla": 42,
+    "metodo": "estratos (escenario, ventana, rule.id), cuota proporcional con minimo 1"
+  },
+  "excluye": "archivos *_aminer.json (otro detector, no Wazuh)",
+  "miembros_omitidos": [
+    "fox_aminer.json",
+    "harrison_aminer.json",
+    "russellmitchell_aminer.json",
+    "santos_aminer.json",
+    "shaw_aminer.json",
+    "wardbeck_aminer.json",
+    "wheeler_aminer.json",
+    "wilson_aminer.json"
+  ],
+  "discrepancias": [
+    "la ficha cita 2293628 alertas Wazuh; los *_wazuh.json contienen 2600263 lineas validas (diferencia no explicada en la ficha; se informa, no se corrige)"
+  ],
+  "publicado": {
+    "alertas_totales": 2655821,
+    "alertas_wazuh": 2293628,
+    "escenarios": 8
+  }
+}

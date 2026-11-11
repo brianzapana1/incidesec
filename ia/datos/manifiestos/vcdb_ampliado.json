@@ -1,0 +1,77 @@
+{
+  "fuente": "vcdb_ampliado",
+  "titulo": "VERIS Community Database (VCDB)",
+  "autores": "VERIS Community / vz-risk",
+  "url": "https://github.com/vz-risk/VCDB.git",
+  "commit": "f6f98c00f66ab35f5b49977a5852ce94a5bb31d1",
+  "licencia": "CC BY-SA 4.0 (LICENSE.txt del repositorio)",
+  "fecha_obtencion_utc": "2026-11-10T07:06:33Z",
+  "sha256_LICENSE_txt": "5f29667fd9a73473e00b36d4d3db3560adc4f3434ab5d1be390d105d37c37d3d",
+  "archivos_validated_totales": 10596,
+  "candidatos_tras_filtros": 3548,
+  "importados": 3548,
+  "excluidos_por_motivo": {
+    "longitud_fuera_de_rango": 6000,
+    "duplicado_exacto": 71,
+    "sin_summary": 520,
+    "no_ingles_verificable": 274,
+    "pii_evidente": 173,
+    "codificado_por_ia": 10
+  },
+  "criterios": {
+    "carpeta": "data/json/validated",
+    "longitud_summary": [
+      200,
+      2500
+    ],
+    "ingles": "heuristica: >=0.97 letras ASCII y >=0.25 tokens palabras funcionales EN (no verificado por persona)",
+    "pii": [
+      "correo",
+      "digitos_largos",
+      "ipv4",
+      "persona_con_titulo",
+      "ssn",
+      "telefono",
+      "texto_corrupto"
+    ],
+    "excluye_codificado_por_ia": true,
+    "duplicados": "texto normalizado (NFKC, casefold, espacios)",
+    "muestreo": "round-robin entre estratos de accion VERIS con barajado por semilla; NO representa la distribucion de VCDB"
+  },
+  "por_estrato_veris_metadato": {
+    "Error": 1171,
+    "Hacking": 778,
+    "Physical": 458,
+    "Multiple": 295,
+    "Misuse": 630,
+    "Unknown": 52,
+    "Malware": 107,
+    "Social": 52,
+    "Environmental": 5
+  },
+  "grupos_efectivos": 2678,
+  "grupos_con_mas_de_un_caso": 193,
+  "incluye_piloto_intacto": {
+    "casos": 200,
+    "hash_verificados": 200
+  },
+  "particion": {
+    "tamanos": {
+      "test_nuevo": 410,
+      "test_piloto_sellado": 28,
+      "train": 2648,
+      "val": 458
+    },
+    "grupos_en_conflicto": 0,
+    "fuga_detectada": false,
+    "semilla": 42,
+    "estratificado_por": "estrato VERIS (proxy) solo en grupos nuevos"
+  },
+  "excluidos_por_vinculo_con_test_sellado": 4,
+  "sha256_vcdb_ampliado_jsonl": "6e3ffe6e1a58fc823706477df105814c3eb8125f86034086be3a66c29a7d122d",
+  "sha256_veris_referencia_csv": "0c453cbce095454fff4389cb52b8a6db9b0f75feb03f224709497d3a9f869a8a",
+  "sha256_particiones_ampliado": "b38bb68109381afdf7441fb6b0691fa28bff0b3cae35296fec527075ff844a89",
+  "derivado_privado": "%LOCALAPPDATA%\\IncideSec\\datos-ia\\vcdb\\ampliado",
+  "etiquetas_incidesec": "VACIAS: requieren anotacion humana (dos evaluadores)",
+  "idioma": "en (texto original, sin traducir)"
+}

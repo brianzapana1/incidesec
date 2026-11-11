@@ -14,7 +14,7 @@ ETIQUETAS_PROPUESTAS = (
 )
 COLUMNAS = ("id_ejemplo", "texto", "etiqueta", "fuente", "tipo_ejemplo", "procedencia", "grupo_escenario")
 FUENTES = ("CORREO", "WAZUH", "REPORTE_PUBLICO")  # REPORTE_PUBLICO: resumenes de incidentes publicos (VCDB); no es un canal de IncideSec
-TIPOS_EJEMPLO = ("SINTETICO", "PUBLICO", "REAL_AUTORIZADO", "SINTETICO_PRUEBA")
+TIPOS_EJEMPLO = ("SINTETICO", "PUBLICO", "REAL_AUTORIZADO", "SINTETICO_PRUEBA", "SIMULADO_LABORATORIO")  # SIMULADO_LABORATORIO: testbeds (AIT-ADS)
 TIPO_PRUEBA = "SINTETICO_PRUEBA"  # solo para pruebas de logica; nunca para entrenar/evaluar de verdad
 
 
@@ -60,12 +60,16 @@ CATEGORIAS_V2 = ("PHISHING", "MALWARE", "ACCESO_NO_AUTORIZADO", "USO_INDEBIDO_DE
 CATEGORIA_CONOCIDA, EVIDENCIA_INSUFICIENTE, FUERA_DE_ALCANCE = "CATEGORIA_CONOCIDA", "EVIDENCIA_INSUFICIENTE", "FUERA_DE_ALCANCE"
 ESTADOS_V2 = (CATEGORIA_CONOCIDA, EVIDENCIA_INSUFICIENTE, FUERA_DE_ALCANCE)  # la abstencion la produce SOLO el modelo
 ABSTENCION_V2 = "ABSTENCION"  # salida del modelo; nunca etiqueta de entrenamiento
-CORPUS = ("A", "B", "C", "ENSAYO")  # A=VCDB, B=correos ES, C=laboratorio IncideSec, ENSAYO=sintetico de prueba de logica
+# Desde el hito IA-DATA (docs/ia/COMPARACION_CORPUS.md): A=incidentes publicos (VCDB, EuRepoC), B=SpaPhish, C=MeAJOR, D=AIT-ADS (simulado),
+# E=laboratorio propio IncideSec (antes "C"), ENSAYO=sintetico de prueba de logica. Cada letra tiene un unico significado.
+CORPUS = ("A", "B", "C", "D", "E", "ENSAYO")
 COLUMNAS_V2 = COLUMNAS + ("estado", "corpus")
 
 
-def validar_filas_v2(filas, permitir_prueba=False):
-    """Formato v2: etiqueta = categoria del eje A solo si estado = CATEGORIA_CONOCIDA; en otro caso etiqueta vacia."""
+def validar_filas_v2(filas, permitir_prueba=False, categorias=CATEGORIAS_V2):
+    """Formato v2: etiqueta = categoria del eje A solo si estado = CATEGORIA_CONOCIDA; en otro caso etiqueta vacia.
+    categorias: conjunto permitido; por defecto la taxonomia v2. Una tarea independiente (p. ej. binaria con etiquetas ORIGINALES de una
+    fuente publica) declara el suyo: nunca se mezcla con la taxonomia IncideSec."""
     if not filas:
         return ["dataset vacio"]
     errores = [f"falta columna obligatoria: {c}" for c in COLUMNAS_V2 if c not in filas[0]]
@@ -85,8 +89,8 @@ def validar_filas_v2(filas, permitir_prueba=False):
         es, et = f.get("estado"), (f.get("etiqueta") or "")
         if es not in ESTADOS_V2:
             errores.append(f"fila {i}: estado fuera del conjunto v2")
-        elif es == CATEGORIA_CONOCIDA and et not in CATEGORIAS_V2:
-            errores.append(f"fila {i}: CATEGORIA_CONOCIDA exige una categoria v2")
+        elif es == CATEGORIA_CONOCIDA and et not in categorias:
+            errores.append(f"fila {i}: CATEGORIA_CONOCIDA exige una categoria del conjunto declarado")
         elif es != CATEGORIA_CONOCIDA and et:
             errores.append(f"fila {i}: con estado {es} la etiqueta va vacia")
         if f.get("fuente") not in FUENTES:

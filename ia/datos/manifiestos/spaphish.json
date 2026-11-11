@@ -1,0 +1,74 @@
+{
+  "fuente": "spaphish",
+  "titulo": "SpaPhish: A Spanish Dataset for Phishing and Psychological Pattern Detection",
+  "autores": "Bustio-Martinez, L.; Fuentes-Fuentes, V.; Agudelo-Fuentes, L. F.; Herrera-Semenets, V.; Llanes-Guilarte, D.; Trujillo-Fernandez, F. A.; Cardena-Matamoros, C. A.; Betancourt-Moreno, C. F.; Haase-Hernandez, J. I.; Molano-Jimenez, A. G.; van den Berg, J.",
+  "version": "5",
+  "doi": "10.17632/hz2d6gz7pc.5",
+  "url": "https://data.mendeley.com/datasets/hz2d6gz7pc/5",
+  "licencia": "CC BY 4.0",
+  "fecha_publicacion": "2026-05-12",
+  "fecha_obtencion_utc": "2026-11-11T04:34:37+00:00",
+  "archivos_fuente": [
+    {
+      "nombre": "Spaphish dataset - DiB.csv",
+      "tamano": 5098917,
+      "sha256": "656b2245d58da72d640680e5c2a168673a130b38607f2a427c773bbb167e995e",
+      "md5": "df490c636d194e77317ed8fcb61dcf12"
+    },
+    {
+      "nombre": "README.txt",
+      "tamano": 3212,
+      "sha256": "ce44b6c86de0873f8b5d8baf4aaeb1a1710916e81966b97bbc549cfd294ab7ca",
+      "md5": "8989c1b24799796e8f09346684141e5d"
+    },
+    {
+      "nombre": "dataset_schema.json",
+      "tamano": 17798,
+      "sha256": "51d501037e05f2dd117f8d46c4131d08971fa1f21b220bcc401670741605cdba",
+      "md5": "3e1ea9ab1e567c0684e1b91d5dbb3de8"
+    },
+    {
+      "nombre": "annotation_guidelines.pdf",
+      "tamano": 256271,
+      "sha256": "8f6230bdf67994c5125ee8230f84ba1a36dd6e25c9d52d6a6f285866897667aa",
+      "md5": "818adec1525fbad7b2477386222e9fdf"
+    },
+    {
+      "nombre": "SpaPhish_Dataset_Schema.pdf",
+      "tamano": 8823,
+      "sha256": "8c3691b894c5eace3986e7ff342a3df37325bdc4795cd55b296c0a30ea2a0c72",
+      "md5": "f377a02322c9c13e2ed9df626207ea0e"
+    }
+  ],
+  "conteo_fuente": 1395,
+  "importados": 1395,
+  "excluidos_por_motivo": {
+    "duplicado_exacto_texto_normalizado": 0
+  },
+  "por_idioma": {
+    "es": 1395
+  },
+  "por_etiqueta_original": {
+    "PHISHING_SEGUN_FUENTE": 731,
+    "LEGITIMO_SEGUN_FUENTE": 664
+  },
+  "grupos": 1395,
+  "tipo_ejemplo": {
+    "PUBLICO": 1395
+  },
+  "sha256_derivado_jsonl": "5c273306e2728c4c09104ada4876c8ce44a5f26765835938f6898f8644e37c24",
+  "derivado_privado": "%LOCALAPPDATA%\\IncideSec\\datos-ia\\spaphish\\derivado\\spaphish_v5.jsonl",
+  "generado_utc": "2026-11-11T05:00:45+00:00",
+  "aviso": "Etiquetas ORIGINALES de la fuente: no son categorias IncideSec ni etiquetas humanas del proyecto.",
+  "tarea": "deteccion binaria de phishing en espanol (corpus B, independiente)",
+  "columnas_fuente": 47,
+  "discrepancias": [
+    "README indica separador ';' y el CSV publicado usa ','"
+  ],
+  "anonimizacion": "segun los autores; no verificada por IncideSec. El TEXTO conserva las URLs y direcciones tal como las publicaron los autores (el experimento usa el texto exacto); nunca se abren. Las columnas urls y attachments_types no se copian. Derivado solo en almacenamiento privado",
+  "publicado": {
+    "registros": 1395,
+    "phishing": 731,
+    "legitimos": 664
+  }
+}
