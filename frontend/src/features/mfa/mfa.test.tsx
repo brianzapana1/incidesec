@@ -25,7 +25,8 @@ describe('asistente de inscripcion TOTP (Mi cuenta)', () => {
   it('recorre contrasena, clave, codigo y codigos de recuperacion; los muestra una vez y no los persiste', async () => {
     const { api, usuario } = await cuenta(FACTORES_VACIOS, rutasTotp)
     const seccion = (await screen.findByRole('heading', { name: 'Autenticación multifactor' })).closest('section')!
-    await usuario.click(within(seccion).getAllByRole('button', { name: 'Activar' })[0])
+    // find (espera): el encabezado aparece antes de que terminen de cargar los factores (carrera observada con CPU cargada)
+    await usuario.click((await within(seccion).findAllByRole('button', { name: 'Activar' }))[0])
     expect(screen.getByText('Paso 1 de 4')).toBeInTheDocument()
 
     // Paso 1: contrasena obligatoria
