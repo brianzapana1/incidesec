@@ -48,3 +48,23 @@ No se instaló ningún modelo grande ni se envió información a APIs externas (
 - Comparación con el asistente por reglas, que es el baseline.
 
 Hasta tener esa evaluación se presenta como **propuesta de trabajo futuro**.
+
+## 6. Complementos del Hito P (2026-11-11, solo diseño)
+- **Proveedor intercambiable:** el servicio Python expone el mismo contrato v1 (`/v1/asistente`). Detrás, una interfaz `Generador` con implementaciones `ReglasActual` (baseline, por defecto), `LocalLlamaCpp` y `ApiExterna`. Se elige por variable de entorno; Spring no cambia. `ApiExterna` queda deshabilitada hasta una aprobación escrita y solo con datos sintéticos o anonimizados.
+- **Permisos y rechazo:**
+  - se exige `IA_USAR` + `INCIDENTES_LEER` (igual que hoy);
+  - una pregunta sobre un recurso que el usuario no puede leer se trata igual que uno inexistente: recuperación vacía y respuesta "no hay evidencia". No revela si el recurso existe;
+  - las intenciones administrativas (crear usuarios, cambiar roles, cerrar incidentes, borrar) se responden con una negativa fija. El asistente nunca recibe herramientas de escritura;
+  - aceptar una sugerencia sigue requiriendo `IA_DECIDIR` y una acción humana en la interfaz.
+- **Sin SQL arbitrario:** la recuperación usa solo los repositorios existentes con parámetros fijos (organización de la sesión, ids y texto para TF-IDF). El texto del usuario nunca se convierte en consulta.
+- **Límites de costo y contexto:**
+  - como máximo N fragmentos (propuesta: 8) y un tope de caracteres por fragmento y en total (propuesta: 12.000);
+  - un tiempo de espera de la generación;
+  - preguntas por usuario y hora a través del limitador existente;
+  - con API externa, además, un tope mensual de tokens. Al llegar al tope, se vuelve al baseline por reglas.
+- **Registro y retención:**
+  - en `resultados_ia` se guardan la versión del generador, el `hash_contexto`, las referencias citadas y la decisión humana;
+  - el texto completo de la pregunta y de la respuesta solo se guarda en `mensajes_ia`, con una retención propuesta de 90 días y borrado programado (requiere decisión);
+  - el registro de la aplicación nunca guarda el contexto ni la respuesta.
+- **Fidelidad factual:** se usa la métrica del §5. Una respuesta con una cita que no está en el contexto se descarta antes de mostrarla (regla ya implementada para el asistente por reglas).
+- **No cambia:** TF-IDF + LinearSVC sigue siendo el experimento de clasificación del proyecto. El LLM sería solo un asistente de consulta, no un clasificador.

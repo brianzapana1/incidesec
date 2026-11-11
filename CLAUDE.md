@@ -58,7 +58,7 @@ Un módulo nuevo repite esta estructura dentro de su propio paquete.
 - Migraciones únicamente controladas: scripts en `backend/sql/`, nunca ejecutados por la aplicación, con aprobación explícita y respaldo verificable. `ddl-auto=validate`.
 - `incidesec_dev`: base de desarrollo. NO escribir en ella; sin pruebas, bootstrap ni datos de prueba.
 - `Incidesec_test` (mayúscula inicial, el nombre se compara con `equals`): única base de pruebas, laboratorio y bootstrap.
-- Pruebas destructivas o que escriben datos: prohibidas sobre `incidesec_dev`. Las guardas `GuardiaBdPruebas`, `PerfilTestGuard` y `BootstrapRunner` abortan si la base efectiva no es `Incidesec_test`.
+- Pruebas destructivas o que escriben datos: prohibidas sobre `incidesec_dev`. Las guardas `GuardiaBdPruebas` y `PerfilTestGuard` abortan si la base efectiva no es `Incidesec_test`; `BootstrapRunner` acepta solo `Incidesec_test` o `incidesec_staging` (base NUEVA del staging privado, perfil `staging`, nunca para pruebas; Hito P, D-DEP-01).
 - Flyway: PREPARADO y APAGADO (`spring.flyway.enabled=false`). V1 a V3 en `db/migration`, sin adoptar en ninguna base (no hay `flyway_schema_history`). V4 y V5 están aplicadas en `Incidesec_test` por estrategia C (2026-11-10; scripts en `backend/sql/propuestas/`, no en `db/migration`); V3 NO aplicada. La adopción de Flyway requiere autorización y respaldo verificable (`docs/arquitectura/INFORME_DB_V4_V5_ADOPCION.md`).
 
 ## Comandos (desde `backend/`, PowerShell)
