@@ -19,7 +19,7 @@ Aislar los objetos de IncideSec de `public` (que históricamente concede `CREATE
 ## Rol `incidesec_app` (plan, sin crear)
 - `LOGIN`, sin `SUPERUSER`/`CREATEDB`/`CREATEROLE`; clave por variable de entorno, nunca en archivos versionados.
 - `USAGE` sobre el esquema; `SELECT, INSERT, UPDATE` por tabla según módulo; **sin `DELETE`** salvo tablas donde la aplicación borra de verdad (sesiones, desafíos); `eventos_auditoria`: solo `SELECT, INSERT`; `agentes_wazuh`: sin `DELETE` (lo impide además el trigger).
-- Sin `TRUNCATE`, `REFERENCES`, `TRIGGER`, `CREATE`. Base de partida: `backend/sql/propuestas/privilegios_minimos_aplicacion.sql` (revisar contra las 41 tablas antes de usarlo).
+- Sin `TRUNCATE`, `REFERENCES`, `TRIGGER`, `CREATE`. Base de partida: `backend/sql/privilegios_minimos_aplicacion.sql` (revisar contra las 41 tablas antes de usarlo).
 - El propietario de los objetos sería otro rol (`incidesec_owner`) que solo usa el procedimiento de migración.
 - Orden recomendado: primero las pruebas de la aplicación con el rol en una restauración temporal, después `Incidesec_test`, después cualquier otra base.
 

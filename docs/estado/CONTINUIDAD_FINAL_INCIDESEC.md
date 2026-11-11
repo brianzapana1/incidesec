@@ -4,11 +4,25 @@ Fecha de corte: 2026-11-10. Este documento permite retomar el trabajo sin leer e
 
 Leyenda: **D** = diseñado · **I** = implementado · **P** = probado con ejecución citada · **V** = validado (además, criterio académico o entorno real).
 
+## 0. Estado vigente (HITO D, 2026-11-10)
+
+- **Commits locales, sin push:** `4314345` (V4 y V5 aplicadas en `Incidesec_test`, estrategia C), `a20d4c1` (SQL integrado de 41 tablas y propuesta de esquema privado sin ejecutar), `3a40d6e` (IA: fichas A/B con fases), `329c67d` (colector por API y correo con claves de API, permisos preparados, Postman). Hash de esta documentación: pendiente de registrar al commitear.
+- **Base `Incidesec_test`:** 41 tablas / 484 columnas / 102 FK / 127 índices / 24 triggers. V1 (incluye V36), V2, V4 y V5 aplicadas. **V3 NO aplicada** (819 de 1032 filas de `politicas_autenticacion` con longitud menor que 15). Flyway apagado; sin `flyway_schema_history`. `incidesec_dev` sin tocar (34 tablas).
+- **Colector (D6):** `POST /api/ingesta/eventos` y `POST /api/ingesta/correo` con `X-Incidesec-Api-Key`; administración de credenciales en `/api/integraciones/fuentes/{id}/credenciales`. IMPLEMENTADO y PROBADO con MockMvc (`ColectorIngestaIT` 11/11, `ClaveApiTest` 3/3). **Sin HTTP real de Tomcat. Sin pantalla de credenciales.**
+- **Agentes Wazuh:** V5 aplicada; `AgentesIT` 6/6 contra la tabla real. Sin UI. Sin conexión a Wazuh. Permisos `AGENTES_*` sin conceder en la base de laboratorio.
+- **Permisos:** `backend/sql/propuestas/conceder_permisos_integraciones_lab.sql` (9 permisos a los ADMIN de A y B) probado en restauración temporal; **NO ejecutado** en `Incidesec_test`. Rol `incidesec_app` no creado.
+- **IA:** `ia/` con fichas A/B y fases (CALIBRACION 20, PRINCIPAL 152, SELLADO_TEST 28); `pytest` 51 passed (datos sintéticos). Taxonomía v2 **NO aprobada**. Sin etiquetas, modelo ni métricas.
+- **Pruebas comunicadas (agente principal, 2026-11-10):** unitarias 291/0; integración 317/0 (antes de las correcciones del auditor, que se re-ejecutaron solo para `ColectorIngestaIT` y `ClaveApiTest`); `EmpaquetadoIT` 3/3 y `probar-arranque.ps1` ARRANQUE VERIFICADO (antes de esas correcciones); Vitest 274/274; `tsc`, `lint` y `build` OK. Detalle: `docs/pruebas/2026-11-10/INFORME_CIERRE_HITO_D.md`.
+- **NO EJECUTADO:** Newman y Postman (242 peticiones); HTTP real del colector; `EmpaquetadoIT` y `probar-arranque.ps1` tras las correcciones del auditor; E2E MFA real; prueba manual en navegador; QR con teléfono; SMTP real; carga, rendimiento y usabilidad.
+- **Siguiente paso:** ver `docs/estado/PLAN_TRABAJO_PENDIENTE.md` §0 (V15 y V16) e `INFORME_CIERRE_HITO_D.md` §6 y §7.
+
+Lo que sigue en este documento es el estado previo a HITO D, conservado como historial. Donde contradiga la sección 0, manda la sección 0.
+
 ---
 
 ## 1. Último commit y cambios pendientes
 
-**Último commit (`git log -1`):** `5b24833` (2026-11-10; bloque de estabilización, lista abajo). Anterior de la ronda: `e4258fc` (2026-11-10 03:13 -0400) `docs(ia,db): piloto VCDB auditable ... informe de adopción V4/V5 con respaldo verificado`.
+**Último commit (`git log -1`):** `329c67d` (HITO D, ver §0). Anterior (histórico): `5b24833` (2026-11-10; bloque de estabilización, lista abajo). Anterior de la ronda: `e4258fc` (2026-11-10 03:13 -0400) `docs(ia,db): piloto VCDB auditable ... informe de adopción V4/V5 con respaldo verificado`.
 
 Commits de la ronda, del más reciente al más antiguo:
 - Bloque de estabilización (2026-11-10, sin push): `5b24833` (corrección de `AgenteServiceTest`), `70e5137` (guía QR con teléfono y prueba Postman de identidad), `5be998d` (resumen de decisión V4/V5), `6e3ae92` (docs IA: taxonomía v2), `930e197` (OTP por correo con Mailpit y SMTP configurable), `cb0d249` (bienvenida en el primer acceso), `7d48928` (identidad legible del actor en auditoría), `acdd358` (logout voluntario lleva a `/`), `54c0e2a` (QR TOTP local), `d0b3c4b` (`METODO_MFA_EN_USO` traducido), `3acaee5` (`entorno-pruebas.ps1`). Informe: `docs/pruebas/2026-11-10/INFORME_PRUEBAS_ESTABILIZACION_MFA_AUDITORIA.md`.
@@ -35,14 +49,14 @@ Commits de la ronda, del más reciente al más antiguo:
 
 ## 2. Bases de datos y migraciones
 
-### 2.1 Estado de las bases (SELECT de solo lectura, 2026-11-10, `docs/arquitectura/INFORME_DB_V4_V5_ADOPCION.md` §3)
+### 2.1 Estado de las bases (tras HITO D, 2026-11-10; antes de HITO D: `docs/arquitectura/INFORME_DB_V4_V5_ADOPCION.md` §3)
 | Objeto | Estado |
 |---|---|
-| `Incidesec_test` (única base de pruebas y laboratorio) | 39 tablas / 453 columnas / 92 FK / 118 índices / 21 triggers. **Recibe escrituras** (pruebas y backend). |
+| `Incidesec_test` (única base de pruebas y laboratorio) | **41 tablas / 484 columnas / 102 FK / 127 índices / 24 triggers** (antes de HITO D: 39 / 453 / 92 / 118 / 21). **Recibe escrituras** (pruebas y backend). |
 | `incidesec_dev` | **No tocada en esta ronda**. 34 tablas. No coincide con V1. No escribir en ella; no usar para pruebas ni bootstrap. |
 | `flyway_schema_history` | **No existe** en ninguna base. |
-| `credenciales_fuente` (V4) | **No existe**. |
-| `agentes_wazuh` (V5) | **No existe**. |
+| `credenciales_fuente` (V4) | **Existe en `Incidesec_test`** (aplicada 2026-11-10; vacía al aplicar). |
+| `agentes_wazuh` (V5) | **Existe en `Incidesec_test`** (aplicada 2026-11-10; vacía al aplicar). |
 | Rol `incidesec_app` | **No existe**. La aplicación conecta como `postgres`. |
 
 ### 2.2 Migraciones
@@ -50,19 +64,20 @@ Commits de la ronda, del más reciente al más antiguo:
 |---|---|---|
 | V1 `esquema_integrado_39_tablas` | `backend/src/main/resources/db/migration/` | Estado de referencia (39 tablas). No se ejecuta; en estrategia A se registra como BASELINE. |
 | V2 `triggers_historial_y_politicas` | `db/migration/` | **Ya aplicado** de hecho en `Incidesec_test` (comparación de catálogo: no-op). |
-| V3 `politicas_longitud_minima_15` | `db/migration/` | **NO aplicado.** Modifica filas: 657 con `longitud_minima < 15` a las 03:04 y 679 a las 03:10. Cambia un CHECK y dos defaults. |
-| V4 `credenciales_fuente` | `backend/sql/propuestas/` | **Propuesta, NO aplicada.** Crea solo una tabla (12 columnas, 4 FK, 3 índices, sin triggers). |
-| V5 `agentes_wazuh` | `backend/sql/propuestas/` | **Propuesta, NO aplicada.** Crea una tabla (19 columnas, 6 FK, 6 índices, 3 triggers, 2 funciones). Probada solo en base temporal (`AgentesWazuhMigracionIT`). No depende de V4. |
+| V3 `politicas_longitud_minima_15` | `db/migration/` | **NO aplicado** (decisión pendiente). Modifica filas: 819 de 1032 con `longitud_minima < 15` (medido en HITO D). Cambia un CHECK y dos defaults. Las cifras 657 y 679 de 2026-11-10 (03:04 y 03:10) son históricas. |
+| V4 `credenciales_fuente` | `backend/sql/propuestas/` | **APLICADA en `Incidesec_test`** (2026-11-10, estrategia C). Una tabla (12 columnas, 4 FK, 3 índices, sin triggers). |
+| V5 `agentes_wazuh` | `backend/sql/propuestas/` | **APLICADA en `Incidesec_test`** (2026-11-10, estrategia C). Una tabla (19 columnas, 6 FK, 6 índices, 3 triggers, 2 funciones). Pruebas: `AgentesWazuhMigracionIT` 8/8 (temporal) y `AgentesIT` 6/6 (tabla real). No depende de V4. |
 | Rollbacks | `backend/sql/propuestas/*_ROLLBACK.sql` | Sin ejecutar en bases permanentes. |
 
 **Flyway:** preparado y **apagado** (`spring.flyway.enabled=false`, `clean-disabled=true`, `validate-on-migrate=true`, Flyway 12.4.0). Probado solo en bases temporales (`FlywayMigracionesIT` 5, `FlywayConfiguracionTest` 2). No adoptado.
 
-**Estrategias para V4/V5** (medido en restauración temporal; `INFORME_DB_V4_V5_ADOPCION.md` §4):
+**Estrategias para V4/V5** (histórico: la estrategia C se aplicó el 2026-11-10, ver §0; medido en restauración temporal; `INFORME_DB_V4_V5_ADOPCION.md` §4):
 - **A (recomendada por el informe):** baseline 1 y migrate de V2 a V5. Aplica V3. Resultado medido: 41/484/102/127/24, filas `<15` a 0, `validate` OK. Exige mover V4/V5 a `db/migration` y ajustar `FlywayMigracionesIT`, `AgentesWazuhMigracionIT` y `PropuestaCredencialesFuenteIT`.
 - **C:** V5 (y V4 si se decide) manual con `psql` en transacción, Flyway apagado. Resultado solo V5: 40/472/98/124/24. No aplica V3.
 - Numeración: si V4 se decide después de V5, renombrarla **V6**. **Ninguna estrategia está decidida ni autorizada.**
 
 ### 2.3 Respaldo
+- **Respaldos de HITO D (2026-11-10, fuera del repositorio y de OneDrive; contienen hashes de contraseña):** previo a V4 y V5 en `...\IncideSec\respaldos\20261110_203242_preV4V5\` (SHA-256 `7d5e3f9fb43f1acc696e374ae33cad7d3f34e8223265d005a87cb1814d40a7f1`, 39 tablas antes de la aplicación) y posterior en la carpeta `..._postV4V5` (SHA-256 `5d70805cef74857d8956a3db7d381044b563b3e1b4e28cbfafbca9625b6fccab`). Recuperar exige autorización y el servidor detenido.
 - **Ruta:** `C:\Users\zapan\AppData\Local\IncideSec\respaldos\20261110_030507\Incidesec_test_completo.dump` (fuera del repositorio y de OneDrive).
 - **Fecha:** 2026-11-10 03:05:07 (-04). `pg_dump -Fc`, PostgreSQL 18.3.
 - **Tamaño:** 11 252 511 bytes.
@@ -97,15 +112,16 @@ $dump='C:\Users\zapan\AppData\Local\IncideSec\respaldos\20261110_030507\Incidese
 | Riesgos 5×5 | Sí | Sí | Sí | No | Modelo R01–R06 **no cargado**; umbrales no aprobados. |
 | Organización y logotipo | Sí | Sí | Sí | No | Requiere `INCIDESEC_LOGO_DIR`. |
 | Integraciones: fuentes (C1) | Sí | Sí | Sí | No | Postman `8h` no ejecutada. |
-| Ingesta núcleo (C2) | Sí | Sí (servicio) | Sí (servicio, sintético) | No | **Sin endpoint** (bloqueado por V4). |
+| Ingesta núcleo (C2) y colector HTTP por API y correo (D6, HITO D) | Sí | Sí | Sí (servicio sintético; colector con MockMvc: `ColectorIngestaIT` 11/11, `ClaveApiTest` 3/3) | No | Endpoints `POST /api/ingesta/eventos` y `/correo` con clave de API. **Sin HTTP real de Tomcat. Sin pantalla de credenciales.** |
 | Correo (C3) | Sí | Sí (servicio) | Sí (sintético) | No | Sin Postfix/Rspamd reales. |
 | Wazuh preparación (C4) | Sí | Parcial (normalizador y validador) | Unitario (sintético) | No | Sin cliente HTTP ni conexión. `DestinoSaliente` sin uso en producción. |
 | Señales (C5) | Sí | Sí | Sí (`SenalesIT` 14) | No | Postman `8i` no ejecutada. |
 | Frontend señales y fuentes (C6) | Sí | Sí | Sí (API simulada, `senales.test.tsx` 10, `fuentes.test.tsx` 5) | No | Sin navegador. |
-| **Agentes Wazuh (backend)** | Sí | Sí | Parcial (`AgenteServiceTest` 9, `AgentesIT`) | No | **Sin V5: todo responde 503.** Sin UI. Sin conexión. Ver `docs/arquitectura/GUIA_COMPLETA_MODULO_AGENTES.md`. |
-| Agentes Wazuh, esquema V5 | Sí | No aplicada | Base temporal (`AgentesWazuhMigracionIT` 8) | No | Pendiente de autorización. |
-| IA (Python) | Sí | Sí | Lógica (`pytest` 45 passed) | No | Sin modelo ni métricas. Sin integración con Spring Boot. |
-| Frontend (general) | Sí | Sí | Vitest 264/264 (API simulada) | No | Sin validación visual. |
+| **Agentes Wazuh (backend)** | Sí | Sí | Sí (`AgentesIT` 6/6 contra la tabla real; `AgenteServiceTest` 9) | No | V5 aplicada en `Incidesec_test` (2026-11-10). Sin UI. Sin conexión a Wazuh. Permisos `AGENTES_*` sin conceder en la base de laboratorio. Ver `docs/arquitectura/GUIA_COMPLETA_MODULO_AGENTES.md`. |
+| Agentes Wazuh, esquema V5 | Sí | Sí (2026-11-10, estrategia C) | Sí (`AgentesWazuhMigracionIT` 8/8, base temporal) | No | — |
+| Permisos de integraciones y agentes a los ADMIN de A y B (HITO D) | Sí (script) | No (no ejecutado) | Restauración temporal (+18 filas en `rol_permisos`) | No | `backend/sql/propuestas/conceder_permisos_integraciones_lab.sql` (D-DB-43). |
+| IA (Python) | Sí | Sí | Lógica (`pytest` 51 passed, HITO D) | No | Sin modelo ni métricas. Taxonomía v2 NO aprobada. Sin integración con Spring Boot. |
+| Frontend (general) | Sí | Sí | Vitest 274/274 (API simulada, HITO D) | No | Sin validación visual. |
 | E2E Playwright | Sí | Sí (config y 2 specs) | **Humo** (5 passed, 3 skipped) | No | MFA real NO EJECUTADO. Sin commit. |
 | Procedimientos de IA sobre datos reales | No | No | No | No | Requieren etiquetado humano y autorización. |
 | Reportes e indicadores | No | No | No | No | Pendiente. |
@@ -171,6 +187,9 @@ Ejecutado el 2026-11-10 por el agente principal (comunicado; el documentador no 
 
 | Prueba | Comando | Resultado | Estado |
 |---|---|---|---|
+| **HITO D (2026-11-10, comunicado por el agente principal; el documentador no reejecutó)** | `mvn -B -ntp test`; `mvn -B -ntp verify -Pintegracion` contra `Incidesec_test`; `ColectorIngestaIT` y `ClaveApiTest` tras correcciones; `AgentesIT`; `AgentesWazuhMigracionIT` | Unitarias **291/0**; integración **317/0** (antes de las correcciones del auditor); colector **11/11** y **3/3**; agentes **6/6** y **8/8** | PROBADO (cifras citadas en `docs/pruebas/2026-11-10/INFORME_CIERRE_HITO_D.md` §3) |
+| **HITO D, frontend y IA** | `pnpm exec tsc -b`; `pnpm lint`; `pnpm test`; `pnpm build`; `pytest -q` en `ia\` | OK; Vitest **274/274**; build OK; **51 passed** | PROBADO |
+| **HITO D, Postman** | Recuento por búsqueda de `"request":` | **242 peticiones** (`8j` con 14). JSON no validado con parser | POR VERIFICAR; **NO ejecutada** |
 | Backend regresión | `mvn test-compile surefire:test failsafe:integration-test failsafe:verify -Pintegracion -Dit.test='!EmpaquetadoIT'` (desde `backend\`, contra `Incidesec_test`) | **295 pruebas, 0 fallos** | PROBADO |
 | Frontend tipos | `pnpm exec tsc -b` | OK | PROBADO |
 | Frontend lint | `pnpm lint` | OK | PROBADO |
@@ -182,6 +201,7 @@ Ejecutado el 2026-11-10 por el agente principal (comunicado; el documentador no 
 | Postman | JSON de la colección | Balance de `{}` 4304/4304 y `[]` 1375/1375 revisado a mano; 21 carpetas y 222 peticiones por búsqueda de texto | **POR VERIFICAR** (`JSON.parse` no ejecutado; no hay node en el flujo del documentador) |
 
 **NO EJECUTADO:**
+- (HITO D) Newman y Postman; HTTP real del colector; `EmpaquetadoIT` y `probar-arranque.ps1` después de las correcciones del auditor; `conceder_permisos_integraciones_lab.sql` en `Incidesec_test`; E2E MFA real; navegador; SMTP real.
 - `EmpaquetadoIT` y `.\scripts\probar-arranque.ps1` tras los últimos cambios (el JAR estaba bloqueado por el servidor del 8080). **Sin arranque verificado de esta versión.**
 - Prueba manual de MFA en navegador.
 - Recorrido manual en navegador de los módulos (`docs/pruebas/GUIA_PRUEBA_MANUAL_NAVEGADOR.md`).
@@ -233,11 +253,11 @@ Comandos de respaldo (verificar antes de cualquier migración): ver §2.3. Postm
 
 ## 8. Bloqueos de autorización (nada de esto se ejecutó)
 
-1. Aplicar V5 en `Incidesec_test` (y decidir V4): requiere respaldo justo antes, detener backend y pruebas, y la elección A o C.
-2. Estrategia A: copiar V5 (y V4 o V6) a `db/migration` con hash idéntico, ajustar tres pruebas de Flyway, reconstruir el JAR y habilitar Flyway una sola vez (baseline 1). **Incluye V3** (UPDATE de unas 679 filas).
-3. Estrategia C: aplicar solo V5 con `psql` y guardas (`INFORME_DB_V4_V5_ADOPCION.md` §6.2). No aplica V3.
+1. [HECHO 2026-11-10] V4 y V5 aplicadas en `Incidesec_test` (estrategia C, D-DB-41).
+2. [NO EJECUTADA; descartada por la estrategia C] Estrategia A: copiar V4 y V5 a `db/migration`, ajustar pruebas de Flyway, reconstruir el JAR y habilitar Flyway una sola vez. Incluía V3.
+3. [HECHO 2026-11-10] Estrategia C: `backend/sql/propuestas/aplicar_v4_v5_estrategia_c.psql`. **V3 sigue pendiente**: aplicarla exige autorización expresa y respaldo justo antes (819 filas).
 4. Crear el rol `incidesec_app` y sus GRANT (opcional; fuera de este hito).
-5. Concesiones de permisos en bases existentes: `SENALES_*`, `FUENTES_*` y `AGENTES_*` a los ADMIN de laboratorio A y B. `conceder_permisos_fuentes.sql` ya incluye `FUENTES_*` y `SENALES_*` (no ejecutado); **falta añadir `AGENTES_*`** (tarea pendiente). `habilitar_totp_laboratorio.sql` ya no es necesario: los ADMIN de A y B tienen `SEGURIDAD_CONFIGURAR` (SELECT) y el TOTP se habilita desde `/seguridad`.
+5. Concesiones de permisos en `Incidesec_test`: `FUENTES_*`, `SENALES_*` y `AGENTES_*` a los ADMIN de laboratorio A y B con `backend/sql/propuestas/conceder_permisos_integraciones_lab.sql` (9 permisos; **no ejecutado**; sustituye a `conceder_permisos_fuentes.sql`). `habilitar_totp_laboratorio.sql` ya no es necesario: los ADMIN de A y B tienen `SEGURIDAD_CONFIGURAR` (SELECT) y el TOTP se habilita desde `/seguridad`.
 6. Bootstrap (`iniciar.cmd lab -Bootstrap`): requiere autorización explícita.
 7. Activar el OTP por correo: SMTP de prueba autorizado, STARTTLS verificado en la práctica, buzón controlado y decisión expresa.
 8. Activar `mfaObligatorio` en cualquier organización: no autorizado (requiere validación manual y procedimiento de recuperación de cuentas).
@@ -250,14 +270,15 @@ Comandos de respaldo (verificar antes de cualquier migración): ver §2.3. Postm
 
 ## 9. Orden de trabajos priorizado
 
+0. **HITO D:** repetir `EmpaquetadoIT` y `probar-arranque.ps1` tras las correcciones del auditor del colector (no ejecutados después); luego `mvn -B -ntp verify -Pintegracion` completo. Ver `PLAN_TRABAJO_PENDIENTE.md` V16.
 1. **MFA en navegador** (manual, §4). Es el pendiente más importante para la entrega del 12 de noviembre.
 2. **Cierre de versión:** detener el servidor del 8080; `mvn verify -Pintegracion` completo; `probar-arranque.ps1`. Sin esto no hay arranque verificado.
 3. **Commit de la ronda** (código de MFA, agentes backend, IA, E2E y documentación), tras verificar Markdown y regresión. Registrar el hash en el documento que corresponda, no antes.
-4. **Decisión y ejecución de la base** (V4/V5): elegir A o C, respaldo justo antes, parar backend y pruebas. Antes de V5, resolver la causa de la discrepancia D1.
-5. **Postman:** validar el JSON (`JSON.parse`), reimportar, ejecutar `8e` a `8i` y la carpeta de agentes cuando exista V5; resumen sin tokens.
+4. **[HECHO 2026-11-10: V4 y V5]** Pendiente: decidir V3 (819 filas `<15`) con respaldo justo antes y autorización.
+5. **Postman:** validar el JSON (`JSON.parse`), reimportar (242 peticiones), ejecutar `8h`, `8i`, `8j` y la carpeta de agentes tras conceder permisos; resumen sin tokens.
 6. **E2E MFA real** (`e2e/mfa-totp.spec.ts`) con cuenta de `Incidesec_test`; ajustar selectores si hace falta.
-7. **Permisos en bases:** ampliar `conceder_permisos_fuentes.sql` a `AGENTES_*` (ya incluye `FUENTES_*` y `SENALES_*`), con autorización y respaldo.
-8. **Interfaz de agentes** (no existe) y pruebas con la tabla real.
+7. **Permisos en bases:** `conceder_permisos_integraciones_lab.sql`, con autorización y respaldo.
+8. **Interfaz de agentes** (no existe). Las pruebas con la tabla real ya están hechas (`AgentesIT` 6/6).
 9. **Pruebas faltantes de señales y fuentes:** desasociar y edición de fuente; `FUENTE_INCOMPLETA` con motivos.
 10. **IA:** etiquetado humano del piloto y decisiones académicas; no entrenar antes.
 11. **Limpieza de documentación:** restos de JWT en `CLAUDE.md` (`seguridad`, `config`, `INCIDESEC_JWT_SECRET`) y avisos «sin commit» antiguos en las guías; POR VERIFICAR su alcance.
@@ -267,17 +288,17 @@ Comandos de respaldo (verificar antes de cualquier migración): ver §2.3. Postm
 ## 10. Riesgos y lo que NO debe asumirse
 
 - **`Incidesec_test` cambia constantemente.** Un dump de hoy no sirve para una ejecución de mañana: repetir el respaldo.
-- **D1 de V5** (`PROPUESTA_AGENTES_WAZUH_V5.md` §10): el informe registra que `APROBADO → SOLICITADO` fue rechazado en el ensayo («Transicion no permitida»), pero la propuesta dice que no hay trigger que lo impida. **Discrepancia: POR VERIFICAR la causa** antes de aplicar V5.
+- **[RESUELTA 2026-11-10, D-V5-09]** D1 de V5: la transición `APROBADO → SOLICITADO` la impide el trigger `trg_proteger_agente_wazuh` (`fn_proteger_agente_wazuh`).
 - **V3 modifica datos** y no tiene rollback con los valores previos.
-- **Agentes Wazuh:** el módulo responde 503 por diseño. No asumir que funciona con datos reales.
-- **Permisos sin concesión:** `SENALES_*`, `FUENTES_*` y `AGENTES_*` no están en los ADMIN de ninguna base hasta concederlos. Sin ellos, 403.
+- **Agentes Wazuh:** con V5 aplicada, el 503 solo ocurre si falta la tabla. No asumir que funciona con datos reales ni con Wazuh.
+- **Permisos sin concesión:** `SENALES_*`, `FUENTES_*` y `AGENTES_*` no están en los ADMIN de ninguna base hasta ejecutar `conceder_permisos_integraciones_lab.sql` (no ejecutado). Sin ellos, 403.
 - **Postman:** no ejecutada en ningún módulo reciente. Una colección importada antes debe reemplazarse.
 - **E2E:** humo PROBADO; el flujo MFA real no se ha ejecutado; con el test real el TOTP queda activo en la cuenta (usar una cuenta de prueba de `Incidesec_test`).
 - **`frontend/vite.config.ts` y `eslint.config.js`:** cambios sin commit no descritos en el encargo.
 - **Secretos:** no escribir contraseñas, códigos TOTP, de recuperación ni claves en documentos, capturas o chat. No existe archivo `.env`.
 - **OneDrive:** no guardar respaldos, copias de claves ni el venv dentro de OneDrive o del repositorio.
 - **Contradicciones de cifras:** el número de `AgentesWazuhMigracionIT` era 7 en documentos previos y 8 en el recuento actual. Usar el recuento de la última ejecución citada.
-- **Mismatch del esquema:** `CLAUDE.md` y D2 dicen 34 tablas; la base y V1 tienen 39. Corregido en `CLAUDE.md` y D-DB-02; D2 queda como registro histórico.
+- **Mismatch del esquema [RESUELTO 2026-11-10]:** `CLAUDE.md` dice 41 tablas (base real: 41). D2 y D-DB-02 quedan como registros históricos, superados por D-DB-41.
 
 ---
 
@@ -287,8 +308,10 @@ Lo siguiente **no** debe presentarse como validado, funcionando o aprobado:
 - Que el MFA funciona para una persona en navegador. Solo hay pruebas automatizadas y un humo de E2E.
 - Que el flujo MFA real de Playwright pasa. Está **NO EJECUTADO**.
 - Que el backend arranca con la versión actual. `EmpaquetadoIT` y `probar-arranque.ps1` **NO EJECUTADOS** tras los últimos cambios.
-- Que los agentes Wazuh funcionan, ni que se conectan a Wazuh. Responden 503 y no hay conexión.
-- Que V4 o V5 están aplicadas. Ninguna base las tiene.
+- Que los agentes Wazuh funcionan con datos reales, ni que se conectan a Wazuh. No hay conexión.
+- Que V4 o V5 estén aplicadas en `incidesec_dev` u otra base: solo están en `Incidesec_test` (2026-11-10). V3 NO está aplicada.
+- Que el colector funciona por HTTP real, ni que hay pantalla de credenciales: solo hay pruebas con MockMvc.
+- Que los permisos de integraciones y agentes están concedidos en la base de laboratorio: el script no se ha ejecutado.
 - Que Flyway está adoptado. Está apagado.
 - Que la IA clasifica bien, ni que hay métricas, modelo o dataset representativo de MYPES/PYMES bolivianas.
 - Que el piloto VCDB está etiquetado. No lo está.

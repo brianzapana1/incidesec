@@ -2,7 +2,7 @@
 
 Fecha: 2026-11-09 · Hito: C2 (núcleo de ingesta) · Guía del módulo: `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md`
 
-**Estado: DISEÑADO (propuesta).** No está aplicada a ninguna base. El SQL vive en `backend/sql/propuestas/` (fuera de `db/migration`). Solo se ha probado en una base temporal (`PropuestaCredencialesFuenteIT`). La dirección (opción C) es la elegida por el estudiante; **la migración requiere aprobación expresa, respaldo verificable y aplicación explícita a `Incidesec_test`**. `incidesec_dev` no se toca.
+**Estado: APLICADA en `Incidesec_test` el 2026-11-10 (estrategia C, D-DB-41) e IMPLEMENTADA (D-C2-05, commit `329c67d`).** La tabla `credenciales_fuente` se creó vacía; las pruebas de integración escriben filas de laboratorio. El SQL vive en `backend/sql/propuestas/` (fuera de `db/migration`). `incidesec_dev` no se tocó. Lo que sigue es el diseño original (secciones 1 a 8), conservado como historial: donde contradiga D-C2-05 manda D-C2-05. Pruebas: `ClaveApiTest` 3/3, `ColectorIngestaIT` 11/11 (MockMvc, no HTTP real de Tomcat).
 
 ## 1. Problema
 Un colector externo (gateway de correo, agente o API de Wazuh, otro sistema) debe identificarse ante IncideSec para enviar señales. La fuente ya identifica el origen dentro de una organización (C1, `fuentes_integracion`), pero **no autentica a la máquina**. Sin credencial no existe forma segura de obtener el `ContextoFuente` (organización y fuente) que exige `IngestaService`.

@@ -15,6 +15,8 @@ cd "C:\Users\zapan\OneDrive\Desktop\Taller de grado II\InsideSec\backend"
 ```
 Detalle del arranque, dónde se guardan los secretos y qué hace cada paso: `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`. Las secciones 1 y 2 siguientes describen el método manual anterior, que sigue siendo válido.
 
+**HITO D (2026-11-10): la colección tiene 242 peticiones** (recuento por búsqueda de `"request":`; `JSON.parse` POR VERIFICAR). Reemplazar la versión importada antes. Nueva carpeta `8j` (credenciales de colector e ingesta, §4.14) y carpeta `Agentes Wazuh` reescrita para V5 aplicada (§4.12). **Ninguna carpeta ejecutada.** Precondiciones: V4 y V5 ya están aplicadas en `Incidesec_test`; los permisos `FUENTES_*`, `SENALES_*` y `AGENTES_*` a los ADMIN de laboratorio dependen de `backend/sql/propuestas/conceder_permisos_integraciones_lab.sql` (**no ejecutado**).
+
 **Importante: Postman no se sincroniza solo.** Una colección importada antes conserva su versión antigua. La versión actual (117 peticiones, con las carpetas `8d` de riesgos, `Organizacion` y `Evidencias`, estas dos añadidas el 2026-11-09) hay que reimportarla; la colección no se sincroniza sola. Una colección importada antes del 2026-11-09 no contiene las peticiones de organización. Tras cada cambio en `backend/postman/`, vuelva a importar `IncideSec.postman_collection.json` (Import → reemplazar) y el entorno si cambió.
 
 ## 1. Variables de entorno (en la misma ventana de PowerShell que arrancará el servidor)
@@ -325,12 +327,12 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Esperado:** 401 sin token; 403 sin permiso; 200 y 201 en las transiciones válidas; 400 `FILTRO_INVALIDO` (estado `FOO`, `tamano=101`) y `VALIDACION_FALLIDA` (descartar sin motivo); 409 `ESTADO_INVALIDO`, `SENAL_YA_ASOCIADA`, `SENAL_ASOCIADA`; 404 `NO_ENCONTRADO` (detalle de otra organización e incidente inexistente).
 - **Estado:** preparada, **NO EJECUTADA**. Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_SENALES.md` §12.
 
-### 4.12 Agentes Wazuh (carpeta `Agentes Wazuh (V5 NO aplicada: ...)`, 10 peticiones; 2026-11-10; NO ejecutada)
+### 4.12 Agentes Wazuh (carpeta `Agentes Wazuh (V5 APLICADA en Incidesec_test el 2026-11-10: ...)`, 10 peticiones; reescrita en HITO D; NO ejecutada)
 
-- **Estado de V5:** la tabla `agentes_wazuh` **no existe** en `Incidesec_test` (propuesta `backend/sql/propuestas/V5__agentes_wazuh.sql`, sin aplicar). Mientras tanto toda operación responde **503 `AGENTES_NO_DISPONIBLE`**; nunca un éxito simulado. Esa es la respuesta esperada hoy.
-- **Esperado hoy:** 401 sin token; 503 en el listado, la solicitud, la consulta, el activo, aprobar, rechazar y revocar; 403 `ACCESO_DENEGADO` al solicitar sin `AGENTES_SOLICITAR` y al aprobar sin `AGENTES_APROBAR` (la comprobación de permiso precede a la lógica del servicio).
-- **Con V5 aplicada (no ocurre hoy):** la solicitud responde 201 y guarda `agenteId`. Las rutas de la carpeta usan un UUID de ceros: sustituirlo por `{{agenteId}}`. Aprobar y revocar exigen el `passwordActual` real del ADMIN; un id inexistente responde 404 `NO_ENCONTRADO`. Los códigos esperados aparecen en el nombre de cada petición.
-- **Precondiciones:** `AGENTES_LEER`, `AGENTES_SOLICITAR` y `AGENTES_APROBAR` en el ADMIN (hoy ninguna base los concede: `conceder_permisos_fuentes.sql` aún no los incluye); `{{fuenteId}}` de la carpeta `8h` (fuente de tipo `WAZUH`); `passwordActual` escrito a mano (no se guarda en la colección); `accessTokenSinPermisos`.
+- **Estado de V5:** la tabla `agentes_wazuh` **existe** en `Incidesec_test` desde el 2026-11-10 (estrategia C). El 503 `AGENTES_NO_DISPONIBLE` solo aparece si la tabla no existe (otra base); no es el resultado esperado aquí. Versiones anteriores de esta carpeta esperaban 503: sustituir.
+- **Esperado:** 401 sin token; 200 o 201 en listado, solicitud, consulta, activo, aprobar, rechazar y revocar según permisos y estado; 403 `ACCESO_DENEGADO` al solicitar sin `AGENTES_SOLICITAR` y al aprobar sin `AGENTES_APROBAR` (la comprobación de permiso precede a la lógica del servicio). Los códigos esperados aparecen en el nombre de cada petición.
+- **Solicitud y reautenticación:** la solicitud guarda `agenteId`; el rechazo guarda `agenteIdRechazo`. Aprobar y revocar exigen el `passwordActual` real del ADMIN; un id inexistente responde 404 `NO_ENCONTRADO`. POR VERIFICAR que ninguna ruta de la carpeta use todavía el UUID de ceros de la versión anterior.
+- **Precondiciones:** `AGENTES_LEER`, `AGENTES_SOLICITAR` y `AGENTES_APROBAR` en el ADMIN. **Hoy ninguna base los concede:** requieren `backend/sql/propuestas/conceder_permisos_integraciones_lab.sql` (**no ejecutado**; D-DB-43); `{{fuenteId}}` de la carpeta `8h` (fuente de tipo `WAZUH`); `passwordActual` escrito a mano (no se guarda en la colección); `accessTokenSinPermisos`.
 - **Sin secretos:** el `passwordActual` de la petición de 403 es un marcador (`placeholder-no-verificado`) que no se usa para autenticar nada.
 - **Estado:** preparada, **NO EJECUTADA**. Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_AGENTES.md` §12.
 
@@ -339,6 +341,16 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - Su script (commit `70e5137`) comprueba 200, página con `total` mayor que 0, que `actorTipo` vale USUARIO, SISTEMA o INTEGRACION, los campos del actor que el script indica y que la respuesta no contiene la palabra `password` ni el token de la colección. Es la única petición de la colección que prueba la identidad legible; no se ha ejecutado en Postman ni en Newman.
 - `primerAcceso` de `GET /api/auth/me` no tiene petición ni aserción propia (POR VERIFICAR si se añade).
 - Una colección importada antes de este cambio debe reemplazarse (Postman no se sincroniza sola).
+
+### 4.14 Credenciales de colector e ingesta máquina a máquina (carpeta `8j`, 14 peticiones; HITO D, 2026-11-10; NO ejecutada)
+
+- **Precondiciones:** `FUENTES_LEER` y `FUENTES_GESTIONAR` en el ADMIN (**concesión pendiente**: `backend/sql/propuestas/conceder_permisos_integraciones_lab.sql`, no ejecutado); `{{fuenteApiId}}` = una fuente de tipo API, **activa** y en modo PUSH (crearla y activarla con la carpeta `8h`); `passwordActual` escrito a mano.
+- **Variables vacías:** `fuenteApiId`, `credencialId`, `credencialIdAnterior` y `claveApiColector`. La clave se guarda en `claveApiColector` solo en ejecución: **nunca exporte la colección con ese valor**.
+- **Secuencia:** alta de la credencial (201; la clave se muestra una vez) → contrasena incorrecta (403) → sin `FUENTES_GESTIONAR` (403) → listado (200, sin clave ni huella) → ingesta de eventos con la clave (200 `COMPLETADA`) → reintento del mismo lote (200, `repetida=true`) → ingesta sin clave (401) y con clave inválida (401) → la sesión web no sirve en el colector (401) → lote vacío (400) → contrato de correo con clave de fuente API (403 `FUENTE_NO_AUTORIZADA`) → rotación con solapamiento de 24 h (201) → revocar la anterior (200) → revocar la vigente (200) y la ingesta posterior (401) → ingesta con clave revocada (401).
+- **Cabecera:** `X-Incidesec-Api-Key` (nunca en la URL). La organización sale de la clave, no del cuerpo.
+- **Esperado de los códigos:** los que indica el nombre de cada petición. Las respuestas de error usan el código `CLAVE_API_INVALIDA` para todo 401 del colector.
+- **Límites de la guía:** las pruebas de Postman usan HTTP real del servidor; las pruebas automatizadas de HITO D (`ColectorIngestaIT`, `ClaveApiTest`) usan MockMvc. Una ejecución de esta carpeta **no** equivale a esas pruebas y no está hecha.
+- **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md` §22.
 
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 

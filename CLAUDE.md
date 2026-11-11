@@ -51,7 +51,7 @@ Monolito modular en capas, API REST stateless. Paquete raíz
 Un módulo nuevo repite esta estructura dentro de su propio paquete.
 
 ## Base de datos
-- Esquema integrado de 39 tablas (V1 consolidado: `backend/src/main/resources/db/migration/V1__esquema_integrado_39_tablas.sql`). `Incidesec_test` tiene 39 tablas / 453 columnas / 92 FK / 118 índices / 21 triggers (verificado el 2026-11-10); `incidesec_dev` sigue en 34 (ver D-DB-02).
+- Esquema de **41 tablas** en `Incidesec_test`: V1 consolidado (39 tablas, incluye la forma final de V36; `backend/src/main/resources/db/migration/V1__esquema_integrado_39_tablas.sql`) más V4 `credenciales_fuente` y V5 `agentes_wazuh`, aplicadas el 2026-11-10 con estrategia C. `Incidesec_test` tiene 41 tablas / 484 columnas / 102 FK / 127 índices / 24 triggers (verificado el 2026-11-10); `incidesec_dev` sigue en 34 (ver D-DB-02 y D-DB-41). SQL de instalación nueva de 41 tablas: `docs/sql/IncideSec_Esquema_Integrado_41_Tablas_DESDE_CERO.sql`.
 - No recrear ni eliminar el esquema.
 - No inventar columnas ni relaciones.
 - Revisar el SQL definitivo (`docs/IncideSec_Esquema_Completo_34_Tablas.sql`, versión original de 34 tablas; el estado actual es el de V1) antes de implementar entidades JPA.
@@ -59,7 +59,7 @@ Un módulo nuevo repite esta estructura dentro de su propio paquete.
 - `incidesec_dev`: base de desarrollo. NO escribir en ella; sin pruebas, bootstrap ni datos de prueba.
 - `Incidesec_test` (mayúscula inicial, el nombre se compara con `equals`): única base de pruebas, laboratorio y bootstrap.
 - Pruebas destructivas o que escriben datos: prohibidas sobre `incidesec_dev`. Las guardas `GuardiaBdPruebas`, `PerfilTestGuard` y `BootstrapRunner` abortan si la base efectiva no es `Incidesec_test`.
-- Flyway: PREPARADO y APAGADO (`spring.flyway.enabled=false`). V1 a V3 en `db/migration`, sin adoptar en ninguna base (no hay `flyway_schema_history`). V4 y V5 son propuestas en `backend/sql/propuestas/`, no aplicadas. La adopción requiere autorización y respaldo verificable (`docs/arquitectura/INFORME_DB_V4_V5_ADOPCION.md`).
+- Flyway: PREPARADO y APAGADO (`spring.flyway.enabled=false`). V1 a V3 en `db/migration`, sin adoptar en ninguna base (no hay `flyway_schema_history`). V4 y V5 están aplicadas en `Incidesec_test` por estrategia C (2026-11-10; scripts en `backend/sql/propuestas/`, no en `db/migration`); V3 NO aplicada. La adopción de Flyway requiere autorización y respaldo verificable (`docs/arquitectura/INFORME_DB_V4_V5_ADOPCION.md`).
 
 ## Comandos (desde `backend/`, PowerShell)
 ```powershell

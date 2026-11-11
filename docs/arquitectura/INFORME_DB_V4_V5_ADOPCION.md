@@ -1,5 +1,7 @@
 # Informe: adopción de V4 (credenciales_fuente) y V5 (agentes_wazuh) en Incidesec_test
 
+> **Nota de estado (2026-11-10, HITO D): V4 y V5 APLICADAS en `Incidesec_test` por estrategia C** (script `backend/sql/propuestas/aplicar_v4_v5_estrategia_c.psql`; resultado 41 / 484 / 102 / 127 / 24; **V3 NO aplicada**; Flyway sigue apagado y sin `flyway_schema_history`). Informe de la aplicación: `docs/pruebas/2026-11-10/INFORME_APLICACION_V4_V5_ESTRATEGIA_C.md`. Todo lo que sigue es el análisis previo a la aplicación (cifras de 39 tablas, «nada aplicado»), conservado como historial. La opción A no se ejecutó.
+
 Fecha de las pruebas: 2026-11-10 (03:04 a 03:12, hora local -04). Estado: **PLAN PROBADO EN BASES TEMPORALES. NADA APLICADO** en `Incidesec_test` ni `incidesec_dev`. Solo se hicieron SELECT sobre `Incidesec_test` y un `pg_dump` (lectura). No se ejecutó DDL, DML, baseline, migrate, repair, clean ni bootstrap sobre ninguna base permanente. No se tocó código Java/TS ni git.
 
 Decisiones del estudiante conocidas: V5 (agentes_wazuh) es prioridad y no exige doble control; V4 sigue sin decidirse entre las opciones A y C.

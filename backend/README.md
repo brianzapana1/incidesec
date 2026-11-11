@@ -7,7 +7,7 @@ API REST en **Java 21 + Spring Boot 4.1.2** con Spring Security, sesiones opacas
 ## 1. Requisitos (Windows)
 - JDK 21 (`java -version` debe decir 21).
 - Maven 3.9+ (`mvn -version`).
-- PostgreSQL con las bases ya creadas: `incidesec_dev` (desarrollo) e **`Incidesec_test`** (pruebas; respete las mayúsculas). Esquema de referencia: 34 tablas (`docs/IncideSec_Esquema_Completo_34_Tablas.sql`). Desde el 2026-11-09 `Incidesec_test` tiene 39 tablas (V36 aplicada); `incidesec_dev` sigue en 34. **No** ejecute ese SQL si las tablas ya existen.
+- PostgreSQL con las bases ya creadas: `incidesec_dev` (desarrollo) e **`Incidesec_test`** (pruebas; respete las mayúsculas). Esquema de referencia: 34 tablas (`docs/IncideSec_Esquema_Completo_34_Tablas.sql`). Desde el 2026-11-10 `Incidesec_test` tiene 41 tablas (V36 incluida en V1; V4 y V5 aplicadas por estrategia C); `incidesec_dev` sigue en 34. **No** ejecute ese SQL si las tablas ya existen.
 - PowerShell. (Opcional) Postman.
 
 ## 2. Reglas de oro

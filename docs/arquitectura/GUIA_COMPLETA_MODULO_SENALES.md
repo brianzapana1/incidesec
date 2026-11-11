@@ -251,7 +251,7 @@ Una colección importada antes de C5 **no contiene la carpeta `8i`**: hay que re
 
 ## 13. Operación y laboratorio
 
-1. Definir `INCIDESEC_TEST_DB_*` y, para arrancar, `INCIDESEC_JWT_SECRET` en la sesión (sin archivos `.env`).
+1. Definir `INCIDESEC_TEST_DB_*` en la sesión (sin archivos `.env`). `INCIDESEC_JWT_SECRET` ya no existe desde 2026-11-09.
 2. Arrancar en modo laboratorio: `.\scripts\iniciar.cmd lab`. El bootstrap no se ejecuta sin `-Bootstrap`.
 3. Conceder `SENALES_*` al ADMIN de laboratorio solo con autorización y respaldo (procedimiento pendiente; ver §10).
 4. Crear señales de prueba solo en `Incidesec_test`, mediante el procedimiento aprobado. No usar `incidesec_dev` para escribir.

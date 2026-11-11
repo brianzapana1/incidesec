@@ -177,7 +177,7 @@ cd "C:\Users\zapan\OneDrive\Desktop\Taller de grado II\InsideSec\frontend"
 pnpm dev
 ```
 
-Con `lab`, el lanzador: (1) comprueba las variables `INCIDESEC_TEST_DB_*` y que la URL sea `Incidesec_test`; (2) genera la clave JWT si falta y prepara el almacén privado; (3) verifica la base por JDBC de solo lectura; (4) valida el JAR y lo reconstruye si hace falta; (5) arranca Java y espera una respuesta HTTP 401 con formato de IncideSec; (6) solo entonces escribe `Servidor DISPONIBLE en http://localhost:8080 (PID ...)`. Para detenerlo use Ctrl+C. El lanzador detiene el árbol de procesos que inició; el comportamiento de Ctrl+C no se ha probado (POR VERIFICAR). No use `dev` para pruebas que escriban datos.
+Con `lab`, el lanzador: (1) comprueba las variables `INCIDESEC_TEST_DB_*` y que la URL sea `Incidesec_test`; (2) prepara el almacén privado (no hay clave JWT desde 2026-11-09); (3) verifica la base por JDBC de solo lectura; (4) valida el JAR y lo reconstruye si hace falta; (5) arranca Java y espera una respuesta HTTP 401 con formato de IncideSec; (6) solo entonces escribe `Servidor DISPONIBLE en http://localhost:8080 (PID ...)`. Para detenerlo use Ctrl+C. El lanzador detiene el árbol de procesos que inició; el comportamiento de Ctrl+C no se ha probado (POR VERIFICAR). No use `dev` para pruebas que escriban datos.
 
 **Cómo diagnosticar un arranque fallido.**
 

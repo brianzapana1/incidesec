@@ -1,6 +1,6 @@
 # Propuesta V5: tabla `agentes_wazuh` (informe de impacto)
 
-Fecha: 2026-11-10 · Estado: **PROPUESTA, NO APLICADA, NO está en `backend/src/main/resources/db/migration`**. Nada de este documento se ha ejecutado sobre `Incidesec_test` ni sobre `incidesec_dev`.
+Fecha: 2026-11-10 · Estado: **APLICADA en `Incidesec_test` el 2026-11-10 (estrategia C, D-DB-41; `incidesec_dev` no se tocó). NO está en `backend/src/main/resources/db/migration`** (scripts en `backend/sql/propuestas/`). Lo que sigue es el informe de impacto previo a la aplicación; las secciones 10 a 13 se conservan como historial y su estado vigente está en `docs/estado/DECISIONES_TECNICAS.md` (D-V5-09).
 
 Archivos:
 - `backend/sql/propuestas/V5__agentes_wazuh.sql` (DDL propuesto).
@@ -134,7 +134,7 @@ DROP FUNCTION IF EXISTS fn_proteger_agente_wazuh();
 
 **D2. No se exige que el aprobador sea distinto del solicitante.** El DDL no impide que el mismo usuario solicite y apruebe. Es una decisión de gobernanza del estudiante (regla de «doble control»), no un error técnico.
 
-**D3. Las transiciones de estado no se validan en la base de datos.** Los CHECK validan cada fila. Que `SOLICITADO` pase a `APROBADO`, o `APROBADO` a `REVOCADO`, depende de la capa de aplicación, que aún no existe. Hasta entonces, cualquier cliente con acceso directo a la base puede saltar transiciones (ver D1).
+**D3 (RESUELTA 2026-11-10 por `trg_validar_agente_wazuh`; hallazgo original:) Las transiciones de estado no se validan en la base de datos.** Los CHECK validan cada fila. Que `SOLICITADO` pase a `APROBADO`, o `APROBADO` a `REVOCADO`, depende de la capa de aplicación, que aún no existe. Hasta entonces, cualquier cliente con acceso directo a la base puede saltar transiciones (ver D1).
 
 **D4. Límite del modelo: un Manager compartido.** Dos fuentes de organizaciones distintas que apunten al mismo Manager físico no se detectan. No hay tabla `instancia_wazuh` y la unicidad es por fuente. Ya está en `ANALISIS_AGENTES_WAZUH.md` §3 y en D-C4-05.
 
@@ -161,6 +161,6 @@ DROP FUNCTION IF EXISTS fn_proteger_agente_wazuh();
 
 - Diseño SQL: DISEÑADO (V5 y rollback).
 - Prueba en base temporal: PROBADO (7 pruebas comunicadas, 0 fallos; no reejecutadas por el documentador).
-- Aplicación: NO APLICADA en ninguna base.
-- Capa de aplicación (servicio, API, permisos `AGENTES_*`, frontend): NO IMPLEMENTADA.
+- Aplicación: APLICADA en `Incidesec_test` (2026-11-10, estrategia C); `incidesec_dev` no.
+- Capa de aplicación (servicio y API en backend): IMPLEMENTADA. Permisos `AGENTES_*` en el catálogo; su concesión a los ADMIN de laboratorio NO ejecutada (`conceder_permisos_integraciones_lab.sql`). Frontend: NO EXISTE.
 - Validación: NO VALIDADO.
