@@ -1,7 +1,9 @@
-"""Entrenamiento reproducible: Pipeline TF-IDF + LinearSVC, con baselines. NO se ejecuta contra datos reales en este repo."""
+"""Construccion, persistencia y carga del clasificador TF-IDF + LinearSVC y de sus lineas base.
+
+El experimento completo (seleccion de hiperparametros, umbral de abstencion, informes y test sellado) esta en
+experimento.py. Este modulo no decide nada: ningun modelo sale de aqui con estado distinto de BORRADOR."""
 from __future__ import annotations
 
-import argparse
 import json
 import platform
 import re
@@ -14,32 +16,45 @@ import scipy
 import sklearn
 from sklearn.dummy import DummyClassifier
 from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.naive_bayes import ComplementNB
 from sklearn.pipeline import Pipeline
 from sklearn.svm import LinearSVC
 
-from .esquema import ABSTENCION, exigir_valido
-from .importar import leer_filas, sha256_archivo
-from .limpieza import agrupar_relacionados, deduplicar
-from .particion import clases_ausentes, dividir, verificar_fuga
+from .esquema import ABSTENCION_V2
+from .importar import sha256_archivo
 
-PARAMETROS_POR_DEFECTO = {"ngram_range": [1, 2], "min_df": 1, "sublinear_tf": True, "C": 1.0, "max_iter": 10000}
+PARAMETROS_POR_DEFECTO = {"ngram_range": [1, 2], "min_df": 1, "sublinear_tf": True, "C": 1.0, "max_iter": 10000, "class_weight": None}
+
+
+def _tfidf(p: dict) -> TfidfVectorizer:
+    return TfidfVectorizer(ngram_range=tuple(p["ngram_range"]), min_df=p["min_df"], sublinear_tf=p["sublinear_tf"],
+                           lowercase=True, strip_accents="unicode")
 
 
 def construir_pipeline(semilla: int, parametros: dict | None = None) -> Pipeline:
     p = {**PARAMETROS_POR_DEFECTO, **(parametros or {})}
-    return Pipeline([
-        ("tfidf", TfidfVectorizer(ngram_range=tuple(p["ngram_range"]), min_df=p["min_df"],
-                                  sublinear_tf=p["sublinear_tf"], lowercase=True, strip_accents="unicode")),
-        ("clf", LinearSVC(C=p["C"], max_iter=p["max_iter"], random_state=semilla)),
-    ])
+    return Pipeline([("tfidf", _tfidf(p)),
+                     ("clf", LinearSVC(C=p["C"], max_iter=p["max_iter"], class_weight=p["class_weight"], random_state=semilla))])
 
 
 def baseline_mayoritario() -> DummyClassifier:
     return DummyClassifier(strategy="most_frequent")
 
 
+def baseline_estratificado(semilla: int) -> DummyClassifier:
+    """Nivel de azar que respeta la distribucion de clases de train."""
+    return DummyClassifier(strategy="stratified", random_state=semilla)
+
+
+def baseline_complement_nb(parametros: dict | None = None) -> Pipeline:
+    """Baseline adicional: TF-IDF + ComplementNB (Rennie et al., 2003), estandar en texto corto y desbalanceado."""
+    p = {**PARAMETROS_POR_DEFECTO, **(parametros or {})}
+    return Pipeline([("tfidf", _tfidf(p)), ("clf", ComplementNB())])
+
+
 class BaselinePalabrasClave:
-    """Baseline opcional: reglas {etiqueta: [palabras]} declaradas por una persona. Sin coincidencia -> DESCONOCIDA."""
+    """Baseline opcional: reglas {etiqueta: [palabras]} declaradas por una persona ANTES de abrir test.
+    Sin coincidencia -> ABSTENCION (nunca inventa una etiqueta)."""
 
     def __init__(self, reglas: dict):
         self.reglas = {e: [w.casefold() for w in ws] for e, ws in reglas.items()}
@@ -53,7 +68,7 @@ class BaselinePalabrasClave:
             tl = t.casefold()
             puntos = {e: sum(1 for w in ws if re.search(r"\b" + re.escape(w), tl)) for e, ws in self.reglas.items()}
             mejor = max(sorted(puntos), key=lambda e: puntos[e])  # empate: orden alfabetico, determinista
-            salida.append(mejor if puntos[mejor] > 0 else ABSTENCION)
+            salida.append(mejor if puntos[mejor] > 0 else ABSTENCION_V2)
         return salida
 
 
@@ -70,7 +85,8 @@ def versiones_librerias() -> dict:
             "numpy": np.__version__, "scipy": scipy.__version__, "joblib": joblib.__version__}
 
 
-def guardar(pipe, directorio, version, semilla, parametros, sha256_dataset, particiones_ids, notas="") -> dict:
+def guardar(pipe, directorio, version, semilla, parametros, sha256_dataset, particiones_ids, notas="", extra=None) -> dict:
+    """Escribe modelo.joblib, particiones.json y manifiesto_modelo.json. extra: campos adicionales del experimento."""
     d = Path(directorio)
     d.mkdir(parents=True, exist_ok=True)
     joblib.dump(pipe, d / "modelo.joblib")
@@ -84,10 +100,11 @@ def guardar(pipe, directorio, version, semilla, parametros, sha256_dataset, part
         "sha256_modelo": sha256_archivo(d / "modelo.joblib"),
         "librerias": versiones_librerias(),
         "creado_utc": datetime.now(timezone.utc).isoformat(),
-        "estado": "BORRADOR",  # nunca VALIDADO desde este script: requiere evaluacion humana aprobada
+        "estado": "BORRADOR",  # nunca VALIDADO desde codigo: lo decide una persona tras la evaluacion
         "notas": notas,
+        **(extra or {}),
     }
-    (d / "manifiesto_modelo.json").write_text(json.dumps(manifiesto, indent=2), encoding="utf-8")
+    (d / "manifiesto_modelo.json").write_text(json.dumps(manifiesto, indent=2, ensure_ascii=False), encoding="utf-8")
     return manifiesto
 
 
@@ -98,31 +115,3 @@ def cargar_modelo(directorio):
     if sha256_archivo(d / "modelo.joblib") != m["sha256_modelo"]:
         raise ValueError("el hash del modelo no coincide con el manifiesto")
     return joblib.load(d / "modelo.joblib"), m
-
-
-def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--dataset", required=True, help="dataset.jsonl o .csv autorizado")
-    p.add_argument("--salida", required=True)
-    p.add_argument("--version", required=True)
-    p.add_argument("--semilla", type=int, default=42)
-    p.add_argument("--permitir-prueba", action="store_true", help="solo pruebas de logica")
-    a = p.parse_args(argv)
-    filas = leer_filas(a.dataset)
-    exigir_valido(filas, permitir_prueba=a.permitir_prueba)
-    filas, info = deduplicar(filas)
-    grupos = agrupar_relacionados(filas)
-    parts = dividir(filas, grupos, semilla=a.semilla)
-    fuga = verificar_fuga(parts, grupos)
-    if fuga["grupos_en_varias_particiones"] or fuga["textos_duplicados_entre_particiones"]:
-        raise SystemExit("fuga entre particiones: abortado")
-    pipe = entrenar(parts["train"], a.semilla)
-    m = guardar(pipe, a.salida, a.version, a.semilla, None, sha256_archivo(a.dataset),
-                {k: [f["id_ejemplo"] for f in v] for k, v in parts.items()})
-    print(f"OK modelo={a.version} train={len(parts['train'])} val={len(parts['val'])} test={len(parts['test'])} "
-          f"duplicados_quitados={len(info['exactos']) + len(info['casi_duplicados'])} "
-          f"clases_ausentes={clases_ausentes(parts)} sha256_modelo={m['sha256_modelo']}")
-
-
-if __name__ == "__main__":
-    main()

@@ -9,8 +9,8 @@ from .limpieza import normalizar
 PARTICIONES = ("train", "val", "test")
 
 
-def dividir(filas, grupos, semilla=42, fracciones=(0.7, 0.15, 0.15)) -> dict:
-    """grupos: id_ejemplo -> grupo efectivo. Un grupo completo va a UNA sola particion.
+def dividir(filas, grupos, semilla=42, fracciones=(0.7, 0.15, 0.15), etiqueta=lambda f: f["etiqueta"]) -> dict:
+    """grupos: id_ejemplo -> grupo efectivo. Un grupo completo va a UNA sola particion. etiqueta: clave de estratificacion.
     Asignacion voraz por deficit de clase; determinista para una semilla dada."""
     if abs(sum(fracciones) - 1.0) > 1e-9:
         raise ValueError("las fracciones deben sumar 1")
@@ -20,12 +20,12 @@ def dividir(filas, grupos, semilla=42, fracciones=(0.7, 0.15, 0.15)) -> dict:
     claves = sorted(por_grupo)
     random.Random(semilla).shuffle(claves)
     claves.sort(key=lambda g: -len(por_grupo[g]))  # estable: conserva el barajado entre iguales
-    total = Counter(f["etiqueta"] for f in filas)
+    total = Counter(etiqueta(f) for f in filas)
     objetivo = {p: {c: n * fr for c, n in total.items()} for p, fr in zip(PARTICIONES, fracciones)}
     actual = {p: Counter() for p in PARTICIONES}
     salida = {p: [] for p in PARTICIONES}
     for g in claves:
-        cls = Counter(f["etiqueta"] for f in por_grupo[g])
+        cls = Counter(etiqueta(f) for f in por_grupo[g])
         mejor = max(PARTICIONES, key=lambda p: sum(objetivo[p][c] - actual[p][c] for c in cls))
         salida[mejor].extend(por_grupo[g])
         actual[mejor].update(cls)

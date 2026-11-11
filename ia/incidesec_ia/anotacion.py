@@ -17,10 +17,7 @@ import random
 from pathlib import Path
 
 from .acuerdo import kappa_cohen
-
-VERSION_TAXONOMIA = "v2-PROPUESTA-no-aprobada"
-CATEGORIAS = ("PHISHING", "MALWARE", "ACCESO_NO_AUTORIZADO", "USO_INDEBIDO_DE_DATOS", "VULNERABILIDAD_CONFIGURACION", "EVENTO_BENIGNO")
-ESTADOS = ("CATEGORIA_CONOCIDA", "EVIDENCIA_INSUFICIENTE", "FUERA_DE_ALCANCE")  # ABSTENCION la produce solo el modelo
+from .esquema import CATEGORIAS_V2 as CATEGORIAS, ESTADOS_V2 as ESTADOS, VERSION_TAXONOMIA
 CONFIANZAS = ("ALTA", "MEDIA", "BAJA")
 FASES = ("CALIBRACION", "PRINCIPAL", "SELLADO_TEST")
 COLUMNAS_FICHA = ("orden", "fase", "id", "texto", "evaluador", "etiqueta", "estado", "confianza", "comentario", "fecha")

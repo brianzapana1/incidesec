@@ -1,40 +1,47 @@
-# ia/ — Base reproducible del componente de IA (sin modelo final)
+# ia/ — Componente de IA de IncideSec (pipeline reproducible, sin modelo académico final)
 
-Estado: codigo escrito y **NO EJECUTADO** (la maquina de desarrollo no tenia Python real). Ninguna prueba ni comando de este README se ha corrido. Ver `docs/ia/ESTADO_IA.md`.
-No hay modelo entrenado, ni dataset aprobado, ni metricas. La IA sugiere; una persona decide.
+Estado (2026-11-10): código ejecutado y probado **solo con lógica y datos sintéticos de ensayo**. No hay etiquetas humanas, ni modelo académico, ni métricas científicas. La IA sugiere; una persona decide. Estado completo: `docs/ia/ESTADO_IA.md`; auditoría: `docs/ia/AUDITORIA_CIENTIFICA_IA.md`.
 
-## Instalacion (PowerShell, Python 3.12+)
+## Instalación (PowerShell, Python 3.12)
+El entorno del proyecto vive fuera de OneDrive: `%LOCALAPPDATA%\IncideSec\venv-ia`.
+```powershell
+py -3.12 -m venv "$env:LOCALAPPDATA\IncideSec\venv-ia"
+& "$env:LOCALAPPDATA\IncideSec\venv-ia\Scripts\python.exe" -m pip install -r requirements-servicio.txt   # núcleo + pytest + FastAPI
+```
+
+## Pruebas (verifican lógica; no son evaluación científica)
 ```powershell
 cd ia
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements-dev.txt          # nucleo + pytest
-python -m pip install -r requirements-servicio.txt     # OPCIONAL: FastAPI
+& "$env:LOCALAPPDATA\IncideSec\venv-ia\Scripts\python.exe" -m pytest -q
 ```
-Las versiones de `requirements*.txt` son las propuestas y no se verificaron con pip: si alguna no resuelve, ajustarla y registrarlo.
 
-## Pruebas (verifican LOGICA, no son evaluacion cientifica)
+## Experimento de clasificación (taxonomía v2)
+Requiere un dataset v2 (`id_ejemplo, texto, etiqueta, estado, fuente, tipo_ejemplo, corpus, procedencia, grupo_escenario`) y una configuración JSON con su SHA-256, las semillas, la rejilla y el criterio de abstención declarado **antes** de correr (`docs/ia/GUIA_PRIMER_EXPERIMENTO.md`).
 ```powershell
-python -m pytest -q                       # todas (las del servicio se omiten si falta fastapi)
-python -m pytest -q -m "not servicio"
+python -m incidesec_ia.experimento ejecutar   --config <cfg.json> --salida <corrida>     # train + validación (elige hiperparámetros y umbral)
+python -m incidesec_ia.experimento abrir-test --corrida <corrida>                         # UNA sola vez por versión de dataset (sello)
 ```
-
-## Flujo con un dataset AUTORIZADO (no el de ejemplo)
+Demostración del pipeline con datos **sintéticos de ensayo** (sus cifras no son resultados):
 ```powershell
-python -m incidesec_ia.importar --origen datos\reales\ds.csv --destino salidas\ds_v1 --autorizado-por "Nombre Apellido"
-python -m incidesec_ia.entrenar --dataset salidas\ds_v1\dataset.jsonl --salida artefactos\modelo_v0 --version v0.1-borrador --semilla 42
-python -m incidesec_ia.evaluar  --dataset salidas\ds_v1\dataset.jsonl --modelo-dir artefactos\modelo_v0 --particion val --umbral-margen 0.0 --salida salidas\eval_val
+python -m incidesec_ia.ensayo_sintetico --salida "$env:LOCALAPPDATA\IncideSec\ia-ensayos\datos"
+python -m incidesec_ia.experimento ejecutar --config "$env:LOCALAPPDATA\IncideSec\ia-ensayos\datos\config_ensayo.json" --salida "$env:LOCALAPPDATA\IncideSec\ia-ensayos\corrida" --permitir-prueba --sellos "$env:LOCALAPPDATA\IncideSec\ia-ensayos\sellos"
 ```
-`SINTETICO_PRUEBA` se rechaza salvo `--permitir-prueba` (solo para probar la logica; sus resultados no son citables). Use `test` una sola vez, al final.
 
-## Servicio opcional
+## Anotación humana del piloto VCDB
 ```powershell
-$env:INCIDESEC_IA_MODELO_DIR = "artefactos\modelo_v0"
-python -m uvicorn servicio.app:app --host 127.0.0.1 --port 8001
+python -m incidesec_ia.anotacion validar --ficha datos\anotacion\ficha_A.csv --evaluador A --permitir-vacias
+python -m incidesec_ia.anotacion acuerdo --ficha-a datos\anotacion\ficha_A.csv --ficha-b datos\anotacion\ficha_B.csv
 ```
-Sin BD, sin credenciales, sin organizacion; Spring Boot es el unico cliente previsto.
 
-## Modulos
-`esquema` (formato/etiquetas) · `importar` (manifiesto SHA-256) · `limpieza` (dedup, grupos) · `particion` (sin fuga) · `entrenar` (TF-IDF+LinearSVC, baselines) · `evaluar` (metricas, abstencion) · `recuperar` (coseno, MRR) · `resumir` (extractivo trazable) · `asistente` (reglas, intenciones cerradas) · `sugerencia` (propuesta inmutable + decision).
+## Servicio auxiliar (contrato v1, solo 127.0.0.1)
+```powershell
+$env:INCIDESEC_IA_MODELO_DIR = "<corrida>\modelo"          # opcional; sin modelo la clasificación responde NO DISPONIBLE
+$env:INCIDESEC_IA_TOKEN = "<secreto de sesión>"             # opcional; Spring lo envía en X-Incidesec-Ia-Token
+python -m uvicorn servicio.app:app --host 127.0.0.1 --port 8090
+```
+`GET /v1/estado`, `POST /v1/clasificar`, `/v1/similares`, `/v1/resumen`, `/v1/asistente`. Sin BD, sin credenciales, sin organización: Spring Boot es el único cliente. Un modelo de ensayo sintético solo se carga con `INCIDESEC_IA_PERMITIR_MODELO_ENSAYO=1` (laboratorio).
 
-Seguridad: `joblib` usa pickle; cargar solo modelos propios (el hash del manifiesto se verifica antes de cargar). No versionar datos ni modelos (`.gitignore`).
+## Módulos
+`esquema` (v1 y v2) · `importar` · `limpieza` · `particion` · `entrenar` (TF-IDF+LinearSVC, baselines) · `evaluar` (métricas, clasificación selectiva, bootstrap, errores) · `experimento` (orquestación y test sellado) · `graficas` (SVG) · `ensayo_sintetico` · `recuperar` (coseno, P@k, MRR, umbral) · `resumir` (estructurado y trazable) · `asistente` (reglas) · `sugerencia` · `acuerdo` · `anotacion` · `vcdb_piloto`.
+
+Seguridad: `joblib` usa pickle; cargar solo modelos propios (el hash del manifiesto se verifica antes). No versionar datos, modelos ni corridas (`.gitignore`).

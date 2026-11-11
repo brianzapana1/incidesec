@@ -1,46 +1,57 @@
-"""Metricas, abstencion por margen y comparacion con baseline. Produce informes; no declara aprobado ningun modelo."""
+"""Metricas de clasificacion, clasificacion selectiva (abstencion por margen), intervalos bootstrap y analisis de errores.
+
+Reglas (docs/ia/AUDITORIA_CIENTIFICA_IA.md §7 y §12):
+- Los promedios macro/weighted usan SIEMPRE el conjunto fijo de clases aprobadas, nunca la union de lo predicho.
+- La abstencion no es una clase: con abstencion se reporta cobertura + metricas sobre los casos cubiertos.
+- El margen top1-top2 de LinearSVC es una distancia al hiperplano, NO una probabilidad calibrada.
+Produce informes; no declara aprobado ningun modelo. Nunca incluye textos de los casos."""
 from __future__ import annotations
 
-import argparse
-import json
-from pathlib import Path
+import random
+from collections import Counter
 
 import numpy as np
 from sklearn.metrics import accuracy_score, confusion_matrix, precision_recall_fscore_support
 
-from .entrenar import BaselinePalabrasClave, baseline_mayoritario, cargar_modelo
-from .esquema import ABSTENCION
-from .importar import leer_filas
+from .esquema import ABSTENCION_V2
 
 
-def metricas(y_true, y_pred, etiquetas=None) -> dict:
-    etiquetas = etiquetas or sorted(set(y_true) | set(y_pred))
+def metricas(y_true, y_pred, etiquetas) -> dict:
+    """etiquetas: clases aprobadas (orden fijo). Predicciones fuera de ese conjunto (p. ej. ABSTENCION) cuentan como error."""
+    etiquetas = list(etiquetas)
     p, r, f, s = precision_recall_fscore_support(y_true, y_pred, labels=etiquetas, average=None, zero_division=0)
+    _, _, fw, _ = precision_recall_fscore_support(y_true, y_pred, labels=etiquetas, average="weighted", zero_division=0)
+    cm = confusion_matrix(y_true, y_pred, labels=etiquetas)
+    filas = cm.sum(axis=1, keepdims=True)
+    norm = np.divide(cm, filas, out=np.zeros_like(cm, dtype=float), where=filas > 0)
     return {
         "etiquetas": etiquetas,
-        "accuracy": float(accuracy_score(y_true, y_pred)),
-        "f1_macro": float(np.mean(f)),
+        "n": len(y_true),
+        "accuracy": float(accuracy_score(y_true, y_pred)) if y_true else None,
+        "f1_macro": float(np.mean(f)) if etiquetas else None,
+        "f1_weighted": float(fw),
         "precision_macro": float(np.mean(p)),
         "recall_macro": float(np.mean(r)),
         "por_clase": {e: {"precision": float(p[i]), "recall": float(r[i]), "f1": float(f[i]), "soporte": int(s[i])}
                       for i, e in enumerate(etiquetas)},
-        "matriz_confusion": confusion_matrix(y_true, y_pred, labels=etiquetas).tolist(),
+        "matriz_confusion": cm.tolist(),
+        "matriz_normalizada_por_fila": [[round(float(v), 6) for v in fila] for fila in norm],
+        "predichas_fuera_de_clases": int(sum(1 for x in y_pred if x not in etiquetas)),
     }
 
 
 def margenes(pipe, textos):
-    """Devuelve (predicciones, margen top1-top2 de decision_function). Caso binario: |score|*2."""
+    """(predicciones, margen top1-top2 de decision_function). Caso binario: 2*|score| (distancia entre las dos clases)."""
     s = np.asarray(pipe.decision_function(textos))
     clases = pipe.classes_
     if s.ndim == 1:
-        pred = [clases[1] if v > 0 else clases[0] for v in s]
-        return pred, [float(2 * abs(v)) for v in s]
+        return [clases[1] if v > 0 else clases[0] for v in s], [float(2 * abs(v)) for v in s]
     orden = np.sort(s, axis=1)
     return [clases[i] for i in s.argmax(axis=1)], [float(v) for v in (orden[:, -1] - orden[:, -2])]
 
 
 def con_abstencion(pred, marg, umbral):
-    return [ABSTENCION if m < umbral else p for p, m in zip(pred, marg)]
+    return [ABSTENCION_V2 if m < umbral else p for p, m in zip(pred, marg)]
 
 
 def cobertura_riesgo(y_true, pred, marg, umbrales) -> list[dict]:
@@ -48,76 +59,79 @@ def cobertura_riesgo(y_true, pred, marg, umbrales) -> list[dict]:
     filas = []
     for u in umbrales:
         cub = [(t, p) for t, p, m in zip(y_true, pred, marg) if m >= u]
-        filas.append({"umbral": u, "cobertura": len(cub) / len(y_true),
+        filas.append({"umbral": u, "cobertura": len(cub) / len(y_true) if y_true else 0.0,
                       "riesgo": (sum(t != p for t, p in cub) / len(cub)) if cub else None})
     return filas
 
 
-def evaluar(pipe, filas, umbral_margen=0.0, baselines=None, umbrales_curva=None) -> dict:
-    textos, y = [f["texto"] for f in filas], [f["etiqueta"] for f in filas]
-    pred, marg = margenes(pipe, textos)
-    final = con_abstencion(pred, marg, umbral_margen)
-    inf = {
-        "n": len(y),
-        "umbral_margen": umbral_margen,
-        "sin_abstencion": metricas(y, pred),
-        "con_abstencion": metricas(y, final),
-        "tasa_abstencion": sum(p == ABSTENCION for p in final) / len(final),
-        "cobertura_riesgo": cobertura_riesgo(y, pred, marg, umbrales_curva or [0.0, 0.25, 0.5, 0.75, 1.0]),
-        "baselines": {},
-    }
-    for nombre, b in (baselines or {}).items():
-        inf["baselines"][nombre] = metricas(y, list(b.predict(textos)))["f1_macro"]
-    return inf
+def umbrales_candidatos(marg) -> list[float]:
+    """0 (sin abstencion) y cada margen observado: la curva completa de cobertura/riesgo."""
+    return sorted({0.0, *(round(m, 6) for m in marg)})
 
 
-def a_markdown(inf, titulo="Informe de evaluacion (borrador)") -> str:
-    l = [f"# {titulo}", "", "> Generado automaticamente. No es una validacion: requiere revision humana.", "",
-         f"- n = {inf['n']}", f"- umbral de margen = {inf['umbral_margen']}",
-         f"- tasa de abstencion = {inf['tasa_abstencion']:.4f}",
-         f"- F1 macro sin abstencion = {inf['sin_abstencion']['f1_macro']:.4f}",
-         f"- F1 macro con abstencion = {inf['con_abstencion']['f1_macro']:.4f}"]
-    for k, v in inf["baselines"].items():
-        l.append(f"- F1 macro baseline {k} = {v:.4f}")
-    l += ["", "## Por clase (con abstencion)", "", "| clase | precision | recall | f1 | soporte |", "|---|---|---|---|---|"]
-    for e, m in inf["con_abstencion"]["por_clase"].items():
-        l.append(f"| {e} | {m['precision']:.4f} | {m['recall']:.4f} | {m['f1']:.4f} | {m['soporte']} |")
-    l += ["", "## Matriz de confusion (filas = real; columnas = prediccion)", "",
-          "Etiquetas: " + ", ".join(inf["con_abstencion"]["etiquetas"]), "", "```"]
-    l += [" ".join(f"{c:4d}" for c in fila) for fila in inf["con_abstencion"]["matriz_confusion"]]
-    l += ["```", "", "## Cobertura / riesgo", "", "| umbral | cobertura | riesgo |", "|---|---|---|"]
-    for c in inf["cobertura_riesgo"]:
-        r = "n/a" if c["riesgo"] is None else f"{c['riesgo']:.4f}"
-        l.append(f"| {c['umbral']} | {c['cobertura']:.4f} | {r} |")
-    return "\n".join(l) + "\n"
+def elegir_umbral(y_true, pred, marg, riesgo_max=None, cobertura_min=None) -> dict:
+    """Elige el umbral SOLO con datos de desarrollo (validacion), con un criterio declarado antes de la corrida.
+    riesgo_max: menor umbral (= mayor cobertura) cuyo riesgo <= riesgo_max. cobertura_min: mayor umbral con cobertura >= minima
+    (= menor riesgo posible). Sin criterio: umbral 0 (sin abstencion). Si nada cumple, se informa y se usa 0."""
+    if riesgo_max is not None and cobertura_min is not None:
+        raise ValueError("declare un solo criterio: riesgo_max o cobertura_min")
+    curva = cobertura_riesgo(y_true, pred, marg, umbrales_candidatos(marg))
+    if riesgo_max is None and cobertura_min is None:
+        return {"umbral": 0.0, "criterio": "ninguno (sin abstencion)", "cumple": True, "curva": curva}
+    if riesgo_max is not None:
+        ok = [c for c in curva if c["riesgo"] is not None and c["riesgo"] <= riesgo_max]
+        mejor = min(ok, key=lambda c: c["umbral"]) if ok else None
+        criterio = f"riesgo_max={riesgo_max}"
+    else:
+        ok = [c for c in curva if c["cobertura"] >= cobertura_min]
+        mejor = max(ok, key=lambda c: c["umbral"]) if ok else None
+        criterio = f"cobertura_min={cobertura_min}"
+    return {"umbral": mejor["umbral"] if mejor else 0.0, "criterio": criterio, "cumple": mejor is not None, "curva": curva}
 
 
-def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--dataset", required=True)
-    p.add_argument("--modelo-dir", required=True)
-    p.add_argument("--particion", choices=["val", "test"], default="val")
-    p.add_argument("--umbral-margen", type=float, default=0.0)
-    p.add_argument("--palabras-clave", help="JSON {etiqueta: [palabras]} para baseline opcional")
-    p.add_argument("--salida", required=True)
-    a = p.parse_args(argv)
-    pipe, man = cargar_modelo(a.modelo_dir)
-    ids = json.loads((Path(a.modelo_dir) / "particiones.json").read_text(encoding="utf-8"))
-    por_id = {f["id_ejemplo"]: f for f in leer_filas(a.dataset)}
-    train = [por_id[i] for i in ids["train"]]
-    ev = [por_id[i] for i in ids[a.particion]]
-    maj = baseline_mayoritario().fit([f["texto"] for f in train], [f["etiqueta"] for f in train])
-    baselines = {"mayoritario": maj}
-    if a.palabras_clave:
-        baselines["palabras_clave"] = BaselinePalabrasClave(json.loads(Path(a.palabras_clave).read_text("utf-8")))
-    inf = evaluar(pipe, ev, a.umbral_margen, baselines)
-    inf.update({"particion": a.particion, "version_modelo": man["version_modelo"], "sha256_dataset": man["sha256_dataset"]})
-    s = Path(a.salida)
-    s.mkdir(parents=True, exist_ok=True)
-    (s / "informe.json").write_text(json.dumps(inf, indent=2), encoding="utf-8")
-    (s / "informe.md").write_text(a_markdown(inf), encoding="utf-8")
-    print(f"Informe escrito en {s} (revisar manualmente; no es validacion)")
+def selectiva(y_true, pred, marg, umbral, etiquetas) -> dict:
+    """Clasificacion selectiva: cobertura, riesgo y metricas solo sobre los casos cubiertos (margen >= umbral)."""
+    cub = [i for i, m in enumerate(marg) if m >= umbral]
+    yt, yp = [y_true[i] for i in cub], [pred[i] for i in cub]
+    return {"umbral": umbral, "n": len(y_true), "cubiertos": len(cub),
+            "cobertura": len(cub) / len(y_true) if y_true else 0.0,
+            "riesgo": (sum(a != b for a, b in zip(yt, yp)) / len(cub)) if cub else None,
+            "metricas_cubiertos": metricas(yt, yp, etiquetas) if cub else None}
 
 
-if __name__ == "__main__":
-    main()
+def tasa_abstencion(marg, umbral) -> float | None:
+    return (sum(m < umbral for m in marg) / len(marg)) if marg else None
+
+
+def bootstrap_ic(y_true, y_pred, etiquetas, n=1000, semilla=42, nivel=0.95) -> dict:
+    """Intervalo percentil bootstrap (remuestreo de casos) para F1 macro y exactitud. Con n pequeno el intervalo es ancho: se reporta."""
+    if not y_true:
+        return {"n_remuestreos": 0}
+    rng = random.Random(semilla)
+    idx = range(len(y_true))
+    f1s, accs = [], []
+    for _ in range(n):
+        m = [rng.choice(idx) for _ in idx]
+        yt, yp = [y_true[i] for i in m], [y_pred[i] for i in m]
+        _, _, f, _ = precision_recall_fscore_support(yt, yp, labels=list(etiquetas), average=None, zero_division=0)
+        f1s.append(float(np.mean(f)))
+        accs.append(sum(a == b for a, b in zip(yt, yp)) / len(yt))
+    a = (1 - nivel) / 2
+
+    def ic(v):
+        return [float(np.quantile(v, a)), float(np.quantile(v, 1 - a))]
+
+    return {"n_remuestreos": n, "semilla": semilla, "nivel": nivel, "f1_macro": ic(f1s), "accuracy": ic(accs)}
+
+
+def errores(ids, y_true, y_pred, marg, max_lista=50) -> dict:
+    """Pares (real -> predicha) mas confundidos y lista de ids mal clasificados con su margen (sin textos)."""
+    pares = Counter((t, p) for t, p in zip(y_true, y_pred) if t != p)
+    mal = sorted(({"id": i, "real": t, "predicha": p, "margen": round(m, 6)} for i, t, p, m in zip(ids, y_true, y_pred, marg) if t != p),
+                 key=lambda x: (-x["margen"], x["id"]))
+    return {"pares_mas_confundidos": [{"real": t, "predicha": p, "n": n} for (t, p), n in pares.most_common(10)],
+            "errores_con_margen_alto_primero": mal[:max_lista], "total_errores": len(mal)}
+
+
+def distribucion(etiquetas_por_particion: dict[str, list[str]]) -> dict:
+    return {p: dict(sorted(Counter(v).items())) for p, v in etiquetas_por_particion.items()}

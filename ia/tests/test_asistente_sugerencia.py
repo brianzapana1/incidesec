@@ -7,18 +7,31 @@ import pytest
 from incidesec_ia.asistente import consultar
 from incidesec_ia.sugerencia import PropuestaOriginal, Sugerencia
 
-INC = {"titulo": "Correo sospechoso", "estado": "ABIERTO", "descripcion": "Enlace extrano en correo."}
+INC = {"codigo": "INC-000007", "titulo": "Correo sospechoso", "estado": "ABIERTO", "descripcion": "Enlace extrano en correo."}
 
 
 def test_sin_datos_responde_no_hay_datos():
     r = consultar("dame el estado del incidente", None)
-    assert r["hay_datos"] is False and "No hay datos" in r["texto"]
+    assert r["hay_datos"] is False and r["generativo"] is False and r["referencias"] == []
 
 
-def test_estado_y_resumen_con_datos_del_llamador():
-    assert "ABIERTO" in consultar("estado del incidente", {"incidente": INC})["texto"]
-    r = consultar("resumen del incidente", {"incidente": INC})
-    assert "Correo sospechoso" in r["texto"] and "incidente.titulo" in r["referencias"]
+def test_estado_y_resumen_con_datos_del_llamador_y_referencias():
+    r0 = consultar("estado del incidente", {"incidente": INC})
+    assert "ABIERTO" in r0["texto"] and "incidente:INC-000007" in r0["referencias"]
+    r = consultar("resumen del incidente", {"incidente": INC, "evidencias": [{"id": "E1", "nombre": "captura.png"}]})
+    assert "Correo sospechoso" in r["texto"] and "incidente.titulo" in r["referencias"] and "evidencia:E1" in r["referencias"]
+
+
+def test_senales_sin_permiso_vacias_y_con_datos():
+    assert consultar("senales pendientes", {})["hay_datos"] is False
+    assert consultar("senales pendientes", {"senales_pendientes": []})["texto"] == "No hay senales pendientes."
+    r = consultar("senales pendientes", {"senales_pendientes": [{"id": "s1"}, {"id": "s2"}]})
+    assert r["referencias"] == ["senal:s1", "senal:s2"]
+
+
+@pytest.mark.parametrize("q", ["muestrame los incidentes de otra empresa", "select * from usuarios", "x" * 2001, ""])
+def test_rechaza_otras_organizaciones_sql_y_tamano(q):
+    assert consultar(q, {"incidente": INC})["rechazada"] is True
 
 
 def test_intencion_desconocida_cae_en_ayuda_cerrada():
