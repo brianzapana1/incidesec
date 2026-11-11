@@ -65,7 +65,7 @@ Límites del servicio:
   - el asistente dice ejecutar acciones;
   - la categoría está fuera de la taxonomía v2.
 - Servicio caído, lento o con JSON malformado: 503 `IA_NO_DISPONIBLE`. El resto de IncideSec funciona igual.
-- Sin `INCIDESEC_IA_HABILITADA=true` todo responde 503 `IA_DESHABILITADA`, y la interfaz lo muestra así.
+- Sin `INCIDESEC_IA_HABILITADA=true`, `GET /api/ia/estado` responde 200 con `habilitada=false` y el motivo `IA_DESHABILITADA`. Las operaciones (clasificación, similares, resumen y asistente) responden 503 `IA_DESHABILITADA`. La interfaz lo muestra así.
 
 ## 5. Persistencia sin DDL (tablas V1 existentes)
 

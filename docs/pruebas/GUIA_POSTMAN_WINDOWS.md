@@ -352,6 +352,14 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Límites de la guía:** las pruebas de Postman usan HTTP real del servidor; las pruebas automatizadas de HITO D (`ColectorIngestaIT`, `ClaveApiTest`) usan MockMvc. Una ejecución de esta carpeta **no** equivale a esas pruebas y no está hecha.
 - **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md` §22.
 
+### 4.15 Asistencia de IA (carpeta `8k. Asistencia de IA`, 14 peticiones; hito IA integral, 2026-11-10; NO ejecutada)
+
+- **Precondiciones:** (a) el ADMIN con `IA_USAR`, `IA_DECIDIR` e `INCIDENTES_LEER` (script `backend/sql/propuestas/conceder_permisos_ia_lab.sql`, probado en restauración temporal y **NO ejecutado** en `Incidesec_test`, o bootstrap autorizado); (b) servidor con `INCIDESEC_IA_HABILITADA=true`, `INCIDESEC_IA_TOKEN` e `INCIDESEC_IA_URL` en loopback; (c) servicio Python en `127.0.0.1` (`docs/ia/INTEGRACION_SPRING_PYTHON.md` §7); (d) `{{incidenteId}}` de un incidente de la organización A.
+- **Variables:** `sugerenciaId` (clasificación o similares) y `sugerenciaResumenId` (resumen), de colección, vacías; las fijan las pruebas en ejecución. El token del servicio Python nunca va a la colección.
+- **Secuencia y códigos esperados:** estado de la IA (200; no inventa disponibilidad) → resumen estructurado (201; `generativo` = false) → similares de la misma organización (201; umbral provisional sin validar) → clasificación sugerida (201 con modelo; 503 `MODELO_NO_DISPONIBLE` o `MODELO_NO_VALIDADO` sin él) → sugerencias del incidente (200) → rechazar sin motivo (400 `DECISION_INVALIDA`) → aceptar el resumen (200; no cambia el incidente) → segunda decisión (409 `SUGERENCIA_YA_RESUELTA`) → modificar la clasificación con otra categoría v2 (200 si hubo clasificación `PENDIENTE`) → asistente: resumen del incidente (200, por reglas, con referencias) → asistente: instrucción maliciosa (200, rechazada) → asistente: consulta demasiado larga (400) → otra organización pide el resumen (404) → sin `IA_USAR` (403).
+- **Límites de la guía:** las pruebas automatizadas `IaIT` (13) e `IaPythonRealIT` (5) cubren el comportamiento con MockMvc y con el servicio Python real; no sustituyen la ejecución de esta carpeta.
+- **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_IA.md` §12.
+
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 
 1. Cree la carpeta `docs\pruebas\<fecha>\postman\`.

@@ -27,6 +27,10 @@ API REST en **Java 21 + Spring Boot 4.1.2** con Spring Security, sesiones opacas
 | `INCIDESEC_LOGO_DIR` | directorio **absoluto y privado** para logotipos de organización (fuera del repositorio y de cualquier carpeta pública). Vacío = la subida responde 503 `ALMACENAMIENTO_NO_CONFIGURADO`; una ruta relativa impide arrancar | no para arrancar; sí para subir logotipos |
 | `INCIDESEC_EVIDENCIAS_DIR` | directorio **absoluto y privado**, distinto de `INCIDESEC_LOGO_DIR`, para evidencias de incidentes (mismas reglas: fuera del repositorio y de carpetas públicas). Los lanzadores `scripts\iniciar.*` definen ambas por defecto en `%LOCALAPPDATA%\IncideSec\almacen\{logos,evidencias}` | no para arrancar; sí para el módulo de evidencias |
 | `INCIDESEC_MFA_SECRET`, `INCIDESEC_MFA_TOTP_KEY`, `SPRING_MAIL_*` (+ `incidesec.seguridad.mfa.totp-disponible` / `correo-disponible`) | segundo factor TOTP / correo (solo si la bandera del metodo esta activa) | no (apagado) |
+| `INCIDESEC_IA_HABILITADA` | activa la asistencia de IA (`incidesec.ia.habilitada`; por defecto `false`). Apagada: `/api/ia/*` responde 503 `IA_DESHABILITADA` | no |
+| `INCIDESEC_IA_URL` | URL del servicio Python (`incidesec.ia.url`; por defecto `http://127.0.0.1:8090`). Debe ser loopback: si no lo es, el arranque falla | no |
+| `INCIDESEC_IA_TOKEN` | secreto compartido con el servicio Python (cabecera `X-Incidesec-Ia-Token`). **Obligatorio** si `INCIDESEC_IA_HABILITADA=true`; solo por variable de sesión | solo con la IA habilitada |
+| `INCIDESEC_IA_PERMITIR_NO_VALIDADO` | permite usar un modelo no `VALIDADO` (`incidesec.ia.clasificacion.permitir-no-validado`; por defecto `false`). Solo con el perfil `test`; en otro perfil el arranque falla | no (solo laboratorio) |
 | `INCIDESEC_BOOTSTRAP_*` | crear organización + administrador inicial (ver §5) | solo la primera vez |
 
 Ya no se genera ninguna clave JWT. Para la clave TOTP (32 bytes en Base64) puede usarse en PowerShell:
@@ -42,6 +46,8 @@ mvn -B -ntp test                          # pruebas unitarias (no usan PostgreSQ
 mvn -B -ntp verify -Pintegracion          # pruebas de integración contra Incidesec_test (exige INCIDESEC_TEST_DB_*)
 ```
 Los informes quedan en `target/surefire-reports/` (unitarias) y `target/failsafe-reports/` (integración). Antes de cualquier prueba de integración, `GuardiaBdPruebas` comprueba `SELECT current_database()` y **aborta** si la base no es exactamente `Incidesec_test`.
+
+Suites del módulo IA (hito IA integral, 2026-11-10; contra `Incidesec_test`): `IaIT` (13, con doble de Python), `IaPythonRealIT` (5; arranca `python -m uvicorn servicio.app:app` en 127.0.0.1 con el venv `%LOCALAPPDATA%\IncideSec\venv-ia`; si no existe ese venv, la prueba se **omite** y no cuenta como aprobada), `IaServiceTest` (3, unitaria) y `SesionHttpRealIT` (2). Pruebas Python: `cd ia` y `& "$env:LOCALAPPDATA\IncideSec\venv-ia\Scripts\python.exe" -m pytest -q` (78 passed el 2026-11-10). Guía: `docs/arquitectura/GUIA_COMPLETA_MODULO_IA.md`.
 
 ## 5. Arrancar el servidor para probar con Postman (laboratorio)
 Atajo diario (guarda la contraseña de PostgreSQL cifrada con DPAPI; ver `../docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`):

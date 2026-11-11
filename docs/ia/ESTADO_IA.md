@@ -1,6 +1,6 @@
 # Estado del componente de IA
 
-Fecha de corte: 2026-11-10 (commits `e74a7b8` y `e4258fc`; sin push). Python 3.12.10 (64 bits) instalado y venv en `%LOCALAPPDATA%\IncideSec\venv-ia`. **PROBADO** significa "pruebas de LOGICA ejecutadas sobre datos sinteticos/inventados, `45 passed`" (`ENTORNO_Y_RESULTADOS_PRUEBAS.md`). No es evaluacion cientifica; no existe modelo entrenado ni metricas; nada esta VALIDADO.
+Fecha de corte: 2026-11-10 (hito IA integral: commits `539b4d9` y `1a3c593`, sin push; anteriores `e74a7b8`, `e4258fc` y `3a40d6e`). Python 3.12.10 (64 bits) instalado y venv en `%LOCALAPPDATA%\IncideSec\venv-ia`. **PROBADO** significa "pruebas de LOGICA e INTEGRACION sobre datos sinteticos/inventados y registros de `Incidesec_test`, `78 passed` (2026-11-10; antes `45 passed`, superado)" (`ENTORNO_Y_RESULTADOS_PRUEBAS.md`). No es evaluacion cientifica; no existe modelo entrenado ni metricas; nada esta VALIDADO.
 
 | Capacidad | DISENADO | IMPLEMENTADO | PROBADO (logica) | VALIDADO |
 |---|---|---|---|---|
@@ -12,27 +12,49 @@ Fecha de corte: 2026-11-10 (commits `e74a7b8` y `e4258fc`; sin push). Python 3.1
 | Recuperacion de similares (top-k, MRR) | SI | SI (`recuperar.py`) | SI | NO |
 | Resumen extractivo trazable | SI | SI (`resumir.py`) | SI | NO |
 | Asistente consultivo por reglas | SI | SI (`asistente.py`) | SI | NO |
-| Sugerencia (propuesta inmutable + decision) | SI | SI en memoria (`sugerencia.py`) | SI | NO |
-| Servicio FastAPI opcional | SI (por justificar) | SI (`ia/servicio/`) | SI (5 pruebas con `TestClient`) | NO |
+| Sugerencia (propuesta inmutable + decision) | SI | SI en Python (`sugerencia.py`, en memoria) y en Spring (`IaService`, tabla `resultados_ia`) | SI (`sugerencia.py`; `IaIT`, `IaServiceTest`) | NO |
+| Servicio FastAPI auxiliar, loopback, contrato v1 (`ia/servicio/app.py`) | SI (E-08 pendiente de aprobacion) | SI | SI (`test_servicio.py` con `TestClient`; `IaPythonRealIT` 5/5 con uvicorn real) | NO |
 | Piloto VCDB (200 casos publicos, ingles, sin etiquetas) | SI | SI (`vcdb_piloto.py`) | SI (filtros y reproducibilidad con datos en linea; construccion real reproducida: mismo SHA-256 en 2 corridas) | NO |
 | Acuerdo entre evaluadores (kappa, desacuerdos) | SI | SI (`acuerdo.py`) | SI (valores conocidos) | NO |
-| Etiquetado humano / doble anotacion | SI (`GUIA_ETIQUETADO.md`, `PROTOCOLO_DESACUERDOS.md`) | NO (plantilla CSV lista) | NO | NO |
-| Integracion Spring Boot <-> IA | Parcial | NO | NO | NO |
-| Abstencion en BD | Discrepancia registrada | NO | NO | NO |
+| Etiquetado humano / doble anotacion | SI (`GUIA_ETIQUETADO.md`, `PROTOCOLO_DESACUERDOS.md`) | SI en codigo (fichas A/B con fases, vacias; `anotacion.py`, `3a40d6e`). Sin etiquetas humanas | NO | NO |
+| Integracion Spring Boot <-> IA (`com.incidesec.backend.ia`) | SI (D-IA-12) | SI (`IaService`, `ClienteIa`, `IaController`) | SI (`IaIT` 13/13 con doble; `IaPythonRealIT` 5/5 con Python real; `IaServiceTest` 3/3) | NO |
+| Abstencion en BD (sin DDL: `resultados_ia.salida`, `decision = NO_APLICA`; E-12) | SI | SI (`IaService.clasificar`) | SI (`IaIT.clasificacionExigeModeloValidadoYRegistraAbstencion`) | NO |
+| Clasificador solo con modelo VALIDADO y activo (D-IA-14) | SI | SI | SI (`IaIT.modeloValidadoPeroNoActivoNoSeUsa`) | NO: no hay modelo validado |
+| Redaccion de lo guardado segun permisos del lector (D-IA-15) | SI | SI (`permisosContexto`) | SI (`IaIT.lectorConMenosPermisosNoVeLoQueVioQuienPidio`) | NO |
+| Permisos `IA_USAR` / `IA_DECIDIR` (D-IA-13) | SI (E-09 pendiente) | SI (`Permisos.java`, `IaController`) | SI (`IaIT.rbacPorFuncion`, `PermisosCatalogoTest`, `SeguridadPoliticaIT`); concesion en BD NO EJECUTADA | NO |
+| Experimento con test sellado (`experimento ejecutar` / `abrir-test`, D-IA-16) | SI | SI (`experimento.py`) | SI solo con ensayo `SINTETICO_PRUEBA` (`test_experimento.py`; cifras sin validez) | NO |
+| Panel web de IA (`frontend/src/features/ia`) | SI | SI (`IaPanel` en el detalle del incidente) | SI (`ia.test.tsx` 9; API simulada) | NO (sin navegador) |
+
+## Hito IA integral (2026-11-10): documentos y pendientes
+
+Resultados comunicados por el agente principal en `docs/pruebas/2026-11-10/INFORME_HITO_IA_INTEGRAL.md` (no reejecutados por el documentador): `pytest` 78 passed; backend unitarias 294/0; integracion 336/0 (0 omitidas); arranque real VERIFICADO; Vitest 283/283; `tsc`, `lint` y `build` OK. **NO EJECUTADOS:** Newman y Postman (256 solicitudes), Playwright, pruebas de carga, rendimiento y usabilidad.
+
+Documentos del hito:
+- `docs/pruebas/2026-11-10/INFORME_HITO_IA_INTEGRAL.md`: resultados, auditoria y correcciones.
+- `docs/ia/AUDITORIA_CIENTIFICA_IA.md`: confirmados C-01 a C-16, riesgos R-01 a R-10 y decisiones del estudiante E-01 a E-13.
+- `docs/ia/INTEGRACION_SPRING_PYTHON.md`: integracion, contrato v1, limites, permisos y persistencia sin DDL.
+- `docs/ia/DISENO_LLM_RAG.md`: propuesta futura de asistente generativo (solo diseno).
+- `docs/ia/PROTOCOLO_EVALUACION_SIMILARES_RESUMEN.md`: protocolo de similares y resumen.
+- `docs/ia/MATRIZ_OBSERVACION_5.md`: respuesta a la observacion 5 (interpretacion POR CONFIRMAR).
+- `docs/ia/GUIA_PRIMER_EXPERIMENTO.md`: pasos del primer experimento (no ejecutado).
+- `docs/arquitectura/GUIA_COMPLETA_MODULO_IA.md`: guia didactica del modulo.
+- `ia/README.md`: comandos del pipeline y del servicio.
+
+Dependencias: sin etiquetas humanas de dos evaluadores (E-07) no hay entrenamiento con datos reales ni estado VALIDADO. Los pendientes operativos y academicos estan en `docs/estado/PLAN_TRABAJO_PENDIENTE.md` §0 (V9, V13 y V17 a V22).
 
 ## Piloto VCDB (hechos)
 Fuente `vz-risk/VCDB` commit `f6f98c00f66ab35f5b49977a5852ce94a5bb31d1`, descargado 2026-11-10 (licencia CC BY-SA 4.0 verificada), 10 596 JSON `validated`, 3 548 pasan los filtros, piloto de **200** (semilla 42). Etiquetas IncideSec **vacias**. Particion provisional por grupos: 139/33/28 sin fuga detectada. Datos crudos y piloto **no versionados** (fuera del repo / `ia/.gitignore`). Detalle y SHA-256: `MANIFIESTO_PROCEDENCIA_VCDB_PILOTO.md`; correspondencias candidatas: `COMPARACION_VERIS_INCIDESEC.md`; evaluacion: `DISENO_EVALUACION_IA.md`.
 
 ## Comando de pruebas (2026-11-10)
-Desde `ia/`, en PowerShell: `& "$env:LOCALAPPDATA\IncideSec\venv-ia\Scripts\python.exe" -m pytest -q` → `45 passed, 1 warning` (starlette, ajeno). SHA-256 de `vcdb_piloto.jsonl` (no versionado): `f038afa23e294d857415af1cbed23f27c865ab4f76c4891e0331c61efe35cce9` (`MANIFIESTO_PROCEDENCIA_VCDB_PILOTO.md`). Entorno y versiones: `ENTORNO_Y_RESULTADOS_PRUEBAS.md`.
+Desde `ia/`, en PowerShell: `& "$env:LOCALAPPDATA\IncideSec\venv-ia\Scripts\python.exe" -m pytest -q` → `78 passed` (2026-11-10, commit `539b4d9`; antes `45 passed, 1 warning`, superado). El aviso de starlette es ajeno al proyecto. SHA-256 de `vcdb_piloto.jsonl` (no versionado): `f038afa23e294d857415af1cbed23f27c865ab4f76c4891e0331c61efe35cce9` (`MANIFIESTO_PROCEDENCIA_VCDB_PILOTO.md`). Entorno y versiones: `ENTORNO_Y_RESULTADOS_PRUEBAS.md`.
 
 ## Que NO se hizo
-No se entreno ningun modelo (ni con el piloto ni definitivo), no se calcularon metricas academicas, no se tradujo ningun texto, no se convirtieron etiquetas VERIS a IncideSec, no se toco backend/frontend, `docs/estado/*`, BD ni git (solo los commits `e74a7b8` y `e4258fc`).
+[SUPERADO parcialmente el 2026-11-10: la integracion con Spring Boot, el panel web y los permisos IA_USAR / IA_DECIDIR si se implementaron (`1a3c593`). Sigue vigente lo que sigue.] No se entreno ningun modelo (ni con el piloto ni definitivo), no se calcularon metricas academicas, no se tradujo ningun texto, no se convirtieron etiquetas VERIS a IncideSec, no se toco backend/frontend, `docs/estado/*`, BD ni git (solo los commits `e74a7b8` y `e4258fc`).
 
 ## Que debe hacer el estudiante
 1. Etiquetar el piloto con **dos evaluadores independientes** (`GUIA_ETIQUETADO.md`), ejecutar `python -m incidesec_ia.acuerdo` y resolver desacuerdos (`PROTOCOLO_DESACUERDOS.md`).
-2. Decidir: clase `FUERA_DE_ALCANCE` o `DESCONOCIDA`+comentario; taxonomia definitiva y su mapeo con `categorias_incidente`; umbral de abstencion; representacion de la abstencion en BD; si el servicio FastAPI se justifica; seccion y RF del asistente (POR VERIFICAR en el PDF).
+2. Decidir: clase `FUERA_DE_ALCANCE` o `DESCONOCIDA`+comentario; taxonomia definitiva y su mapeo con `categorias_incidente`; umbral de abstencion; representacion de la abstencion en BD (resuelta sin DDL en `salida`; E-12 pendiente de aceptacion); si el servicio FastAPI se justifica (E-08); seccion y RF del asistente (POR VERIFICAR en el PDF).
 3. Decidir sobre la licencia CC BY-SA 4.0 si se quiere compartir el piloto o un modelo derivado (POR VERIFICAR con tutor/asesoria); por defecto no se versiona.
 4. Conseguir datos representativos (sinteticos rotulados en espanol y/o `REAL_AUTORIZADO` con autorizacion escrita y anonimizacion) antes de cualquier afirmacion sobre MYPES/PYMES bolivianas.
 5. Juicios de relevancia humanos para recuperacion y rubrica de resumen.
-6. Modulo Java futuro (fuera de este alcance); al existir, actualizar `ESTADO_ACTUAL.md`, `MATRIZ_TRAZABILIDAD.md` y Postman (no se tocaron aqui).
+6. [SUPERADO] El modulo Java `ia` existe desde `1a3c593` (`docs/arquitectura/GUIA_COMPLETA_MODULO_IA.md`). Mantener `ESTADO_ACTUAL.md`, `MATRIZ_TRAZABILIDAD.md` y Postman al dia.

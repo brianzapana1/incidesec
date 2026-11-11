@@ -11,7 +11,7 @@ seguridad para MYPES y PYMES bolivianas.
 - Decisiones confirmadas: `docs/estado/DECISIONES_TECNICAS.md`.
 - Guía del módulo de seguridad: `docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md`.
 - Plantilla de guías de módulo: `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`.
-- Último informe de pruebas: `docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`.
+- Último informe de pruebas: `docs/pruebas/2026-11-10/INFORME_HITO_IA_INTEGRAL.md`.
 - Al terminar cada hito o módulo importante, actualizar ESTADO_ACTUAL.md con hechos comprobados, último commit, pruebas, pendientes y siguiente paso. Actualizar DECISIONES_TECNICAS.md únicamente cuando exista una decisión nueva. Modificar CLAUDE.md solo cuando cambien reglas permanentes. No reescribir estos archivos desde cero ni duplicar información.
 
 - Después de implementar y verificar cada hito funcional o cambio significativo, Claude principal debe invocar explícitamente al subagente documentador-incidesec, entregándole los archivos modificados, el resumen de cambios y los resultados reales de pruebas. La documentación es parte de los criterios de finalización del hito. No presentar el hito como cerrado hasta verificar que los Markdown afectados estén actualizados.
@@ -41,7 +41,7 @@ seguridad para MYPES y PYMES bolivianas.
 
 ## Arquitectura (resumen)
 Monolito modular en capas, API REST stateless. Paquete raíz
-`backend/src/main/java/com/incidesec/backend/<modulo>/`; los módulos son `seguridad`, `incidentes`, `riesgos`, `evidencias`, `organizaciones`, `integraciones`, `senales` y `agentes`:
+`backend/src/main/java/com/incidesec/backend/<modulo>/`; los módulos son `seguridad`, `incidentes`, `riesgos`, `evidencias`, `organizaciones`, `integraciones`, `senales`, `agentes` e `ia`:
 - `web` y `web/dto`: controladores REST, DTO (records), manejo de errores. Valida entrada y autoriza (`@PreAuthorize`).
 - `servicio`: lógica transaccional. Nada de lógica en controladores.
 - `repositorio` y `entidad`: JPA/JDBC; las entidades nunca salen por la API.
@@ -77,7 +77,7 @@ Pruebas de integración y laboratorio exigen `INCIDESEC_TEST_DB_URL`, `INCIDESEC
 ## Seguridad
 - Aislamiento entre organizaciones.
 - Autenticación y autorización backend.
-- Permisos por recurso. Permisos de señales (`SENALES_LEER`, `SENALES_LEER_CONTENIDO`, `SENALES_REVISAR`, `SENALES_ASOCIAR`), fuentes (`FUENTES_LEER`, `FUENTES_GESTIONAR`) y agentes (`AGENTES_LEER`, `AGENTES_SOLICITAR`, `AGENTES_APROBAR`). Asociar o desasociar señales exige además `INCIDENTES_LEER` e `INCIDENTES_SEGUIMIENTO`.
+- Permisos por recurso. Permisos de señales (`SENALES_LEER`, `SENALES_LEER_CONTENIDO`, `SENALES_REVISAR`, `SENALES_ASOCIAR`), fuentes (`FUENTES_LEER`, `FUENTES_GESTIONAR`) y agentes (`AGENTES_LEER`, `AGENTES_SOLICITAR`, `AGENTES_APROBAR`). Asociar o desasociar señales exige además `INCIDENTES_LEER` e `INCIDENTES_SEGUIMIENTO`. Asistencia de IA: `IA_USAR` (solicitar sugerencias y usar el asistente) e `IA_DECIDIR` (aceptar, modificar o rechazar), con `INCIDENTES_LEER` para datos de incidentes.
 - Validación de entradas.
 - Auditoría de operaciones.
 - Evidencias privadas.

@@ -1,6 +1,6 @@
 # Entorno de Python y resultados de pruebas del componente de IA
 
-Fecha de la corrida: 2026-11-10. Estas son pruebas de **logica** sobre datos **sinteticos rotulados** (`SINTETICO_PRUEBA` e inventados en linea). **No son evaluacion cientifica** y no producen metricas del modelo (secciones 3.6 / 3.8).
+Fecha de la corrida: 2026-11-10. Estas son pruebas de **logica** sobre datos **sinteticos rotulados** (`SINTETICO_PRUEBA` e inventados en linea). **No son evaluacion cientifica** y no producen metricas del modelo (secciones 3.6 / 3.8). Las corridas del hito IA integral (2026-11-10, commits `539b4d9` y `1a3c593`) estan en §4.
 
 ## Entorno verificado
 | Elemento | Valor real |
@@ -36,4 +36,33 @@ La advertencia es un `DeprecationWarning` de `starlette.testclient` (alias de `a
 - Nuevos: `vcdb_piloto.py`, `acuerdo.py`, `tests/test_vcdb_acuerdo.py` (4 pruebas de logica con datos inventados en linea).
 
 ## Lo que esto NO demuestra
-No hay modelo entrenado sobre datos reales, ni metricas, ni validacion de etiquetas, ni prueba de integracion con Spring Boot. "45 passed" significa que la logica de esquema, limpieza, particion, entrenamiento reproducible, abstencion, recuperacion, resumen, asistente, sugerencia, servicio, filtros del piloto y kappa se comporta como las pruebas la describen.
+No hay modelo entrenado sobre datos reales, ni metricas, ni validacion de etiquetas. La integracion con Spring Boot SI esta probada desde el hito IA integral (§4). La corrida de 45 pruebas de esta seccion queda como historial. "45 passed" significa que la logica de esquema, limpieza, particion, entrenamiento reproducible, abstencion, recuperacion, resumen, asistente, sugerencia, servicio, filtros del piloto y kappa se comporta como las pruebas la describen.
+
+## 4. Hito IA integral (2026-11-10; commits `539b4d9` y `1a3c593`)
+
+Resultados comunicados por el agente principal en `docs/pruebas/2026-11-10/INFORME_HITO_IA_INTEGRAL.md` (§1). Este documento los cita; el documentador no los reejecuto.
+
+| Suite | Comando | Resultado |
+|---|---|---|
+| Python (logica y contrato v1) | `& "$env:LOCALAPPDATA\IncideSec\venv-ia\Scripts\python.exe" -m pytest -q` desde `ia/` | **78 passed** (antes 51 en HITO D; aviso de starlette, ajeno) |
+| Backend, unitarias | `mvn -B -ntp test` | 294 / 0 fallos / 0 omitidas (antes 291) |
+| Backend, integracion (`Incidesec_test`) | `mvn -B -ntp verify -Pintegracion` | 336 / 0 fallos / 0 omitidas (antes 317). Incluye `IaIT` 13/13, `IaPythonRealIT` 5/5 (uvicorn real), `SesionHttpRealIT` 2/2 y `EmpaquetadoIT` 3/3 |
+| Arranque real del JAR | `.\scripts\probar-arranque.ps1` | ARRANQUE VERIFICADO: HTTP 401, proceso vivo, sin errores; IA apagada por defecto |
+| Frontend | `pnpm exec tsc -b`, `pnpm lint`, `pnpm exec vitest run`, `pnpm build` | tsc y lint sin errores; Vitest 283/283 (antes 274; `ia.test.tsx` 9); build correcto |
+| Scripts de permisos de laboratorio | restauracion temporal (eliminada al terminar) | `conceder_permisos_ia_lab.sql` y `conceder_permisos_integraciones_lab.sql`: probados e idempotentes; **NO ejecutados** en `Incidesec_test` |
+| Postman | — | 256 solicitudes (+14 en la carpeta `8k`). **NO ejecutada con Newman** |
+| Playwright | — | **NO EJECUTADO** (falta cuenta de laboratorio) |
+
+Notas de interpretacion:
+- `IaPythonRealIT` usa `Assumptions`: si no existe el venv de Python, la prueba se **omite** y no cuenta como aprobada. La cifra 5/5 con 0 omitidas es la comunicada.
+- Medicion observacional en un solo equipo (Spring y Python en el mismo portatil): resumen vía Spring, 20 peticiones secuenciales, p50 9–14 ms y p95 10–16 ms según la corrida; 16 peticiones con 8 hilos y 4 cupos: 16 × 201. **No es una prueba de carga** ni se generaliza a un servidor.
+
+### Ensayo del pipeline (datos sinteticos; cifras sin validez)
+- Dataset: 176 filas `SINTETICO_PRUEBA`, SHA-256 `f729810102b52824780edb18376b8ebd3119a53ce4b6b858fd33df1a883bc462`. Se quitaron 41 duplicados exactos y 3 casi duplicados; sin conflictos de etiqueta.
+- Particion por plantilla, sin fuga. Hiperparametros elegidos en CV agrupada dentro de train: `C=0.1`, `class_weight=balanced`, n-gramas 1–1, `min_df=1`.
+- Abstencion: criterio declarado riesgo ≤ 0,20; no se cumple en validacion, asi que el umbral queda en 0 (sin abstencion).
+- Test abierto una sola vez y sellado; un segundo intento y un nuevo diseño sobre el mismo dataset abortan (verificado).
+- Lo que demuestra: que el pipeline funciona y generaliza a plantillas no vistas sin fuga. **No es un resultado científico.** `modelo.joblib` no es identico byte a byte entre corridas (pickle no es determinista); predicciones y metricas si.
+
+### Auditoria del hito
+Auditoria estatica (`auditor-incidesec`) y correcciones A1, M1, M3 a M7 y B4, con sus pruebas (detalle en el informe, §4). Riesgos aceptados y no corregidos: M2, B5, B6, B8, B9 y B1, pendientes de decision del estudiante.

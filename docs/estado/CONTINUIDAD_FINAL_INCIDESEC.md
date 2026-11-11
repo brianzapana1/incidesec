@@ -4,14 +4,21 @@ Fecha de corte: 2026-11-10. Este documento permite retomar el trabajo sin leer e
 
 Leyenda: **D** = diseñado · **I** = implementado · **P** = probado con ejecución citada · **V** = validado (además, criterio académico o entorno real).
 
-## 0. Estado vigente (HITO D, 2026-11-10)
+## 0. Estado vigente (HITO IA INTEGRAL, 2026-11-10; HITO D como antecedente)
+
+- **HITO IA INTEGRAL (2026-11-10, sin push):** commits `539b4d9` (pipeline Python v2) y `1a3c593` (integración Spring Boot ↔ Python, panel web, permisos `IA_USAR` / `IA_DECIDIR`, pruebas). Último commit: `1a3c593`. El hash del commit de esta documentación lo registra el usuario.
+- **Pruebas comunicadas (no reejecutadas por el documentador):** pytest 78 passed; backend unitarias 294/0; integración 336/0 con 0 omitidas (`IaIT` 13/13, `IaPythonRealIT` 5/5, `SesionHttpRealIT` 2/2); arranque real VERIFICADO; Vitest 283/283; tsc, lint y build OK. **NO EJECUTADO:** Newman y Postman (256 peticiones), Playwright, `conceder_permisos_ia_lab.sql` en `Incidesec_test`. Detalle: `docs/pruebas/2026-11-10/INFORME_HITO_IA_INTEGRAL.md`.
+- **Cambio de esquema:** ninguno (41 tablas; V3 sin aplicar; Flyway apagado; `incidesec_dev` intacta). Catálogo de permisos: 31 (antes 29).
+- **IA:** estado por capacidad en `docs/estado/ESTADO_ACTUAL.md` §0.1 y `docs/ia/ESTADO_IA.md`. Pendientes en `docs/estado/PLAN_TRABAJO_PENDIENTE.md` §0 (V9, V13, V17 a V22).
+
+Lo que sigue en esta sección es el HITO D (antecedente):
 
 - **Commits locales, sin push:** `4314345` (V4 y V5 aplicadas en `Incidesec_test`, estrategia C), `a20d4c1` (SQL integrado de 41 tablas y propuesta de esquema privado sin ejecutar), `3a40d6e` (IA: fichas A/B con fases), `329c67d` (colector por API y correo con claves de API, permisos preparados, Postman). Hash de esta documentación: pendiente de registrar al commitear.
 - **Base `Incidesec_test`:** 41 tablas / 484 columnas / 102 FK / 127 índices / 24 triggers. V1 (incluye V36), V2, V4 y V5 aplicadas. **V3 NO aplicada** (819 de 1032 filas de `politicas_autenticacion` con longitud menor que 15). Flyway apagado; sin `flyway_schema_history`. `incidesec_dev` sin tocar (34 tablas).
 - **Colector (D6):** `POST /api/ingesta/eventos` y `POST /api/ingesta/correo` con `X-Incidesec-Api-Key`; administración de credenciales en `/api/integraciones/fuentes/{id}/credenciales`. IMPLEMENTADO y PROBADO con MockMvc (`ColectorIngestaIT` 11/11, `ClaveApiTest` 3/3). **Sin HTTP real de Tomcat. Sin pantalla de credenciales.**
 - **Agentes Wazuh:** V5 aplicada; `AgentesIT` 6/6 contra la tabla real. Sin UI. Sin conexión a Wazuh. Permisos `AGENTES_*` sin conceder en la base de laboratorio.
 - **Permisos:** `backend/sql/propuestas/conceder_permisos_integraciones_lab.sql` (9 permisos a los ADMIN de A y B) probado en restauración temporal; **NO ejecutado** en `Incidesec_test`. Rol `incidesec_app` no creado.
-- **IA:** `ia/` con fichas A/B y fases (CALIBRACION 20, PRINCIPAL 152, SELLADO_TEST 28); `pytest` 51 passed (datos sintéticos). Taxonomía v2 **NO aprobada**. Sin etiquetas, modelo ni métricas.
+- **IA (HITO D; superado por el hito IA integral, 78 passed):** `ia/` con fichas A/B y fases (CALIBRACION 20, PRINCIPAL 152, SELLADO_TEST 28); `pytest` 51 passed (datos sintéticos). Taxonomía v2 **NO aprobada**. Sin etiquetas, modelo ni métricas.
 - **Pruebas comunicadas (agente principal, 2026-11-10):** unitarias 291/0; integración 317/0 (antes de las correcciones del auditor, que se re-ejecutaron solo para `ColectorIngestaIT` y `ClaveApiTest`); `EmpaquetadoIT` 3/3 y `probar-arranque.ps1` ARRANQUE VERIFICADO (antes de esas correcciones); Vitest 274/274; `tsc`, `lint` y `build` OK. Detalle: `docs/pruebas/2026-11-10/INFORME_CIERRE_HITO_D.md`.
 - **NO EJECUTADO:** Newman y Postman (242 peticiones); HTTP real del colector; `EmpaquetadoIT` y `probar-arranque.ps1` tras las correcciones del auditor; E2E MFA real; prueba manual en navegador; QR con teléfono; SMTP real; carga, rendimiento y usabilidad.
 - **Siguiente paso:** ver `docs/estado/PLAN_TRABAJO_PENDIENTE.md` §0 (V15 y V16) e `INFORME_CIERRE_HITO_D.md` §6 y §7.
@@ -22,7 +29,7 @@ Lo que sigue en este documento es el estado previo a HITO D, conservado como his
 
 ## 1. Último commit y cambios pendientes
 
-**Último commit (`git log -1`):** `329c67d` (HITO D, ver §0). Anterior (histórico): `5b24833` (2026-11-10; bloque de estabilización, lista abajo). Anterior de la ronda: `e4258fc` (2026-11-10 03:13 -0400) `docs(ia,db): piloto VCDB auditable ... informe de adopción V4/V5 con respaldo verificado`.
+**Último commit (`git log -1`):** `1a3c593` (HITO IA INTEGRAL, ver §0). Anteriores: `539b4d9` (IA, pipeline v2); `425ba54` (documentación del cierre del HITO D); `329c67d` (HITO D, ver §0). Anterior (histórico): `5b24833` (2026-11-10; bloque de estabilización, lista abajo). Anterior de la ronda: `e4258fc` (2026-11-10 03:13 -0400) `docs(ia,db): piloto VCDB auditable ... informe de adopción V4/V5 con respaldo verificado`.
 
 Commits de la ronda, del más reciente al más antiguo:
 - Bloque de estabilización (2026-11-10, sin push): `5b24833` (corrección de `AgenteServiceTest`), `70e5137` (guía QR con teléfono y prueba Postman de identidad), `5be998d` (resumen de decisión V4/V5), `6e3ae92` (docs IA: taxonomía v2), `930e197` (OTP por correo con Mailpit y SMTP configurable), `cb0d249` (bienvenida en el primer acceso), `7d48928` (identidad legible del actor en auditoría), `acdd358` (logout voluntario lleva a `/`), `54c0e2a` (QR TOTP local), `d0b3c4b` (`METODO_MFA_EN_USO` traducido), `3acaee5` (`entorno-pruebas.ps1`). Informe: `docs/pruebas/2026-11-10/INFORME_PRUEBAS_ESTABILIZACION_MFA_AUDITORIA.md`.
@@ -173,10 +180,10 @@ Pasos 5 a 8 (manuales, en navegador):
 ```powershell
 & "$env:LOCALAPPDATA\IncideSec\venv-ia\Scripts\python.exe" -m pytest -q
 ```
-Resultado del 2026-11-10: **45 passed, 1 warning** (starlette, ajeno). Es prueba de lógica con datos sintéticos inventados, no evaluación científica.
+Resultado del 2026-11-10 (hito IA integral, `539b4d9`): **78 passed** (antes 45 en HITO D, superado). El aviso de starlette es ajeno. Es prueba de lógica con datos sintéticos inventados, no evaluación científica.
 - **Piloto VCDB:** fuente `vz-risk/VCDB`, commit `f6f98c00f66ab35f5b49977a5852ce94a5bb31d1`, CC BY-SA 4.0, obtenido 2026-11-10 (07:06:33 UTC). Piloto de 200 casos (semilla 42, de 3 548 candidatos). SHA-256 de `vcdb_piloto.jsonl`: `f038afa23e294d857415af1cbed23f27c865ab4f76c4891e0331c61efe35cce9`. **No versionado** (solo manifiesto, scripts y docs). **Sin etiquetas**: la anotación humana está pendiente. Partición provisional 139/33/28 por grupos. Documentación: `docs/ia/MANIFIESTO_PROCEDENCIA_VCDB_PILOTO.md`.
 - **Modelo entrenado:** ninguno. **Métricas:** ninguna. **Dataset representativo de MYPES/PYMES bolivianas:** no existe. Los datos VCDB son en inglés, de EE. UU. en su mayoría (143 de 200), y no representan el contexto boliviano.
-- **Lo que falta:** dos evaluadores independientes (`docs/ia/GUIA_ETIQUETADO.md`), `python -m incidesec_ia.acuerdo` y resolución de desacuerdos; decisiones académicas (clase `FUERA_DE_ALCANCE` o `DESCONOCIDA`, taxonomía, umbral de abstención, representación de la abstención en BD sin DDL aprobado, mapeo a `categorias_incidente`, justificación de FastAPI).
+- **Lo que falta:** dos evaluadores independientes (`docs/ia/GUIA_ETIQUETADO.md`), `python -m incidesec_ia.acuerdo` y resolución de desacuerdos; decisiones académicas (clase `FUERA_DE_ALCANCE` o `DESCONOCIDA`, taxonomía, umbral de abstención, representación de la abstención en BD (resuelta sin DDL en `salida`; E-12 pendiente de aceptación), mapeo a `categorias_incidente`, justificación de FastAPI).
 - **Licencia:** CC BY-SA 4.0. Compartir el piloto o un derivado requiere decisión con el tutor (POR VERIFICAR). Por defecto no se versiona (D-IA-09).
 
 ---
@@ -188,6 +195,8 @@ Ejecutado el 2026-11-10 por el agente principal (comunicado; el documentador no 
 | Prueba | Comando | Resultado | Estado |
 |---|---|---|---|
 | **HITO D (2026-11-10, comunicado por el agente principal; el documentador no reejecutó)** | `mvn -B -ntp test`; `mvn -B -ntp verify -Pintegracion` contra `Incidesec_test`; `ColectorIngestaIT` y `ClaveApiTest` tras correcciones; `AgentesIT`; `AgentesWazuhMigracionIT` | Unitarias **291/0**; integración **317/0** (antes de las correcciones del auditor); colector **11/11** y **3/3**; agentes **6/6** y **8/8** | PROBADO (cifras citadas en `docs/pruebas/2026-11-10/INFORME_CIERRE_HITO_D.md` §3) |
+| **HITO IA INTEGRAL (2026-11-10, comunicado por el agente principal; el documentador no reejecutó)** | `mvn -B -ntp test`; `mvn -B -ntp verify -Pintegracion` contra `Incidesec_test`; `pytest -q` en `ia\`; `pnpm exec vitest run`; `pnpm build`; `probar-arranque.ps1` | Unitarias **294/0**; integración **336/0**, 0 omitidas (`IaIT` 13/13, `IaPythonRealIT` 5/5, `SesionHttpRealIT` 2/2); Python **78 passed**; Vitest **283/283**; build OK; ARRANQUE VERIFICADO | PROBADO (cifras en `docs/pruebas/2026-11-10/INFORME_HITO_IA_INTEGRAL.md` §1) |
+| **HITO IA INTEGRAL, Postman** | Recuento por búsqueda de `"request":` | **256 peticiones** (`8k` con 14). JSON no validado con parser; el recuento por `"method":` da otra cifra (POR VERIFICAR) | POR VERIFICAR; **NO ejecutada** |
 | **HITO D, frontend y IA** | `pnpm exec tsc -b`; `pnpm lint`; `pnpm test`; `pnpm build`; `pytest -q` en `ia\` | OK; Vitest **274/274**; build OK; **51 passed** | PROBADO |
 | **HITO D, Postman** | Recuento por búsqueda de `"request":` | **242 peticiones** (`8j` con 14). JSON no validado con parser | POR VERIFICAR; **NO ejecutada** |
 | Backend regresión | `mvn test-compile surefire:test failsafe:integration-test failsafe:verify -Pintegracion -Dit.test='!EmpaquetadoIT'` (desde `backend\`, contra `Incidesec_test`) | **295 pruebas, 0 fallos** | PROBADO |
@@ -265,6 +274,7 @@ Comandos de respaldo (verificar antes de cualquier migración): ver §2.3. Postm
 10. Versionar el piloto VCDB o un derivado: decisión con el tutor (licencia CC BY-SA 4.0).
 11. Commit de la ronda: lo hace el coordinador con autorización del estudiante, tras verificar Markdown y regresión (CLAUDE.md).
 12. Cualquier escritura en `incidesec_dev`: no autorizada.
+13. [HITO IA INTEGRAL] Ejecutar `backend/sql/propuestas/conceder_permisos_ia_lab.sql` en `Incidesec_test` (concede `IA_USAR` e `IA_DECIDIR` a los ADMIN de laboratorio): requiere autorización y respaldo; probado solo en restauración temporal.
 
 ---
 
@@ -275,12 +285,12 @@ Comandos de respaldo (verificar antes de cualquier migración): ver §2.3. Postm
 2. **Cierre de versión:** detener el servidor del 8080; `mvn verify -Pintegracion` completo; `probar-arranque.ps1`. Sin esto no hay arranque verificado.
 3. **Commit de la ronda** (código de MFA, agentes backend, IA, E2E y documentación), tras verificar Markdown y regresión. Registrar el hash en el documento que corresponda, no antes.
 4. **[HECHO 2026-11-10: V4 y V5]** Pendiente: decidir V3 (819 filas `<15`) con respaldo justo antes y autorización.
-5. **Postman:** validar el JSON (`JSON.parse`), reimportar (242 peticiones), ejecutar `8h`, `8i`, `8j` y la carpeta de agentes tras conceder permisos; resumen sin tokens.
+5. **Postman:** validar el JSON (`JSON.parse`), reimportar (256 peticiones; incluye `8k`), ejecutar `8h`, `8i`, `8j` y la carpeta de agentes tras conceder permisos; resumen sin tokens.
 6. **E2E MFA real** (`e2e/mfa-totp.spec.ts`) con cuenta de `Incidesec_test`; ajustar selectores si hace falta.
 7. **Permisos en bases:** `conceder_permisos_integraciones_lab.sql`, con autorización y respaldo.
 8. **Interfaz de agentes** (no existe). Las pruebas con la tabla real ya están hechas (`AgentesIT` 6/6).
 9. **Pruebas faltantes de señales y fuentes:** desasociar y edición de fuente; `FUENTE_INCOMPLETA` con motivos.
-10. **IA:** etiquetado humano del piloto y decisiones académicas; no entrenar antes.
+10. **IA:** etiquetado humano del piloto (evaluadores A y B), decisiones del estudiante E-01 a E-13 (`docs/ia/AUDITORIA_CIENTIFICA_IA.md` §16) y demostración del servicio Python; no entrenar con datos reales antes. Tareas en `PLAN_TRABAJO_PENDIENTE.md` §0 (V9, V13, V17 a V22).
 11. **Limpieza de documentación:** restos de JWT en `CLAUDE.md` (`seguridad`, `config`, `INCIDESEC_JWT_SECRET`) y avisos «sin commit» antiguos en las guías; POR VERIFICAR su alcance.
 
 ---
