@@ -47,6 +47,17 @@ public class AgenteRepositorio {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT to_regclass('public.agentes_wazuh') IS NOT NULL", Boolean.class));
     }
 
+    /**
+     * Mapeo autorizado de un agente: solo cuenta una vinculacion APROBADA de ESE id tecnico en ESA fuente y organizacion. Hostname, IP,
+     * grupo o nombre del agente no atribuyen nada. Lo usara el cliente PULL de Wazuh (aun no existe) antes de aceptar una alerta.
+     */
+    public boolean agenteAprobado(UUID org, UUID fuenteId, String wazuhAgentId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM agentes_wazuh WHERE organizacion_id = ? AND fuente_id = ? AND wazuh_agent_id = ?
+                                  AND estado_vinculacion = 'APROBADO')
+                """, Boolean.class, org, fuenteId, wazuhAgentId));
+    }
+
     public UUID insertar(UUID org, UUID fuenteId, UUID activoId, String agenteId, String nombre, UUID solicitadoPor) {
         return jdbc.queryForObject("""
                 INSERT INTO agentes_wazuh (organizacion_id, fuente_id, activo_id, wazuh_agent_id, nombre_equipo, solicitado_por)

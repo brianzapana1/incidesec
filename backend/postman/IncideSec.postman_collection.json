@@ -15,6 +15,11 @@
     ]
   },
   "variable": [
+    { "key": "agenteIdRechazo", "value": "" },
+    { "key": "claveApiColector", "value": "" },
+    { "key": "credencialIdAnterior", "value": "" },
+    { "key": "credencialId", "value": "" },
+    { "key": "fuenteApiId", "value": "" },
     {
       "key": "baseUrl",
       "value": "http://localhost:8080"
@@ -6814,18 +6819,1539 @@
       ]
     },
     {
-      "name": "Agentes Wazuh (V5 NO aplicada: HOY responden 503 AGENTES_NO_DISPONIBLE; con V5 aplicada, 200/201 y 404; requiere AGENTES_LEER, AGENTES_SOLICITAR y AGENTES_APROBAR en el ADMIN; fuenteId de 8h (fuente WAZUH); passwordActual a mano; las rutas usan un id de ceros: con V5 aplicada sustituirlo por {{agenteId}} (guardada por la solicitud 201); NO ejecutada)",
+      "name": "Agentes Wazuh (V5 APLICADA en Incidesec_test el 2026-11-10: 200/201/404/409; 503 AGENTES_NO_DISPONIBLE solo si la tabla no existe; requiere AGENTES_LEER, AGENTES_SOLICITAR y AGENTES_APROBAR en el ADMIN (permisos: scripts de backend/sql/propuestas, NO ejecutados); fuenteId de 8h (fuente WAZUH); passwordActual a mano; el flujo guarda agenteId y agenteIdRechazo; preparada, NO ejecutada con Newman)",
       "item": [
-        {"name":"Listar agentes sin token (401)","request":{"method":"GET","header":[],"url":{"raw":"{{baseUrl}}/api/integraciones/agentes-wazuh","host":["{{baseUrl}}"],"path":["api","integraciones","agentes-wazuh"]},"auth":{"type":"noauth"}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('401', () => pm.response.to.have.status(401));"]}}]},
-        {"name":"Listar agentes (HOY 503 AGENTES_NO_DISPONIBLE; con V5 aplicada, 200 paginado)","request":{"method":"GET","header":[],"url":{"raw":"{{baseUrl}}/api/integraciones/agentes-wazuh","host":["{{baseUrl}}"],"path":["api","integraciones","agentes-wazuh"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('503 AGENTES_NO_DISPONIBLE (V5 sin aplicar)', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().codigo).to.eql('AGENTES_NO_DISPONIBLE'); });"]}}]},
-        {"name":"Solicitar agente Wazuh de la fuente (HOY 503 AGENTES_NO_DISPONIBLE; con V5 aplicada, 201 y guarda agenteId)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/integraciones/agentes-wazuh","host":["{{baseUrl}}"],"path":["api","integraciones","agentes-wazuh"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\"fuenteId\":\"{{fuenteId}}\",\"nombreEquipo\":\"PC-LAB-01\",\"wazuhAgentId\":\"001\"}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('503 AGENTES_NO_DISPONIBLE (V5 sin aplicar)', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().codigo).to.eql('AGENTES_NO_DISPONIBLE'); });","if (pm.response.code === 201) { pm.collectionVariables.set('agenteId', pm.response.json().id); }"]}}]},
-        {"name":"Solicitar sin AGENTES_SOLICITAR (403 ACCESO_DENEGADO; usuario sin permisos)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/integraciones/agentes-wazuh","host":["{{baseUrl}}"],"path":["api","integraciones","agentes-wazuh"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessTokenSinPermisos}}"}]},"body":{"mode":"raw","raw":"{\"fuenteId\":\"{{fuenteId}}\",\"nombreEquipo\":\"PC-SIN-PERMISO\"}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('403 ACCESO_DENEGADO', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().codigo).to.eql('ACCESO_DENEGADO'); });"]}}]},
-        {"name":"Consultar agente por id (HOY 503 con cualquier id; con V5 aplicada y id inexistente, 404)","request":{"method":"GET","header":[],"url":{"raw":"{{baseUrl}}/api/integraciones/agentes-wazuh/00000000-0000-0000-0000-000000000000","host":["{{baseUrl}}"],"path":["api","integraciones","agentes-wazuh","00000000-0000-0000-0000-000000000000"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('503 AGENTES_NO_DISPONIBLE (V5 sin aplicar)', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().codigo).to.eql('AGENTES_NO_DISPONIBLE'); });"]}}]},
-        {"name":"Fijar activo del agente (HOY 503; con V5 aplicada, 200; activoId null desasocia)","request":{"method":"PUT","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/integraciones/agentes-wazuh/00000000-0000-0000-0000-000000000000/activo","host":["{{baseUrl}}"],"path":["api","integraciones","agentes-wazuh","00000000-0000-0000-0000-000000000000","activo"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\"activoId\":null}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('503 AGENTES_NO_DISPONIBLE (V5 sin aplicar)', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().codigo).to.eql('AGENTES_NO_DISPONIBLE'); });"]}}]},
-        {"name":"Aprobar solicitud con reautenticacion (HOY 503; con V5 aplicada, 200 y APROBADO; requiere passwordActual a mano)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/integraciones/agentes-wazuh/00000000-0000-0000-0000-000000000000/aprobar","host":["{{baseUrl}}"],"path":["api","integraciones","agentes-wazuh","00000000-0000-0000-0000-000000000000","aprobar"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\"passwordActual\":\"{{passwordActual}}\",\"wazuhAgentId\":\"001\"}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('503 AGENTES_NO_DISPONIBLE (V5 sin aplicar)', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().codigo).to.eql('AGENTES_NO_DISPONIBLE'); });"]}}]},
-        {"name":"Aprobar sin AGENTES_APROBAR (403; usuario sin permisos; la comprobacion de permiso precede a la reautenticacion)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/integraciones/agentes-wazuh/00000000-0000-0000-0000-000000000000/aprobar","host":["{{baseUrl}}"],"path":["api","integraciones","agentes-wazuh","00000000-0000-0000-0000-000000000000","aprobar"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessTokenSinPermisos}}"}]},"body":{"mode":"raw","raw":"{\"passwordActual\":\"placeholder-no-verificado\"}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('403', () => pm.response.to.have.status(403));"]}}]},
-        {"name":"Rechazar solicitud con motivo (HOY 503; con V5 aplicada, 200 y RECHAZADO)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/integraciones/agentes-wazuh/00000000-0000-0000-0000-000000000000/rechazar","host":["{{baseUrl}}"],"path":["api","integraciones","agentes-wazuh","00000000-0000-0000-0000-000000000000","rechazar"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\"motivo\":\"Rechazada en la prueba\"}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('503 AGENTES_NO_DISPONIBLE (V5 sin aplicar)', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().codigo).to.eql('AGENTES_NO_DISPONIBLE'); });"]}}]},
-        {"name":"Revocar vinculacion aprobada con reautenticacion (HOY 503; con V5 aplicada, 200 y REVOCADO; requiere passwordActual a mano)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/integraciones/agentes-wazuh/00000000-0000-0000-0000-000000000000/revocar","host":["{{baseUrl}}"],"path":["api","integraciones","agentes-wazuh","00000000-0000-0000-0000-000000000000","revocar"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\"passwordActual\":\"{{passwordActual}}\",\"motivo\":\"Revocada en la prueba\"}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('503 AGENTES_NO_DISPONIBLE (V5 sin aplicar)', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().codigo).to.eql('AGENTES_NO_DISPONIBLE'); });"]}}]}
+        {
+          "name": "Listar agentes sin token (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/agentes-wazuh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "agentes-wazuh"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar agentes (200 paginado)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/agentes-wazuh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "agentes-wazuh"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con contenido', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().contenido).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Solicitar agente Wazuh de la fuente (201 SOLICITADO; guarda agenteId)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/agentes-wazuh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "agentes-wazuh"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"fuenteId\":\"{{fuenteId}}\",\"nombreEquipo\":\"PC-LAB-01\",\"wazuhAgentId\":\"ag-{{$timestamp}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 SOLICITADO', () => { pm.response.to.have.status(201); const j = pm.response.json(); pm.expect(j.estadoVinculacion).to.eql('SOLICITADO'); pm.collectionVariables.set('agenteId', j.id); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Solicitar sin AGENTES_SOLICITAR (403 ACCESO_DENEGADO; usuario sin permisos)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/agentes-wazuh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "agentes-wazuh"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessTokenSinPermisos}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"fuenteId\":\"{{fuenteId}}\",\"nombreEquipo\":\"PC-SIN-PERMISO\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 ACCESO_DENEGADO', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().codigo).to.eql('ACCESO_DENEGADO'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar agente por id (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/agentes-wazuh/{{agenteId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "agentes-wazuh",
+                "{{agenteId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con el mismo id', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('agenteId')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar un id inexistente (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/agentes-wazuh/00000000-0000-0000-0000-000000000000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "agentes-wazuh",
+                "00000000-0000-0000-0000-000000000000"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Fijar activo del agente (200; activoId null desasocia)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/agentes-wazuh/{{agenteId}}/activo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "agentes-wazuh",
+                "{{agenteId}}",
+                "activo"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"activoId\":null}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aprobar con reautenticacion incorrecta (403; el estado no cambia)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/agentes-wazuh/{{agenteId}}/aprobar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "agentes-wazuh",
+                "{{agenteId}}",
+                "aprobar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passwordActual\":\"placeholder-incorrecta\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aprobar solicitud con reautenticacion (200 APROBADO; requiere passwordActual a mano)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/agentes-wazuh/{{agenteId}}/aprobar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "agentes-wazuh",
+                "{{agenteId}}",
+                "aprobar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passwordActual\":\"{{passwordActual}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 APROBADO', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().estadoVinculacion).to.eql('APROBADO'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aprobar sin AGENTES_APROBAR (403; la comprobacion de permiso precede a la reautenticacion)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/agentes-wazuh/{{agenteId}}/aprobar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "agentes-wazuh",
+                "{{agenteId}}",
+                "aprobar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessTokenSinPermisos}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passwordActual\":\"placeholder-no-verificado\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aprobar de nuevo (409 ESTADO_INVALIDO)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/agentes-wazuh/{{agenteId}}/aprobar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "agentes-wazuh",
+                "{{agenteId}}",
+                "aprobar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passwordActual\":\"{{passwordActual}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().codigo).to.eql('ESTADO_INVALIDO'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revocar vinculacion aprobada con reautenticacion (200 REVOCADO)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/agentes-wazuh/{{agenteId}}/revocar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "agentes-wazuh",
+                "{{agenteId}}",
+                "revocar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passwordActual\":\"{{passwordActual}}\",\"motivo\":\"Revocada en la prueba\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 REVOCADO', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().estadoVinculacion).to.eql('REVOCADO'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revocar de nuevo un agente ya revocado (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/agentes-wazuh/{{agenteId}}/revocar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "agentes-wazuh",
+                "{{agenteId}}",
+                "revocar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passwordActual\":\"{{passwordActual}}\",\"motivo\":\"Otra vez\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Solicitar otro agente para rechazarlo (201; guarda agenteIdRechazo)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/agentes-wazuh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "agentes-wazuh"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"fuenteId\":\"{{fuenteId}}\",\"nombreEquipo\":\"PC-LAB-02\",\"wazuhAgentId\":\"ag-r-{{$timestamp}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => { pm.response.to.have.status(201); pm.collectionVariables.set('agenteIdRechazo', pm.response.json().id); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rechazar solicitud con motivo (200 RECHAZADO)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/agentes-wazuh/{{agenteIdRechazo}}/rechazar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "agentes-wazuh",
+                "{{agenteIdRechazo}}",
+                "rechazar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"motivo\":\"Rechazada en la prueba\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 RECHAZADO', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().estadoVinculacion).to.eql('RECHAZADO'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8j. Credenciales de colector e ingesta maquina a maquina (D6; V4 aplicada en Incidesec_test el 2026-11-10; requiere FUENTES_LEER y FUENTES_GESTIONAR en el ADMIN y fuenteApiId = una fuente API ACTIVA en modo PUSH (crearla y activarla con 8h); passwordActual a mano; la clave se guarda en claveApiColector (variable de coleccion con valor inicial VACIO: nunca exporte la coleccion con la clave puesta); preparada, NO ejecutada con Newman)",
+      "item": [
+        {
+          "name": "Crear clave de API de la fuente (201; la clave se muestra UNA vez y se guarda en claveApiColector)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteApiId}}/credenciales",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteApiId}}",
+                "credenciales"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passwordActual\":\"{{passwordActual}}\",\"expiraEnDias\":30}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 con clave isc_', () => { pm.response.to.have.status(201); const j = pm.response.json(); pm.expect(j.claveApi).to.match(/^isc_[A-Za-z0-9]{24}\\.[A-Za-z0-9_-]{43}$/); pm.collectionVariables.set('claveApiColector', j.claveApi); pm.collectionVariables.set('credencialId', j.id); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear con contrasena de reautenticacion incorrecta (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteApiId}}/credenciales",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteApiId}}",
+                "credenciales"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passwordActual\":\"placeholder-incorrecta\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear sin FUENTES_GESTIONAR (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteApiId}}/credenciales",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteApiId}}",
+                "credenciales"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessTokenSinPermisos}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passwordActual\":\"placeholder-no-verificado\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar credenciales de la fuente (200; nunca incluye la clave ni su huella)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteApiId}}/credenciales",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteApiId}}",
+                "credenciales"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 sin secretos', () => { pm.response.to.have.status(200); const t = pm.response.text(); pm.expect(t).to.not.include('claveApi'); pm.expect(t).to.not.include('secreto'); pm.expect(pm.response.json()[0].identificadorPublico).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ingesta de eventos con la clave (200 COMPLETADA; la organizacion sale de la clave, no del cuerpo)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Incidesec-Api-Key",
+                "value": "{{claveApiColector}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/eventos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "eventos"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"idempotenciaClave\":\"pm-{{$timestamp}}\",\"eventos\":[{\"identificadorExterno\":\"pm-ev-{{$timestamp}}\",\"titulo\":\"Evento de prueba Postman\",\"descripcion\":\"sintetico\",\"fechaEvento\":\"2026-11-10T12:00:00Z\",\"severidadTecnica\":40}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 COMPLETADA', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.estado).to.eql('COMPLETADA'); pm.expect(j.registrados).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reintento del mismo lote (200; repetida=true desde el segundo envio, sin reprocesar)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Incidesec-Api-Key",
+                "value": "{{claveApiColector}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/eventos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "eventos"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"idempotenciaClave\":\"pm-fija-001\",\"eventos\":[{\"identificadorExterno\":\"pm-fijo-001\",\"titulo\":\"Evento fijo\",\"fechaEvento\":\"2026-11-10T12:00:00Z\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ingesta sin clave (401 CLAVE_API_INVALIDA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/eventos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "eventos"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"idempotenciaClave\":\"pm-{{$timestamp}}\",\"eventos\":[{\"identificadorExterno\":\"pm-ev-{{$timestamp}}\",\"titulo\":\"Evento de prueba Postman\",\"descripcion\":\"sintetico\",\"fechaEvento\":\"2026-11-10T12:00:00Z\",\"severidadTecnica\":40}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => { pm.response.to.have.status(401); pm.expect(pm.response.json().codigo).to.eql('CLAVE_API_INVALIDA'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ingesta con clave invalida (401 CLAVE_API_INVALIDA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Incidesec-Api-Key",
+                "value": "isc_AAAAAAAAAAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/eventos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "eventos"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"idempotenciaClave\":\"pm-{{$timestamp}}\",\"eventos\":[{\"identificadorExterno\":\"pm-ev-{{$timestamp}}\",\"titulo\":\"Evento de prueba Postman\",\"descripcion\":\"sintetico\",\"fechaEvento\":\"2026-11-10T12:00:00Z\",\"severidadTecnica\":40}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => { pm.response.to.have.status(401); pm.expect(pm.response.json().codigo).to.eql('CLAVE_API_INVALIDA'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "La sesion web no sirve en el endpoint del colector (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/eventos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "eventos"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"idempotenciaClave\":\"pm-{{$timestamp}}\",\"eventos\":[{\"identificadorExterno\":\"pm-ev-{{$timestamp}}\",\"titulo\":\"Evento de prueba Postman\",\"descripcion\":\"sintetico\",\"fechaEvento\":\"2026-11-10T12:00:00Z\",\"severidadTecnica\":40}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lote vacio (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Incidesec-Api-Key",
+                "value": "{{claveApiColector}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/eventos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "eventos"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"eventos\":[]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Contrato de correo con clave de fuente API (403 FUENTE_NO_AUTORIZADA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Incidesec-Api-Key",
+                "value": "{{claveApiColector}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/correo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "correo"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"eventos\":[{\"smtpQueueId\":\"Q1\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 FUENTE_NO_AUTORIZADA', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().codigo).to.eql('FUENTE_NO_AUTORIZADA'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rotar la clave con solapamiento de 24 h (201; clave nueva y la anterior vigente 24 h)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteApiId}}/credenciales/{{credencialId}}/rotar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteApiId}}",
+                "credenciales",
+                "{{credencialId}}",
+                "rotar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passwordActual\":\"{{passwordActual}}\",\"solapamientoHoras\":24}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 con clave nueva', () => { pm.response.to.have.status(201); const j = pm.response.json(); pm.expect(j.claveApi).to.not.eql(pm.collectionVariables.get('claveApiColector')); pm.collectionVariables.set('credencialIdAnterior', pm.collectionVariables.get('credencialId')); pm.collectionVariables.set('claveApiColector', j.claveApi); pm.collectionVariables.set('credencialId', j.id); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revocar la credencial anterior (200 REVOCADA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteApiId}}/credenciales/{{credencialIdAnterior}}/revocar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteApiId}}",
+                "credenciales",
+                "{{credencialIdAnterior}}",
+                "revocar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passwordActual\":\"{{passwordActual}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 REVOCADA', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().estado).to.eql('REVOCADA'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revocar la credencial vigente (200 REVOCADA); despues la ingesta responde 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteApiId}}/credenciales/{{credencialId}}/revocar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteApiId}}",
+                "credenciales",
+                "{{credencialId}}",
+                "revocar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passwordActual\":\"{{passwordActual}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 REVOCADA', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().estado).to.eql('REVOCADA'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ingesta con la clave ya revocada (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Incidesec-Api-Key",
+                "value": "{{claveApiColector}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/eventos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "eventos"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"idempotenciaClave\":\"pm-{{$timestamp}}\",\"eventos\":[{\"identificadorExterno\":\"pm-ev-{{$timestamp}}\",\"titulo\":\"Evento de prueba Postman\",\"descripcion\":\"sintetico\",\"fechaEvento\":\"2026-11-10T12:00:00Z\",\"severidadTecnica\":40}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
       ]
     },
     {

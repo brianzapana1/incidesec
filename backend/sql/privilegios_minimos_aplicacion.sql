@@ -29,6 +29,12 @@ FOR EACH STATEMENT EXECUTE FUNCTION fn_impedir_modificacion_historial();
 --    ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM incidesec_app;
 --    (V35 concede explicitamente SELECT, INSERT, UPDATE sobre su tabla si el rol existe.)
 
+-- 4c) Tablas V4 y V5 (aplicadas en Incidesec_test el 2026-11-10): SIN DELETE. credenciales_fuente conserva el historial de claves
+--     (D-C2-01 §5) y agentes_wazuh ya lo impide con trg_proteger_agente_wazuh; revocar un privilegio no sustituye al trigger.
+--    REVOKE DELETE ON credenciales_fuente, agentes_wazuh FROM incidesec_app;
+--    Plan de verificacion (en una restauracion temporal, nunca primero en Incidesec_test): conectar como incidesec_app y comprobar que
+--    solicitar/aprobar/revocar agentes, crear/rotar/revocar credenciales y la ingesta funcionan, y que DELETE/TRUNCATE fallan.
+
 -- 5) El catalogo global de permisos no lo modifica la aplicacion en operacion normal (solo el bootstrap, con otro rol)
 --    REVOKE INSERT, UPDATE, DELETE ON permisos FROM incidesec_app;
 
