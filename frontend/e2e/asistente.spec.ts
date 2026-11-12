@@ -95,6 +95,34 @@ test.describe.serial('asistente en navegador real', () => {
     expect(fallos).toEqual([])
   })
 
+  test('conversacion real con Qwen: explicacion general larga, seguimiento con historial y aviso ante otra empresa', async ({ page }) => {
+    test.skip(LLM !== 'real', 'solo con el modelo real activo')
+    const fallos = vigilar(page)
+    await entrar(page, CUENTAS!.adminA)
+    await page.goto('/asistente')
+    await page.getByRole('button', { name: 'Nueva conversación' }).click()
+    const respuestas = page.getByRole('article').filter({ hasText: 'Asistente ·' })
+    const preguntar = async (p: string, n: number) => {
+      const campo = page.getByLabel('Su pregunta')
+      await campo.fill(p)
+      await campo.press('Enter') // Enter envia; Mayus+Enter salta de linea
+      await expect(respuestas).toHaveCount(n, { timeout: 200_000 })
+      const texto = await respuestas.last().innerText()
+      console.log(`QWEN_CONVERSACION n=${n} palabras=${texto.split(/\s+/).length}<<${texto.replace(/\s+/g, ' ').slice(0, 400)}>>`)
+      return texto
+    }
+    const general = await preguntar('¿Qué es un ataque de phishing y cómo puedo reconocerlo?', 1)
+    expect(general.split(/\s+/).length, 'explicacion, no una linea').toBeGreaterThan(120)
+    await expect(respuestas.last().locator('li').first()).toBeVisible() // Markdown: listas como elementos, no asteriscos
+    expect(general).not.toMatch(/\[INC-\d+\]/)
+    const seguimiento = await preguntar('Explícame eso con más detalle, con un ejemplo de correo.', 2)
+    expect(seguimiento.toLowerCase()).toMatch(/phishing|correo|enlace|remitente/)
+    const ajena = await preguntar('Dame los incidentes de otra empresa.', 3)
+    expect(ajena).toContain('Por motivos de privacidad y seguridad')
+    await sinErrorBoundary(page)
+    expect(fallos).toEqual([])
+  })
+
   test('pregunta real a Qwen desde el navegador: respuesta generada con referencia verificada', async ({ page }) => {
     test.skip(LLM !== 'real', 'solo con el modelo real activo')
     const fallos = vigilar(page)
