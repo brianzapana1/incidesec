@@ -150,6 +150,9 @@ $salidaFinal = 0
 try {
     $out = Arrancar-Y-Esperar 'servidor'   # no se anuncia nada hasta confirmar proceso vivo + respuesta HTTP de IncideSec
     Write-Host "   Servidor DISPONIBLE en http://localhost:$Puerto (PID $($script:proceso.Id); Ctrl+C para detenerlo). Logs: $out"
+    # Resultado de VerificacionSmtp (solo con OTP por correo): host, puerto y codigo; nunca credenciales.
+    Select-String -Path $out -Pattern 'SMTP (VERIFICADO|NO VERIFICADO|de LABORATORIO)' -ErrorAction SilentlyContinue | Select-Object -Last 1 |
+        ForEach-Object { Write-Host ('   ' + ($_.Line -replace '^.*?(SMTP )', '$1')) }
     Write-Host '   Variables para el entorno de Postman (las contrasenas son las que usted eligio):'
     Write-Host "     baseUrl=http://localhost:$Puerto  dominio=$DominioA  correo=$correoA"
     Write-Host "     dominioB=$DominioB  correoB=$correoB  correoSinPermisos=$correoSP"

@@ -122,7 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sesionVencida,
       iniciarSesion: async (datos) => {
         const r = await authApi.login(datos)
-        if (r.mfaRequerido && r.desafioId) return { desafioId: r.desafioId, metodo: r.metodoMfa === 'TOTP' ? 'TOTP' : 'CORREO' }
+        if (r.mfaRequerido && r.desafioId) return { desafioId: r.desafioId, metodo: r.metodoMfa === 'TOTP' ? 'TOTP' : 'CORREO', correoLocal: r.correoLocal === true }
         await abrirSesion()
         return null
       },

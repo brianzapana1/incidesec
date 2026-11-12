@@ -126,11 +126,21 @@ describe('login y segundo factor', () => {
     const usuario = userEvent.setup()
     await montar('/login')
     await iniciar(usuario)
-    expect(await screen.findByText(/le enviamos por correo/)).toBeInTheDocument()
+    // Honesto: el SMTP ACEPTO el mensaje; no se afirma que llego al buzon. Sin captura local, ningun aviso de Mailpit.
+    expect(await screen.findByText(/El servidor de correo aceptó el mensaje/)).toBeInTheDocument()
+    expect(screen.queryByText(/Mailpit/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Usar un código de recuperación' })).not.toBeInTheDocument()
     await usuario.click(screen.getByRole('button', { name: 'Reenviar código' }))
     expect(await screen.findByText('Si el desafío sigue vigente, se reenviará el código.')).toBeInTheDocument()
     expect(JSON.parse(String(api.llamadas.find((l) => l.clave === 'POST /api/auth/mfa/reenviar')!.init.body))).toEqual({ desafioId: 'd-1' })
+  })
+
+  it('MFA por CORREO con Mailpit de laboratorio: avisa que el codigo no llegara a un buzon externo', async () => {
+    simularApi({ 'POST /api/auth/login': () => respuesta(200, { ...MFA, metodoMfa: 'CORREO', correoLocal: true }) })
+    const usuario = userEvent.setup()
+    await montar('/login')
+    await iniciar(usuario)
+    expect(await screen.findByText(/NO llegará a su correo externo/)).toBeInTheDocument()
   })
 })
 

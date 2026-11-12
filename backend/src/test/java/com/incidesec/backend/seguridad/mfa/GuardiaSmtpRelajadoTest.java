@@ -11,6 +11,9 @@ class GuardiaSmtpRelajadoTest {
     @Test
     void sinSmtpOConValoresSegurosNoHayRestriccion() {
         assertDoesNotThrow(() -> GuardiaSmtpRelajado.verificar(null, null, "true", "true", "false"));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> GuardiaSmtpRelajado.verificarIdentidad("smtp.gmail.com", "false"));
+        assertDoesNotThrow(() -> GuardiaSmtpRelajado.verificarIdentidad("smtp.gmail.com", "true"));
+        assertDoesNotThrow(() -> GuardiaSmtpRelajado.verificarIdentidad("localhost", "false"));
         assertDoesNotThrow(() -> GuardiaSmtpRelajado.verificar("smtp.proveedor.example", null, "true", "true", "false"));
         assertDoesNotThrow(() -> GuardiaSmtpRelajado.verificar("smtp.proveedor.example", "", "true", "true", "false"));
     }

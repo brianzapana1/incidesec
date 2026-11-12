@@ -61,6 +61,7 @@ export function MfaStep({ desafio, alCompletar, alCancelar }: { desafio: Desafio
       <p className="text-fg-muted">{t(recuperacion ? 'auth.mfaRecoveryText' : totp ? 'auth.mfaTotpText' : 'auth.mfaText')}</p>
       <div aria-live="polite" className="space-y-3 empty:hidden">
         {detalle && <Alert tipo="error" referencia={detalle.referencia}>{detalle.texto}</Alert>}
+        {!totp && desafio.correoLocal && <Alert>{t('auth.mfaLocalCapture')}</Alert>}
         {reenviado && <Alert tipo="ok">{t('auth.mfaResent')}</Alert>}
       </div>
       <Field

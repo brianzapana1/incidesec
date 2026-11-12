@@ -39,18 +39,24 @@ public final class Dtos {
     }
 
     /** accessToken es null por defecto (la sesion viaja en una cookie HttpOnly). Con segundo factor pendiente: mfaRequerido=true y desafioId. */
-    public record LoginResponse(String accessToken, String tokenType, long expiresIn, boolean mfaRequerido, UUID desafioId, String metodoMfa) {
+    /** correoLocal: el codigo quedo en una captura SMTP local de laboratorio (Mailpit) y NO llegara a un buzon externo. */
+    public record LoginResponse(String accessToken, String tokenType, long expiresIn, boolean mfaRequerido, UUID desafioId, String metodoMfa,
+            boolean correoLocal) {
         /** token null = sesion solo por cookie HttpOnly (el valor por defecto); no nulo solo en modo laboratorio. */
         public static LoginResponse completo(String token, long expiresIn) {
-            return new LoginResponse(token, token == null ? null : "Bearer", expiresIn, false, null, null);
+            return new LoginResponse(token, token == null ? null : "Bearer", expiresIn, false, null, null, false);
         }
 
         public LoginResponse conToken(String token) {
-            return new LoginResponse(token, "Bearer", expiresIn, mfaRequerido, desafioId, metodoMfa);
+            return new LoginResponse(token, "Bearer", expiresIn, mfaRequerido, desafioId, metodoMfa, correoLocal);
         }
 
         public static LoginResponse requiereMfa(UUID desafioId, String metodo) {
-            return new LoginResponse(null, null, 0, true, desafioId, metodo);
+            return requiereMfa(desafioId, metodo, false);
+        }
+
+        public static LoginResponse requiereMfa(UUID desafioId, String metodo, boolean correoLocal) {
+            return new LoginResponse(null, null, 0, true, desafioId, metodo, correoLocal);
         }
 
         @Override
@@ -138,7 +144,7 @@ public final class Dtos {
         }
     }
 
-    public record InscripcionCorreoResponse(UUID factorId, UUID desafioId) {
+    public record InscripcionCorreoResponse(UUID factorId, UUID desafioId, boolean correoLocal) {
     }
 
     public record ConfirmarCorreoRequest(@NotNull UUID desafioId, @NotBlank @Pattern(regexp = "\\d{6}") String codigo) {

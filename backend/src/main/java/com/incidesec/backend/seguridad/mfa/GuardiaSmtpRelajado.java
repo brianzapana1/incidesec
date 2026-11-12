@@ -21,6 +21,15 @@ public class GuardiaSmtpRelajado {
                 env.getProperty("spring.mail.properties.mail.smtp.auth", "true"),
                 env.getProperty("spring.mail.properties.mail.smtp.starttls.required", "true"),
                 env.getProperty("spring.mail.properties.mail.smtp.ssl.enable", "false"));
+        verificarIdentidad(env.getProperty("spring.mail.host"), env.getProperty("spring.mail.properties.mail.smtp.ssl.checkserveridentity", "true"));
+    }
+
+    /** Sin verificacion del nombre del servidor, un SMTP real podria suplantarse y recibir los codigos y la clave SMTP (auditoria M1). */
+    static void verificarIdentidad(String host, String checkServerIdentity) {
+        if (host == null || host.isBlank() || esLoopback(host)) return;
+        if ("false".equalsIgnoreCase(checkServerIdentity)) {
+            throw new IllegalStateException("mail.smtp.ssl.checkserveridentity=false solo se permite contra localhost: un SMTP real exige verificar la identidad del servidor.");
+        }
     }
 
     static void verificar(String host, String trust, String auth, String starttlsRequerido, String tlsImplicito) {

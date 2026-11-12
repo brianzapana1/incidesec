@@ -162,7 +162,7 @@ public class MfaService {
             enviarOInvalidar(id, org.getId(), u, codigo, ahora);
         }
         auditoria.registrar(org.getId(), u.getId(), "MFA_DESAFIO_CREADO", "desafio", id, f.tipo());
-        return Optional.of(LoginResponse.requiereMfa(id, f.tipo()));
+        return Optional.of(LoginResponse.requiereMfa(id, f.tipo(), correo && mailer.capturaLocal()));
     }
 
     public ResultadoLogin verificar(UUID desafioId, String codigo, String ip) {
@@ -354,12 +354,12 @@ public class MfaService {
                 desafios.invalidar(desafioId, Instant.now());
                 factores.revocar(org, u.getId(), factorId, Instant.now());
             });
-            auditoria.registrar(org, u.getId(), "MFA_ENVIO_FALLIDO", "desafio", desafioId, null);
-            log.error("MFA: fallo de envio SMTP desafio={} tipo={}", desafioId, e.getCause() == null ? "?" : e.getCause().getClass().getSimpleName());
+            auditoria.registrar(org, u.getId(), "MFA_ENVIO_FALLIDO", "desafio", desafioId, e.codigo());
+            log.error("MFA: fallo de envio SMTP desafio={} codigo={}", desafioId, e.codigo());
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "MFA_ENVIO_FALLIDO", "No se pudo enviar el codigo de verificacion. Intente mas tarde.");
         }
         auditoria.registrar(org, u.getId(), "MFA_FACTOR_INSCRITO", "factor_mfa", factorId, FactorMfa.CORREO);
-        return new InscripcionCorreoResponse(factorId, desafioId);
+        return new InscripcionCorreoResponse(factorId, desafioId, mailer.capturaLocal());
     }
 
     public FactorMfaResponse confirmarCorreo(UsuarioAutenticado actor, UUID desafioId, String codigo) {
@@ -513,8 +513,8 @@ public class MfaService {
             mailer.enviar(u.getCorreo(), codigo, vigencia);
         } catch (MfaEnvioException e) {
             desafios.invalidar(id, ahora);
-            auditoria.registrar(orgId, u.getId(), "MFA_ENVIO_FALLIDO", "desafio", id, null);
-            log.error("MFA: fallo de envio SMTP desafio={} tipo={}", id, e.getCause() == null ? "?" : e.getCause().getClass().getSimpleName());
+            auditoria.registrar(orgId, u.getId(), "MFA_ENVIO_FALLIDO", "desafio", id, e.codigo());
+            log.error("MFA: fallo de envio SMTP desafio={} codigo={}", id, e.codigo());
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "MFA_ENVIO_FALLIDO",
                     "No se pudo enviar el codigo de verificacion. Intente mas tarde.");
         }

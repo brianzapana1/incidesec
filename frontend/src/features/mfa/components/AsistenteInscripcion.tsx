@@ -29,6 +29,7 @@ export function AsistenteInscripcion({ metodo, alTerminar, alCancelar }: { metod
   const [fallo, setFallo] = useState<unknown>(null)
   const [secreto, setSecreto] = useState<InscripcionTotp | null>(null)
   const [desafioId, setDesafioId] = useState<string | null>(null)
+  const [correoLocal, setCorreoLocal] = useState(false)
   const [codigos, setCodigos] = useState<string[]>([])
   const [copiado, setCopiado] = useState(false)
 
@@ -53,7 +54,9 @@ export function AsistenteInscripcion({ metodo, alTerminar, alCancelar }: { metod
         setSecreto(await mfaApi.inscribirTotp(pass))
         setPaso('clave')
       } else {
-        setDesafioId((await mfaApi.inscribirCorreo(pass)).desafioId)
+        const r = await mfaApi.inscribirCorreo(pass)
+        setDesafioId(r.desafioId)
+        setCorreoLocal(r.correoLocal === true)
         setPaso('codigo')
       }
       setPass('')
@@ -151,6 +154,7 @@ export function AsistenteInscripcion({ metodo, alTerminar, alCancelar }: { metod
         <form onSubmit={enviarCodigo} noValidate className="space-y-4">
           <h3 className="font-semibold">{t('mfa.step.emailCode')}</h3>
           <p className="text-sm text-fg-muted">{t('mfa.email.codeText')}</p>
+          {correoLocal && <Alert>{t('auth.mfaLocalCapture')}</Alert>}
           {errores}
           {campoCodigo(true)}
           {botones}

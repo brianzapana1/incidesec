@@ -62,5 +62,27 @@ class SmtpMfaMailerTest {
                 () -> mailer.enviar("ana@empresa.example", "482913", Duration.ofMinutes(10)));
         assertFalse(e.getMessage().contains("482913"));
         assertFalse(e.getMessage().contains("ana@empresa.example"));
+        assertEquals("SMTP_CONEXION", e.codigo());
+    }
+
+    @Test
+    void clasificaElFalloSinUsarElTextoDelServidor() {
+        assertEquals("SMTP_AUTENTICACION", SmtpMfaMailer.clasificar(new org.springframework.mail.MailAuthenticationException("535 5.7.8 credenciales")));
+        assertEquals("SMTP_TLS", SmtpMfaMailer.clasificar(new org.springframework.mail.MailSendException("x",
+                new jakarta.mail.MessagingException("x", new javax.net.ssl.SSLHandshakeException("PKIX path building failed")))));
+        assertEquals("SMTP_RECHAZADO", SmtpMfaMailer.clasificar(new org.springframework.mail.MailSendException("x",
+                new jakarta.mail.SendFailedException("550 usuario desconocido"))));
+        assertEquals("SMTP_DESTINATARIO", SmtpMfaMailer.clasificar(new org.springframework.mail.MailSendException("x",
+                new jakarta.mail.internet.AddressException("direccion mal formada"))));
+        assertEquals("SMTP_TIEMPO_AGOTADO", SmtpMfaMailer.clasificar(new org.springframework.mail.MailSendException("x", new java.net.SocketTimeoutException())));
+        assertEquals("SMTP_ERROR", SmtpMfaMailer.clasificar(new IllegalStateException("otro")));
+    }
+
+    @Test
+    void soloUnHostLoopbackEsCapturaLocal() {
+        assertTrue(new SmtpMfaMailer(remitente(1025), "noreply@incidesec.test").capturaLocal(), "Mailpit en localhost no entrega a buzones externos");
+        JavaMailSenderImpl real = remitente(587);
+        real.setHost("smtp.gmail.com");
+        assertFalse(new SmtpMfaMailer(real, "noreply@incidesec.test").capturaLocal());
     }
 }

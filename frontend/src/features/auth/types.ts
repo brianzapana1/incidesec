@@ -16,11 +16,14 @@ export interface LoginResponse {
   mfaRequerido: boolean
   desafioId: string | null
   metodoMfa: MetodoMfa | null
+  /** El codigo quedo en la captura SMTP local del laboratorio (Mailpit): no llegara a un buzon externo. */
+  correoLocal?: boolean
 }
 
 export interface DesafioMfa {
   desafioId: string
   metodo: MetodoMfa
+  correoLocal?: boolean
 }
 
 export interface Perfil {

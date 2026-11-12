@@ -33,4 +33,5 @@ export interface InscripcionTotp {
 export interface InscripcionCorreo {
   factorId: string
   desafioId: string
+  correoLocal?: boolean
 }
