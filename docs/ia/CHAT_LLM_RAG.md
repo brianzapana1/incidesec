@@ -6,10 +6,10 @@ Fecha: 2026-11-11.
 |---|---|
 | 1. Código del chatbot (backend, frontend, persistencia) | **IMPLEMENTADO** |
 | 2. Integración con el proveedor, mediante un **doble** HTTP (`StubLlm`, texto fijo) | **PROBADA**: `ChatIT` 16/16, `ChatUnitariasTest` 5/5, `chat.test.tsx` 5/5 (tras corregir los hallazgos del auditor, §7) |
-| 3. Modelo generativo real ejecutado | **NO**: Ollama no está instalado y no se descargó ningún modelo. Falta la autorización del estudiante |
+| 3. Modelo generativo real ejecutado | **SÍ (2026-11-12)**: Ollama 0.40.16 + `qwen2.5:7b-instruct` (Q4_K_M, local, solo loopback). `ChatOllamaRealIT` 2/2 y una conversación real por el servidor de laboratorio (1,4 s). Ver `docs/pruebas/2026-11-12/INFORME_HITO_MFA_PERMISOS_LLM.md` §3 |
 | 4. Calidad de las respuestas evaluada | **NO** |
 
-No debe llamarse «chatbot LLM operativo» hasta que exista una respuesta generada por un modelo real con evidencia de ello (§6). El asistente por reglas (`/api/ia/asistente`) y el clasificador TF-IDF + LinearSVC siguen igual.
+Desde el 2026-11-12 hay respuestas generadas por un modelo real, con evidencia: el chatbot está **operativo en el laboratorio**. Su calidad y fidelidad **no están evaluadas** (nivel 4). El asistente por reglas (`/api/ia/asistente`) y el clasificador TF-IDF + LinearSVC siguen igual.
 
 ## 1. Flujo
 React (`/asistente`) → Spring Boot (sesión, CSRF, `IA_USAR` + `INCIDENTES_LEER`, organización y usuario de la sesión) → recuperación estructurada autorizada (`ChatRepositorio`, SQL fijo) → redacción de secretos (`Redactor`) → proveedor LLM (`ProveedorLlm`, protocolo OpenAI-compatible) → verificación de citas → `resultados_ia` (`RESPUESTA_CHAT`, `NO_APLICA`) + `mensajes_ia` + auditoría con conteos.
@@ -63,7 +63,17 @@ El límite por usuario vive en la memoria de una instancia.
 
 Postman: carpeta `8l`.
 
-## 5. Modelo recomendado para el prototipo (no instalado)
+## 5. Modelo del prototipo (instalado y en uso desde el 2026-11-12)
+
+**Instalado:**
+- Ollama 0.40.16 (`winget`, hash verificado, licencia MIT), que escucha solo en `127.0.0.1:11434`.
+- `qwen2.5:7b-instruct` (ID `845dbda0ea48`, Q4_K_M, 4,7 GB, Apache 2.0); usa unos 6,1 GB de VRAM cargado.
+
+**Latencia observada en el laboratorio:**
+- primera respuesta: 86,9 s, porque incluye la carga en la GPU;
+- respuestas siguientes: 1,3–4,9 s.
+
+La tabla siguiente es el análisis previo de alternativas.
 Equipo verificado el 2026-11-11: NVIDIA RTX 3060 Ti con 8 GB de VRAM, 32 GB de RAM, Intel i7-10700F y 287 GB libres en C:.
 
 | Opción | Tamaño de descarga aprox. | Encaja en el equipo | Comentario |
@@ -75,20 +85,15 @@ Equipo verificado el 2026-11-11: NVIDIA RTX 3060 Ti con 8 GB de VRAM, 32 GB de R
 
 La latencia y la calidad **no se han medido**: deben medirse después de instalar.
 
-## 6. Pasos para la primera conversación con un LLM real (requieren su autorización)
-1. Instale Ollama para Windows desde su sitio oficial y verifique la firma del instalador. Por defecto escucha en `127.0.0.1:11434`: **no** defina `OLLAMA_HOST=0.0.0.0`.
-2. `ollama pull qwen2.5:7b-instruct` y luego `ollama run qwen2.5:7b-instruct "hola"` para comprobar que responde.
-3. En la terminal del laboratorio, antes de arrancar:
-   ```powershell
-   $env:INCIDESEC_LLM_HABILITADO = 'true'
-   $env:INCIDESEC_LLM_MODELO = 'qwen2.5:7b-instruct'
-   cd backend; .\scripts\iniciar.cmd lab
-   ```
-4. Compruebe que `GET /api/ia/chat/estado` (o la pantalla **Asistente**) indica `habilitado: true` y el modelo.
-5. El usuario necesita `IA_USAR` + `INCIDENTES_LEER` (y opcionalmente `RIESGOS_LEER`, `EVIDENCIAS_LEER`, `SENALES_LEER`). En el laboratorio: `backend/sql/propuestas/conceder_permisos_ia_lab.sql`, con autorización.
-6. En **Asistente** → **Nueva conversación** → «¿Qué incidentes tengo pendientes?».
-7. **Evidencia:** capture la respuesta, que dice «Generado por qwen2.5:7b-instruct», y ejecute `SELECT m.codigo, m.version_modelo, r.creada_at FROM resultados_ia r JOIN modelos_ia m ON m.id = r.modelo_id WHERE r.tipo = 'RESPUESTA_CHAT' ORDER BY r.creada_at DESC LIMIT 1;` en `Incidesec_test`.
-8. **Evaluación (pendiente):** lista cerrada de preguntas con la respuesta esperada; fidelidad (porcentaje de afirmaciones respaldadas por un incidente citado, revisado por dos personas); 30 casos de inyección; latencia. Ver `DISENO_LLM_RAG.md` §5.
+## 6. Uso con el modelo real (vigente)
+1. Ollama arranca con Windows (aplicación «Ollama» en la bandeja). Para comprobarlo: `ollama list`, que debe mostrar `qwen2.5:7b-instruct`. **No** defina `OLLAMA_HOST=0.0.0.0`.
+2. `cd backend; .\scripts\iniciar.cmd lab`. El script consulta `127.0.0.1:11434`; si el modelo existe, habilita el chat y fija la URL loopback (`-SinLlm` lo apaga). Debe aparecer «asistente LLM habilitado: modelo qwen2.5:7b-instruct en Ollama local».
+3. `cd frontend; pnpm dev`. Inicie sesión con un usuario que tenga `IA_USAR` + `INCIDENTES_LEER`; los ADMIN de `lab-brian-a`/`lab-brian-b` ya los tienen desde el 2026-11-12.
+4. Use **Asistente** en el menú (`/asistente`) o el botón flotante de la esquina inferior derecha → «Iniciar conversación» → «¿Qué incidentes tengo pendientes?».
+5. **Evidencia:**
+   - capture la respuesta, que muestra «Generado por qwen2.5:7b-instruct» y las referencias;
+   - en `Incidesec_test`, ejecute `SELECT m.codigo, m.version_modelo, r.creada_at FROM resultados_ia r JOIN modelos_ia m ON m.id = r.modelo_id WHERE r.tipo = 'RESPUESTA_CHAT' ORDER BY r.creada_at DESC LIMIT 1;`.
+6. **Evaluación de calidad (pendiente):** lista cerrada de preguntas, fidelidad revisada por dos personas y 30 casos de inyección (`DISENO_LLM_RAG.md` §5).
 
 ## 7. Auditoría independiente (`auditor-incidesec`, 2026-11-11, solo lectura)
 Sin hallazgos críticos. Hallazgos confirmados y **corregidos**, cada uno con su prueba:

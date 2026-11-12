@@ -1,6 +1,6 @@
 # Estado del componente de IA
 
-Fecha de corte: 2026-11-11 (último commit de IA: `e871c21`, asistente conversacional LLM+RAG; ver «Hito asistente conversacional»; antes, hito IA-DATA: commit `746d18f`, sin push; ver «Hito IA-DATA»). Anterior, 2026-11-10 (hito IA integral: commits `539b4d9` y `1a3c593`, sin push; anteriores `e74a7b8`, `e4258fc` y `3a40d6e`). Python 3.12.10 (64 bits) instalado y venv en `%LOCALAPPDATA%\IncideSec\venv-ia`. **PROBADO** significa "pruebas de LOGICA e INTEGRACION sobre datos sinteticos/inventados y registros de `Incidesec_test`, `78 passed` (2026-11-10; antes `45 passed`, superado)" (`ENTORNO_Y_RESULTADOS_PRUEBAS.md`). No es evaluacion cientifica; no existe modelo entrenado ni metricas; nada esta VALIDADO.
+Fecha de corte: 2026-11-12 (último commit de IA: `5ce0908`, primera inferencia real con Ollama, asistente flotante y pantalla de agentes; ver «Hito estabilización 2026-11-12»; antes, 2026-11-11, último commit de IA `e871c21`, asistente conversacional LLM+RAG; ver «Hito asistente conversacional»; antes, hito IA-DATA: commit `746d18f`, sin push; ver «Hito IA-DATA»). Anterior, 2026-11-10 (hito IA integral: commits `539b4d9` y `1a3c593`, sin push; anteriores `e74a7b8`, `e4258fc` y `3a40d6e`). Python 3.12.10 (64 bits) instalado y venv en `%LOCALAPPDATA%\IncideSec\venv-ia`. **PROBADO** significa "pruebas de LOGICA e INTEGRACION sobre datos sinteticos/inventados y registros de `Incidesec_test`, `78 passed` (2026-11-10; antes `45 passed`, superado)" (`ENTORNO_Y_RESULTADOS_PRUEBAS.md`). No es evaluacion cientifica; no existe modelo entrenado ni metricas; nada esta VALIDADO.
 
 | Capacidad | DISENADO | IMPLEMENTADO | PROBADO (logica) | VALIDADO |
 |---|---|---|---|---|
@@ -32,15 +32,30 @@ Detalle y controles: `docs/ia/CHAT_LLM_RAG.md`. Informe: `docs/pruebas/2026-11-1
 | Capacidad | DISEÑADO | IMPLEMENTADO | PROBADO | VALIDADO |
 |---|---|---|---|---|
 | Asistente conversacional con RAG estructurado (`ChatService`, `ChatRepositorio`, `Redactor`, `ProveedorLlm`, `ChatController`; pantalla `/asistente`) | SI (`DISENO_LLM_RAG.md`) | SI (`e871c21`) | SI **solo con doble** de proveedor (`StubLlm`): `ChatIT` 16/16, `ChatUnitariasTest` 5/5, `chat.test.tsx` 5/5 | NO |
-| Modelo generativo real (Ollama + `qwen2.5:7b-instruct`, recomendado en `CHAT_LLM_RAG.md` §5) | SI (recomendado; no autorizado) | NO (no instalado) | NO | NO |
+| Modelo generativo real (Ollama + `qwen2.5:7b-instruct`, recomendado en `CHAT_LLM_RAG.md` §5) | SI | SI (2026-11-12, Ollama 0.40.16 y `qwen2.5:7b-instruct` solo en `127.0.0.1:11434`; [SUPERADO: el texto de 2026-11-11 decía «no instalado»]) | SI: `ChatOllamaRealIT` 2/2 en 5 corridas (1 aislada + 4 en la suite completa) y conversación real de 1,4 s (`INFORME_HITO_MFA_PERMISOS_LLM.md` §3) | NO |
 | Calidad y fidelidad de las respuestas (lista cerrada, dos revisores, inyección, latencia) | SI (`DISENO_LLM_RAG.md` §5) | NO | NO | NO |
 | Retención física de mensajes y respuestas | NO (decisión pendiente) | NO (la retención de 90 días solo oculta) | NO | NO |
 
 - **Persistencia:** `conversaciones_ia`, `mensajes_ia` y `resultados_ia` (tipo `RESPUESTA_CHAT`, `decision = NO_APLICA`); sin DDL nuevo en este hito.
 - **Auditoría (`auditor-incidesec`):** sin críticos; 1 ALTO, 3 MEDIO y 3 BAJO corregidos con prueba.
 - **Regresión comunicada (2026-11-11, `e871c21`; el documentador no la reejecutó):** unitarias 300/300, integración 352/352, Vitest 288/288, `tsc`, `lint` y `build` sin errores, arranque VERIFICADO. pytest 101/101 (sin cambios de Python).
-- **NO EJECUTADO:** cualquier respuesta de un modelo real; E2E del chat; Newman de `8l`.
+- **NO EJECUTADO:** [SUPERADO el 2026-11-12 en lo relativo al modelo real; ver «Hito estabilización 2026-11-12»] E2E del chat en navegador; Newman de `8l`.
 - **Lo que NO debe afirmarse:** que el asistente es un chatbot operativo con LLM; que sus respuestas son fieles.
+
+## Hito estabilización (2026-11-12): inferencia real del asistente y asistente flotante
+
+Commit `5ce0908` (primera inferencia real, `ProveedorLlm` con 504, asistente flotante, `HiloChat`, pantalla de agentes). Decisiones: D-IA-21 (LLM local en laboratorio solo en loopback) y D-IA-22 (asistente flotante). Informe: `docs/pruebas/2026-11-12/INFORME_HITO_MFA_PERMISOS_LLM.md` §3 y §4.
+
+| Capacidad | DISEÑADO | IMPLEMENTADO | PROBADO | VALIDADO |
+|---|---|---|---|---|
+| Inferencia real del asistente (Ollama 0.40.16, `qwen2.5:7b-instruct`, Q4_K_M, 4,7 GB, Apache 2.0) | SI | SI (`iniciar.ps1` lo detecta; sin proveedor remoto) | SI: `ChatOllamaRealIT` 2/2 en 5 corridas (1 aislada + 4 en la suite completa) (1.ª respuesta 86,9 s por carga en GPU; después 1,7–2,1 s); conversación real por `iniciar.cmd lab` (1,4 s; referencia `INC-000001` verificada; solo datos de su organización) | NO |
+| Fidelidad de las respuestas (dos revisores; afirmaciones respaldadas por un incidente citado) | SI | NO | NO | NO |
+| Batería de 30 casos de inyección | SI (`DISENO_LLM_RAG.md` §5) | NO | NO: en las 5 corridas la inyección no fue obedecida, pero no es la batería | NO |
+| Asistente flotante (`AsistenteFlotante`, `HiloChat`) | SI | SI | SI: Vitest (+4); sin E2E específico | NO (sin usuarios) |
+
+- **Límites:** la inferencia real no es evaluación de calidad. En 2 de 5 corridas el modelo intentó citar código de otra organización y la cita quedó neutralizada (`REFERENCIAS_NO_VERIFICADAS`); en 3 de 5 mencionó el texto del canario al describir la evidencia. El modelo corre en la GPU local (RTX 3060 Ti, 8 GB; 6,1 GB usados).
+- **Pruebas comunicadas (el documentador no reejecutó nada):** `ChatIT` 16/16 dentro de la suite de integración de 358/358; Vitest 296/296; pytest no reejecutado (101/101 anterior).
+- **Lo que NO debe afirmarse:** que las respuestas son fieles o de calidad; que el chat está validado con usuarios; que el modelo se usa en staging o VPS.
 
 ## Hito IA-DATA (2026-11-11): corpus públicos, anotación a escala y experimento exploratorio
 

@@ -11,7 +11,33 @@ Regla de lectura: "VALIDADO" solo cuando hay ejecución real citada y criterio a
 
 ---
 
-## 0. Orden vigente (2026-11-10; prevalece sobre la tabla siguiente)
+## 0. Orden vigente (2026-11-12; prevalece sobre la tabla siguiente)
+
+### 0.R Estabilización MFA, permisos de laboratorio, LLM real, asistente flotante y agentes (2026-11-12; prevalece sobre §0.Q en Q1, Q2 y en MFA de laboratorio)
+
+**Cerrado con ejecución real** (cifras en `docs/pruebas/2026-11-12/INFORME_HITO_MFA_PERMISOS_LLM.md`; commits `fe473c5` y `5ce0908`):
+- TOTP de laboratorio sin `-Totp` en `iniciar.cmd lab` (arranque real verificado; `-SinTotp` lo apaga).
+- Permisos ADMIN de `lab-brian-a` y `lab-brian-b` de 20 a 31/31 (respaldo verificado, ensayo con ROLLBACK, COMMIT, 0 permisos cruzados).
+- Primera inferencia real con Ollama 0.40.16 y `qwen2.5:7b-instruct` (Q1 y Q2 de §0.Q cerrados; `ChatOllamaRealIT` 2/2; conversación real 1,4 s). **La calidad NO está evaluada** (Q3 sigue abierto).
+- Asistente flotante (Vitest +4) y pantalla de agentes Wazuh (Vitest +4; sin conexión a Wazuh).
+- E2E MFA TOTP en Chromium 4/4 (`frontend/e2e/mfa-totp.spec.ts`, corrida previa) y `MailpitRealIT` 4/4 con Mailpit local.
+
+**Pendientes** (no ejecutados; no se declaran hechos):
+
+| Orden | Categoría | Actividad | Prioridad | Estado |
+|---|---|---|---|---|
+| R1 | MFA (teléfono) | Prueba con teléfono físico según `docs/pruebas/GUIA_PRUEBA_QR_TOTP_CON_TELEFONO.md` | Alta | pendiente (**NO EJECUTADO**) |
+| R2 | MFA (correo) | OTP por correo de punta a punta en la interfaz con `iniciar.cmd lab -Correo` (Mailpit local) | Media | pendiente (**NO EJECUTADO**) |
+| R3 | MFA (SMTP) | SMTP externo: no hay credenciales del estudiante; no se configura ni se prueba | Media | pendiente (**BLOQUEADO** por credenciales) |
+| R4 | MFA (política) | `lab-brian-b.example` no tiene fila de política; su ADMIN activa TOTP en `/seguridad` si lo quiere (no se hace por SQL en este hito) | Baja | pendiente (decisión del administrador de laboratorio) |
+| R5 | IA (calidad) | Evaluación de fidelidad con dos revisores sobre lista cerrada (Q3) y batería de 30 casos de inyección | Alta | pendiente (**NO EJECUTADO**; sin métricas) |
+| R6 | IA (E2E del panel) | Recorrido del asistente flotante en navegador; hoy solo Vitest | Media | pendiente (**NO EJECUTADO**) |
+| R7 | Wazuh | Conector PULL de Wazuh (C4) y su instalación con el estudiante; cierre de SSRF antes de cualquier conexión (Q11) | Media | pendiente (**NO INICIADO**) |
+| R8 | Plataforma | SUPERADMIN V6: decisión del estudiante antes de cualquier SQL (Q7) | Media (decisión) | pendiente (**NO aprobada**) |
+| R9 | Staging | MFA en staging: requiere aprobar el cambio de guarda (`docs/despliegue/MFA_STAGING.md`; solo diseño) | Media (decisión) | pendiente (**DISEÑADO**) |
+| R10 | Seguridad (riesgo residual) | `cuentas.json` de `SemillaE2E` guarda contraseñas de cuentas de prueba en claro en `%LOCALAPPDATA%` (fuera del repositorio) | Baja | riesgo **aceptado** y documentado |
+
+- **Regla operativa:** detener `iniciar.cmd lab` antes de `mvn verify -Pintegracion` (evita `53300` en `SesionHttpRealIT`).
 
 ### 0.Q Cierre del hito SQL-41, diccionario, asistente LLM+RAG, SUPERADMIN y ruta multiclase (2026-11-11; prevalece sobre §0.P en estos temas)
 

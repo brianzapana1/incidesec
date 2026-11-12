@@ -19,7 +19,7 @@
   lab habilita el asistente LLM SOLO si Ollama responde en 127.0.0.1:11434 y tiene el modelo (LlmModelo en config\local.psd1; por defecto
   qwen2.5:7b-instruct). Si no, el chat queda apagado y lo indica. -SinLlm lo desactiva. Nunca se usa un proveedor remoto.
 
-  -SmtpReal (solo lab) usa un SMTP real aportado por el estudiante (configocal.psd1 + contrasena oculta cifrada); excluyente con -Correo.
+  -SmtpReal (solo lab) usa un SMTP real aportado por el estudiante (config\local.psd1 + contrasena oculta cifrada); excluyente con -Correo.
   -Correo (solo lab) habilita el OTP por correo contra Mailpit LOCAL (scripts\mailpit-lab.ps1: loopback, sin relay, panel http://127.0.0.1:8025).
   No es entrega externa real: para un buzon privado se usa un SMTP autentico (docs\arquitectura\GUIA_SMTP_Y_OTP_CORREO.md).
 

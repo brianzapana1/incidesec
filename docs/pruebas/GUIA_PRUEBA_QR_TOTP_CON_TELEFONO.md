@@ -4,10 +4,10 @@ Estado: **el QR está IMPLEMENTADO y PROBADO por software** (se genera en SVG lo
 
 ## Preparación
 
-1. Arranque el laboratorio con TOTP: `cd backend; .\scripts\iniciar.cmd lab -Totp` (las claves MFA se guardan cifradas una sola vez; no las regenere: los factores ya inscritos dejarían de funcionar).
+1. Arranque el laboratorio: `cd backend; .\scripts\iniciar.cmd lab`. Desde el 2026-11-12 **TOTP viene habilitado sin `-Totp`**. Las claves MFA se guardan cifradas una sola vez y no se regeneran; si sus factores fueron cifrados con otra clave, el arranque se detiene con un diagnóstico sin borrar nada.
 2. En otra consola: `cd frontend; pnpm dev` y abra `http://localhost:5173`.
 3. Instale en el teléfono Google Authenticator o Microsoft Authenticator (tienda oficial).
-4. Use un usuario **de laboratorio** (no una cuenta real). Sin una política que permita TOTP en su organización, el método no aparece: actívelo en Seguridad → Política (MFA obligatorio debe seguir **apagado**).
+4. Use un usuario **de laboratorio** (no una cuenta real). Sin una política que permita TOTP en su organización, el método aparece como «No disponible». `lab-brian-a.example` ya lo permite; para `lab-brian-b.example` actívelo en **Seguridad → Política** como su ADMIN («Permitir aplicación autenticadora»). MFA obligatorio debe seguir **apagado**.
 
 ## Pasos
 

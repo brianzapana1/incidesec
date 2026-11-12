@@ -301,7 +301,7 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Orden de `8f`:** consultar; inscribir; confirmar (200, 10 códigos que no se guardan); regenerar (200); regenerar con contraseña incorrecta (403 `REAUTENTICACION_REQUERIDA`); login paso 1; verificar con TOTP (200); login paso 1 de nuevo; verificar con recuperación (200); verificar con código `000000` (401 `MFA_INVALIDO`); inscribir sin método disponible (409 `MFA_NO_DISPONIBLE`); revocar (204).
 - **`8g`:** exigir cambio y restablecer MFA sobre `usuarioNuevoId` (204; revoca sus sesiones, así que su siguiente petición da 401); sin permisos con `accessTokenSinPermisos` (403); a un administrador con `usuarioAdminId` (403 `ELEVACION_NO_PERMITIDA`); a la propia cuenta (409 `AUTO_OPERACION`); a otra organización con `usuarioIdB` (404); con contraseña incorrecta (403 `REAUTENTICACION_REQUERIDA`).
 - Los valores de `codigoTotp`, `codigoRecuperacion` y `passwordActual` son sensibles: no exporte el entorno con valores.
-- **Prueba manual en el navegador (inscripción, login con código, recuperación, cookies y aislamiento):** `docs/pruebas/GUIA_PRUEBA_MFA_LABORATORIO.md`. Esta carpeta no la sustituye. Para los 200 de `8f` hace falta `-Totp` (ver `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` §2.3).
+- **Prueba manual en el navegador (inscripción, login con código, recuperación, cookies y aislamiento):** `docs/pruebas/GUIA_PRUEBA_MFA_LABORATORIO.md`. Esta carpeta no la sustituye. Para los 200 de `8f` basta con `iniciar.cmd lab`, que habilita TOTP por defecto desde el 2026-11-12, y con que la política de la organización permita TOTP (ver `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` §2.3).
 
 ### 4.9 Sesión por cookie (carpeta «Sesión por cookie», 4 peticiones; informativa)
 

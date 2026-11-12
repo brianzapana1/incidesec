@@ -66,7 +66,7 @@ Un módulo nuevo repite esta estructura dentro de su propio paquete.
 mvn -B -ntp test                          # unitarias (*Test), sin PostgreSQL
 mvn -B -ntp verify -Pintegracion          # integración (*IT) contra Incidesec_test
 mvn -B -ntp -DskipTests package           # jar en target\backend-0.0.1-SNAPSHOT.jar
-.\scripts\iniciar.cmd dev|lab [-SoloVerificar] [-Bootstrap solo lab] [-Totp solo lab]   # arranque cotidiano (ver docs/arquitectura/GUIA_ARRANQUE_LOCAL.md); lab valida/reconstruye el JAR ejecutable y solo anuncia "DISPONIBLE" tras confirmar HTTP
+.\scripts\iniciar.cmd dev|lab [-SoloVerificar] [-Bootstrap solo lab] [-Correo solo lab] [-SinTotp] [-SinLlm]   # arranque cotidiano; lab habilita TOTP siempre y el LLM si Ollama local tiene el modelo (ver docs/arquitectura/GUIA_ARRANQUE_LOCAL.md); lab valida/reconstruye el JAR ejecutable y solo anuncia "DISPONIBLE" tras confirmar HTTP
 .\scripts\probar-arranque.ps1 [-Puerto 18080]                          # prueba de arranque del JAR (código 0 = verificado)
 .\scripts\iniciar-laboratorio.ps1 [-Bootstrap] [-Reconstruir] [-Puerto 8080]   # servidor de laboratorio (lo usa iniciar.ps1)
 .\scripts\mfa-lab.ps1 Cargar|Estado|Exportar|Importar|Olvidar   # claves MFA de laboratorio (DPAPI en %LOCALAPPDATA%\IncideSec; nunca imprime valores; Exportar -Ruta fuera de OneDrive)

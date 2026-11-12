@@ -61,7 +61,7 @@ Si falta alguna variable obligatoria o el backend no responde, los tests MFA que
 
 ```powershell
 # 1) Backend de laboratorio con TOTP habilitado (desde backend/)
-.\scripts\iniciar.cmd lab -Totp
+.\scripts\iniciar.cmd lab   # TOTP habilitado por defecto desde 2026-11-12; use la cuenta 'mfa' de cuentas.json (SemillaE2E), dedicada a este spec
 # 2) En OTRA terminal, desde frontend/ (la cuenta NO debe tener MFA activo: el spec lo inscribe)
 $env:INCIDESEC_E2E_DOMINIO  = '<dominio>'
 $env:INCIDESEC_E2E_CORREO   = '<correo>'

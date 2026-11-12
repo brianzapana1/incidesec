@@ -84,7 +84,16 @@ Mensajes ante fallos: base distinta de `Incidesec_test` ("no permitido…"), `ja
 - Ejemplo de sesión: `$PGBIN = 'D:\Program Files\bin'` y después `& "$PGBIN\psql.exe" --version`.
 - Ninguna contraseña se escribe en archivos: `PGPASSWORD` existe solo en el proceso (procedimiento en `docs/pruebas/PROCEDIMIENTO_RESPALDO_Y_PERMISOS_LABORATORIO.md` §5).
 
-## 2.3 MFA TOTP de laboratorio: `.\scripts\iniciar.cmd lab -Totp` (2026-11-10)
+## 2.3 MFA TOTP de laboratorio (actualizado 2026-11-12: habilitado por defecto)
+> **Vigente desde 2026-11-12:**
+> - `.\scripts\iniciar.cmd lab` carga siempre las claves MFA (DPAPI, nunca se regeneran) y habilita TOTP.
+> - Si los factores de `DominioA`/`DominioB` fueron cifrados con otra clave, el backend **aborta** con diagnóstico, sin tocar nada.
+> - `-Totp` se acepta por compatibilidad. `-SinTotp` lo apaga. `-Correo` añade el OTP por correo con Mailpit local.
+> - Si Ollama local (127.0.0.1:11434) tiene el modelo (`LlmModelo` en `config\local.psd1`, por defecto `qwen2.5:7b-instruct`), también se habilita el asistente LLM. `-SinLlm` lo apaga.
+>
+> El texto de abajo describe el comportamiento anterior (con `-Totp` opcional) y se conserva como historial.
+
+### Comportamiento anterior (2026-11-10)
 
 Solo en modo `lab`. Habilita el TOTP **únicamente en esa ejecución**. No activa `mfaObligatorio` ni el OTP por correo. `application.properties` conserva `totp-disponible=false` y `correo-disponible=false`.
 

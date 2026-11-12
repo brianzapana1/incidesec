@@ -2,6 +2,8 @@
 
 Estado: **PREPARADA, NO EJECUTADA**. Preparada el 2026-11-10 sobre los cambios sin commit posteriores a `372bab0`. Ningún paso de esta guía está ejecutado ni validado. Los resultados se anotan en `docs/pruebas/plantillas/EVIDENCIA_MFA_3_6.md`, no en esta guía.
 
+**Nota (2026-11-12):** TOTP viene habilitado en `iniciar.cmd lab` sin `-Totp` (`-Totp` es un alias; `-SinTotp` lo apaga). La habilitación real es por organización: `totp_permitido` es FALSE por defecto; `lab-brian-a.example` lo permite y `lab-brian-b.example` no tiene fila de política (su ADMIN lo activa en `/seguridad`). Un E2E automatizado de MFA TOTP en Chromium pasó 4/4 el 2026-11-12 (`frontend/e2e/mfa-totp.spec.ts`, cuenta de prueba). Ese E2E no sustituye la prueba manual con teléfono físico, que sigue NO EJECUTADA (`GUIA_PRUEBA_QR_TOTP_CON_TELEFONO.md`).
+
 Procedimientos a los que esta guía se remite (no se repiten aquí):
 - Habilitación de TOTP en la base y reversión: `docs/arquitectura/PROCEDIMIENTO_HABILITAR_TOTP_LABORATORIO.md` (§4 respaldo y comandos, §5 verificación, §6 reversión, §7 autorización).
 - Permisos `FUENTES_*` y `SENALES_*`: `docs/arquitectura/PROCEDIMIENTO_CONCEDER_PERMISOS_FUENTES.md`.
@@ -93,7 +95,7 @@ Resultado esperado: dos líneas, `INCIDESEC_MFA_SECRET` e `INCIDESEC_MFA_TOTP_KE
 
 ```powershell
 Set-Location "<repo>\backend"
-.\scripts\iniciar.cmd lab -Totp
+.\scripts\iniciar.cmd lab
 ```
 
 Resultado esperado en la consola:
@@ -108,12 +110,12 @@ Resultado esperado en la consola:
 
 Notas:
 - `-Totp` solo funciona en modo `lab`. Si la configuración activa TOTP y el perfil no es `test`, el arranque **falla** (`GuardiaTotpLaboratorio`).
-- Al detener el servidor (Ctrl+C), el script retira de su entorno `INCIDESEC_MFA_SECRET` e `INCIDESEC_MFA_TOTP_KEY` (bloque `finally`). Sin `-Totp` esas dos variables también se eliminan del entorno del arranque, así que el TOTP queda apagado.
+- Al detener el servidor (Ctrl+C), el script retira de su entorno `INCIDESEC_MFA_SECRET` e `INCIDESEC_MFA_TOTP_KEY` (bloque `finally`). Con `-SinTotp` esas dos variables se eliminan del entorno del arranque y el TOTP queda apagado.
 - El arranque no activa `mfaObligatorio` ni el correo.
 
 ### 4.1 Habilitar TOTP en la política de A (vía preferida, sin SQL)
 
-Requisito: el servidor debe estar arrancado con `-Totp` (§4). Sin ello, la casilla TOTP no aparece activa, porque la pantalla solo ofrece los métodos que el backend declara disponibles.
+Requisito: el servidor debe estar arrancado con `iniciar.cmd lab` (desde el 2026-11-12 TOTP viene habilitado; `-Totp` ya no hace falta, §4). Sin ello, la casilla TOTP no aparece activa, porque la pantalla solo ofrece los métodos que el backend declara disponibles.
 
 1. Entre como ADMIN de `lab-brian-a.example` y abra `/seguridad`, pestaña **MFA**.
 2. Marque **TOTP permitido** (no marque «MFA obligatorio»).
@@ -269,7 +271,7 @@ El script pide una frase de paso dos veces (mínimo 14 caracteres). La copia tie
 
 Para volver el laboratorio al estado anterior, vía preferida: desmarcar **TOTP permitido** en `/seguridad` (pestaña MFA) como ADMIN de A y guardar. Vía alternativa, si se habilitó por SQL: el SQL de reversión de `PROCEDIMIENTO_HABILITAR_TOTP_LABORATORIO.md` §6 (con autorización y respaldo). Revertir no borra los factores TOTP que los usuarios hayan inscrito mientras estuvo habilitado.
 
-Después, reinicie sin `-Totp` (`.\scripts\iniciar.cmd lab`) y compruebe que el inicio de sesión ya no pide código TOTP.
+Después, reinicie con `.\scripts\iniciar.cmd lab` y compruebe que el inicio de sesión ya no pide código TOTP. Esto depende de la política revertida: el arranque no cambia `totp_permitido`.
 
 | ID | Resultado esperado | Resultado obtenido |
 |---|---|---|
@@ -294,7 +296,7 @@ Después, reinicie sin `-Totp` (`.\scripts\iniciar.cmd lab`) y compruebe que el 
 | `No se pudo descifrar ... (otro usuario o equipo)` | DPAPI solo descifra con el mismo usuario de Windows y el mismo equipo | Usar la copia de respaldo (§6.10) desde el usuario original |
 | `La ruta esta dentro del repositorio` o `... OneDrive` | Ruta de copia no permitida | Usar una carpeta fuera del repositorio y de OneDrive |
 | `pnpm dev` no arranca en 5173 | Puerto ocupado (`strictPort`) | Cerrar el proceso que lo ocupa; no cambiar el puerto sin ajustar `CORS` |
-| No aparece la inscripción TOTP en M-02 | Sin `-Totp`, o la política de la organización no permite TOTP, o el ADMIN no ha cargado la política | Comprobar §2.2 y §4 |
+| No aparece la inscripción TOTP en M-02 | Arranque con `-SinTotp`, o la política de la organización no permite TOTP, o el ADMIN no ha cargado la política | Comprobar §2.2 y §4 |
 | Error 403 al abrir `/seguridad` | Falta `SEGURIDAD_LEER` | Ver P4 |
 | El código TOTP «no vale» | Reloj del equipo desincronizado o código ya usado | Esperar al siguiente código; sincronizar la hora de Windows |
 | El servidor responde `DEMASIADOS_INTENTOS` (429) | Límite de intentos por usuario, IP o desafío | Esperar el tiempo indicado; no es un fallo del TOTP |
