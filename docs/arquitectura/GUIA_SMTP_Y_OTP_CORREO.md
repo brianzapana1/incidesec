@@ -47,6 +47,34 @@ En ambos casos siguen activos autenticación, `checkserveridentity=true` (nombre
 
 4. **Verificación de entrega:** inscriba el método Correo con un usuario de laboratorio cuyo correo sea un **buzón privado que usted controla** y compruebe que el mensaje llega. Hasta entonces la entrega externa figura como **NO VALIDADA**.
 
+### 3.1 Gmail y otros proveedores (actualizado 2026-11-12; verifique las condiciones vigentes de su cuenta)
+
+| Proveedor | `SmtpHost` | Puerto y modo | Condiciones que debe comprobar usted |
+|---|---|---|---|
+| Gmail personal | `smtp.gmail.com` | 587 `STARTTLS` (o 465 `SSL`) | Contraseña de aplicación de 16 caracteres. Exige verificación en dos pasos activa, y no está disponible si la cuenta usa solo llaves de seguridad, Protección Avanzada o si un administrador de Google Workspace la desactivó. `SmtpUsuario` = la cuenta; `SmtpRemitente` = la cuenta o un alias verificado («Enviar como»). Cuota diaria limitada |
+| Google Workspace (dominio propio) | `smtp.gmail.com` | 587 `STARTTLS` | Igual que el anterior. Además, el administrador debe permitir contraseñas de aplicación o el acceso SMTP |
+| Outlook.com / Hotmail personal | `smtp-mail.outlook.com` | 587 `STARTTLS` | Microsoft está retirando la autenticación básica (usuario y contraseña) en favor de OAuth 2.0, que IncideSec **no implementa**. Pruébelo antes; si lo rechaza, use otro proveedor |
+| Microsoft 365 empresarial | `smtp.office365.com` | 587 `STARTTLS` | El administrador debe habilitar «SMTP AUTH» en ese buzón (suele venir desactivado) |
+| Proveedor transaccional (Brevo, Mailjet, Amazon SES, etc.) | El indicado por el proveedor | 587 `STARTTLS` o 465 `SSL` | **Recomendado para staging:** remitente del dominio de IncideSec con SPF, DKIM y DMARC configurados en el DNS; usuario y clave SMTP propios del proveedor |
+
+**Prueba de punta a punta (cuando tenga un buzón emisor y uno receptor que usted controle):**
+1. En `backend\config\local.psd1`, configure `SmtpHost`, `SmtpPuerto`, `SmtpModo`, `SmtpUsuario` y `SmtpRemitente` (no son secretos).
+2. `cd backend; .\scripts\iniciar.cmd lab -SmtpReal`. Escriba la contraseña de aplicación cuando se le pida: no se muestra y se guarda cifrada con DPAPI. Para cambiarla, borre `%LOCALAPPDATA%\IncideSec\smtp-real.pwd`.
+3. Como ADMIN, en **Seguridad → Política**, permita «Código por correo».
+4. En **Usuarios**, cree un usuario de laboratorio cuyo correo sea el **buzón receptor externo**. El código siempre se envía al correo de la cuenta.
+5. Inicie sesión con ese usuario → **Mi cuenta y seguridad** → Activar «Código por correo» → confirme la contraseña.
+6. **Compruebe la recepción en la bandeja del buzón externo**, incluida la carpeta de spam. Que el servidor acepte el envío (que no haya error) **no** demuestra la entrega.
+7. Escriba el código recibido y confirme. Cierre sesión y vuelva a entrar: debe pedir un código nuevo.
+8. Compruebe que un código incorrecto 5 veces agota el desafío, que reenviar antes de 30 s se rechaza, que el código vence a los 10 minutos y que un código usado no sirve otra vez.
+9. En **Auditoría**, los eventos MFA no contienen el código.
+10. Registre solo «sí/no», la fecha y el proveedor. **No capture el código ni la contraseña.**
+
+**Por diseño:**
+- Si el SMTP falla, el factor de correo queda revocado y el usuario recibe 503 `MFA_ENVIO_FALLIDO`, sin detalles (`MfaSmtpCaidoIT`).
+- No hay reintento automático: el usuario reenvía dentro del límite de 3 reenvíos.
+- Para operaciones administrativas de plataforma (SUPERADMIN) se exige TOTP: el correo no es un factor suficientemente resistente.
+- Este SMTP **saliente** de autenticación es independiente del futuro gateway **entrante** Postfix/Rspamd.
+
 ## 4. Pruebas y evidencia (qué se ejecutó de verdad)
 
 | Prueba | Qué prueba | Entorno |

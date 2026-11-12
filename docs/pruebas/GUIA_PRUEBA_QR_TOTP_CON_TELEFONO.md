@@ -18,6 +18,9 @@ Estado: **el QR está IMPLEMENTADO y PROBADO por software** (se genera en SVG lo
    - Si no logra escanear: use la **clave manual** (tipo "basada en tiempo").
 5. Escriba el código de 6 dígitos que muestra la app → *Confirmar*. Deben aparecer **10 códigos de recuperación**: guárdelos en un lugar privado (se muestran una sola vez) y marque la casilla para poder cerrar.
 6. Cierre sesión e inicie otra vez: debe pedir el código de la app; un código usado no debe aceptarse dos veces dentro del mismo intervalo.
+7. **Código inválido:** escriba `000000` (o cualquier código que no muestre la app): debe rechazarse con un mensaje, sin revelar nada más.
+8. **Recuperación:** en el desafío, elija «Usar un código de recuperación» y use uno de los 10. Funciona una vez; el mismo código, una segunda vez, se rechaza.
+9. **Persistencia tras reiniciar:** detenga el backend (Ctrl+C) y vuelva a ejecutar `.\scripts\iniciar.cmd lab`. Debe decir «claves existentes (no se regeneran)». Inicie sesión: el código de la app **sigue funcionando**. Si el arranque se detiene con «factor(es) … cifrados con OTRA clave», no borre nada: restaure la clave con `.\scripts\mfa-lab.ps1 Importar`.
 
 ## Qué anotar (sin secretos)
 
