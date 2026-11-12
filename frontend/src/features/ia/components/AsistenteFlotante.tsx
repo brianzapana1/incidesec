@@ -48,14 +48,14 @@ function Panel() {
   const nueva = () => crear.mutate(undefined, { onSuccess: (c) => setElegida(c.id) })
 
   return (
-    <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-3 print:hidden">
+    // Escape en el contenedor (panel + boton): cierra aunque el foco siga en el boton mientras carga la conversacion.
+    <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-3 print:hidden" onKeyDown={abierto ? alTeclear : undefined}>
       {abierto && (
         <section
           id={idPanel}
           role="dialog"
           aria-modal="false"
           aria-labelledby={idTitulo}
-          onKeyDown={alTeclear}
           className="panel-in flex w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-xl"
         >
           <header className="flex items-start justify-between gap-2 border-b border-line px-4 py-3">

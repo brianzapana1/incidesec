@@ -37,7 +37,11 @@ export function HiloChat({ conversacionId, cerrada, deshabilitado, compacto, onC
   const [ultima, setUltima] = useState<{ advertencias: string[]; generado: boolean; modelo: string } | null>(null)
   const finRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => finRef.current?.scrollIntoView?.({ block: 'end' }), [mensajes.data, preguntar.isPending])
+  // Cuerpo de bloque: el efecto no debe DEVOLVER el valor de scrollIntoView (Chrome puede devolver una Promise y React la trataria
+  // como funcion de limpieza: "destroy is not a function"). Ver chat.test.tsx "regresion: scrollIntoView...".
+  useEffect(() => {
+    finRef.current?.scrollIntoView?.({ block: 'end' })
+  }, [mensajes.data, preguntar.isPending])
 
   const enviar = (e: FormEvent) => {
     e.preventDefault()

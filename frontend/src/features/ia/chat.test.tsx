@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { montar, perfilDe, respuesta, simularApi, type Rutas } from '@/test/helpers'
 
 // Mocks de fetch con el contrato real de ChatController: NO es una prueba contra Spring Boot ni contra un modelo de lenguaje.
@@ -95,6 +95,17 @@ describe('asistente conversacional (LLM + RAG)', () => {
     expect(screen.getByRole('button', { name: 'Abrir asistente' })).toHaveFocus()
   })
 
+  it('flotante: Escape cierra aunque el foco siga en el boton (conversacion aun cargando)', async () => {
+    const { montaje, usuario } = entrar(USAR, { 'GET /api/ia/conversaciones': () => new Promise<Response>(() => {}) }, '/')
+    await montaje
+    const boton = await screen.findByRole('button', { name: 'Abrir asistente' })
+    await usuario.click(boton)
+    expect(await screen.findByRole('dialog', { name: 'Asistente' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cerrar asistente', expanded: true })).toHaveFocus()
+    await usuario.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Asistente' })).not.toBeInTheDocument()
+  })
+
   it('flotante: sin modelo lo indica; sin conversacion activa se crea solo al pedirlo', async () => {
     const { api, montaje, usuario } = entrar(USAR, {
       'GET /api/ia/chat/estado': () => respuesta(200, { ...estadoOk, habilitado: false, modelo: null }),
@@ -123,6 +134,32 @@ describe('asistente conversacional (LLM + RAG)', () => {
     await usuario.click(await within(panel).findByRole('button', { name: 'Iniciar conversación' }))
     expect(await within(panel).findByLabelText('Su pregunta')).toBeInTheDocument()
     expect(api.cuenta('POST /api/ia/conversaciones')).toBe(1)
+  })
+
+  it('regresion: scrollIntoView que devuelve una Promise (Chrome) no rompe el hilo al cambiar de conversacion ni al desmontar', async () => {
+    // Antes: useEffect(() => fin.scrollIntoView(...)) devolvia ese valor; React lo trataba como limpieza -> "destroy is not a function".
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = vi.fn(() => Promise.resolve()) as unknown as typeof original
+    const errores = vi.spyOn(console, 'error')
+    try {
+      const otra = { ...conv, id: 'c-2', titulo: 'Otra' }
+      const { montaje, usuario } = entrar(USAR, {
+        'GET /api/ia/conversaciones': () => respuesta(200, [conv, otra]),
+        'GET /api/ia/conversaciones/c-1/mensajes': () => respuesta(200, [pregunta, respuestaMsg]),
+        'GET /api/ia/conversaciones/c-2/mensajes': () => respuesta(200, []),
+      })
+      const { router } = await montaje
+      expect(await screen.findByText(/sigue abierto/)).toBeInTheDocument()
+      await usuario.click(screen.getByRole('button', { name: /Otra/ }))
+      expect(await screen.findByText('Haga una pregunta para empezar.')).toBeInTheDocument()
+      await router.navigate('/')
+      expect(await screen.findByRole('heading', { name: /Hola/ })).toBeInTheDocument()
+      expect(screen.queryByText(/Algo salió mal/)).not.toBeInTheDocument()
+      expect(errores.mock.calls.flat().join(' ')).not.toMatch(/must not return anything besides a function|destroy is not a function/)
+    } finally {
+      Element.prototype.scrollIntoView = original
+      errores.mockRestore()
+    }
   })
 
   it('conversacion cerrada: no ofrece el formulario', async () => {
