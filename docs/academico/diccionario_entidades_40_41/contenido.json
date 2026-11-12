@@ -1,0 +1,71 @@
+{
+  "entidades": [
+    {
+      "numero": 40,
+      "tabla": 83,
+      "nombre": "credenciales_fuente",
+      "titulo": "credenciales_fuente — Credenciales de fuentes técnicas",
+      "descripcion": "Almacena las credenciales de máquina con las que una fuente técnica autorizada de la organización, como el gateway de correo o un colector, se autentica ante IncideSec para enviar señales. De cada credencial solo se conserva un identificador público y la huella SHA-256 de un secreto aleatorio de 256 bits; el secreto en texto claro se muestra una única vez al crearlo y no se guarda. La tabla permite rotar la credencial con un periodo de solapamiento, revocarla y registrar su último uso, sin eliminar el historial.",
+      "relaciones": "Relaciones principales: Cada credencial pertenece a una organización y a una fuente de integración de esa misma organización; registra además el usuario que la creó y, cuando corresponde, el usuario que la revocó. Las referencias compuestas con organizacion_id impiden asociar una credencial con una fuente o un usuario de otra empresa.",
+      "atributos": [
+        ["id", "UUID", "Identificador único de la credencial; clave primaria generada automáticamente."],
+        ["organizacion_id", "UUID", "Organización propietaria de la credencial; base del aislamiento entre empresas."],
+        ["fuente_id", "UUID", "Fuente de integración que utiliza la credencial; debe pertenecer a la misma organización."],
+        ["identificador_publico", "VARCHAR(32)", "Identificador público alfanumérico de 16 a 32 caracteres, único en todo el sistema; permite localizar la credencial sin revelar el secreto."],
+        ["secreto_hash", "CHAR(64)", "Huella SHA-256 en hexadecimal del secreto; el valor original nunca se almacena."],
+        ["estado", "VARCHAR(10)", "Estado de la credencial: ACTIVA o REVOCADA; por defecto ACTIVA."],
+        ["creada_at", "TIMESTAMPTZ", "Fecha y hora de emisión de la credencial."],
+        ["creada_por", "UUID", "Usuario de la organización que emitió la credencial."],
+        ["expira_at", "TIMESTAMPTZ", "Vencimiento opcional; debe ser posterior a la creación y se utiliza para cerrar el periodo de solapamiento al rotar."],
+        ["revocada_at", "TIMESTAMPTZ", "Fecha de revocación; obligatoria solo cuando el estado es REVOCADA."],
+        ["revocada_por", "UUID", "Usuario de la organización que revocó la credencial; obligatorio solo cuando el estado es REVOCADA."],
+        ["ultimo_uso_at", "TIMESTAMPTZ", "Fecha del último uso válido de la credencial, como máximo una actualización por minuto."]
+      ],
+      "fk": [
+        "(organizacion_id) → organizaciones(id);",
+        "(organizacion_id, fuente_id) → fuentes_integracion(organizacion_id, id);",
+        "(organizacion_id, creada_por) → usuarios(organizacion_id, id);",
+        "(organizacion_id, revocada_por) → usuarios(organizacion_id, id)."
+      ],
+      "controles": "Restricciones y controles: el identificador público es único (uq_credenciales_fuente_publico) y debe cumplir el patrón alfanumérico de 16 a 32 caracteres; secreto_hash solo admite 64 caracteres hexadecimales, lo que impide guardar un secreto legible; una credencial REVOCADA exige fecha y responsable de la revocación, y una no revocada no puede tenerlos; expira_at debe ser posterior a creada_at. El índice parcial ix_credenciales_fuente_activas agiliza la búsqueda de credenciales ACTIVAS por fuente. La tabla no tiene triggers propios: la emisión, la rotación y la revocación se registran en la auditoría desde el backend."
+    },
+    {
+      "numero": 41,
+      "tabla": 84,
+      "nombre": "agentes_wazuh",
+      "titulo": "agentes_wazuh — Agentes Wazuh autorizados",
+      "descripcion": "Registra los agentes Wazuh instalados en equipos de la organización y la decisión administrativa que los autoriza como origen de alertas. La identidad confiable de un agente es la combinación de la fuente Wazuh y el identificador asignado por el Wazuh Manager, aprobada por un usuario de la organización; el nombre del equipo es solo informativo y nunca atribuye una alerta a una empresa. La tabla conserva el ciclo de vida completo de cada vinculación (solicitud, aprobación, rechazo o revocación) y el último estado técnico conocido, sin almacenar claves de inscripción, contraseñas ni tokens.",
+      "relaciones": "Relaciones principales: Cada agente pertenece a una organización y a una fuente de integración de tipo WAZUH de esa misma organización; puede vincularse opcionalmente con un activo registrado y referencia a los usuarios que solicitaron, aprobaron o revocaron la vinculación. Todas las referencias son compuestas con organizacion_id, de modo que un agente no puede asociarse con fuentes, activos ni usuarios de otra empresa.",
+      "atributos": [
+        ["id", "UUID", "Identificador único del registro del agente; clave primaria generada automáticamente."],
+        ["organizacion_id", "UUID", "Organización a la que pertenece el agente; base del aislamiento entre empresas."],
+        ["fuente_id", "UUID", "Fuente de integración Wazuh por la que llegan las alertas del agente; debe ser de tipo WAZUH y de la misma organización."],
+        ["activo_id", "UUID", "Activo tecnológico de la organización asociado opcionalmente al equipo del agente."],
+        ["wazuh_agent_id", "VARCHAR(100)", "Identificador asignado por el Wazuh Manager; nulo hasta que el agente se inscribe y obligatorio para aprobarlo."],
+        ["nombre_equipo", "VARCHAR(200)", "Nombre del equipo, de carácter informativo; no identifica al agente ni a la organización."],
+        ["estado_vinculacion", "VARCHAR(12)", "Decisión administrativa: SOLICITADO, APROBADO, RECHAZADO o REVOCADO; por defecto SOLICITADO."],
+        ["estado_conexion", "VARCHAR(15)", "Último estado técnico conocido: DESCONOCIDO, NUNCA_CONECTADO, CONECTADO o DESCONECTADO; no implica aprobación."],
+        ["solicitado_por", "UUID", "Usuario de la organización que solicitó la vinculación del agente."],
+        ["solicitado_at", "TIMESTAMPTZ", "Fecha y hora de la solicitud de vinculación."],
+        ["aprobado_por", "UUID", "Usuario que aprobó la vinculación; obligatorio en los estados APROBADO y REVOCADO."],
+        ["aprobado_at", "TIMESTAMPTZ", "Fecha de aprobación; no puede ser anterior a la solicitud ni modificarse una vez registrada."],
+        ["ultima_conexion_at", "TIMESTAMPTZ", "Fecha de la última conexión conocida; obligatoria cuando el estado de conexión es CONECTADO o DESCONECTADO."],
+        ["revocado_por", "UUID", "Usuario que rechazó la solicitud o revocó la vinculación aprobada."],
+        ["revocado_at", "TIMESTAMPTZ", "Fecha del rechazo o de la revocación; no puede ser anterior a la solicitud."],
+        ["motivo_revocacion", "TEXT", "Justificación obligatoria del rechazo o de la revocación."],
+        ["created_at", "TIMESTAMPTZ", "Fecha de alta del registro."],
+        ["updated_at", "TIMESTAMPTZ", "Fecha de la última modificación; se actualiza automáticamente mediante trigger."],
+        ["version", "INTEGER", "Versión de concurrencia optimista del registro; no admite valores negativos."]
+      ],
+      "fk": [
+        "(organizacion_id) → organizaciones(id);",
+        "(organizacion_id, fuente_id) → fuentes_integracion(organizacion_id, id);",
+        "(organizacion_id, activo_id) → activos(organizacion_id, id);",
+        "(organizacion_id, solicitado_por) → usuarios(organizacion_id, id);",
+        "(organizacion_id, aprobado_por) → usuarios(organizacion_id, id);",
+        "(organizacion_id, revocado_por) → usuarios(organizacion_id, id)."
+      ],
+      "controles": "Restricciones y controles: restricciones CHECK exigen datos coherentes con cada estado de vinculación (por ejemplo, APROBADO requiere wazuh_agent_id, responsable y fecha de aprobación; RECHAZADO y REVOCADO requieren responsable, fecha y motivo). El índice único parcial ux_agentes_wazuh_vigente impide registrar dos veces el mismo agente vigente en una fuente, y la restricción única (organizacion_id, id) permite referencias compuestas desde otras tablas. Tres triggers completan el control: trg_agentes_wazuh_updated mantiene updated_at; trg_validar_agente_wazuh (función fn_validar_agente_wazuh) rechaza fuentes que no sean de tipo WAZUH; y trg_proteger_agente_wazuh (función fn_proteger_agente_wazuh) prohíbe eliminar registros, reactivar estados RECHAZADO o REVOCADO, transiciones distintas de SOLICITADO → APROBADO o RECHAZADO y de APROBADO → REVOCADO, la modificación de la aprobación registrada y el cambio de identidad de un agente aprobado."
+    }
+  ]
+}
