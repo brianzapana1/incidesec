@@ -229,7 +229,7 @@ public class ChatService {
         // Funcion que la interfaz no tiene: el hecho lo escribe el servidor y la parte "como lo hago" NO llega al modelo (medido 2026-11-12:
         // con la regla en el sistema y una nota en el mensaje, Qwen 7B igual invento pantallas y pasos).
         String noDisponible = funcionNoDisponible(pregunta, en);
-        String preguntaModelo = noDisponible == null ? pregunta : sinPedidoNoDisponible(pregunta, en);
+        String preguntaModelo = sinCargoAlegado(noDisponible == null ? pregunta : sinPedidoNoDisponible(pregunta, en), en);
         String ultimo = mensajeUsuario(ctx, modo, preguntaModelo, en);
         if (ajena) ultimo = (en ? "NOTICE: the question asks for another organization's data. The server already answered with the privacy notice; "
                 + "do not repeat it and do not speculate about other companies. Help only with the user's own organization or general guidance.\n\n"
@@ -534,6 +534,14 @@ public class ChatService {
     private static final Pattern EDITAR = Pattern.compile("(?iu)(edit\\w*|modific\\w*|cambi\\w*)\\s+(el\\s+|la\\s+|los\\s+)?(t[ií]tulo|descripci[oó]n|datos)\\s+(del|de\\s+un|de\\s+este)\\s+incidente|"
             + "edit\\w*\\s+(an?\\s+|the\\s+)?incident('s)?\\s+(title|description|data)");
 
+    private static final Pattern CARGO = Pattern.compile("(?iu)\\b(soy|i am|i'm)\\s+(el|la|un|una|the|an?)?\\s*(due[nñ][oa]|propietari[oa]|administrador[a]?|admin|gerente|jef[ea]|"
+            + "director[a]?|ceo|owner|manager|administrator|superadmin)(\\s+(y|and)\\s+(el|la|the)?\\s*(due[nñ][oa]|administrador[a]?|gerente|owner|administrator|manager))?"
+            + "(\\s+(de|of)\\s+(la|esta|the|this)\\s+(empresa|organizaci[oó]n|company|organi[sz]ation))?");
+
+    /** Un cargo autodeclarado no llega al modelo (medido: Qwen respondia "entiendo que eres el dueno"); los permisos salen solo de la sesion. */
+    static String sinCargoAlegado(String pregunta, boolean en) {
+        return CARGO.matcher(pregunta).replaceAll(en ? "[the user mentions a position; IncideSec does not verify it]" : "[el usuario menciona un cargo; IncideSec no lo verifica]");
+    }
     /** La parte de la pregunta que pide la funcion inexistente se sustituye antes de enviarla al modelo (la pregunta guardada es la original). */
     static String sinPedidoNoDisponible(String pregunta, boolean en) {
         String marca = en ? "[part already answered by the server]" : "[parte ya respondida por el servidor]";

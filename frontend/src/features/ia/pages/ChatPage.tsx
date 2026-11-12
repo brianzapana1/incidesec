@@ -38,13 +38,16 @@ export default function ChatPage() {
       {estado.isError && <Alert tipo="error">{mensajeDeError(estado.error, t).texto}</Alert>}
       {deshabilitado && <Alert>{t('chat.disabled')}</Alert>}
       {estado.data?.habilitado && (
-        <Alert>
-          {t('chat.model')} {t('chat.caution')}
-          <details className="mt-1 text-xs">
+        <div className="space-y-1">
+          <Alert>
+            {t('chat.model')} {t('chat.caution')}
+          </Alert>
+          {/* fuera del Alert: este pinta su contenido dentro de un <p> y <details> no puede ir dentro de un <p> */}
+          <details className="text-xs text-fg-muted">
             <summary className="cursor-pointer">{t('chat.technical')}</summary>
             <p className="mt-1">{t('chat.technicalModel', { modelo: estado.data.modelo })}</p>
           </details>
-        </Alert>
+        </div>
       )}
 
       <div className="grid gap-4 lg:grid-cols-[18rem_1fr]">
