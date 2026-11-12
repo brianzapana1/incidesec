@@ -56,3 +56,5 @@ body {
 @keyframes trace-draw { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 .trace-step { opacity: 0; animation: trace-in 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 .trace-line { transform-origin: top; transform: scaleY(0); animation: trace-draw 420ms ease-out forwards; }
+/* Apertura del asistente flotante (disparada por el usuario): 160 ms; prefers-reduced-motion la anula con la regla global. */
+.panel-in { transform-origin: bottom right; animation: trace-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both; }

@@ -71,6 +71,60 @@ describe('asistente conversacional (LLM + RAG)', () => {
     expect(await screen.findByText('El modelo tardó demasiado en responder. Intente con una pregunta más concreta.')).toBeInTheDocument()
   })
 
+  it('flotante: sin IA_USAR no existe; en /asistente no se duplica', async () => {
+    const sinIa = entrar(['INCIDENTES_LEER'], {}, '/')
+    await sinIa.montaje
+    await screen.findByRole('heading', { name: /Hola/ })
+    expect(screen.queryByRole('button', { name: 'Abrir asistente' })).not.toBeInTheDocument()
+    expect(sinIa.api.llamadas.some((l) => l.url.pathname.startsWith('/api/ia'))).toBe(false)
+  })
+
+  it('flotante: abre la conversacion activa, enfoca el campo y Escape devuelve el foco al boton', async () => {
+    const { montaje, usuario } = entrar(USAR, { 'GET /api/ia/conversaciones/c-1/mensajes': () => respuesta(200, [pregunta, respuestaMsg]) }, '/')
+    await montaje
+    const boton = await screen.findByRole('button', { name: 'Abrir asistente' })
+    expect(boton).toHaveAttribute('aria-expanded', 'false')
+    await usuario.click(boton)
+    const panel = await screen.findByRole('dialog', { name: 'Asistente' })
+    expect(within(panel).getByText('Modelo: qwen2.5:7b-instruct')).toBeInTheDocument()
+    expect(await within(panel).findByText(/sigue abierto/)).toBeInTheDocument()
+    expect(within(panel).getByLabelText('Su pregunta')).toHaveFocus()
+    expect(within(panel).getByRole('link', { name: 'Abrir conversación completa' })).toHaveAttribute('href', '/asistente?c=c-1')
+    await usuario.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Asistente' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Abrir asistente' })).toHaveFocus()
+  })
+
+  it('flotante: sin modelo lo indica; sin conversacion activa se crea solo al pedirlo', async () => {
+    const { api, montaje, usuario } = entrar(USAR, {
+      'GET /api/ia/chat/estado': () => respuesta(200, { ...estadoOk, habilitado: false, modelo: null }),
+      'GET /api/ia/conversaciones': () => respuesta(200, []),
+    }, '/')
+    await montaje
+    await usuario.click(await screen.findByRole('button', { name: 'Abrir asistente' }))
+    const panel = await screen.findByRole('dialog', { name: 'Asistente' })
+    expect(within(panel).getByText('Modelo generativo no activo')).toBeInTheDocument()
+    expect(within(panel).getByText(/no hay un modelo de lenguaje configurado/)).toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: 'Iniciar conversación' })).not.toBeInTheDocument()
+    expect(api.cuenta('POST /api/ia/conversaciones')).toBe(0)
+  })
+
+  it('flotante: con modelo y sin conversacion, Iniciar conversacion la crea', async () => {
+    let creada = false
+    const { api, montaje, usuario } = entrar(USAR, {
+      'GET /api/ia/conversaciones': () => respuesta(200, creada ? [conv] : []),
+      'POST /api/ia/conversaciones': () => { creada = true; return respuesta(201, conv) },
+      'GET /api/ia/conversaciones/c-1/mensajes': () => respuesta(200, []),
+    }, '/')
+    await montaje
+    await usuario.click(await screen.findByRole('button', { name: 'Abrir asistente' }))
+    const panel = await screen.findByRole('dialog', { name: 'Asistente' })
+    expect(api.cuenta('POST /api/ia/conversaciones')).toBe(0)
+    await usuario.click(await within(panel).findByRole('button', { name: 'Iniciar conversación' }))
+    expect(await within(panel).findByLabelText('Su pregunta')).toBeInTheDocument()
+    expect(api.cuenta('POST /api/ia/conversaciones')).toBe(1)
+  })
+
   it('conversacion cerrada: no ofrece el formulario', async () => {
     const { montaje } = entrar(USAR, { 'GET /api/ia/conversaciones': () => respuesta(200, [{ ...conv, estado: 'CERRADA' }]),
       'GET /api/ia/conversaciones/c-1/mensajes': () => respuesta(200, [pregunta]) })

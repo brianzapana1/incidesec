@@ -143,7 +143,7 @@ const es = {
   nav: {
     main: 'Navegación principal', open: 'Abrir menú', closeMenu: 'Cerrar menú', collapse: 'Contraer barra lateral', expand: 'Expandir barra lateral', skip: 'Saltar al contenido',
     dashboard: 'Inicio', incidents: 'Incidentes', risks: 'Riesgos', evidence: 'Evidencias', alerts: 'Alertas',
-    reports: 'Reportes', users: 'Usuarios', roles: 'Roles', audit: 'Auditoría', organization: 'Organización', integrations: 'Integraciones', assistant: 'Asistente IA', chat: 'Asistente',
+    reports: 'Reportes', users: 'Usuarios', roles: 'Roles', audit: 'Auditoría', organization: 'Organización', integrations: 'Integraciones', assistant: 'Asistente IA', chat: 'Asistente', agents: 'Agentes Wazuh',
     security: 'Gestión de seguridad', senales: 'Señales', sources: 'Fuentes de integración',
     sectionOperation: 'Operación', sectionAdmin: 'Administración',
   },
@@ -441,6 +441,20 @@ const es = {
     unavailableAgents: 'Agentes Wazuh por organización (solicitudes, aprobación, revocación): no disponible. Requiere la migración V5, pendiente de autorización operativa.',
     unavailableConnection: 'No hay información de conexión de colectores ni de agentes: no se muestra ningún estado inventado.',
   },
+  agents: {
+    title: 'Agentes Wazuh', subtitle: 'Autorización de los equipos de su organización cuyas alertas Wazuh podrá recibir IncideSec.',
+    notConnected: 'Un agente aprobado aquí es una autorización administrativa: no significa que esté instalado ni conectado. La conexión real con Wazuh todavía no está implementada; el estado de conexión se muestra tal como está registrado.',
+    request: 'Solicitar vinculación de un agente', source: 'Fuente Wazuh', choose: 'Elegir...', hostname: 'Nombre del equipo', agentId: 'ID del agente en Wazuh',
+    agentIdHelp: 'Opcional hasta que el agente se inscriba en el Wazuh Manager.', agentIdRequired: 'Obligatorio para aprobar: es el ID que asignó el Wazuh Manager.',
+    requestButton: 'Solicitar', requested: 'Solicitud registrada. Debe aprobarla una persona con permiso.',
+    needSources: 'Para solicitar necesita también el permiso de consultar fuentes (FUENTES_LEER).', noWazuhSource: 'No hay fuentes de tipo WAZUH: créela primero en Integraciones › Fuentes.',
+    sourceUnknown: 'Fuente no visible', list: 'Agentes registrados', filter: 'Estado', all: 'Todos', empty: 'No hay agentes registrados con ese filtro.',
+    binding: 'Vinculación', connection: 'Conexión', requestedAt: 'Solicitado', actions: 'Acciones',
+    approve: 'Aprobar', reject: 'Rechazar', revoke: 'Revocar', cancel: 'Cancelar', reason: 'Motivo', password: 'Su contraseña actual (reautenticación)',
+    confirm: { aprobar: 'Aprobar el agente {{equipo}}', rechazar: 'Rechazar la solicitud de {{equipo}}', revocar: 'Revocar la vinculación de {{equipo}}' },
+    states: { SOLICITADO: 'Solicitado', APROBADO: 'Aprobado', RECHAZADO: 'Rechazado', REVOCADO: 'Revocado' },
+    connections: { DESCONOCIDO: 'Desconocida', NUNCA_CONECTADO: 'Nunca conectado', CONECTADO: 'Conectado', DESCONECTADO: 'Desconectado' },
+  },
   chat: {
     title: 'Asistente conversacional',
     subtitle: 'Pregunte sobre los incidentes de su organización. Responde un modelo de lenguaje usando solo los datos que usted puede ver, y cita sus fuentes.',
@@ -452,6 +466,8 @@ const es = {
     question: 'Su pregunta', placeholder: 'Por ejemplo: ¿qué incidentes tengo pendientes?', send: 'Enviar', sending: 'Consultando el modelo…',
     you: 'Usted', assistant: 'Asistente', generated: 'Generado por {{modelo}}', fixed: 'Respuesta del sistema: no se consultó al modelo',
     hidden: 'Esta respuesta usó información que usted ya no tiene permiso para ver.', references: 'Referencias', empty: 'Haga una pregunta para empezar.',
+    floating: { open: 'Abrir asistente', close: 'Cerrar asistente', title: 'Asistente', full: 'Abrir conversación completa', start: 'Iniciar conversación',
+      none: 'No tiene una conversación activa.', active: 'Modelo: {{modelo}}', inactive: 'Modelo generativo no activo' },
     examplesTitle: 'Ejemplos', examples: { pending: '¿Qué incidentes tengo pendientes?', critical: '¿Cuáles son los incidentes de riesgo crítico?', summary: 'Resume los incidentes abiertos y sus acciones.' },
     warnings: {
       SIN_DATOS_AUTORIZADOS: 'No hay datos autorizados para responder: el modelo no fue consultado.',

@@ -137,6 +137,11 @@ public class ProveedorLlm {
             throw new ApiException(HttpStatus.GATEWAY_TIMEOUT, "LLM_TIEMPO_AGOTADO", "El modelo tardo demasiado en responder.");
         } catch (ExecutionException e) {
             if (e.getCause() instanceof ApiException a) throw a;
+            // el plazo del request (cabeceras) puede vencer antes que el plazo total: es el mismo caso, tiempo agotado (504)
+            if (e.getCause() instanceof java.net.http.HttpTimeoutException) {
+                log.warn("proveedor LLM: tiempo agotado");
+                throw new ApiException(HttpStatus.GATEWAY_TIMEOUT, "LLM_TIEMPO_AGOTADO", "El modelo tardo demasiado en responder.");
+            }
             log.warn("proveedor LLM no disponible: {}", e.getCause() == null ? "?" : e.getCause().getClass().getSimpleName());
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "LLM_NO_DISPONIBLE", "El modelo generativo no esta disponible.");
         } catch (InterruptedException e) {

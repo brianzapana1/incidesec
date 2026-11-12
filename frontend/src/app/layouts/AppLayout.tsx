@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/features/auth/state/authContext'
+import { AsistenteFlotante } from '@/features/ia/components/AsistenteFlotante'
 import { LogoOrg } from '@/features/organizacion/components/LogoOrg'
 import { useIdentidad } from '@/features/organizacion/hooks/useIdentidad'
 import { NAVEGACION, type ItemNav } from '@/features/shell/navigation'
@@ -175,6 +176,7 @@ export default function AppLayout() {
           <Outlet />
         </main>
       </div>
+      <AsistenteFlotante />
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { AlertTriangle, Bot, Building2, Plug, Radar, FileSearch, Gauge, Home, ScrollText, Shield, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Bot, Building2, Cpu, Plug, Radar, FileSearch, Gauge, Home, ScrollText, Shield, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
 
 export interface ItemNav {
   /** clave i18n dentro de nav.* */
@@ -22,6 +22,7 @@ export const NAVEGACION: ItemNav[] = [
   // Asistente conversacional (LLM + RAG): el backend exige ademas INCIDENTES_LEER; sin LLM configurado la pantalla lo indica.
   { clave: 'chat', ruta: '/asistente', icono: Bot, permiso: 'IA_USAR', seccion: 'operacion', implementado: true },
   { clave: 'sources', ruta: '/integraciones/fuentes', icono: Plug, permiso: 'FUENTES_LEER', seccion: 'administracion', implementado: true },
+  { clave: 'agents', ruta: '/integraciones/agentes', icono: Cpu, permiso: 'AGENTES_LEER', seccion: 'administracion', implementado: true },
   { clave: 'users', ruta: '/usuarios', icono: Users, permiso: 'USUARIOS_LEER', seccion: 'administracion', implementado: true },
   { clave: 'roles', ruta: '/roles', icono: Shield, permiso: 'ROLES_LEER', seccion: 'administracion', implementado: true },
   { clave: 'audit', ruta: '/auditoria', icono: ScrollText, permiso: 'AUDITORIA_LEER', seccion: 'administracion', implementado: true },

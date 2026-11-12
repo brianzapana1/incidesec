@@ -6,7 +6,8 @@ import { chatApi, type RespuestaChat } from '../api/chatApi'
 const retry = (n: number, e: unknown) => !(e instanceof ApiError && (e.status < 500 || e.status === 503 || e.status === 504)) && n < 1
 
 export const useEstadoChat = () => useQuery({ queryKey: ['chat', 'estado'], queryFn: chatApi.estado, retry, staleTime: 30_000 })
-export const useConversaciones = () => useQuery({ queryKey: ['chat', 'conversaciones'], queryFn: chatApi.conversaciones, retry })
+export const useConversaciones = (enabled = true) =>
+  useQuery({ queryKey: ['chat', 'conversaciones'], queryFn: chatApi.conversaciones, retry, enabled })
 export const useMensajes = (id: string | null) =>
   useQuery({ queryKey: ['chat', 'mensajes', id], queryFn: () => chatApi.mensajes(id as string), enabled: !!id, retry })
 
