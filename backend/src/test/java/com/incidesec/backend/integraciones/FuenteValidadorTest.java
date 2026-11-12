@@ -34,6 +34,16 @@ class FuenteValidadorTest {
     }
 
     @Test
+    void wazuhAdmiteLaUrlDelManagerSinCredencialesNiConsulta() {
+        var mapper = JsonMapper.builder().build();
+        String ok = "{\"indice\":\"wazuh-alerts-*\",\"managerUrl\":\"https://wazuh.lab:55000\",\"managerReferencia\":\"env:INCIDESEC_WAZUH_CRED_MGR\"}";
+        FuenteValidador.configuracion("WAZUH", mapper.readTree(ok), ok);
+        for (String malo : new String[] { "{\"managerUrl\":\"https://u:p@wazuh.lab:55000\"}", "{\"managerUrl\":\"https://wazuh.lab:55000/?token=x\"}" }) {
+            assertThrows(ApiException.class, () -> FuenteValidador.configuracion("WAZUH", mapper.readTree(malo), malo), malo);
+        }
+    }
+
+    @Test
     void intervaloSegunModo() {
         assertNull(FuenteValidador.intervalo("PUSH", null));
         assertThrows(ApiException.class, () -> FuenteValidador.intervalo("PUSH", 60));

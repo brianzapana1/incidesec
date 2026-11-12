@@ -1,0 +1,72 @@
+package com.incidesec.backend.integraciones.config;
+
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyStore;
+import java.time.Clock;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocketFactory;
+import javax.net.ssl.TrustManagerFactory;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import com.incidesec.backend.agentes.repositorio.AgenteRepositorio;
+import com.incidesec.backend.integraciones.repositorio.FuenteRepositorio;
+import com.incidesec.backend.integraciones.repositorio.IngestaRepositorio;
+import com.incidesec.backend.integraciones.servicio.ClienteHttpsFijado;
+import com.incidesec.backend.integraciones.servicio.DestinoSaliente;
+import com.incidesec.backend.integraciones.servicio.IngestaService;
+import com.incidesec.backend.integraciones.servicio.WazuhPullService;
+import com.incidesec.backend.seguridad.servicio.AuditoriaService;
+
+/**
+ * Conexiones salientes (cliente PULL de Wazuh). Apagado por defecto (incidesec.integraciones.wazuh.pull-habilitado=false). Los puertos
+ * permitidos y los recursos confiables internos (host:puerto) son configuracion del OPERADOR, nunca de un usuario. Confianza TLS: la del
+ * JDK o un almacen PKCS12 propio (la CA del laboratorio Wazuh); jamas trust-all. Con el cliente habilitado, un almacen ilegible aborta el arranque.
+ */
+@Configuration
+public class WazuhPullConfig {
+
+    @Bean
+    DestinoSaliente destinoSaliente(@Value("${incidesec.integraciones.salientes.puertos:443,9200,55000}") List<Integer> puertos,
+            @Value("${incidesec.integraciones.salientes.confiables:}") List<String> confiables) {
+        Set<DestinoSaliente.Confiable> c = new HashSet<>();
+        for (String hp : confiables) {
+            if (hp.isBlank()) continue;
+            int i = hp.lastIndexOf(':');
+            if (i <= 0) throw new IllegalStateException("incidesec.integraciones.salientes.confiables espera host:puerto");
+            c.add(new DestinoSaliente.Confiable(hp.substring(0, i).trim(), Integer.parseInt(hp.substring(i + 1).trim())));
+        }
+        return new DestinoSaliente(Set.copyOf(puertos), c, DestinoSaliente::resolutorSistema);
+    }
+
+    @Bean
+    WazuhPullService wazuhPullService(@Value("${incidesec.integraciones.wazuh.pull-habilitado:false}") boolean habilitado,
+            @Value("${incidesec.integraciones.wazuh.truststore:}") String almacen,
+            @Value("${incidesec.integraciones.wazuh.truststore-password:}") String claveAlmacen, FuenteRepositorio fuentes, IngestaRepositorio repo,
+            IngestaService ingesta, AgenteRepositorio agentes, AuditoriaService auditoria, DestinoSaliente destinos) throws Exception {
+        SSLSocketFactory tls = habilitado ? fabricaTls(almacen, claveAlmacen) : null;
+        ClienteHttpsFijado http = tls == null ? null : new ClienteHttpsFijado(tls, 2 * 1024 * 1024, 5_000, 15_000, 30_000);
+        return new WazuhPullService(habilitado, fuentes, repo, ingesta, agentes, auditoria, destinos, http, System::getenv, Clock.systemUTC());
+    }
+
+    static SSLSocketFactory fabricaTls(String almacen, String clave) throws Exception {
+        if (almacen == null || almacen.isBlank()) return SSLContext.getDefault().getSocketFactory();
+        KeyStore ks = KeyStore.getInstance("PKCS12");
+        try (InputStream in = Files.newInputStream(Path.of(almacen))) {
+            ks.load(in, clave == null ? new char[0] : clave.toCharArray());
+        }
+        TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        tmf.init(ks);
+        SSLContext ctx = SSLContext.getInstance("TLS");
+        ctx.init(null, tmf.getTrustManagers(), null);
+        return ctx.getSocketFactory();
+    }
+}

@@ -17,9 +17,11 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.incidesec.backend.integraciones.servicio.FuenteService;
+import com.incidesec.backend.integraciones.servicio.WazuhPullService;
 import com.incidesec.backend.integraciones.web.dto.FuentesDtos.ActualizarFuenteRequest;
 import com.incidesec.backend.integraciones.web.dto.FuentesDtos.CrearFuenteRequest;
 import com.incidesec.backend.integraciones.web.dto.FuentesDtos.FuenteResponse;
+import com.incidesec.backend.integraciones.web.dto.FuentesDtos.SondeoResponse;
 import com.incidesec.backend.seguridad.seguridad.UsuarioAutenticado;
 
 import jakarta.validation.Valid;
@@ -30,9 +32,11 @@ import jakarta.validation.Valid;
 public class FuenteController {
 
     private final FuenteService servicio;
+    private final WazuhPullService wazuh;
 
-    public FuenteController(FuenteService servicio) {
+    public FuenteController(FuenteService servicio, WazuhPullService wazuh) {
         this.servicio = servicio;
+        this.wazuh = wazuh;
     }
 
     @GetMapping
@@ -72,5 +76,14 @@ public class FuenteController {
     @PreAuthorize("hasAuthority('PERM_FUENTES_GESTIONAR')")
     public FuenteResponse desactivar(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id) {
         return servicio.desactivar(actor, id);
+    }
+
+    /** Sondeo PULL a pedido (Wazuh Indexer y, si se configuro, estado de agentes en el Manager). Crea senales PENDIENTES, nunca incidentes. */
+    @PostMapping("/{id}/sondear")
+    @PreAuthorize("hasAuthority('PERM_FUENTES_GESTIONAR')")
+    public SondeoResponse sondear(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id) {
+        var r = wazuh.sondear(actor, id);
+        return new SondeoResponse(r.paginas(), r.recibidas(), r.registradas(), r.duplicadas(), r.rechazadas(), r.hayMas(), r.agentes(),
+                r.agentesActualizados());
     }
 }

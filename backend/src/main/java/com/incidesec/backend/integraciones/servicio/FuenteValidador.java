@@ -104,7 +104,9 @@ public final class FuenteValidador {
     private static final Map<String, Tipo> CONFIG_COMUN = Map.of("etiqueta", Tipo.TEXTO);
     /** Esquema de configuracion NO secreta permitido por tipo de fuente (ademas de la comun). Todo lo demas se rechaza. */
     private static final Map<String, Map<String, Tipo>> CONFIG_POR_TIPO = Map.of(
-            "WAZUH", Map.of("indice", Tipo.TEXTO, "verificarTls", Tipo.BOOLEANO),
+            // verificarTls se conserva por compatibilidad pero NO tiene efecto: el cliente PULL siempre verifica TLS.
+            // managerUrl/managerReferencia: Wazuh Manager API (estado de agentes); el destino se valida como el endpoint.
+            "WAZUH", Map.of("indice", Tipo.TEXTO, "verificarTls", Tipo.BOOLEANO, "managerUrl", Tipo.TEXTO, "managerReferencia", Tipo.TEXTO),
             "CORREO", Map.of("gateway", Tipo.TEXTO),
             "API", Map.of("version", Tipo.TEXTO));
     private static final int MAX_VALOR_CONFIG = 200;

@@ -39,4 +39,9 @@ public final class FuentesDtos {
             JsonNode configuracion, boolean tieneReferenciaSecreto, boolean activa, Integer intervaloSegundos,
             Instant creadaAt, Instant updatedAt) {
     }
+
+    /** Resultado de un sondeo PULL de Wazuh: conteos, si quedan paginas y el estado de la sincronizacion de agentes. Sin cursores ni datos. */
+    public record SondeoResponse(int paginas, int recibidas, int registradas, int duplicadas, int rechazadas, boolean hayMas, String agentes,
+            int agentesActualizados) {
+    }
 }

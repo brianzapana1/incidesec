@@ -48,6 +48,29 @@ public class IngestaRepositorio {
                 """, estado, recibidos, registrados, duplicados, fallidos, org, ejecucionId);
     }
 
+    /** Cursor de la ultima pagina PULL guardada de la fuente (cursor_final de la ejecucion mas reciente que lo tenga). */
+    public Optional<String> ultimoCursor(UUID org, UUID fuenteId) {
+        return jdbc.query("""
+                SELECT cursor_final FROM ejecuciones_ingesta WHERE organizacion_id = ? AND fuente_id = ? AND cursor_final IS NOT NULL
+                 ORDER BY iniciada_at DESC, id DESC LIMIT 1
+                """, (rs, n) -> rs.getString(1), org, fuenteId).stream().findFirst();
+    }
+
+    public void fijarCursor(UUID org, UUID ejecucionId, String inicio, String fin) {
+        jdbc.update("UPDATE ejecuciones_ingesta SET cursor_inicio = ?, cursor_final = ? WHERE organizacion_id = ? AND id = ?", inicio, fin, org, ejecucionId);
+    }
+
+    /** Extension tecnica de una senal Wazuh recien creada (mismo organizacion_id y senal_id; FK compuestas). */
+    public void insertarWazuh(UUID org, UUID senalId, UUID fuenteId, String alertaId, String reglaId, Integer nivel, String agenteId,
+            String agenteNombre, String eventoWindows, String canalWindows, String amenaza, String ipOrigen, String documentoId, String detalleJson) {
+        jdbc.update("""
+                INSERT INTO senales_wazuh (organizacion_id, senal_id, fuente_id, wazuh_alert_id, wazuh_rule_id, wazuh_rule_level, wazuh_agent_id,
+                       wazuh_agent_name, windows_event_id, windows_channel, defender_amenaza, ip_origen, indexer_documento_id, detalle_tecnico)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::inet, ?, ?::jsonb)
+                """, org, senalId, fuenteId, alertaId, reglaId, nivel, agenteId, agenteNombre, eventoWindows, canalWindows, amenaza, ipOrigen,
+                documentoId, detalleJson);
+    }
+
     /** Huella guardada de una senal existente; permite distinguir un reenvio identico de un evento distinto con la misma identidad. */
     public Optional<String> hashExistente(UUID org, String fuenteTipo, String fuenteClave, String identificador) {
         return jdbc.query("""

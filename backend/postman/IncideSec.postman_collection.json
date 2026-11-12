@@ -10303,6 +10303,98 @@
       ]
     },
     {
+      "name": "8n. Wazuh PULL a pedido (POST /api/integraciones/fuentes/{id}/sondear; requiere FUENTES_GESTIONAR y fuenteId de una fuente WAZUH PULL activa (8h); apagado por defecto (INCIDESEC_WAZUH_PULL_HABILITADO=false): 503; habilitarlo exige Wazuh o un simulador accesible, el destino en INCIDESEC_SALIENTES_CONFIABLES y la credencial del operador en INCIDESEC_WAZUH_CRED_* ligada a organizacion y destino; crea senales PENDIENTES, nunca incidentes; preparada, NO ejecutada con Newman)",
+      "item": [
+        {
+          "name": "Sondear fuente Wazuh (503 WAZUH_PULL_DESHABILITADO con la configuracion por defecto; 200 con conteos si se habilito)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteId}}/sondear",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteId}}",
+                "sondear"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('503 apagado o 200 con conteos', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 503]);",
+                  "  if (pm.response.code === 503) pm.expect(pm.response.json().codigo).to.eql('WAZUH_PULL_DESHABILITADO');",
+                  "  else pm.expect(pm.response.json()).to.include.keys('paginas', 'registradas', 'duplicadas', 'rechazadas', 'agentes');",
+                  "});",
+                  "pm.test('sin credenciales ni cursores en la respuesta', () => pm.expect(pm.response.text()).to.not.match(/password|token|cursor/i));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sondear sin FUENTES_GESTIONAR (403)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteId}}/sondear",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteId}}",
+                "sondear"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessTokenSinPermisos}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "9. Logout y sesion revocable",
       "item": [
         {
