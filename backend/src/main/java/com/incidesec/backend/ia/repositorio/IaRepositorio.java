@@ -169,9 +169,10 @@ public class IaRepositorio {
         return jdbc.query(SELECT_RESULTADO + " WHERE r.organizacion_id = ? AND r.id = ?" + (bloquear ? " FOR UPDATE OF r" : ""), MAPA, org, id).stream().findFirst();
     }
 
+    /** Sugerencias del incidente. Las respuestas de chat (RESPUESTA_CHAT) son privadas de quien pregunto: nunca se listan aqui. */
     public List<Resultado> deIncidente(UUID org, UUID incidenteId, int limite) {
-        return jdbc.query(SELECT_RESULTADO + " WHERE r.organizacion_id = ? AND r.incidente_id = ? ORDER BY r.creada_at DESC, r.id DESC LIMIT ?", MAPA, org,
-                incidenteId, limite);
+        return jdbc.query(SELECT_RESULTADO + " WHERE r.organizacion_id = ? AND r.incidente_id = ? AND r.tipo <> 'RESPUESTA_CHAT' ORDER BY r.creada_at DESC, r.id DESC LIMIT ?",
+                MAPA, org, incidenteId, limite);
     }
 
     /** Unica transicion permitida: PENDIENTE -> decision definitiva (el trigger de V1 impide cualquier otro cambio). */

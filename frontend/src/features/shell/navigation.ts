@@ -1,4 +1,4 @@
-import { AlertTriangle, Building2, Plug, Radar, FileSearch, Gauge, Home, ScrollText, Shield, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Bot, Building2, Plug, Radar, FileSearch, Gauge, Home, ScrollText, Shield, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
 
 export interface ItemNav {
   /** clave i18n dentro de nav.* */
@@ -12,13 +12,15 @@ export interface ItemNav {
   implementado: boolean
 }
 
-// Solo se listan modulos con permiso real en el backend. Evidencias, alertas, reportes, integraciones y asistente IA
+// Solo se listan modulos con permiso real en el backend. Evidencias, alertas, reportes e integraciones
 // no tienen API ni permiso todavia: aparecen en el estado de modulos del inicio, no como menu.
 export const NAVEGACION: ItemNav[] = [
   { clave: 'dashboard', ruta: '/', icono: Home, seccion: 'operacion', implementado: true },
   { clave: 'incidents', ruta: '/incidentes', icono: AlertTriangle, permiso: 'INCIDENTES_LEER', seccion: 'operacion', implementado: true },
   { clave: 'senales', ruta: '/senales', icono: Radar, permiso: 'SENALES_LEER', seccion: 'operacion', implementado: true },
   { clave: 'risks', ruta: '/riesgos', icono: Gauge, permiso: 'RIESGOS_LEER', seccion: 'operacion', implementado: true },
+  // Asistente conversacional (LLM + RAG): el backend exige ademas INCIDENTES_LEER; sin LLM configurado la pantalla lo indica.
+  { clave: 'chat', ruta: '/asistente', icono: Bot, permiso: 'IA_USAR', seccion: 'operacion', implementado: true },
   { clave: 'sources', ruta: '/integraciones/fuentes', icono: Plug, permiso: 'FUENTES_LEER', seccion: 'administracion', implementado: true },
   { clave: 'users', ruta: '/usuarios', icono: Users, permiso: 'USUARIOS_LEER', seccion: 'administracion', implementado: true },
   { clave: 'roles', ruta: '/roles', icono: Shield, permiso: 'ROLES_LEER', seccion: 'administracion', implementado: true },
@@ -34,5 +36,4 @@ export const MODULOS_PENDIENTES: { clave: string; icono: LucideIcon }[] = [
   { clave: 'alerts', icono: AlertTriangle },
   { clave: 'reports', icono: ScrollText },
   { clave: 'integrations', icono: Shield },
-  { clave: 'assistant', icono: Gauge },
 ]

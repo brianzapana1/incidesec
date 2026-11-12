@@ -14,6 +14,7 @@ import IncidentFormPage from '@/features/incidents/pages/IncidentFormPage'
 import IncidentListPage from '@/features/incidents/pages/IncidentListPage'
 import ErrorPage from '@/features/shell/pages/ErrorPage'
 import RiesgosPage from '@/features/riesgos/pages/RiesgosPage'
+import ChatPage from '@/features/ia/pages/ChatPage'
 import ForbiddenPage from '@/features/shell/pages/ForbiddenPage'
 import HomePage from '@/features/shell/pages/HomePage'
 import NotFoundPage from '@/features/shell/pages/NotFoundPage'
@@ -38,6 +39,7 @@ export const rutas: RouteObject[] = [
           { path: 'senales/:id', element: <RequirePermission permiso="SENALES_LEER"><SenalDetailPage /></RequirePermission> },
           { path: 'integraciones/fuentes', element: <RequirePermission permiso="FUENTES_LEER"><FuentesPage /></RequirePermission> },
           { path: 'riesgos', element: <RequirePermission permiso="RIESGOS_LEER"><RiesgosPage /></RequirePermission> },
+          { path: 'asistente', element: <RequirePermission permiso="IA_USAR"><ChatPage /></RequirePermission> },
           { path: 'usuarios', element: <RequirePermission permiso="USUARIOS_LEER"><UsersPage /></RequirePermission> },
           { path: 'roles', element: <RequirePermission permiso="ROLES_LEER"><RolesPage /></RequirePermission> },
           { path: 'organizacion', element: <OrganizacionPage /> },
