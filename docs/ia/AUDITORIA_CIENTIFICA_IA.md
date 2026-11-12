@@ -143,3 +143,15 @@ Corregido en este hito: contrato `/v1`, token compartido opcional, límite de cu
 ## 17. Qué se corrigió en este hito y qué no
 
 Se corrigieron los puntos C-01, C-03 a C-16 en código y pruebas (detalle y comandos en `docs/pruebas/2026-11-10/INFORME_HITO_IA_INTEGRAL.md`). C-02 (corpus B/C inexistentes) y todos los RIESGOS dependen de datos o de decisiones humanas y siguen abiertos. **No se cambió la taxonomía**: v2 sigue como propuesta y el código la identifica como `v2-PROPUESTA-no-aprobada`.
+
+## 18. Estado de los puntos anteriores al 2026-11-12 (actualización, sin auditoría científica nueva)
+
+No consta en el repositorio una auditoría científica independiente de este estado (POR VERIFICAR). Lo siguiente actualiza las secciones anteriores según `docs/ia/MATRIZ_CIENTIFICA_FUENTES.md` e `docs/pruebas/2026-11-12/INFORME_HITO_IA_CALIDAD.md`:
+
+- **C-02 (corpus B y C):** resuelto en parte. SpaPhish v5 (corpus B) y MeAJOR 2.0 (corpus C) están importados con hash verificado. El corpus E (laboratorio propio) **no existe**.
+- **R-01 a R-03 (dominio, idioma y tarea):** siguen vigentes. Los experimentos de 2026-11-12 describen correo en inglés (TREC, MeAJOR) y correo en español (SpaPhish). No describen el clasificador de incidentes de IncideSec ni a las MYPES bolivianas.
+- **C-08 (conflictos de etiqueta):** en MeAJOR se excluyen 27 correos con etiquetas opuestas (regla declarada en `corpus/tarea.py`; no se elige etiqueta). El experimento aborta si queda un conflicto sin resolver.
+- **C-09 y C-10 (hiperparámetros y baselines):** SpaPhish compara palabra y carácter solo con validación cruzada en train (5 pliegues por 3 semillas; test sellado sin abrir). MeAJOR usa una rejilla declarada antes de la corrida, con baselines mayoritario, estratificado y ComplementNB.
+- **E-01, E-07 y E-13:** siguen abiertos. La taxonomía v2 no está aprobada, no hay etiquetas humanas en las fichas y no hay corpus de producción en español.
+- **Pendientes del corpus MeAJOR:** inspección del Parquet (la causa de la ausencia de Nazario y Nigerian Fraud NO está demostrada); evaluación por idioma (≈95 % de inglés). El modelo MeAJOR es BORRADOR, exploratorio y no activado.
+- **QLoRA:** no justificado y no ejecutado (`docs/ia/VIABILIDAD_QLORA_QWEN.md`).

@@ -3,9 +3,10 @@
 Fecha: 2026-11-11.
 
 **Estado real:**
-- **No hay** etiquetas humanas, kappa, modelo multiclase ni métricas multiclase.
+- **No hay** etiquetas humanas, kappa, modelo multiclase ni métricas multiclase. Verificado 2026-11-12: las fichas A y B de `ia/datos/anotacion/` tienen 200 filas cada una, todas sin etiqueta (el manifiesto declara 20 de calibración, 152 principales y 28 sellados).
+- **Aclarado (2026-11-12):** el lote L1 existe FUERA del repositorio (`%LOCALAPPDATA%\IncideSec\datos-ia\vcdb\anotacion_lote_L1\`, texto VCDB CC BY-SA no versionado): su manifiesto declara 300 PRINCIPAL + 60 SELLADO_TEST = 360 casos; `ficha_L1_A.csv` y `ficha_L1_B.csv` tienen 360 filas y **0 etiquetas** (verificado 2026-11-12). En el repositorio solo esta el piloto de 200 (20 + 152 + 28), tambien con 0 etiquetas.
 - La taxonomía v2 está **propuesta, no aprobada**.
-- El experimento SpaPhish (F1 macro 0,924) es **binario, exploratorio y con etiquetas de sus autores**. No valida esta ruta.
+- El experimento SpaPhish (F1 macro 0,924) es **binario, exploratorio y con etiquetas de sus autores**. No valida esta ruta. Desde 2026-11-12 hay una validación cruzada solo en train (palabra, F1 macro 0,9525±0,018) y un MeAJOR binario agregado (test fuera de distribución, F1 macro 0,8997). Ninguno es multiclase ni valida esta ruta.
 - El asistente conversacional (LLM) es otra función y **no** sustituye al clasificador TF-IDF + LinearSVC.
 
 Este documento ordena los pasos y remite a los protocolos que ya existen; no los duplica. Cada paso tiene un criterio de salida: no se avanza al siguiente sin cumplirlo.
