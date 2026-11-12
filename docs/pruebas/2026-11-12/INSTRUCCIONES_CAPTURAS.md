@@ -1,5 +1,7 @@
 # Instrucciones exactas para las capturas (las toma el estudiante)
 
+> **Actualización (2026-11-11, después de `e871c21`, asistente LLM+RAG):** con el código actual las suites completas dan **300** unitarias de backend, **352** de integración y **288** de Vitest. Las cifras 295 / 336 / 283 de abajo corresponden al commit `9101f21` (`RESUMEN_RESULTADOS.md`). Capture lo que salga realmente y anote el commit (`git log -1 --oneline`): ambas corridas son reales.
+
 **Reglas:**
 - Cada captura sale de una ejecución que usted hace en ese momento. No reutilice imágenes antiguas ni edite resultados.
 - **Antes de guardar**, difumine o recorte: contraseñas, `accessToken`, cabecera `Authorization`, valor de cookies, `X-XSRF-TOKEN`, claves TOTP, códigos de recuperación y correos de personas reales.
