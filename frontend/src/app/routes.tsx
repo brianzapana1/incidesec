@@ -16,6 +16,8 @@ import IncidentListPage from '@/features/incidents/pages/IncidentListPage'
 import ErrorPage from '@/features/shell/pages/ErrorPage'
 import RiesgosPage from '@/features/riesgos/pages/RiesgosPage'
 import ChatPage from '@/features/ia/pages/ChatPage'
+import ActivarPage from '@/features/plataforma/pages/ActivarPage'
+import PlataformaPage from '@/features/plataforma/pages/PlataformaPage'
 import ForbiddenPage from '@/features/shell/pages/ForbiddenPage'
 import HomePage from '@/features/shell/pages/HomePage'
 import NotFoundPage from '@/features/shell/pages/NotFoundPage'
@@ -25,6 +27,9 @@ import AppLayout from './layouts/AppLayout'
 /** Definicion de rutas separada del router para poder probarla con createMemoryRouter. */
 export const rutas: RouteObject[] = [
   { path: '/login', element: <LoginPage />, errorElement: <ErrorPage /> },
+  // Publicas: la activacion valida el token del fragmento; la plataforma tiene su propia sesion (no RequireAuth de organizacion).
+  { path: '/activar', element: <ActivarPage />, errorElement: <ErrorPage /> },
+  { path: '/plataforma', element: <PlataformaPage />, errorElement: <ErrorPage /> },
   {
     element: <RequireAuth />,
     errorElement: <ErrorPage />,

@@ -352,4 +352,17 @@ class AuthIT extends IntegracionBase {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.codigo").value("SOLICITUD_INVALIDA"));
     }
+
+    @Test
+    void conLaPlataformaApagadaSusRutasNoExistenNiSiquieraConSesionDeOrganizacion() throws Exception {
+        // Configuracion por defecto (incidesec.plataforma.habilitada=false, V6 no aplicada): 404, nunca 401/200; la UI lo muestra como "no habilitada".
+        OrgPrueba org = crearOrg();
+        UsuarioPrueba u = crearUsuario(org);
+        String token = JSON.readTree(login(u.dominio(), u.correo(), u.password(), ipAleatoria()).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).get("accessToken").asString();
+        mvc.perform(get("/api/plataforma/auth/yo")).andExpect(status().isNotFound()).andExpect(header().string("Referrer-Policy", "no-referrer"));
+        mvc.perform(get("/api/plataforma/organizaciones").header("Authorization", bearer(token))).andExpect(status().isNotFound());
+        mvc.perform(post("/api/invitaciones/aceptar").header("Origin", "http://localhost:5173").header("X-Incidesec-Plataforma", "1")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"token\":\"x\",\"password\":\"y\"}")).andExpect(status().isNotFound());
+    }
 }

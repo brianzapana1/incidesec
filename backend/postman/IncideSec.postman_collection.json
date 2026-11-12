@@ -16,6 +16,12 @@
   },
   "protocolProfileBehavior": { "disableCookies": true },
   "variable": [
+    { "key": "platCorreo", "value": "" },
+    { "key": "platPassword", "value": "" },
+    { "key": "platDominio", "value": "" },
+    { "key": "platCorreoAdmin", "value": "" },
+    { "key": "platOrgId", "value": "" },
+    { "key": "invitacionToken", "value": "" },
     { "key": "sugerenciaId", "value": "" },
     { "key": "sugerenciaResumenId", "value": "" },
     { "key": "agenteIdRechazo", "value": "" },
@@ -9420,6 +9426,879 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "8m. Plataforma SUPERADMIN e invitaciones (V6 PROPUESTA, NO aplicada en Incidesec_test: solo responde con incidesec.plataforma.habilitada=true sobre una base con V6; sin ella, 404; cookie HttpOnly propia (estas solicitudes reactivan las cookies de Postman) + Origin permitido + cabecera X-Incidesec-Plataforma: 1; codigoTotp distinto en cada login; invitacionToken = el valor tras #t= del enlace del correo (Mailpit), a mano; sin secretos en la coleccion; preparada, NO ejecutada con Newman)",
+      "item": [
+        {
+          "name": "Sesion sin cookie de plataforma (401; 404 = plataforma no habilitada)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/plataforma/auth/yo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plataforma",
+                "auth",
+                "yo"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 sin sesion o 404 si la plataforma no esta habilitada', () => pm.expect(pm.response.code).to.be.oneOf([401, 404]));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": false
+          }
+        },
+        {
+          "name": "Login sin cabecera propia: 403 CSRF_INVALIDO",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/plataforma/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plataforma",
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"correo\":\"{{platCorreo}}\",\"password\":\"{{platPassword}}\",\"codigo\":\"{{codigoTotp}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 CSRF_INVALIDO', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().codigo).to.eql('CSRF_INVALIDO'); });"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": false
+          }
+        },
+        {
+          "name": "Login desde origen ajeno: 403 ORIGEN_NO_PERMITIDO",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "https://atacante.example"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/plataforma/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plataforma",
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"correo\":\"{{platCorreo}}\",\"password\":\"{{platPassword}}\",\"codigo\":\"{{codigoTotp}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 ORIGEN_NO_PERMITIDO', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().codigo).to.eql('ORIGEN_NO_PERMITIDO'); });"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": false
+          }
+        },
+        {
+          "name": "Login SUPERADMIN con TOTP (cookie HttpOnly propia)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/plataforma/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plataforma",
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"correo\":\"{{platCorreo}}\",\"password\":\"{{platPassword}}\",\"codigo\":\"{{codigoTotp}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 y Set-Cookie de plataforma', () => { pm.response.to.have.status(200); pm.expect(pm.response.headers.get('Set-Cookie')).to.match(/incidesec_plat=/); });",
+                  "pm.test('sin token en el cuerpo', () => pm.expect(JSON.stringify(pm.response.json())).to.not.match(/token/i));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": false
+          }
+        },
+        {
+          "name": "Mismo codigo TOTP otra vez: 401 (anti-reutilizacion)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/plataforma/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plataforma",
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"correo\":\"{{platCorreo}}\",\"password\":\"{{platPassword}}\",\"codigo\":\"{{codigoTotp}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 PLATAFORMA_CREDENCIALES_INVALIDAS', () => { pm.response.to.have.status(401); pm.expect(pm.response.json().codigo).to.eql('PLATAFORMA_CREDENCIALES_INVALIDAS'); });"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": false
+          }
+        },
+        {
+          "name": "Perfil de plataforma",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/plataforma/auth/yo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plataforma",
+                "auth",
+                "yo"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 correo y nombre', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.have.keys('correo', 'nombre'); });"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": false
+          }
+        },
+        {
+          "name": "Listar organizaciones (solo estado y conteos)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/plataforma/organizaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plataforma",
+                "organizaciones"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 lista', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.be.an('array'); });",
+                  "pm.test('sin contenido empresarial', () => pm.expect(pm.response.text()).to.not.match(/incidente|evidencia|password|token_hash/i));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": false
+          }
+        },
+        {
+          "name": "Registrar organizacion e invitar al ADMIN inicial",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/plataforma/organizaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plataforma",
+                "organizaciones"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"nombre\":\"Empresa de prueba Postman\",\"dominio\":\"{{platDominio}}\",\"correoAdmin\":\"{{platCorreoAdmin}}\",\"nombreAdmin\":\"Admin inicial\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 con organizacionId', () => { pm.response.to.have.status(201); pm.collectionVariables.set('platOrgId', pm.response.json().organizacionId); });",
+                  "pm.test('informa si el correo salio (no se asume entrega)', () => pm.expect(pm.response.json()).to.have.property('invitacionEnviada'));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": false
+          }
+        },
+        {
+          "name": "Mismo dominio otra vez: 409 DOMINIO_DUPLICADO",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/plataforma/organizaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plataforma",
+                "organizaciones"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"nombre\":\"Duplicada\",\"dominio\":\"{{platDominio}}\",\"correoAdmin\":\"otro@{{platDominio}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 DOMINIO_DUPLICADO', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().codigo).to.eql('DOMINIO_DUPLICADO'); });"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": false
+          }
+        },
+        {
+          "name": "Reenviar invitacion (invalida el enlace anterior)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/plataforma/organizaciones/{{platOrgId}}/reenviar-invitacion",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plataforma",
+                "organizaciones",
+                "{{platOrgId}}",
+                "reenviar-invitacion"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": false
+          }
+        },
+        {
+          "name": "Suspender organizacion pendiente: 409 ORGANIZACION_PENDIENTE",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/plataforma/organizaciones/{{platOrgId}}/suspender",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plataforma",
+                "organizaciones",
+                "{{platOrgId}}",
+                "suspender"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 ORGANIZACION_PENDIENTE', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().codigo).to.eql('ORGANIZACION_PENDIENTE'); });"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": false
+          }
+        },
+        {
+          "name": "Validar invitacion (token del enlace del correo, a mano)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/invitaciones/validar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invitaciones",
+                "validar"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"token\":\"{{invitacionToken}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 organizacion, dominio y correo', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.have.keys('organizacion', 'dominio', 'correo'); });"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": false
+          }
+        },
+        {
+          "name": "Aceptar con contrasena corta: 400 PASSWORD_DEBIL",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/invitaciones/aceptar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invitaciones",
+                "aceptar"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"token\":\"{{invitacionToken}}\",\"password\":\"corta\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": false
+          }
+        },
+        {
+          "name": "Aceptar invitacion con contrasena propia (activa ADMIN y organizacion)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/invitaciones/aceptar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invitaciones",
+                "aceptar"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"token\":\"{{invitacionToken}}\",\"password\":\"{{passwordNueva}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": false
+          }
+        },
+        {
+          "name": "Reutilizar el mismo enlace: 404 INVITACION_NO_VALIDA",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/invitaciones/aceptar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invitaciones",
+                "aceptar"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"token\":\"{{invitacionToken}}\",\"password\":\"{{passwordNueva}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 INVITACION_NO_VALIDA', () => { pm.response.to.have.status(404); pm.expect(pm.response.json().codigo).to.eql('INVITACION_NO_VALIDA'); });"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": false
+          }
+        },
+        {
+          "name": "Cerrar sesion de plataforma",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/plataforma/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plataforma",
+                "auth",
+                "logout"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": false
+          }
         }
       ]
     },

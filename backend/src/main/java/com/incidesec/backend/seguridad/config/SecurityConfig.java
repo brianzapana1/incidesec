@@ -46,16 +46,27 @@ public class SecurityConfig {
      * (Origin + token CSRF ligado a la sesion, ver ProteccionCsrf), que corre antes de AuthorizationFilter.
      */
     @Bean
-    SecurityFilterChain filtros(HttpSecurity http, SesionAutenticador autenticador, SesionCookies cookies, SeguridadProperties props)
-            throws Exception {
+    SecurityFilterChain filtros(HttpSecurity http, SesionAutenticador autenticador, SesionCookies cookies, SeguridadProperties props,
+            org.springframework.beans.factory.ObjectProvider<com.incidesec.backend.plataforma.web.PlataformaSesionFilter> plataforma) throws Exception {
         AuthenticationEntryPoint noAutenticado = (req, res, ex) -> escribir(res, 401, "NO_AUTENTICADO", "Autenticacion requerida.");
         AccessDeniedHandler denegado = (req, res, ex) -> escribir(res, 403, "ACCESO_DENEGADO", "No tiene permiso para esta operacion.");
+        // Plataforma deshabilitada: sin controlador ni filtro, la ruta llega al dispatcher y responde 404 (la UI muestra "no habilitada").
+        boolean conPlataforma = plataforma.getIfAvailable() != null;
         http.csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
+                // Ningun Referer sale de la API (enlaces de invitacion y rutas internas); Caddy lo repite en staging.
+                .headers(h -> h.referrerPolicy(r -> r.policy(
+                        org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/mfa/verificar", "/api/auth/mfa/reenviar").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        // Plano de plataforma (solo si incidesec.plataforma.habilitada=true; si no, estas rutas no existen): login propio con TOTP y
+                        // activacion publica de invitaciones. El resto de /api/plataforma exige la sesion de plataforma, nunca una de organizacion.
+                        .requestMatchers(HttpMethod.POST, "/api/plataforma/auth/login", "/api/plataforma/auth/inscribir", "/api/plataforma/auth/confirmar",
+                                "/api/invitaciones/validar", "/api/invitaciones/aceptar").permitAll()
+                        .requestMatchers("/api/plataforma/**").access((auth, ctx) -> new AuthorizationDecision(!conPlataforma || auth.get().getAuthorities()
+                                .stream().anyMatch(g -> com.incidesec.backend.plataforma.web.PlataformaSesionFilter.AUTORIDAD.equals(g.getAuthority()))))
                         // /me, /logout y /password no exigen PERM_; el resto rechaza la sesion con la clave pendiente (403).
                         .requestMatchers("/api/auth/me", "/api/auth/logout", "/api/auth/password").authenticated()
                         // Inscripcion de MFA y su estado: tambien para la sesion restringida por MFA obligatorio, NO para la de
@@ -66,6 +77,7 @@ public class SecurityConfig {
                                 SesionAutenticador.MFA_INSCRIPCION_PENDIENTE)))
                 .exceptionHandling(e -> e.authenticationEntryPoint(noAutenticado).accessDeniedHandler(denegado))
                 .addFilterBefore(new SesionCookieFilter(autenticador, cookies, props), AuthorizationFilter.class);
+        plataforma.ifAvailable(f -> http.addFilterBefore(f, AuthorizationFilter.class));
         return http.build();
     }
 

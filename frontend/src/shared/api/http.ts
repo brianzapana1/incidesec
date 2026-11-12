@@ -81,6 +81,8 @@ export interface Opciones {
   /** Peticion publica (login/MFA): un 401 NO se interpreta como sesion vencida. */
   publica?: boolean
   signal?: AbortSignal
+  /** Cabeceras adicionales (p. ej. X-Incidesec-Plataforma del plano de plataforma). No se usan para secretos. */
+  cabeceras?: Record<string, string>
 }
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
@@ -89,7 +91,7 @@ export async function peticion<T>(ruta: string, op: Opciones = {}): Promise<T> {
   const url = new URL(BASE + ruta, window.location.origin)
   for (const [k, v] of Object.entries(op.query ?? {})) if (v !== undefined && v !== '') url.searchParams.set(k, String(v))
   const multipart = typeof FormData !== 'undefined' && op.cuerpo instanceof FormData
-  const headers: Record<string, string> = { Accept: op.blob ? '*/*' : 'application/json' }
+  const headers: Record<string, string> = { Accept: op.blob ? '*/*' : 'application/json', ...op.cabeceras }
   if (op.cuerpo !== undefined && !multipart) headers['Content-Type'] = 'application/json'
   const generacionUsada = generacion // un 401 solo cierra la sesion si no se abrio otra mientras la peticion estaba en vuelo
   const metodo = op.metodo ?? 'GET'

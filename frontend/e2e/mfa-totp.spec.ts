@@ -1,5 +1,5 @@
-import { createHmac } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { base32, PASO, paso, totp } from './totp'
 
 /**
  * MFA TOTP REAL contra un backend de laboratorio. Credenciales SOLO por entorno:
@@ -14,25 +14,6 @@ const DOMINIO = process.env.INCIDESEC_E2E_DOMINIO
 const CORREO = process.env.INCIDESEC_E2E_CORREO
 const PASSWORD = process.env.INCIDESEC_E2E_PASSWORD
 const BACKEND = process.env.INCIDESEC_E2E_URL_BACKEND ?? 'http://localhost:8080'
-const PASO = 30
-
-// --- TOTP RFC 6238: HMAC-SHA1, 30 s, 6 digitos ---
-function base32(s: string): Buffer {
-  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
-  let bits = ''
-  for (const c of s.toUpperCase().replace(/[\s=-]/g, '')) bits += A.indexOf(c).toString(2).padStart(5, '0')
-  const bytes = bits.match(/.{8}/g) ?? []
-  return Buffer.from(bytes.map((b) => parseInt(b, 2)))
-}
-function totp(secreto: string, contador: number): string {
-  const msg = Buffer.alloc(8)
-  msg.writeBigUInt64BE(BigInt(contador))
-  const h = createHmac('sha1', base32(secreto)).update(msg).digest()
-  const o = h[h.length - 1] & 0xf
-  const n = ((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]
-  return String(n % 1_000_000).padStart(6, '0')
-}
-const paso = () => Math.floor(Date.now() / 1000 / PASO)
 
 // Vector RFC 6238 (secreto ASCII "12345678901234567890", T=59 s): TOTP de 8 digitos 94287082 -> 6 digitos 287082. No usa backend ni credenciales.
 test('autoverificacion de la funcion TOTP (RFC 6238)', () => {

@@ -1,9 +1,9 @@
 # Propuesta: administración de plataforma (SUPERADMIN), dominios y recuperación
 
-Fecha: 2026-11-11. Estado: **DISEÑADO, no implementado, no aplicado.**
-- **SQL de propuesta:** `backend/sql/propuestas/V6__plataforma_superadmin_PROPUESTA.sql`. No se ejecutó en ninguna base y su sintaxis no se ha comprobado contra PostgreSQL.
-- **Impacto en el esquema:** con V6 el esquema pasaría de **41 a 45 tablas**. El SQL de instalación de 41 tablas no cambia; V6 sería una migración separada.
-- **Requisitos previos:** revisión del estudiante, respaldo verificable y autorización.
+Fecha: 2026-11-11; actualizada 2026-11-12. Estado: **IMPLEMENTADO detrás de V6 (apagado por defecto); V6 NO aplicada en `Incidesec_test`, `incidesec_dev` ni staging.**
+- **SQL de propuesta:** `backend/sql/propuestas/V6__plataforma_superadmin_PROPUESTA.sql` (revisado el 2026-11-12) y su reversión `V6__plataforma_superadmin_ROLLBACK.sql`. Se comprobó **solo** en una base temporal propia (`incidesec_plataforma_tmp`, creada y eliminada con `backend/scripts/ensayo-plataforma.ps1`).
+- **Impacto en el esquema:** con V6 el esquema pasaría de **41 a 46 tablas** (se añadió `invitaciones_admin`). El SQL de instalación de 41 tablas no cambia.
+- **Requisitos previos para usarlo en una base real:** revisión del estudiante, respaldo verificable y autorización específica para aplicar V6. Ver §8.
 
 ## 1. Decisión de identidad
 | Opción | Evaluación |
@@ -75,3 +75,48 @@ Son tres operaciones distintas, que no deben confundirse:
 - Suspender al último SUPERADMIN: rechazado por trigger. Suspender una organización invalida sus sesiones.
 - Dominio: token incorrecto o vencido rechazado; un mismo dominio no se verifica para dos organizaciones.
 - Auditoría de plataforma sin contenido empresarial; `eventos_plataforma` es solo de inserción.
+
+## 8. Implementación del 2026-11-12 (alta verificada de organizaciones por invitación)
+**Qué existe en el código** (paquete `backend/src/main/java/com/incidesec/backend/plataforma/`; frontend `frontend/src/features/plataforma/`):
+- `incidesec.plataforma.habilitada=false` por defecto. Con `false` no se crean el controlador ni el filtro, y las rutas `/api/plataforma/**` e `/api/invitaciones/**` responden **404** (comprobado por `AuthIT`). La pantalla `/plataforma` muestra «no está habilitada».
+- Con `true`, el arranque **falla** si faltan las tablas de V6, si TOTP no está disponible o si `incidesec.plataforma.url-publica` no es un origen `https` (o `http://localhost` en modo local). El enlace nunca se arma con la cabecera `Host`.
+- **Flujo:** SUPERADMIN (TOTP obligatorio, código no reutilizable) registra nombre, dominio y correo del ADMIN inicial. Se crean la organización inactiva, el rol ADMIN y el usuario inactivo con una contraseña inutilizable. Se envía un correo con el enlace `/activar#t=<token>`, sin contraseña. El invitado abre el enlace; **abrirlo no activa nada**. Elige su contraseña y confirma por POST. Queda activo y entra por `/login` con dominio, correo y contraseña. El MFA sigue la política de su organización.
+- **Token:** 256 bits aleatorios en base64url (43 caracteres), viaja en el fragmento `#t=` (no llega a registros de servidor ni a `Referer`; la página lo quita de la barra). Se guarda solo su SHA-256. Vigencia de 72 h (configurable de 1 a 168). Un solo uso con `UPDATE ... WHERE estado='PENDIENTE' AND expira_at > now()` atómico. Reenviar revoca el anterior. Una sola invitación pendiente por organización (índice único parcial). Respuesta uniforme `INVITACION_NO_VALIDA` (404) para usado, vencido o inexistente. Límite de intentos por IP.
+- **CSRF del plano de plataforma:** `Origin` permitido más la cabecera `X-Incidesec-Plataforma: 1` en todo método no seguro. Cookie propia `__Host-incidesec_plat` (`incidesec_plat` en modo local): HttpOnly, Secure, SameSite=Strict. No autentica fuera de `/api/plataforma/`.
+- **Correo:** se registra `ENVIADO` o `FALLIDO` según el resultado de `JavaMailSender`. `ENVIADO` **no prueba la entrega** en el buzón. Si el SMTP falla, la organización queda creada y la invitación se puede reenviar.
+- **Suspender/reactivar** solo después de la activación (`ORGANIZACION_PENDIENTE`, 409, antes). No toca el contenido de la empresa.
+- **Verificación de dominio (DNS TXT):** la tabla `verificaciones_dominio` está **solo diseñada**. Hoy se verifica el **correo** del ADMIN (control del buzón), no la propiedad del dominio.
+
+**Pruebas ejecutadas el 2026-11-12:**
+| Prueba | Alcance | Resultado |
+|---|---|---|
+| `PlataformaBdTemporalIT` (5) | JDBC y servicios reales contra la base temporal con V6 | 5/5 |
+| `PlataformaUnitariasTest` (3) | filtro CSRF/origen, cookie solo en rutas de plataforma, URL pública | 3/3 |
+| `AuthIT` (24, incluye plataforma apagada = 404) | contexto Spring contra `Incidesec_test` | 24/24 |
+| `plataforma.test.tsx` (5) | Vitest con fetch simulado: `/activar` y `/plataforma` | 5/5 |
+| `frontend/e2e/plataforma.spec.ts` (5) | Chromium real del flujo completo | **NO EJECUTADA** |
+
+**Por qué la prueba en navegador no se ejecutó:** la plataforma exige TOTP. `GuardiaTotpLaboratorio` solo permite TOTP con el perfil `test`, y `PerfilTestGuard` solo permite ese perfil con `Incidesec_test`. Ahí V6 no está aplicada. No se debilitó ninguna guardia. La prueba queda preparada para cuando V6 se autorice.
+
+**Pendiente de autorización (en este orden):**
+1. Respaldo verificable de `Incidesec_test`.
+2. Aplicar V6 revisada en `Incidesec_test` (aprobación específica).
+3. Arrancar `iniciar.cmd lab -Correo` con `INCIDESEC_PLATAFORMA_HABILITADA=true`, `INCIDESEC_PLATAFORMA_URL_PUBLICA=http://localhost:5173` y un SUPERADMIN de arranque (`INCIDESEC_PLATAFORMA_BOOTSTRAP=true` con `_CORREO` y `_PASSWORD`).
+4. Ejecutar `plataforma.spec.ts` (`INCIDESEC_E2E_PLATAFORMA=1`) y la carpeta Postman `8m`.
+5. Decisión aparte para habilitar TOTP fuera del laboratorio (staging), que hoy la guardia impide.
+
+**Auditoría `auditor-incidesec` (2026-11-12, solo lectura):** sin hallazgos críticos; 1 alto, 7 medios y varios bajos.
+| Hallazgo | Decisión |
+|---|---|
+| A1: un tercero que conoce el correo bloqueaba el login del SUPERADMIN con 5 intentos | **Corregido**: cupo estricto por correo + IP; cupo global alto por correo y por IP |
+| M1: «Se envió» cuando solo el SMTP aceptó el mensaje | **Corregido**: el texto dice que el servidor de correo lo aceptó y que eso no confirma la entrega |
+| M2: un reenvío concurrente con la aceptación podía dejar una invitación nueva vigente | **Corregido**: ambos bloquean la fila de la organización (`FOR UPDATE`); `activarAdmin` exige `activo = false` (regresión en `PlataformaBdTemporalIT`) |
+| M3: dos suspensiones concurrentes podían dejar sin SUPERADMIN activo | **Corregido en V6**: `pg_advisory_xact_lock` en el trigger. No existe endpoint de suspensión de SUPERADMIN |
+| M5: Referrer-Policy solo en Caddy | **Corregido**: `no-referrer` en `SecurityConfig` (comprobado en `AuthIT`) |
+| B1: URL pública con `usuario:clave@` | **Corregido** (prueba en `PlataformaUnitariasTest`) |
+| B2: `Token` sin `toString` enmascarado; B5: método sin uso | **Corregidos** |
+| B8: efecto en el inicializador de `useState` de `/activar` (StrictMode) | **Corregido**: la barra se limpia en el efecto |
+| M4: la cuenta de arranque PENDIENTE_MFA no caduca | **Pendiente**: retirar `INCIDESEC_PLATAFORMA_BOOTSTRAP_*` tras el primer arranque; caducidad a decidir |
+| M6: el dominio no se verifica por DNS | **Riesgo aceptado y visible en la interfaz** hasta implementar `verificaciones_dominio` |
+| M7: sin prueba HTTP con la plataforma habilitada ni prueba de 429 real | **Pendiente**: depende de V6 en `Incidesec_test` (ver lista de autorización) |
+| B3, B4, B7, B9 (GET de invitaciones con 401, 409 genérico en carrera de dominio, CORS sin la cabecera propia, texto de política) | Registrados; sin cambio. La plataforma funciona solo en el mismo origen (proxy Vite o Caddy) |

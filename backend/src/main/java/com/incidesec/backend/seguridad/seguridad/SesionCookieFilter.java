@@ -35,6 +35,13 @@ public class SesionCookieFilter extends OncePerRequestFilter {
         this.origenes = props.cors().origins().stream().map(String::trim).toList();
     }
 
+    /** Plataforma e invitaciones tienen su propio filtro (PlataformaSesionFilter): una sesion de organizacion no participa ahi. */
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest req) {
+        String r = req.getRequestURI();
+        return r.startsWith("/api/plataforma/") || r.startsWith("/api/invitaciones/");
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
