@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
@@ -27,18 +28,25 @@ public class SmtpMfaMailer implements MfaMailer {
 
     private final JavaMailSender sender;
     private final String remitente;
+    /** Solo iniciar.ps1 -Correo (Mailpit) lo declara: un relay real en localhost (p. ej. Postfix) NO es captura local (auditoria M4). */
+    private final boolean capturaDeclarada;
 
     @Autowired
-    public SmtpMfaMailer(ObjectProvider<JavaMailSender> sender, SeguridadProperties props) {
+    public SmtpMfaMailer(ObjectProvider<JavaMailSender> sender, SeguridadProperties props,
+            @Value("${incidesec.mfa.captura-local:false}") boolean capturaDeclarada) {
         // Sin SMTP configurado el bean existe igual (MfaDisponibilidad impide declarar disponible el correo sin remitente real).
-        this.sender = sender.getIfAvailable();
-        this.remitente = props.mfa().remitente();
+        this(sender.getIfAvailable(), props.mfa().remitente(), capturaDeclarada);
     }
 
-    /** Para pruebas con un JavaMailSender explicito. */
+    /** Para pruebas con un JavaMailSender explicito (captura local declarada: equivale a Mailpit si el host es loopback). */
     public SmtpMfaMailer(JavaMailSender sender, String remitente) {
+        this(sender, remitente, true);
+    }
+
+    public SmtpMfaMailer(JavaMailSender sender, String remitente, boolean capturaDeclarada) {
         this.sender = sender;
         this.remitente = remitente;
+        this.capturaDeclarada = capturaDeclarada;
     }
 
     private String host() {
@@ -48,7 +56,7 @@ public class SmtpMfaMailer implements MfaMailer {
     @Override
     public boolean capturaLocal() {
         String h = host();
-        return h.equals("localhost") || h.equals("127.0.0.1") || h.equals("::1") || h.equals("[::1]");
+        return capturaDeclarada && (h.equals("localhost") || h.equals("127.0.0.1") || h.equals("::1") || h.equals("[::1]"));
     }
 
     @Override
@@ -64,6 +72,11 @@ public class SmtpMfaMailer implements MfaMailer {
                 + " minutos y solo puede usarse una vez.\nSi usted no inicio esta operacion, ignore este mensaje y avise al administrador.");
         String dominio = correoDestino == null || correoDestino.indexOf('@') < 0 ? "?" : correoDestino.substring(correoDestino.lastIndexOf('@') + 1);
         int puerto = sender instanceof JavaMailSenderImpl i ? i.getPort() : -1;
+        if (!capturaLocal() && reservado(dominio)) {
+            // Cuentas de prueba (.example, .test, .invalid): por un SMTP real solo generarian rebotes y danarian la reputacion del remitente.
+            log.warn("Correo MFA: NO ENVIADO codigo=SMTP_DESTINO_RESERVADO host={} destino=***@{}", host(), dominio);
+            throw new MfaEnvioException("SMTP_DESTINO_RESERVADO", "Destino de un dominio reservado para pruebas", null);
+        }
         try {
             sender.send(m);
         } catch (RuntimeException e) {
@@ -75,6 +88,12 @@ public class SmtpMfaMailer implements MfaMailer {
         // Metadatos sin secretos: ni codigo, ni usuario, ni contrasena, ni direccion completa.
         log.info("Correo MFA: ACEPTADO por SMTP host={} puerto={} destino=***@{} capturaLocal={} (aceptado no es entregado al buzon)", host(), puerto,
                 dominio, capturaLocal());
+    }
+
+    /** Dominios que nunca reciben correo real (RFC 2606 y RFC 6761). */
+    static boolean reservado(String dominio) {
+        String d = dominio == null ? "" : dominio.trim().toLowerCase(Locale.ROOT);
+        return d.isEmpty() || d.equals("?") || d.matches("(.+\\.)?(example|test|invalid|localhost)") || d.matches("(.+\\.)?example\\.(com|net|org)");
     }
 
     /** Codigo estable del fallo segun la causa (auditoria y diagnostico); nunca el texto del servidor. */

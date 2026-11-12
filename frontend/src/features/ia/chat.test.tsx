@@ -51,7 +51,10 @@ describe('asistente conversacional (LLM + RAG)', () => {
     const hilo = await screen.findByText(/sigue abierto/)
     expect(hilo.textContent).toContain('<img src=x onerror=alert(1)>')
     expect(document.querySelector('img[src="x"]')).toBeNull()
-    expect(screen.getByText('Generado por qwen2.5:7b-instruct')).toBeInTheDocument()
+    expect(screen.getByText(/Respuesta generada por IA/)).toBeInTheDocument() // identidad visible: Asistente de IA de IncideSec
+    expect(screen.getAllByText(/Asistente de IA de IncideSec ·/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Modelo de lenguaje: qwen2\.5:7b-instruct/).length).toBeGreaterThan(0) // la version exacta queda en Detalles tecnicos
+    expect(screen.queryByText(/Generado por qwen/)).toBeNull()
     expect(screen.getByText('La respuesta no cita ningún incidente: trátela con cautela.')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Pendientes' })).getByRole('link', { name: 'INC-000001' })).toHaveAttribute('href', '/incidentes/i-1')
     const post = api.llamadas.find((l) => l.clave === 'POST /api/ia/conversaciones/c-1/mensajes')!
@@ -86,7 +89,7 @@ describe('asistente conversacional (LLM + RAG)', () => {
     expect(boton).toHaveAttribute('aria-expanded', 'false')
     await usuario.click(boton)
     const panel = await screen.findByRole('dialog', { name: 'Asistente' })
-    expect(within(panel).getByText('Modelo: qwen2.5:7b-instruct')).toBeInTheDocument()
+    expect(within(panel).getByText('Asistente de IA de IncideSec')).toBeInTheDocument()
     expect(await within(panel).findByText(/sigue abierto/)).toBeInTheDocument()
     expect(within(panel).getByLabelText('Su pregunta')).toHaveFocus()
     expect(within(panel).getByRole('link', { name: 'Abrir conversación completa' })).toHaveAttribute('href', '/asistente?c=c-1')

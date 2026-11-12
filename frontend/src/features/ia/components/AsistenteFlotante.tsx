@@ -62,7 +62,7 @@ function Panel() {
             <div className="min-w-0">
               <h2 id={idTitulo} className="text-sm font-semibold">{t('chat.floating.title')}</h2>
               <p className="text-xs text-fg-muted">
-                {estado.data?.habilitado ? t('chat.floating.active', { modelo: estado.data.modelo }) : t('chat.floating.inactive')}
+                {estado.data?.habilitado ? t('chat.floating.active') : t('chat.floating.inactive')}
               </p>
             </div>
             <div className="flex shrink-0 gap-1">

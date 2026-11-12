@@ -47,7 +47,7 @@ class MailpitRealIT extends IntegracionBase {
     static void mfa(DynamicPropertyRegistry r) {
         r.add("incidesec.seguridad.mfa.correo-disponible", () -> "true");
         r.add("incidesec.mfa.secret", () -> aleatoria(32));
-        r.add("spring.mail.host", () -> "localhost");
+        r.add("spring.mail.host", () -> "localhost"); r.add("incidesec.mfa.captura-local", () -> "true"); // Mailpit/GreenMail declarados como captura local
         r.add("spring.mail.port", () -> "1025");
         // STARTTLS sigue OBLIGATORIO (valor por defecto); solo se relaja la autenticacion y se confia en el certificado de localhost.
         r.add("spring.mail.properties.mail.smtp.auth", () -> "false");

@@ -62,6 +62,17 @@ class MfaDisponibilidadIT extends IntegracionBase {
     }
 
     @Test
+    void conUnFactorActivoYElMetodoApagado_elLoginFallaCerrado_noEntraSoloConContrasena() throws Exception {
+        UsuarioPrueba u = crearUsuario(crearOrg());
+        // Factor de correo ACTIVO inscrito cuando el metodo estaba disponible; ahora el despliegue lo tiene apagado (auditoria C1).
+        jdbc.update("INSERT INTO factores_mfa (organizacion_id, usuario_id, tipo, estado, confirmado_at) VALUES (?, ?, 'CORREO', 'ACTIVO', now())",
+                u.orgId(), u.id());
+        String cuerpo = login(u.dominio(), u.correo(), u.password(), ipAleatoria()).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.codigo").value("MFA_FACTOR_NO_DISPONIBLE")).andReturn().getResponse().getContentAsString();
+        org.junit.jupiter.api.Assertions.assertFalse(cuerpo.contains("accessToken"), "no se emite sesion");
+    }
+
+    @Test
     void lasOperacionesMfaRespondenConflictoMfaNoDisponible() throws Exception {
         UsuarioPrueba u = crearUsuario(crearOrg());
         String t = token(u);

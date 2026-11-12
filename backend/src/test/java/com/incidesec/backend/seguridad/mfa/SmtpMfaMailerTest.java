@@ -84,5 +84,7 @@ class SmtpMfaMailerTest {
         JavaMailSenderImpl real = remitente(587);
         real.setHost("smtp.gmail.com");
         assertFalse(new SmtpMfaMailer(real, "noreply@incidesec.test").capturaLocal());
+        assertFalse(new SmtpMfaMailer(remitente(25), "noreply@incidesec.test", false).capturaLocal(),
+                "un relay real en localhost (p. ej. Postfix) sin la marca de Mailpit NO es captura local");
     }
 }

@@ -123,6 +123,29 @@ public class ProveedorLlm {
         return modelo;
     }
 
+    /** Ollama descarga el modelo a los 5 min sin uso por defecto: la primera consulta pagaba ~3 s de carga (medido). */
+    static final String KEEP_ALIVE = "30m";
+
+    /**
+     * Precarga controlada al arrancar (solo Ollama local nativo): una peticion sin mensajes carga el modelo en GPU sin generar nada.
+     * Asincrona y sin efecto si falla: el chat sigue funcionando y la primera consulta carga el modelo.
+     */
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void precargar() {
+        if (!habilitado || !nativoOllama || !local) return;
+        try {
+            ObjectNode c = JSON.createObjectNode().put("model", modelo).put("keep_alive", KEEP_ALIVE);
+            c.putArray("messages");
+            c.putObject("options").put("num_ctx", contextoTokens); // mismo num_ctx que las consultas: si difiere, Ollama recarga el modelo
+            byte[] cuerpo = JSON.writeValueAsBytes(c);
+            http.sendAsync(HttpRequest.newBuilder(destino).timeout(Duration.ofSeconds(60)).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(cuerpo)).build(), HttpResponse.BodyHandlers.discarding())
+                    .whenComplete((r, e) -> log.info("proveedor LLM: precarga del modelo {}", e == null && r.statusCode() / 100 == 2 ? "completada" : "no realizada"));
+        } catch (JacksonException e) {
+            log.warn("proveedor LLM: precarga no realizada");
+        }
+    }
+
     public Generacion generar(List<Mensaje> mensajes) {
         if (!habilitado) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "LLM_DESHABILITADO", "El asistente conversacional no esta habilitado en este servidor.");
         boolean conCupo;
@@ -139,6 +162,7 @@ public class ProveedorLlm {
             long t0 = System.currentTimeMillis();
             ObjectNode cuerpo = JSON.createObjectNode().put("model", modelo).put("stream", false);
             if (nativoOllama) {
+                cuerpo.put("keep_alive", KEEP_ALIVE);
                 cuerpo.putObject("options").put("num_ctx", contextoTokens).put("num_predict", maxTokens).put("temperature", temperatura);
             } else {
                 cuerpo.put("temperature", temperatura).put("max_tokens", maxTokens);
@@ -168,8 +192,9 @@ public class ProveedorLlm {
                 salida = entero(r.path("usage"), "completion_tokens");
                 fin = r.path("choices").path(0).path("finish_reason").asString("?");
             }
-            // Ollama reserva la mitad de la ventana para la salida: un prompt que llega a ese tope fue recortado por el principio.
-            if (entrada != null && entrada >= contextoTokens / 2 - 2) log.warn("proveedor LLM: el prompt pudo truncarse (tokensEntrada={} ventana={})", entrada, contextoTokens);
+            // Medido 2026-11-12 (rendimiento_llm.py): con num_ctx 8192 un prompt de 6346 tokens se procesa entero; el riesgo real es que
+            // prompt + salida maxima no quepan en la ventana.
+            if (entrada != null && entrada + maxTokens > contextoTokens) log.warn("proveedor LLM: el prompt y la salida pueden no caber en la ventana (tokensEntrada={} maxSalida={} ventana={})", entrada, maxTokens, contextoTokens);
             return new Generacion(texto.asString(), r.path("model").asString(modelo), entrada, salida, fin, ms);
         } catch (TimeoutException e) {
             log.warn("proveedor LLM: tiempo agotado");

@@ -8,7 +8,7 @@ public class MfaEnvioException extends RuntimeException {
         this("SMTP_ERROR", mensaje, causa);
     }
 
-    /** codigo: SMTP_AUTENTICACION, SMTP_TLS, SMTP_CONEXION, SMTP_DESTINATARIO, SMTP_RECHAZADO, SMTP_TIEMPO_AGOTADO, SMTP_NO_CONFIGURADO o SMTP_ERROR. */
+    /** codigo: SMTP_AUTENTICACION, SMTP_TLS, SMTP_CONEXION, SMTP_DESTINATARIO, SMTP_RECHAZADO, SMTP_TIEMPO_AGOTADO, SMTP_NO_CONFIGURADO, SMTP_DESTINO_RESERVADO o SMTP_ERROR. */
     public MfaEnvioException(String codigo, String mensaje, Throwable causa) {
         super(mensaje, causa);
         this.codigo = codigo;

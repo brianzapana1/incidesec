@@ -23,12 +23,13 @@ from sklearn.svm import LinearSVC
 from .esquema import ABSTENCION_V2
 from .importar import sha256_archivo
 
-PARAMETROS_POR_DEFECTO = {"ngram_range": [1, 2], "min_df": 1, "sublinear_tf": True, "C": 1.0, "max_iter": 10000, "class_weight": None}
+PARAMETROS_POR_DEFECTO = {"ngram_range": [1, 2], "min_df": 1, "sublinear_tf": True, "C": 1.0, "max_iter": 10000, "class_weight": None,
+                          "analyzer": "word"}  # "char_wb": n-gramas de caracter (ngram_range en caracteres, p. ej. [3, 5])
 
 
 def _tfidf(p: dict) -> TfidfVectorizer:
     return TfidfVectorizer(ngram_range=tuple(p["ngram_range"]), min_df=p["min_df"], sublinear_tf=p["sublinear_tf"],
-                           lowercase=True, strip_accents="unicode")
+                           lowercase=True, strip_accents="unicode", analyzer=p["analyzer"], max_features=p.get("max_features"))
 
 
 def construir_pipeline(semilla: int, parametros: dict | None = None) -> Pipeline:

@@ -74,7 +74,7 @@ class MfaFuncionalIT extends IntegracionBase {
         r.add("incidesec.seguridad.mfa.correo-disponible", () -> "true");
         r.add("incidesec.mfa.secret", () -> aleatoria(32));
         r.add("incidesec.mfa.totp-key", () -> aleatoria(32));
-        r.add("spring.mail.host", () -> "localhost");
+        r.add("spring.mail.host", () -> "localhost"); r.add("incidesec.mfa.captura-local", () -> "true"); // Mailpit/GreenMail declarados como captura local
         r.add("spring.mail.port", () -> String.valueOf(SMTP.getSmtp().getPort()));
         // GreenMail es SMTP de laboratorio sin TLS ni autenticacion: solo aqui se relajan los requisitos de produccion
         r.add("spring.mail.properties.mail.smtp.starttls.required", () -> "false");

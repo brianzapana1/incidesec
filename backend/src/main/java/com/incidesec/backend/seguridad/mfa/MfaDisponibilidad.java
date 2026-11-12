@@ -96,6 +96,27 @@ public class MfaDisponibilidad {
         return totp || correo;
     }
 
+    /** Codigo del fallo de VerificacionSmtp al arrancar (null = verificado, captura local o sin verificar todavia). */
+    private volatile String fallaSmtp;
+
+    /**
+     * SMTP real configurado pero rechazado al arrancar (credencial, TLS, conexion): se dejan de OFRECER e INSCRIBIR factores de correo.
+     * correo() NO cambia: un factor de correo ya activo sigue exigiendose en el login y falla cerrado (MFA_ENVIO_FALLIDO); apagarlo
+     * del todo haria que esas cuentas entraran solo con contrasena. Nunca se cambia a Mailpit.
+     */
+    void smtpNoVerificado(String codigo) {
+        this.fallaSmtp = codigo;
+    }
+
+    /** El correo puede ofrecerse e inscribirse: el despliegue lo habilita y el SMTP no fue rechazado al arrancar. */
+    public boolean correoInscribible() {
+        return correo && fallaSmtp == null;
+    }
+
+    public String fallaSmtp() {
+        return fallaSmtp;
+    }
+
     /** Clave HMAC (codigos de correo y de recuperacion). Solo existe si algun metodo esta disponible. */
     SecretKey claveHmac() {
         return claveHmac;

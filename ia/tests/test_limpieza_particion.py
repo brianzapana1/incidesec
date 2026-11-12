@@ -34,6 +34,30 @@ def test_grupos_unen_declarados_y_similares():
     assert g["X4"] != g["X1"]
 
 
+def test_minhash_lsh_da_lo_mismo_que_la_comparacion_exacta(monkeypatch, filas):
+    """Por encima de LIMITE_EXACTO se usa MinHash-LSH + Jaccard exacto: en este conjunto coincide con todos los pares."""
+    import incidesec_ia.limpieza as limp
+    exacto_u, exacto_i = deduplicar(filas, umbral=0.9)
+    exacto_g = agrupar_relacionados(exacto_u, umbral=0.6)
+    monkeypatch.setattr(limp, "LIMITE_EXACTO", 0)
+    lsh_u, lsh_i = limp.deduplicar(filas, umbral=0.9)
+    assert [f["id_ejemplo"] for f in lsh_u] == [f["id_ejemplo"] for f in exacto_u] and lsh_i == exacto_i
+    lsh_g = limp.agrupar_relacionados(lsh_u, umbral=0.6)
+    particion = lambda g: sorted(sorted(i for i in g if g[i] == r) for r in set(g.values()))
+    assert particion(lsh_g) == particion(exacto_g)
+    assert limp.deduplicar(filas, umbral=0.9)[1] == lsh_i  # determinista
+
+
+def test_conflictos_de_etiqueta_excluyen_ambos_miembros_sin_elegir_etiqueta():
+    from incidesec_ia.corpus.tarea import excluir_conflictos
+    filas = [fila("A1", "Oferta exclusiva gane dinero rapido haga clic aqui ahora", etiqueta="NO_DESEADO"),
+             fila("A2", "oferta exclusiva gane dinero rapido haga clic aqui ahora", etiqueta="DESEADO"),
+             fila("B1", "Reunion del equipo el martes a las diez en la sala", etiqueta="DESEADO")]
+    for f in filas:
+        f["estado"] = "CATEGORIA_CONOCIDA"
+    assert excluir_conflictos(filas) == ["A1", "A2"]
+
+
 def test_particion_sin_fuga_determinista_y_completa(filas):
     grupos = agrupar_relacionados(filas)
     a = dividir(filas, grupos, semilla=7)

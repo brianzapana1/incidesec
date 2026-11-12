@@ -39,7 +39,11 @@ export default function ChatPage() {
       {deshabilitado && <Alert>{t('chat.disabled')}</Alert>}
       {estado.data?.habilitado && (
         <Alert>
-          {t('chat.model', { modelo: estado.data.modelo })} {t('chat.caution')}
+          {t('chat.model')} {t('chat.caution')}
+          <details className="mt-1 text-xs">
+            <summary className="cursor-pointer">{t('chat.technical')}</summary>
+            <p className="mt-1">{t('chat.technicalModel', { modelo: estado.data.modelo })}</p>
+          </details>
         </Alert>
       )}
 

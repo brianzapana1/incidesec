@@ -117,7 +117,7 @@ public class MfaService {
 
     /** 409 si el metodo no esta disponible en el despliegue o la politica de la organizacion no lo permite. */
     private void exigirMetodo(UUID org, String tipo) {
-        boolean disponible = FactorMfa.TOTP.equals(tipo) ? disp.totp() : disp.correo();
+        boolean disponible = FactorMfa.TOTP.equals(tipo) ? disp.totp() : disp.correoInscribible();
         if (!disponible) throw noDisponible();
         PoliticaAutenticacion p = politicas.efectiva(org);
         if (!(FactorMfa.TOTP.equals(tipo) ? p.isTotpPermitido() : p.isCorreoOtpPermitido())) {
@@ -133,7 +133,9 @@ public class MfaService {
         if (!disp.alguno()) return false;
         PoliticaAutenticacion p = politicas.efectiva(u.getOrganizacionId());
         if (!p.isMfaObligatorio()) return false;
-        if (!usable(FactorMfa.TOTP, p) && !usable(FactorMfa.CORREO, p)) return false;
+        // Inscribible = disponible para INSCRIBIR: con el SMTP rechazado al arrancar el correo no cuenta (auditoria A2: evita cuentas sin salida).
+        boolean correoInscribible = disp.correoInscribible() && p.isCorreoOtpPermitido();
+        if (!usable(FactorMfa.TOTP, p) && !correoInscribible) return false;
         return factorUsable(u.getOrganizacionId(), u.getId(), p).isEmpty();
     }
 
@@ -141,10 +143,18 @@ public class MfaService {
 
     /** Credenciales ya verificadas: si hay factor usable crea el desafio (anula los previos) y NO emite token. */
     public Optional<LoginResponse> iniciarLogin(Organizacion org, Usuario u) {
-        if (!disp.alguno()) return Optional.empty();
         PoliticaAutenticacion p = politicas.efectiva(org.getId());
-        Optional<FactorMfa> factor = factorUsable(org.getId(), u.getId(), p);
-        if (factor.isEmpty()) return Optional.empty();
+        Optional<FactorMfa> factor = disp.alguno() ? factorUsable(org.getId(), u.getId(), p) : Optional.empty();
+        if (factor.isEmpty()) {
+            // Falla cerrado (auditoria C1): con un factor ACTIVO cuyo metodo el despliegue o la politica no permiten usar, la cuenta NO
+            // entra solo con contrasena. Se recupera habilitando el metodo en el servidor o por el procedimiento del administrador.
+            if (factores.vigentes(org.getId(), u.getId()).stream().anyMatch(FactorMfa::activo)) {
+                auditoria.registrar(org.getId(), u.getId(), "MFA_FACTOR_NO_DISPONIBLE", "usuario", u.getId(), null);
+                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "MFA_FACTOR_NO_DISPONIBLE",
+                        "Su segundo factor no esta disponible en este servidor. Avise al administrador.");
+            }
+            return Optional.empty();
+        }
         // Quien conozca la contrasena no puede usar el login para inundar de correos al titular.
         if (limitador.reservar("mfaini:" + u.getId(), MAX_DESAFIOS_POR_VENTANA) > 0) {
             throw demasiados();
@@ -402,7 +412,7 @@ public class MfaService {
         List<FactorMfa> vigentes = factores.vigentes(org, actor.usuarioId());
         int codigos = vigentes.stream().anyMatch(f -> f.activo() && FactorMfa.TOTP.equals(f.tipo()))
                 ? factores.contarCodigosDisponibles(org, actor.usuarioId()) : 0;
-        return new MfaEstadoResponse(p.isMfaObligatorio(), new MetodosMfaDisponibles(disp.totp(), disp.correo()),
+        return new MfaEstadoResponse(p.isMfaObligatorio(), new MetodosMfaDisponibles(disp.totp(), disp.correoInscribible()),
                 new MetodosMfaDisponibles(p.isTotpPermitido(), p.isCorreoOtpPermitido()),
                 vigentes.stream().map(MfaService::respuesta).toList(), codigos);
     }

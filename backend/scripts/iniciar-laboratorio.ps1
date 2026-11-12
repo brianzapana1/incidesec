@@ -149,10 +149,22 @@ $env:INCIDESEC_BOOTSTRAP_ENABLED = 'false'
 $salidaFinal = 0
 try {
     $out = Arrancar-Y-Esperar 'servidor'   # no se anuncia nada hasta confirmar proceso vivo + respuesta HTTP de IncideSec
+    # Con OTP por correo se espera el resultado de VerificacionSmtp (conexion+TLS+autenticacion, sin enviar nada; timeouts 5 s + 8 s)
+    # ANTES de anunciar el servidor. Solo host, puerto y codigo; nunca credenciales.
+    if ($env:INCIDESEC_SEGURIDAD_MFA_CORREO_DISPONIBLE -eq 'true') {
+        $lineaSmtp = $null
+        for ($i = 0; $i -lt 40 -and -not $lineaSmtp -and -not $script:proceso.HasExited; $i++) {
+            $lineaSmtp = Select-String -Path $out -Pattern 'SMTP (VERIFICADO|NO VERIFICADO|de LABORATORIO)' -ErrorAction SilentlyContinue | Select-Object -Last 1
+            if (-not $lineaSmtp) { Start-Sleep -Milliseconds 500 }
+        }
+        if (-not $lineaSmtp) { Write-Host '   SMTP: SIN RESULTADO de verificacion en 20 s (revise los logs); el correo puede fallar.' -ForegroundColor Yellow }
+        elseif ($lineaSmtp.Line -match 'NO VERIFICADO') {
+            Write-Host ('   ' + ($lineaSmtp.Line -replace '^.*?(SMTP )', '$1')) -ForegroundColor Red
+            Write-Host '   Si la contrasena de aplicacion fue revocada o cambio: detenga el servidor y ejecute .\scripts\iniciar.cmd lab -ConfigurarSmtp' -ForegroundColor Yellow
+        }
+        else { Write-Host ('   ' + ($lineaSmtp.Line -replace '^.*?(SMTP )', '$1')) }
+    }
     Write-Host "   Servidor DISPONIBLE en http://localhost:$Puerto (PID $($script:proceso.Id); Ctrl+C para detenerlo). Logs: $out"
-    # Resultado de VerificacionSmtp (solo con OTP por correo): host, puerto y codigo; nunca credenciales.
-    Select-String -Path $out -Pattern 'SMTP (VERIFICADO|NO VERIFICADO|de LABORATORIO)' -ErrorAction SilentlyContinue | Select-Object -Last 1 |
-        ForEach-Object { Write-Host ('   ' + ($_.Line -replace '^.*?(SMTP )', '$1')) }
     Write-Host '   Variables para el entorno de Postman (las contrasenas son las que usted eligio):'
     Write-Host "     baseUrl=http://localhost:$Puerto  dominio=$DominioA  correo=$correoA"
     Write-Host "     dominioB=$DominioB  correoB=$correoB  correoSinPermisos=$correoSP"

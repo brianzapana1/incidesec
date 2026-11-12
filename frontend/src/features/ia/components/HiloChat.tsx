@@ -72,7 +72,12 @@ export function HiloChat({ conversacionId, cerrada, deshabilitado, compacto, onC
         )}
         {ultima && (
           <div className="space-y-2">
-            <p className="text-xs text-fg-muted">{ultima.generado ? t('chat.generated', { modelo: ultima.modelo }) : t('chat.fixed')}</p>
+            {ultima.generado ? (
+              <details className="text-xs text-fg-muted">
+                <summary className="cursor-pointer">{t('chat.generated')} · {t('chat.technical')}</summary>
+                <p className="mt-1">{t('chat.technicalModel', { modelo: ultima.modelo })}</p>
+              </details>
+            ) : <p className="text-xs text-fg-muted">{t('chat.fixed')}</p>}
             {ultima.advertencias.map((a) => (
               <Alert key={a}>{t(`chat.warnings.${a}`, { defaultValue: a })}</Alert>
             ))}

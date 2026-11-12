@@ -27,7 +27,7 @@ class MfaSmtpCaidoIT extends IntegracionBase {
         new SecureRandom().nextBytes(k);
         r.add("incidesec.seguridad.mfa.correo-disponible", () -> "true");
         r.add("incidesec.mfa.secret", () -> Base64.getEncoder().encodeToString(k));
-        r.add("spring.mail.host", () -> "localhost");
+        r.add("spring.mail.host", () -> "localhost"); r.add("incidesec.mfa.captura-local", () -> "true"); // Mailpit/GreenMail declarados como captura local
         r.add("spring.mail.port", () -> "1"); // nadie escucha aqui
         r.add("spring.mail.properties.mail.smtp.auth", () -> "false");
         r.add("spring.mail.properties.mail.smtp.ssl.trust", () -> "localhost");
