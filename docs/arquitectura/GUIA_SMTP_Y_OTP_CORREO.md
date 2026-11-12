@@ -75,6 +75,20 @@ En ambos casos siguen activos autenticación, `checkserveridentity=true` (nombre
 - Para operaciones administrativas de plataforma (SUPERADMIN) se exige TOTP: el correo no es un factor suficientemente resistente.
 - Este SMTP **saliente** de autenticación es independiente del futuro gateway **entrante** Postfix/Rspamd.
 
+### 3.2 Diagnóstico 2026-11-12: Mailpit no entrega
+
+**Causa.** El laboratorio corría con `iniciar.cmd lab -Correo`, que envía a Mailpit (`127.0.0.1:1025`). Mailpit es un SMTP de captura: guarda el mensaje y no lo reenvía. Dos códigos OTP dirigidos a una cuenta externa quedaron solo en Mailpit (2026-11-12, 03:29 y 03:30; datos leídos de `mailpit.db`, sin cuerpo). La interfaz decía «le enviamos por correo». `-SmtpReal` no se había configurado.
+
+**Cómo distinguirlo desde ahora:**
+- **Aviso visible:** si el código queda en la captura local, el desafío MFA y «Mi cuenta» muestran «el código quedó en el buzón local de pruebas (Mailpit) y NO llegará a su correo externo». Es la señal `correoLocal=true` de la respuesta (D-MFA-LAB-17).
+- **Al arrancar:** `iniciar-laboratorio.ps1` muestra una de estas líneas:
+  - `SMTP de LABORATORIO (captura local en host:puerto)`: Mailpit; los códigos no llegan a buzones externos.
+  - `SMTP VERIFICADO`: conexión, TLS y autenticación aceptadas; no se envió ningún mensaje (`VerificacionSmtp`).
+  - `SMTP NO VERIFICADO codigo=...`: revise la configuración antes de usar el OTP por correo.
+- **Al enviar:** el log registra `Correo MFA: ACEPTADO por SMTP ...` o `RECHAZADO` con el código de fallo. «ACEPTADO» significa que el servidor aceptó el mensaje; **no** que llegó al buzón.
+
+**Para la entrega real:** `backend\config\local.psd1` (ignorado por Git) ya tiene `smtp.gmail.com:587` con STARTTLS y la cuenta emisora. Falta la contraseña de aplicación, que el estudiante escribe en la solicitud oculta de `iniciar.cmd lab -SmtpReal`. **Esa prueba NO se ha ejecutado.** Siga los pasos de §3.1.
+
 ## 4. Pruebas y evidencia (qué se ejecutó de verdad)
 
 | Prueba | Qué prueba | Entorno |
@@ -89,4 +103,5 @@ Anti-enumeración del login: **no se verificó específicamente en esta etapa** 
 ## 5. Pendiente / no validado
 
 - Entrega a un buzón externo real (Etapa B) y comportamiento ante límites de proveedor (cuotas, SPF/DKIM del remitente).
+- `VerificacionSmtp` sin prueba automatizada (auditoría B3); cobertura de cada código de fallo POR VERIFICAR.
 - Postfix/Rspamd entrante: fuera de este alcance.

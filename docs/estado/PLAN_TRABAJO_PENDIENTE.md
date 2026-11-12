@@ -13,7 +13,21 @@ Regla de lectura: "VALIDADO" solo cuando hay ejecución real citada y criterio a
 
 ## 0. Orden vigente (2026-11-12; prevalece sobre la tabla siguiente)
 
-### 0.S Chat, alta de organizaciones (V6 no aplicada), Wazuh PULL (apagado), guías MFA/SMTP y preparación de producción (2026-11-12; prevalece sobre §0.R en estos temas)
+### 0.T Correo OTP (avisos y diagnóstico), chatbot con Qwen real y demostración a tutores (2026-11-12 tarde; prevalece sobre §0.S en estos temas)
+
+**Cerrado con ejecución real** (cifras en `docs/pruebas/2026-11-12/INFORME_HITO_CORREO_CHATBOT.md`; commits `12a7806`, `b71a634` y `bba00f7`):
+- Correo: `correoLocal` y avisos; aceptado no es entregado; clasificación de fallos; `SmtpMfaMailerTest` 4/4, `GuardiaSmtpRelajadoTest` 3/3, `MfaFuncionalIT` 20/20.
+- Chatbot: protocolo nativo de Ollama (`ChatIT` 18/18, `ChatUnitariasTest` 6/6, `ChatCalidadRealIT` 1/1 con Qwen real); Playwright 21 passed, 8 skipped, 0 failed.
+- Demostración: NO-GO para URL HTTPS hoy (`docs/despliegue/DEMO_TUTORES_GO_NOGO.md`).
+
+**Pendiente, en orden sugerido:**
+1. **Prueba SMTP real (estudiante):** `.\scripts\iniciar.cmd lab -SmtpReal`, contraseña de aplicación por solicitud oculta, línea «SMTP VERIFICADO» y recepción en un buzón externo (`docs/arquitectura/GUIA_SMTP_Y_OTP_CORREO.md` §3.1). Sin ella, la entrega no está validada.
+2. **Evaluación humana de la batería del chatbot:** 10 casos en `docs/pruebas/2026-11-12/BATERIA_CALIDAD_CHAT_QWEN.md` (cada caso «Evaluación humana: PENDIENTE»). Decidir los revisores.
+3. **Auditoría pendiente:** B3 (prueba de `VerificacionSmtp`), B6, M3 (instrucción repetida por el modelo) y M4 (límite de consultas por organización).
+4. **Demostración en vivo** según `DEMO_TUTORES_GO_NOGO.md` §3 (pantalla compartida). Entrega formal: sábado 14 de noviembre de 2026.
+5. **Después:** Wazuh real (contrato de la API y decisión B15) y Postfix/Rspamd.
+
+### 0.S Chat, alta de organizaciones (V6 no aplicada), Wazuh PULL (apagado), guías MFA/SMTP y preparación de producción (2026-11-12; prevalece sobre §0.R en estos temas, salvo §0.T)
 
 **Cerrado con ejecución real** (cifras en `docs/pruebas/2026-11-12/INFORME_HITO_PLATAFORMA_WAZUH.md`; commits `ccc44ef`, `64c343a`, `0d75a7e` y `1430836`):
 - Chat: error «destroy is not a function» corregido con regresión en `chat.test.tsx`; `frontend/e2e/asistente.spec.ts` 5/5 en Chromium contra `iniciar.cmd lab`.

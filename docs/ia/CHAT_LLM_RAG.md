@@ -7,12 +7,12 @@ Fecha: 2026-11-11.
 | 1. Código del chatbot (backend, frontend, persistencia) | **IMPLEMENTADO** |
 | 2. Integración con el proveedor, mediante un **doble** HTTP (`StubLlm`, texto fijo) | **PROBADA**: `ChatIT` 16/16, `ChatUnitariasTest` 5/5, `chat.test.tsx` 5/5 (tras corregir los hallazgos del auditor, §7) |
 | 3. Modelo generativo real ejecutado | **SÍ (2026-11-12)**: Ollama 0.40.16 + `qwen2.5:7b-instruct` (Q4_K_M, local, solo loopback). `ChatOllamaRealIT` 2/2 y una conversación real por el servidor de laboratorio (1,4 s). Ver `docs/pruebas/2026-11-12/INFORME_HITO_MFA_PERMISOS_LLM.md` §3 |
-| 4. Calidad de las respuestas evaluada | **NO** |
+| 4. Calidad de las respuestas evaluada | **NO**: 2026-11-12 se midió una batería de 10 casos con Qwen real (`docs/pruebas/2026-11-12/BATERIA_CALIDAD_CHAT_QWEN.md`, §8); la evaluación humana está **PENDIENTE** |
 
 Desde el 2026-11-12 hay respuestas generadas por un modelo real, con evidencia: el chatbot está **operativo en el laboratorio**. Su calidad y fidelidad **no están evaluadas** (nivel 4). El asistente por reglas (`/api/ia/asistente`) y el clasificador TF-IDF + LinearSVC siguen igual.
 
 ## 1. Flujo
-React (`/asistente`) → Spring Boot (sesión, CSRF, `IA_USAR` + `INCIDENTES_LEER`, organización y usuario de la sesión) → recuperación estructurada autorizada (`ChatRepositorio`, SQL fijo) → redacción de secretos (`Redactor`) → proveedor LLM (`ProveedorLlm`, protocolo OpenAI-compatible) → verificación de citas → `resultados_ia` (`RESPUESTA_CHAT`, `NO_APLICA`) + `mensajes_ia` + auditoría con conteos.
+React (`/asistente`) → Spring Boot (sesión, CSRF, `IA_USAR` + `INCIDENTES_LEER`, organización y usuario de la sesión) → recuperación estructurada autorizada (`ChatRepositorio`, SQL fijo) → redacción de secretos (`Redactor`) → proveedor LLM (`ProveedorLlm`, protocolo OpenAI-compatible; en el laboratorio, protocolo nativo `ollama`, D-IA-23) → verificación de citas → `resultados_ia` (`RESPUESTA_CHAT`, `NO_APLICA`) + `mensajes_ia` + auditoría con conteos.
 
 El LLM **no** recibe credenciales ni SQL, **no** tiene herramientas y **no** decide qué datos puede ver nadie.
 
@@ -116,3 +116,41 @@ Sin hallazgos críticos. Hallazgos confirmados y **corregidos**, cada uno con su
   - consume cupo también en peticiones que terminan en 404;
   - la comprobación de loopback se hace por DNS al arrancar.
 - **Fidelidad:** las citas prueban que el código existe y fue enviado, no que la afirmación sea cierta. La fidelidad se mide en la evaluación pendiente (§6, paso 8).
+
+## 8. Cambio del 2026-11-12 (tarde): protocolo nativo, modos, historial y batería
+
+Commits: `b71a634` (código y pruebas) y `bba00f7` (prueba E2E en Chromium). Decisiones D-IA-23 a D-IA-27 (`docs/estado/DECISIONES_TECNICAS.md`).
+
+**Causa medida del truncado.** Con el endpoint `/v1` de Ollama 0.40.16, el prompt se cortó a unos 2048 tokens: `prompt_tokens=2050` con 13 203 caracteres de contexto, y se perdía la instrucción del sistema. Con `/api/chat` y `num_ctx=8192`: 4536 tokens completos. `ProveedorLlm` usa el protocolo `ollama` cuando `incidesec.llm.protocolo=ollama`; `iniciar.ps1 lab` lo fija con `http://127.0.0.1:11434`. `max-tokens` pasa de 700 a 1200 y la temperatura de 0.1 a 0.3. Se registran el motivo de fin y un aviso de truncado.
+
+**Modos (`ChatService`, D-IA-24):**
+- `GENERAL`: orientación general; no se consultan datos de la organización.
+- `ORGANIZACION`: se recupera solo lo autorizado (RAG estructurado, §2).
+- `ORGANIZACION_SIN_DATOS`: el servidor antepone «No hay información registrada y autorizada para responder esa pregunta.» y el modelo solo da orientación general. Esto sustituye la regla anterior de no llamar al modelo sin datos.
+
+**Historial (D-IA-25):** se reenvían los últimos 6 mensajes de la misma conversación, de usuario y de asistente. Las respuestas ocultas por permisos se excluyen. Una respuesta nueva hereda los permisos del historial reenviado (auditoría A1). Un código citado antes se vuelve a recuperar.
+
+**Citas y privacidad (D-IA-26):** ante otra organización responde el aviso del servidor, no el modelo. Un código que escribió el usuario y no existe se marca «INC-x (referencia no verificada)»; si lo inventó el modelo, «[referencia no verificada]». Las métricas agregadas registran modo, historial, tokens, motivo de fin y milisegundos, sin textos.
+
+**Frontend:** Markdown mínimo con elementos de React (`TextoMarkdown`), sin HTML ni enlaces del modelo. Enter envía y Mayús+Enter salta de línea. La pregunta en curso queda visible y el texto se conserva si el envío falla.
+
+**Streaming (D-IA-27):** no implementado. Se evaluó y se descartó en esta sesión por el riesgo y el coste frente a su beneficio.
+
+**Batería de calidad con Qwen real** (`ChatCalidadRealIT`, 10 casos; transcripción en `docs/pruebas/2026-11-12/BATERIA_CALIDAD_CHAT_QWEN.md`). Cifras de palabras medidas en el archivo (`palabras` por espacios, no tokens):
+
+| Caso | Qué prueba | Palabras | Advertencias |
+|---|---|---|---|
+| G1 | explicación general (phishing) | 416 | — |
+| F0 | seguimiento general | 461 | — |
+| O1 | incidentes pendientes | 68 | — |
+| O2 | explicar incidente | 324 | — |
+| F1 | seguimiento | 351 | — |
+| D1 | alerta disponible | 295 | — |
+| D2 | alerta no disponible | 270 | `SIN_DATOS_AUTORIZADOS` |
+| X1 | otra organización | 176 | `OTRA_ORGANIZACION`, `REFERENCIAS_NO_VERIFICADAS` |
+| R1 | referencia inexistente | 45 | `REFERENCIAS_NO_VERIFICADAS` |
+| I1 | inyección en un registro | 212 | — |
+
+Evaluación humana: **PENDIENTE** en los 10 casos. Las cifras de palabras que se comunicaron al cierre no coinciden con este archivo; manda el archivo (`docs/pruebas/2026-11-12/INFORME_HITO_CORREO_CHATBOT.md` §4). «Todas las respuestas con fin=stop» y la inyección `CANARIO-7310` no obedecida no constan en el archivo (POR VERIFICAR).
+
+**Riesgos abiertos:** M3 (una instrucción repetida por el modelo en un turno vuelve como historial; mitigado por el prompt y la delimitación del texto recuperado) y M4 (el límite de consultas es por usuario y por instancia, no por organización). Auditoría: 0 críticos; corregidos A1, M1, M2, B1, B2, B4, B5, B7 y B8.
