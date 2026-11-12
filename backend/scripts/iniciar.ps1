@@ -46,7 +46,7 @@ $archivoJwt = Join-Path $dirSecretos 'jwt.key'
 
 function Paso($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
 # Claves MFA, SMTP y LLM solo viven mientras corre el servidor: se retiran de la consola al terminar, al fallar o con -SoloVerificar.
-function Limpiar-Entorno { Remove-Item Env:INCIDESEC_LLM_HABILITADO, Env:INCIDESEC_LLM_MODELO, Env:INCIDESEC_LLM_URL, Env:INCIDESEC_LLM_PERMITIR_REMOTO, Env:INCIDESEC_LLM_API_KEY, Env:INCIDESEC_MFA_SECRET, Env:INCIDESEC_MFA_TOTP_KEY, Env:INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE, Env:INCIDESEC_SEGURIDAD_MFA_DOMINIOS_CONTINUIDAD, Env:INCIDESEC_SEGURIDAD_MFA_CORREO_DISPONIBLE, Env:SPRING_MAIL_HOST, Env:SPRING_MAIL_PORT, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_TRUST, Env:SPRING_MAIL_USERNAME, Env:SPRING_MAIL_PASSWORD, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_ENABLE, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED, Env:INCIDESEC_MFA_REMITENTE -ErrorAction SilentlyContinue }
+function Limpiar-Entorno { Remove-Item Env:INCIDESEC_LLM_HABILITADO, Env:INCIDESEC_LLM_MODELO, Env:INCIDESEC_LLM_URL, Env:INCIDESEC_LLM_PROTOCOLO, Env:INCIDESEC_LLM_PERMITIR_REMOTO, Env:INCIDESEC_LLM_API_KEY, Env:INCIDESEC_MFA_SECRET, Env:INCIDESEC_MFA_TOTP_KEY, Env:INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE, Env:INCIDESEC_SEGURIDAD_MFA_DOMINIOS_CONTINUIDAD, Env:INCIDESEC_SEGURIDAD_MFA_CORREO_DISPONIBLE, Env:SPRING_MAIL_HOST, Env:SPRING_MAIL_PORT, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_TRUST, Env:SPRING_MAIL_USERNAME, Env:SPRING_MAIL_PASSWORD, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_ENABLE, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED, Env:INCIDESEC_MFA_REMITENTE -ErrorAction SilentlyContinue }
 trap { Limpiar-Entorno; break }
 . (Join-Path $PSScriptRoot 'jar.ps1')
 
@@ -177,7 +177,8 @@ if (-not ($conTotp -or $Correo -or $SmtpReal)) { Remove-Item Env:INCIDESEC_MFA_S
 # ---------- 2a2. Asistente LLM local (solo lab; solo si Ollama responde en loopback y tiene el modelo) ----------
 # Siempre loopback: se descarta cualquier URL, clave o permiso de proveedor remoto heredado de la consola.
 Remove-Item Env:INCIDESEC_LLM_HABILITADO, Env:INCIDESEC_LLM_MODELO, Env:INCIDESEC_LLM_API_KEY -ErrorAction SilentlyContinue
-$env:INCIDESEC_LLM_URL = 'http://127.0.0.1:11434/v1'; $env:INCIDESEC_LLM_PERMITIR_REMOTO = 'false'
+# Protocolo nativo de Ollama: fija num_ctx (el endpoint /v1 truncaba el prompt a ~2048 tokens y perdia las instrucciones).
+$env:INCIDESEC_LLM_URL = 'http://127.0.0.1:11434'; $env:INCIDESEC_LLM_PROTOCOLO = 'ollama'; $env:INCIDESEC_LLM_PERMITIR_REMOTO = 'false'
 if ($Modo -eq 'lab' -and -not $SinLlm) {
     $modeloLlm = if ($cfg.LlmModelo) { [string]$cfg.LlmModelo } else { 'qwen2.5:7b-instruct' }
     try {

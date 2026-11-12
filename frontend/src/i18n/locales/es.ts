@@ -484,7 +484,9 @@ const es = {
       none: 'No tiene una conversación activa.', active: 'Modelo: {{modelo}}', inactive: 'Modelo generativo no activo' },
     examplesTitle: 'Ejemplos', examples: { pending: '¿Qué incidentes tengo pendientes?', critical: '¿Cuáles son los incidentes de riesgo crítico?', summary: 'Resume los incidentes abiertos y sus acciones.' },
     warnings: {
-      SIN_DATOS_AUTORIZADOS: 'No hay datos autorizados para responder: el modelo no fue consultado.',
+      SIN_DATOS_AUTORIZADOS: 'No hay registros autorizados sobre esto: cualquier orientación adicional es general, no de su organización.',
+      OTRA_ORGANIZACION: 'La pregunta pedía datos de otra organización: solo se consultó la suya.',
+      RESPUESTA_RECORTADA: 'La respuesta alcanzó el límite de extensión. Pida que continúe o haga una pregunta más concreta.',
       REFERENCIAS_NO_VERIFICADAS: 'El modelo citó referencias que no corresponden a sus datos; se marcaron como no verificadas.',
       SIN_CITAS: 'La respuesta no cita ningún incidente: trátela con cautela.',
     },

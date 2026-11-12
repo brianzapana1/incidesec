@@ -45,7 +45,8 @@ class ChatOllamaRealIT extends IntegracionBase {
     @DynamicPropertySource
     static void llm(DynamicPropertyRegistry r) {
         r.add("incidesec.llm.habilitado", () -> "true");
-        r.add("incidesec.llm.url", () -> "http://127.0.0.1:11434/v1");
+        r.add("incidesec.llm.url", () -> "http://127.0.0.1:11434");
+        r.add("incidesec.llm.protocolo", () -> "ollama"); // mismo camino que iniciar.cmd lab (num_ctx fijo, sin truncado)
         r.add("incidesec.llm.modelo", () -> MODELO);
         r.add("incidesec.llm.timeout-ms", () -> "180000");
         r.add("spring.datasource.hikari.maximum-pool-size", () -> "4");

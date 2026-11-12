@@ -487,7 +487,9 @@ const en: Recursos = {
       none: 'You have no active conversation.', active: 'Model: {{modelo}}', inactive: 'Generative model not active' },
     examplesTitle: 'Examples', examples: { pending: 'Which incidents are pending for me?', critical: 'Which incidents have critical risk?', summary: 'Summarize the open incidents and their actions.' },
     warnings: {
-      SIN_DATOS_AUTORIZADOS: 'There is no authorized data to answer: the model was not consulted.',
+      SIN_DATOS_AUTORIZADOS: 'There are no authorized records about this: any further guidance is general, not about your organization.',
+      OTRA_ORGANIZACION: 'The question asked for data of another organization: only yours was consulted.',
+      RESPUESTA_RECORTADA: 'The answer reached the length limit. Ask it to continue or ask a more specific question.',
       REFERENCIAS_NO_VERIFICADAS: 'The model cited references that do not match your data; they were marked as unverified.',
       SIN_CITAS: 'The answer does not cite any incident: treat it with caution.',
     },

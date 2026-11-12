@@ -41,7 +41,8 @@ public class ProveedorLlm {
     public record Mensaje(String rol, String contenido) {
     }
 
-    public record Generacion(String texto, String modelo, Integer tokensEntrada, Integer tokensSalida) {
+    /** fin: motivo de terminacion del proveedor ("stop", "length", ...); ms: latencia de la llamada. */
+    public record Generacion(String texto, String modelo, Integer tokensEntrada, Integer tokensSalida, String fin, long ms) {
     }
 
     static final int MAX_RESPUESTA_BYTES = 512 * 1024;
@@ -56,14 +57,28 @@ public class ProveedorLlm {
     private final double temperatura;
     private final long timeoutMs;
     private final URI destino;
+    /** "openai" (POST {url}/chat/completions) u "ollama" (POST {url}/api/chat con options.num_ctx). */
+    private final boolean nativoOllama;
+    private final int contextoTokens;
     private final HttpClient http;
     private final Semaphore cupos;
 
+    public ProveedorLlm(boolean habilitado, String url, String modelo, String apiKey, int timeoutMs, int maxTokens, double temperatura,
+            int maxConcurrentes, boolean permitirRemoto) {
+        this(habilitado, url, modelo, apiKey, timeoutMs, maxTokens, temperatura, maxConcurrentes, permitirRemoto, "openai", 8192);
+    }
+
+    /**
+     * Con Ollama, el endpoint OpenAI-compatible usa la ventana por defecto del servidor y TRUNCA el prompt sin avisar (medido el 2026-11-12:
+     * 2050 tokens de 4536; se perdian las instrucciones del sistema). Por eso el laboratorio usa protocolo "ollama", que fija num_ctx.
+     */
+    @org.springframework.beans.factory.annotation.Autowired
     public ProveedorLlm(@Value("${incidesec.llm.habilitado:false}") boolean habilitado,
             @Value("${incidesec.llm.url:http://127.0.0.1:11434/v1}") String url, @Value("${incidesec.llm.modelo:}") String modelo,
             @Value("${incidesec.llm.api-key:}") String apiKey, @Value("${incidesec.llm.timeout-ms:120000}") int timeoutMs,
-            @Value("${incidesec.llm.max-tokens:700}") int maxTokens, @Value("${incidesec.llm.temperatura:0.1}") double temperatura,
-            @Value("${incidesec.llm.max-concurrentes:2}") int maxConcurrentes, @Value("${incidesec.llm.permitir-remoto:false}") boolean permitirRemoto) {
+            @Value("${incidesec.llm.max-tokens:1200}") int maxTokens, @Value("${incidesec.llm.temperatura:0.3}") double temperatura,
+            @Value("${incidesec.llm.max-concurrentes:2}") int maxConcurrentes, @Value("${incidesec.llm.permitir-remoto:false}") boolean permitirRemoto,
+            @Value("${incidesec.llm.protocolo:openai}") String protocolo, @Value("${incidesec.llm.contexto-tokens:8192}") int contextoTokens) {
         this.habilitado = habilitado;
         this.modelo = modelo == null ? "" : modelo.trim();
         this.apiKey = apiKey == null ? "" : apiKey;
@@ -71,9 +86,14 @@ public class ProveedorLlm {
         this.temperatura = temperatura;
         this.timeoutMs = Math.max(1000, timeoutMs);
         this.cupos = new Semaphore(Math.max(1, maxConcurrentes), true);
+        if (!"openai".equals(protocolo) && !"ollama".equals(protocolo)) throw new IllegalStateException("incidesec.llm.protocolo debe ser openai u ollama.");
+        this.nativoOllama = "ollama".equals(protocolo);
+        this.contextoTokens = Math.max(2048, Math.min(contextoTokens, 32768));
+        String base = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+        if (nativoOllama && base.endsWith("/v1")) base = base.substring(0, base.length() - 3); // /v1 es solo del protocolo OpenAI-compatible
         URI u;
         try {
-            u = URI.create(url.endsWith("/") ? url + "chat/completions" : url + "/chat/completions");
+            u = URI.create(nativoOllama ? base + "/api/chat" : base + "/chat/completions");
         } catch (IllegalArgumentException e) {
             throw new IllegalStateException("incidesec.llm.url no es una URL valida."); // sin repetir la URL: podria llevar credenciales
         }
@@ -116,7 +136,13 @@ public class ProveedorLlm {
         CompletableFuture<byte[]> llamada = null;
         java.util.concurrent.atomic.AtomicReference<InputStream> flujo = new java.util.concurrent.atomic.AtomicReference<>();
         try {
-            ObjectNode cuerpo = JSON.createObjectNode().put("model", modelo).put("stream", false).put("temperature", temperatura).put("max_tokens", maxTokens);
+            long t0 = System.currentTimeMillis();
+            ObjectNode cuerpo = JSON.createObjectNode().put("model", modelo).put("stream", false);
+            if (nativoOllama) {
+                cuerpo.putObject("options").put("num_ctx", contextoTokens).put("num_predict", maxTokens).put("temperature", temperatura);
+            } else {
+                cuerpo.put("temperature", temperatura).put("max_tokens", maxTokens);
+            }
             var arr = cuerpo.putArray("messages");
             mensajes.forEach(m -> arr.addObject().put("role", m.rol()).put("content", m.contenido()));
             HttpRequest.Builder req = HttpRequest.newBuilder(destino).timeout(Duration.ofMillis(timeoutMs)).header("Content-Type", "application/json")
@@ -126,12 +152,25 @@ public class ProveedorLlm {
             llamada = http.sendAsync(req.build(), HttpResponse.BodyHandlers.ofInputStream()).thenApply(resp -> leer(resp, flujo));
             byte[] datos = llamada.get(timeoutMs, TimeUnit.MILLISECONDS);
             JsonNode r = JSON.readTree(new String(datos, StandardCharsets.UTF_8));
-            JsonNode texto = r.path("choices").path(0).path("message").path("content");
+            JsonNode texto = nativoOllama ? r.path("message").path("content") : r.path("choices").path(0).path("message").path("content");
             if (!texto.isString() || texto.asString().isBlank()) {
                 throw new ApiException(HttpStatus.BAD_GATEWAY, "LLM_RESPUESTA_INVALIDA", "El modelo devolvio una respuesta vacia o con formato inesperado.");
             }
-            JsonNode uso = r.path("usage");
-            return new Generacion(texto.asString(), r.path("model").asString(modelo), entero(uso, "prompt_tokens"), entero(uso, "completion_tokens"));
+            long ms = System.currentTimeMillis() - t0;
+            Integer entrada, salida;
+            String fin;
+            if (nativoOllama) {
+                entrada = entero(r, "prompt_eval_count");
+                salida = entero(r, "eval_count");
+                fin = r.path("done_reason").asString("?");
+            } else {
+                entrada = entero(r.path("usage"), "prompt_tokens");
+                salida = entero(r.path("usage"), "completion_tokens");
+                fin = r.path("choices").path(0).path("finish_reason").asString("?");
+            }
+            // Ollama reserva la mitad de la ventana para la salida: un prompt que llega a ese tope fue recortado por el principio.
+            if (entrada != null && entrada >= contextoTokens / 2 - 2) log.warn("proveedor LLM: el prompt pudo truncarse (tokensEntrada={} ventana={})", entrada, contextoTokens);
+            return new Generacion(texto.asString(), r.path("model").asString(modelo), entrada, salida, fin, ms);
         } catch (TimeoutException e) {
             log.warn("proveedor LLM: tiempo agotado");
             throw new ApiException(HttpStatus.GATEWAY_TIMEOUT, "LLM_TIEMPO_AGOTADO", "El modelo tardo demasiado en responder.");

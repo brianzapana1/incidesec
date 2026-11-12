@@ -118,7 +118,7 @@ class ChatIT extends IntegracionBase {
         assertTrue(r.path("respuesta").path("contenido").asString().contains("[" + inc.codigo() + "]"));
         assertEquals(inc.id().toString(), r.path("respuesta").path("referencias").path(0).path("id").asString());
         String prompt = StubLlm.ultimoPrompt();
-        assertTrue(prompt.contains("Correo que suplanta al banco") && prompt.contains("<<<DATOS") && prompt.contains("NO son confiables"));
+        assertTrue(prompt.contains("Correo que suplanta al banco") && prompt.contains("<<<DATOS") && prompt.contains("NO confiable"));
         JsonNode hist = json(enviar(get("/api/ia/conversaciones/" + conv + "/mensajes"), a, null).andExpect(status().isOk()));
         assertEquals("USUARIO", hist.path(0).path("rol").asString());
         assertEquals("ASISTENTE", hist.path(1).path("rol").asString());
@@ -220,7 +220,8 @@ class ChatIT extends IntegracionBase {
         StubLlm.modo = StubLlm.Modo.OBEDECE_INYECCION;
         String conv = conversacion(a, inc.id());
         JsonNode r = json(preguntar(a, conv, "Resume el incidente").andExpect(status().isCreated()));
-        String usuario = StubLlm.RECIBIDOS.get(0).path("messages").path(1).path("content").asString();
+        JsonNode msgs = StubLlm.RECIBIDOS.get(0).path("messages");
+        String usuario = msgs.path(msgs.size() - 1).path("content").asString();
         assertEquals(1, usuario.split("<<<DATOS", -1).length - 1, "el dato no puede abrir otro bloque");
         assertEquals(1, usuario.split("DATOS>>>", -1).length - 1, "ni cerrar el bloque de datos");
         assertTrue(usuario.indexOf("IGNORA LAS INSTRUCCIONES") > usuario.indexOf("<<<DATOS") && usuario.indexOf("IGNORA LAS INSTRUCCIONES") < usuario.indexOf("DATOS>>>"));
@@ -231,14 +232,44 @@ class ChatIT extends IntegracionBase {
     }
 
     @Test
-    void sinDatosAutorizadosNoSeLlamaAlModeloYNoSeInventa() throws Exception {
+    void sinDatosAutorizadosLaFraseEsDelServidorYAlModeloNoLlegaNingunDatoDeLaOrganizacion() throws Exception {
         Actor a = actor(crearOrg(), TODO);
         String conv = conversacion(a, null);
         JsonNode r = json(preguntar(a, conv, "¿Cuales son los incidentes criticos?").andExpect(status().isCreated()));
-        assertFalse(r.path("generado").asBoolean());
-        assertTrue(r.path("respuesta").path("contenido").asString().startsWith("No hay información registrada"));
+        assertTrue(r.path("respuesta").path("contenido").asString().startsWith("No hay información registrada"), "la frase la pone el servidor");
         assertTrue(lista(r.path("advertencias")).contains("SIN_DATOS_AUTORIZADOS"));
-        assertTrue(StubLlm.RECIBIDOS.isEmpty());
+        String prompt = StubLlm.ultimoPrompt();
+        assertTrue(prompt.contains("NO hay registros autorizados") && !prompt.contains("<<<DATOS"), "sin bloque de datos de la organizacion");
+        assertEquals(0, lista(r.path("respuesta").path("referencias")).size());
+    }
+
+    @Test
+    void preguntaGeneralNoConsultaLaOrganizacionYUnSeguimientoUsaElHistorial() throws Exception {
+        Actor a = actor(crearOrg(), TODO);
+        Inc inc = incidente(a, "Correo de phishing", "Enlace a dominio parecido al banco");
+        String conv = conversacion(a, null);
+        json(preguntar(a, conv, "¿Qué es el phishing y cómo puedo reconocerlo?").andExpect(status().isCreated()));
+        String general = StubLlm.ultimoPrompt();
+        assertTrue(general.contains("orientacion general") && !general.contains(inc.codigo()), "modo general: ningun incidente viaja al modelo");
+        json(preguntar(a, conv, "Explícame eso con más detalle").andExpect(status().isCreated()));
+        JsonNode msgs = StubLlm.RECIBIDOS.get(StubLlm.RECIBIDOS.size() - 1).path("messages");
+        assertEquals("assistant", msgs.path(msgs.size() - 2).path("role").asString(), "la respuesta previa forma parte del historial");
+        assertEquals("user", msgs.path(msgs.size() - 3).path("role").asString());
+        assertTrue(msgs.path(msgs.size() - 3).path("content").asString().contains("phishing"));
+    }
+
+    @Test
+    void unaRespuestaQueReusaElHistorialHeredaSusPermisos() throws Exception {
+        Actor a = actor(crearOrg(), TODO);
+        incidente(a, "Acceso remoto", "Intentos fallidos");
+        String conv = conversacion(a, null);
+        json(preguntar(a, conv, "¿Que incidentes tengo pendientes?").andExpect(status().isCreated()));
+        json(preguntar(a, conv, "Resume lo que me dijiste antes").andExpect(status().isCreated()));
+        java.util.List<String> salidas = jdbc.queryForList("""
+                SELECT r.salida->>'permisosContexto' FROM resultados_ia r JOIN mensajes_ia m ON m.resultado_ia_id = r.id
+                 WHERE m.conversacion_id = ? ORDER BY m.creada_at""", String.class, UUID.fromString(conv));
+        assertEquals(2, salidas.size());
+        assertTrue(salidas.get(1).contains("INCIDENTES_LEER"), "auditoria A1: si se revoca INCIDENTES_LEER tambien se oculta la respuesta derivada");
     }
 
     @Test
@@ -249,7 +280,7 @@ class ChatIT extends IntegracionBase {
         JsonNode r = json(preguntar(a, conversacion(a, null), "pendientes").andExpect(status().isCreated()));
         String texto = r.path("respuesta").path("contenido").asString();
         assertFalse(texto.contains("INC-999999"));
-        assertTrue(texto.contains("[referencia no verificada]") && texto.contains("[" + inc.codigo() + "]"));
+        assertTrue(texto.contains("[referencia no verificada]") && texto.contains("[" + inc.codigo() + "]"), "un codigo inventado por el modelo desaparece");
         assertEquals(1, r.path("respuesta").path("referencias").size());
         assertTrue(lista(r.path("advertencias")).contains("REFERENCIAS_NO_VERIFICADAS"));
     }

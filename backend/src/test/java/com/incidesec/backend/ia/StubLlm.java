@@ -60,7 +60,8 @@ final class StubLlm {
     private static void atender(HttpExchange ex) throws IOException {
         JsonNode pedido = JSON.readTree(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
         RECIBIDOS.add(pedido);
-        String usuario = pedido.path("messages").path(1).path("content").asString("");
+        JsonNode msgs = pedido.path("messages");
+        String usuario = msgs.path(msgs.size() - 1).path("content").asString(""); // el ultimo mensaje lleva DATOS y pregunta
         Matcher m = CODIGO.matcher(usuario);
         String codigo = m.find() ? m.group(1) : null;
         if (modo == Modo.CAIDO) {
