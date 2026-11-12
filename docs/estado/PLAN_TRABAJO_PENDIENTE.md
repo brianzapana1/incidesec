@@ -13,6 +13,24 @@ Regla de lectura: "VALIDADO" solo cuando hay ejecución real citada y criterio a
 
 ## 0. Orden vigente (2026-11-12; prevalece sobre la tabla siguiente)
 
+### 0.S Chat, alta de organizaciones (V6 no aplicada), Wazuh PULL (apagado), guías MFA/SMTP y preparación de producción (2026-11-12; prevalece sobre §0.R en estos temas)
+
+**Cerrado con ejecución real** (cifras en `docs/pruebas/2026-11-12/INFORME_HITO_PLATAFORMA_WAZUH.md`; commits `ccc44ef`, `64c343a`, `0d75a7e` y `1430836`):
+- Chat: error «destroy is not a function» corregido con regresión en `chat.test.tsx`; `frontend/e2e/asistente.spec.ts` 5/5 en Chromium contra `iniciar.cmd lab`.
+- Regresión comunicada: unitarias 311/311; integración 360/360; `probar-arranque.ps1` ARRANQUE VERIFICADO; Vitest 303/303; Playwright 20 passed, 8 skipped, 0 failed.
+- Plataforma (V6 solo en base temporal): `PlataformaBdTemporalIT` 5/5, `PlataformaUnitariasTest` 3/3, `AuthIT` 24/24, `plataforma.test.tsx` 5/5.
+- Wazuh PULL (simulador propio, no Wazuh real): `ClienteHttpsFijadoTest` 5/5, `WazuhPullIT` 4/4, `FuentesIT` 7/7, `FuenteValidadorTest` 10/10.
+
+**Pendiente, en orden sugerido** (cada punto requiere autorización o un dato del estudiante):
+1. **Commit de cierre (lo hace Claude principal, sin push):** documentación de este hito y `docs/despliegue/PREPARACION_PRODUCCION.md` (sin commitear). Reimportar la colección de 284 peticiones en Postman (reemplazar la anterior).
+2. **V6 SUPERADMIN (P4 de `docs/despliegue/PREPARACION_PRODUCCION.md`):** decidir su aplicación en `Incidesec_test` con respaldo verificable; ensayo de rollback en base temporal. Después, ejecutar `frontend/e2e/plataforma.spec.ts` (5) y la prueba M7 (HTTP con plataforma habilitada y 429 real). Hasta entonces, el alta de organizaciones no se ha probado en navegador.
+3. **Auditoría de plataforma pendiente:** M4 (caducidad de la cuenta bootstrap) y M6 (dominio sin verificación DNS; riesgo aceptado visible en la interfaz). Detalle: `docs/arquitectura/PROPUESTA_SUPERADMIN_PLATAFORMA.md` §8.
+4. **TOTP fuera del laboratorio (P5):** decisión sobre `GuardiaTotpLaboratorio` y su prueba; no se cambia sin decisión.
+5. **Teléfono físico y cuentas E2E:** ejecutar `docs/pruebas/GUIA_PRUEBA_QR_TOTP_CON_TELEFONO.md` pasos 7 a 9 y completar las 3 pruebas con cuenta de `mfa-totp.spec.ts` (variables `INCIDESEC_E2E_DOMINIO`, `INCIDESEC_E2E_CORREO`, `INCIDESEC_E2E_PASSWORD`; valores fuera del repositorio).
+6. **SMTP externo:** credenciales del estudiante para el procedimiento E2E de `docs/arquitectura/GUIA_SMTP_Y_OTP_CORREO.md`. Hasta entonces, la entrega a buzón externo no está validada.
+7. **Wazuh PULL:** (a) contrato real de la API de Wazuh (Indexer `_search` con `sort` por `timestamp` y `id`, Manager `agents` con `lastKeepAlive`) con un Wazuh instalado o de laboratorio; (b) decidir B15 (el sondeo exige `FUENTES_GESTIONAR`, no `SENALES_*`); (c) decidir A2 (alertas de un agente aprobado después de avanzar el cursor se pierden) y los límites de la ventana; (d) interfaz de sondeo (hoy solo API); (e) decidir si se activa la bandera en laboratorio. Limitaciones completas: `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md` §23.
+8. **Staging:** decidir la opción de LLM (recomendación A, no confirmada: `docs/despliegue/PREPARACION_PRODUCCION.md` §2) y resolver los bloqueantes P1 a P12 de su §3.
+
 ### 0.R Estabilización MFA, permisos de laboratorio, LLM real, asistente flotante y agentes (2026-11-12; prevalece sobre §0.Q en Q1, Q2 y en MFA de laboratorio)
 
 **Cerrado con ejecución real** (cifras en `docs/pruebas/2026-11-12/INFORME_HITO_MFA_PERMISOS_LLM.md`; commits `fe473c5` y `5ce0908`):

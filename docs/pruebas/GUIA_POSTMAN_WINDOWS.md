@@ -369,7 +369,24 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Respuesta esperada con el LLM apagado:** «Preguntar» responde **503 `LLM_DESHABILITADO`**. La carpeta acepta 201 o 503 `LLM_DESHABILITADO`, y 409 `CONVERSACION_CERRADA` o 503 en la pregunta posterior al cierre.
 - **Con un modelo real:** requiere Ollama y las variables de `docs/ia/CHAT_LLM_RAG.md` §6. No hay modelo instalado; la respuesta real no está probada.
 - **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_IA.md` §17.
-- **Reimportar:** la colección del repositorio tiene **266 peticiones en 24 carpetas**. Reemplace la colección importada antes: Postman no se sincroniza sola.
+- **Reimportar:** la colección del repositorio tiene **284 peticiones en 26 carpetas** (2026-11-12; antes 266 en 24; carpetas nuevas `8m` §4.17 y `8n` §4.18). Reemplace la colección importada antes: Postman no se sincroniza sola.
+
+### 4.17 Plataforma SUPERADMIN e invitaciones (carpeta `8m`, 16 peticiones; 2026-11-12; NO ejecutada; V6 PROPUESTA, NO aplicada)
+
+- **Requisito:** `INCIDESEC_PLATAFORMA_HABILITADA=true` (`incidesec.plataforma.habilitada=true`) sobre una base con la V6 aplicada. Sin ellos, todas las peticiones de la carpeta responden **404**. En `Incidesec_test` la V6 **no** está aplicada, así que hoy no deben ejecutarse contra esa base.
+- **Sesión:** la plataforma tiene su propia cookie HttpOnly, distinta de la de las organizaciones. Estas peticiones reactivan las cookies de Postman (la colección las desactiva a nivel de carpeta). Usan `Origin` permitido y la cabecera `X-Incidesec-Plataforma: 1`.
+- **Variables nuevas, vacías en la colección:** `platCorreo`, `platPassword`, `platDominio`, `platCorreoAdmin`, `platOrgId`, `invitacionToken`. El `invitacionToken` es el valor que aparece tras `#t=` en el enlace de la invitación (Mailpit), copiado a mano. No se guarda en la colección.
+- **Código TOTP:** el del SUPERADMIN es distinto en cada login; un código ya usado se rechaza.
+- **Casos:** sesión sin cookie; CSRF sin cabecera propia; origen ajeno; login con TOTP; reutilización del código; perfil; listado; alta de organización; dominio duplicado; reenvío de invitación; suspender una organización pendiente; validar y aceptar la invitación; contraseña corta; reutilización del enlace; cierre de sesión.
+- **Estado:** preparada, **no ejecutada** con Postman ni con Newman. Guía de la funcionalidad: `docs/arquitectura/PROPUESTA_SUPERADMIN_PLATAFORMA.md`.
+
+### 4.18 Wazuh PULL a pedido (carpeta `8n`, 2 peticiones; 2026-11-12; NO ejecutada)
+
+- **Requisito:** `FUENTES_GESTIONAR` y el `fuenteId` de una fuente WAZUH en modo PULL, activa y con endpoint (la carpeta `8h` la crea).
+- **Por defecto** (`INCIDESEC_WAZUH_PULL_HABILITADO=false`): **503** `WAZUH_PULL_DESHABILITADO`. Es la respuesta esperada en una instalación normal.
+- **Para habilitarlo** hace falta un Wazuh o un simulador accesible, el destino en `INCIDESEC_SALIENTES_CONFIABLES` y la credencial `INCIDESEC_WAZUH_CRED_*` ligada a la organización y al destino. Sin esos datos no se debe encender en ningún entorno.
+- **Resultado esperado:** crea señales PENDIENTES; nunca incidentes. La segunda petición comprueba el 403 sin `FUENTES_GESTIONAR`.
+- **Estado:** preparada, **no ejecutada**. Detalle: `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md` §23.
 
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 
