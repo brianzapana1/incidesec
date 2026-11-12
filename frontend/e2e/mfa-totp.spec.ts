@@ -81,7 +81,7 @@ test.describe.serial('MFA TOTP real (laboratorio)', () => {
       await fetch(`${BACKEND}/api/auth/me`, { signal: AbortSignal.timeout(3000) }) // cualquier respuesta HTTP (401 incluido) basta
       responde = true
     } catch { /* sin backend */ }
-    test.skip(!responde, `El backend no responde en ${BACKEND}: spec MFA omitido (inicie .\\scripts\\iniciar.cmd lab -Totp).`)
+    test.skip(!responde, `El backend no responde en ${BACKEND}: spec MFA omitido (inicie .\\scripts\\iniciar.cmd lab; TOTP viene habilitado y la organizacion debe permitirlo en su politica).`)
   })
 
   test('inscribe TOTP y muestra los codigos de recuperacion una sola vez', async ({ page }) => {

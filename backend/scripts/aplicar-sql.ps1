@@ -75,7 +75,8 @@ SELECT (SELECT count(*) FROM information_schema.tables WHERE table_schema='publi
         Set-Content -LiteralPath $ejecutar -Encoding UTF8 -Value ($texto.Substring(0, $m[0].Index) + "ROLLBACK;`n")
     }
     $ErrorActionPreference = 'Continue'   # los NOTICE de PostgreSQL llegan por stderr
-    & $psql -h localhost -p 5432 -U $usuario -d Incidesec_test -X -v ON_ERROR_STOP=1 -f $ejecutar 2>&1 | ForEach-Object { "$_" }
+    # base_esperada: los scripts de concesion de laboratorio la exigen y abortan si no coincide con current_database()
+    & $psql -h localhost -p 5432 -U $usuario -d Incidesec_test -X -v ON_ERROR_STOP=1 -v base_esperada=Incidesec_test -f $ejecutar 2>&1 | ForEach-Object { "$_" }
     $codigo = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
     if ($codigo -ne 0) { throw "psql termino con codigo ${codigo}: la transaccion NO se confirmo." }

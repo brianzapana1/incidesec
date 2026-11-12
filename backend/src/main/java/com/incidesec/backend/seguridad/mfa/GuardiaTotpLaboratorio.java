@@ -19,7 +19,7 @@ public class GuardiaTotpLaboratorio {
 
     static void verificar(boolean totpDisponible, boolean perfilLaboratorio) {
         if (totpDisponible && !perfilLaboratorio) {
-            throw new IllegalStateException("MFA TOTP solo esta autorizado en laboratorio (perfil 'test'). Quite INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE o arranque con iniciar.cmd lab -Totp.");
+            throw new IllegalStateException("MFA TOTP solo esta autorizado en laboratorio (perfil 'test'). Quite INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE o arranque con iniciar.cmd lab (habilita TOTP de laboratorio).");
         }
     }
 }

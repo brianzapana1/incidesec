@@ -56,5 +56,9 @@ class ConfiguracionMfaSeguraTest {
         assertTrue(!bajo.contains("mfa_obligatorio") && !bajo.contains("politicas_autenticacion") && !bajo.contains("update ") && !bajo.contains("psql"), "el script no toca politicas");
         String i = Files.readString(Path.of("scripts", "iniciar.ps1"));
         assertTrue(i.contains("if ($Totp -and $Modo -ne 'lab')"), "-Totp solo existe en modo lab");
+        // TOTP por defecto SOLO en lab (perfil test): dev nunca lo habilita; la continuidad estricta acompana al TOTP.
+        assertTrue(i.contains("$conTotp = $Modo -eq 'lab' -and -not $SinTotp"), "TOTP por defecto solo en lab");
+        assertTrue(i.contains("INCIDESEC_SEGURIDAD_MFA_DOMINIOS_CONTINUIDAD"));
+        assertTrue(!i.toLowerCase().contains("mfa_obligatorio"), "el arranque no toca la politica de MFA obligatorio");
     }
 }
