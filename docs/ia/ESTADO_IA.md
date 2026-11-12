@@ -1,6 +1,6 @@
 # Estado del componente de IA
 
-Fecha de corte: 2026-11-11 (hito IA-DATA: commit `746d18f`, sin push; ver «Hito IA-DATA»). Anterior, 2026-11-10 (hito IA integral: commits `539b4d9` y `1a3c593`, sin push; anteriores `e74a7b8`, `e4258fc` y `3a40d6e`). Python 3.12.10 (64 bits) instalado y venv en `%LOCALAPPDATA%\IncideSec\venv-ia`. **PROBADO** significa "pruebas de LOGICA e INTEGRACION sobre datos sinteticos/inventados y registros de `Incidesec_test`, `78 passed` (2026-11-10; antes `45 passed`, superado)" (`ENTORNO_Y_RESULTADOS_PRUEBAS.md`). No es evaluacion cientifica; no existe modelo entrenado ni metricas; nada esta VALIDADO.
+Fecha de corte: 2026-11-11 (último commit de IA: `e871c21`, asistente conversacional LLM+RAG; ver «Hito asistente conversacional»; antes, hito IA-DATA: commit `746d18f`, sin push; ver «Hito IA-DATA»). Anterior, 2026-11-10 (hito IA integral: commits `539b4d9` y `1a3c593`, sin push; anteriores `e74a7b8`, `e4258fc` y `3a40d6e`). Python 3.12.10 (64 bits) instalado y venv en `%LOCALAPPDATA%\IncideSec\venv-ia`. **PROBADO** significa "pruebas de LOGICA e INTEGRACION sobre datos sinteticos/inventados y registros de `Incidesec_test`, `78 passed` (2026-11-10; antes `45 passed`, superado)" (`ENTORNO_Y_RESULTADOS_PRUEBAS.md`). No es evaluacion cientifica; no existe modelo entrenado ni metricas; nada esta VALIDADO.
 
 | Capacidad | DISENADO | IMPLEMENTADO | PROBADO (logica) | VALIDADO |
 |---|---|---|---|---|
@@ -24,6 +24,23 @@ Fecha de corte: 2026-11-11 (hito IA-DATA: commit `746d18f`, sin push; ver «Hito
 | Permisos `IA_USAR` / `IA_DECIDIR` (D-IA-13) | SI (E-09 pendiente) | SI (`Permisos.java`, `IaController`) | SI (`IaIT.rbacPorFuncion`, `PermisosCatalogoTest`, `SeguridadPoliticaIT`); concesion en BD NO EJECUTADA | NO |
 | Experimento con test sellado (`experimento ejecutar` / `abrir-test`, D-IA-16) | SI | SI (`experimento.py`) | SI solo con ensayo `SINTETICO_PRUEBA` (`test_experimento.py`; cifras sin validez) | NO |
 | Panel web de IA (`frontend/src/features/ia`) | SI | SI (`IaPanel` en el detalle del incidente) | SI (`ia.test.tsx` 9; API simulada) | NO (sin navegador) |
+
+## Hito asistente conversacional LLM+RAG (2026-11-11): commit `e871c21`
+
+Detalle y controles: `docs/ia/CHAT_LLM_RAG.md`. Informe: `docs/pruebas/2026-11-12/INFORME_HITO_CHAT_LLM_RAG.md`. Decisión: D-IA-20.
+
+| Capacidad | DISEÑADO | IMPLEMENTADO | PROBADO | VALIDADO |
+|---|---|---|---|---|
+| Asistente conversacional con RAG estructurado (`ChatService`, `ChatRepositorio`, `Redactor`, `ProveedorLlm`, `ChatController`; pantalla `/asistente`) | SI (`DISENO_LLM_RAG.md`) | SI (`e871c21`) | SI **solo con doble** de proveedor (`StubLlm`): `ChatIT` 16/16, `ChatUnitariasTest` 5/5, `chat.test.tsx` 5/5 | NO |
+| Modelo generativo real (Ollama + `qwen2.5:7b-instruct`, recomendado en `CHAT_LLM_RAG.md` §5) | SI (recomendado; no autorizado) | NO (no instalado) | NO | NO |
+| Calidad y fidelidad de las respuestas (lista cerrada, dos revisores, inyección, latencia) | SI (`DISENO_LLM_RAG.md` §5) | NO | NO | NO |
+| Retención física de mensajes y respuestas | NO (decisión pendiente) | NO (la retención de 90 días solo oculta) | NO | NO |
+
+- **Persistencia:** `conversaciones_ia`, `mensajes_ia` y `resultados_ia` (tipo `RESPUESTA_CHAT`, `decision = NO_APLICA`); sin DDL nuevo en este hito.
+- **Auditoría (`auditor-incidesec`):** sin críticos; 1 ALTO, 3 MEDIO y 3 BAJO corregidos con prueba.
+- **Regresión comunicada (2026-11-11, `e871c21`; el documentador no la reejecutó):** unitarias 300/300, integración 352/352, Vitest 288/288, `tsc`, `lint` y `build` sin errores, arranque VERIFICADO. pytest 101/101 (sin cambios de Python).
+- **NO EJECUTADO:** cualquier respuesta de un modelo real; E2E del chat; Newman de `8l`.
+- **Lo que NO debe afirmarse:** que el asistente es un chatbot operativo con LLM; que sus respuestas son fieles.
 
 ## Hito IA-DATA (2026-11-11): corpus públicos, anotación a escala y experimento exploratorio
 

@@ -2,7 +2,7 @@
 
 Todo se ejecuta contra **`Incidesec_test`**. Nunca contra `incidesec_dev`: el script lo comprueba y el bootstrap aborta si la base efectiva no es exactamente `Incidesec_test`.
 
-Requisitos: JDK 21, Maven, PostgreSQL con `Incidesec_test` ya creada (39 tablas, V1 consolidado; `incidesec_dev` sigue en 34), Postman, PowerShell. Directorio de trabajo: `InsideSec\backend`.
+Requisitos: JDK 21, Maven, PostgreSQL con `Incidesec_test` ya creada (41 tablas: V1 consolidado + V4 y V5 por estrategia C; `incidesec_dev` sigue en 34), Postman, PowerShell. Directorio de trabajo: `InsideSec\backend`.
 
 **Estado y verificación (2026-11-08).** Esta guía se contrastó con el código y la colección del repositorio, sin ejecutar nada: los endpoints coinciden con `AuthController`/`AdminController`/`MfaController`; el puerto es 8080 (valor por defecto de Spring Boot, `server.port` no se fija; el script usa `-Puerto 8080`); la colección tiene 99 peticiones en 12 carpetas (incluye `8b` y `8c` de incidentes, con la precondición de la sección 4.4, y `8d` de riesgos, con sus precondiciones en la misma sección); el bootstrap lo hace `iniciar-laboratorio.ps1 -Bootstrap`. La colección **sigue sin haberse ejecutado en Postman** (ver `docs/estado/ESTADO_ACTUAL.md` §8): hasta que lo haga y guarde evidencias, su estado es "implementada, no validada". Explicación de cada paso interno: `docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md` (secciones H, I y M).
 
@@ -361,6 +361,15 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Secuencia y códigos esperados:** estado de la IA (200; no inventa disponibilidad) → resumen estructurado (201; `generativo` = false) → similares de la misma organización (201; umbral provisional sin validar) → clasificación sugerida (201 con modelo; 503 `MODELO_NO_DISPONIBLE` o `MODELO_NO_VALIDADO` sin él) → sugerencias del incidente (200) → rechazar sin motivo (400 `DECISION_INVALIDA`) → aceptar el resumen (200; no cambia el incidente) → segunda decisión (409 `SUGERENCIA_YA_RESUELTA`) → modificar la clasificación con otra categoría v2 (200 si hubo clasificación `PENDIENTE`) → asistente: resumen del incidente (200, por reglas, con referencias) → asistente: instrucción maliciosa (200, rechazada) → asistente: consulta demasiado larga (400) → otra organización pide el resumen (404) → sin `IA_USAR` (403).
 - **Límites de la guía:** las pruebas automatizadas `IaIT` (13) e `IaPythonRealIT` (5) cubren el comportamiento con MockMvc y con el servicio Python real; no sustituyen la ejecución de esta carpeta.
 - **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_IA.md` §12.
+
+### 4.16 Asistente conversacional LLM + RAG (carpeta `8l. Asistente conversacional LLM + RAG`, 10 peticiones; 2026-11-11; NO ejecutada)
+
+- **Precondiciones:** usuario con `IA_USAR` e `INCIDENTES_LEER` (la concesión en `Incidesec_test` no está ejecutada); servidor arrancado. Sin `INCIDESEC_LLM_HABILITADO=true` el LLM está apagado (valor por defecto).
+- **Variable:** `conversacionId`, de colección, la fija «Crear conversacion» (`pm.collectionVariables.set`). No hay secretos en la colección.
+- **Respuesta esperada con el LLM apagado:** «Preguntar» responde **503 `LLM_DESHABILITADO`**. La carpeta acepta 201 o 503 `LLM_DESHABILITADO`, y 409 `CONVERSACION_CERRADA` o 503 en la pregunta posterior al cierre.
+- **Con un modelo real:** requiere Ollama y las variables de `docs/ia/CHAT_LLM_RAG.md` §6. No hay modelo instalado; la respuesta real no está probada.
+- **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_IA.md` §17.
+- **Reimportar:** la colección del repositorio tiene **266 peticiones en 24 carpetas**. Reemplace la colección importada antes: Postman no se sincroniza sola.
 
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 

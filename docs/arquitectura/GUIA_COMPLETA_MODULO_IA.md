@@ -354,3 +354,19 @@ Carpeta `8k. Asistencia de IA` en `backend/postman/IncideSec.postman_collection.
 - [ ] Validación académica (**NO VALIDADO**)
 - [x] `docs/estado/ESTADO_ACTUAL.md` actualizado (§0.1)
 - [x] `docs/estado/DECISIONES_TECNICAS.md` actualizado (D-IA-12 a D-IA-16)
+
+---
+
+## 17. Asistente conversacional LLM + RAG (chat; D-IA-20; 2026-11-11)
+
+Estado: **IMPLEMENTADO y PROBADO solo con un proveedor doble** (`StubLlm`). **No se ha ejecutado ningún modelo real.** Detalle, controles OWASP y riesgos residuales: `docs/ia/CHAT_LLM_RAG.md`.
+
+- **Archivos (backend):** `backend/src/main/java/com/incidesec/backend/ia/web/ChatController.java`; `ia/servicio/ChatService.java`, `ProveedorLlm.java`, `Redactor.java`; `ia/repositorio/ChatRepositorio.java`. Propiedades `incidesec.llm.*` en `application.properties` (apagado por defecto, `incidesec.llm.habilitado=false`).
+- **Archivos (frontend):** `frontend/src/features/ia` (pantalla `/asistente`; `chat.test.tsx`).
+- **Endpoints:** `GET /api/ia/chat/estado`; `GET|POST /api/ia/conversaciones`; `GET|POST /api/ia/conversaciones/{id}/mensajes`; `POST /api/ia/conversaciones/{id}/cerrar`. Permisos: `IA_USAR`, y `INCIDENTES_LEER` en las rutas de conversación.
+- **Tablas:** `conversaciones_ia` y `mensajes_ia` (V1, con FK compuesta por organización); `resultados_ia` con tipo `RESPUESTA_CHAT` y `decision = NO_APLICA`. Sin DDL nuevo.
+- **Flujo:** pregunta → permisos vigentes del lector → recuperación estructurada (SQL fijo, sin embeddings) → redacción de secretos → proveedor OpenAI-compatible (solo loopback por defecto) → verificación de citas `[INC-n]` → persistencia y auditoría sin textos.
+- **Seguridad:** organización y usuario de la sesión; conversación ajena responde 404; las respuestas se ocultan si el lector pierde un permiso; las respuestas previas nunca se reenvían al modelo; sin datos autorizados no se llama al modelo.
+- **Pruebas:** `ChatIT` 16/16 y `ChatUnitariasTest` 5/5 (backend), `chat.test.tsx` 5/5 (frontend); 2026-11-11, comunicado (ver `docs/pruebas/2026-11-12/INFORME_HITO_CHAT_LLM_RAG.md`).
+- **Postman:** carpeta `8l. Asistente conversacional LLM + RAG`, 10 peticiones (colección de 266). Con el LLM apagado, «Preguntar» responde 503 `LLM_DESHABILITADO`. **NO EJECUTADA.** Ver `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` §4.16.
+- **Pendientes:** modelo real (Q1 y Q2 de `docs/estado/PLAN_TRABAJO_PENDIENTE.md` §0.Q), evaluación de fidelidad (Q3), E2E (Q4), retención física (Q6).
