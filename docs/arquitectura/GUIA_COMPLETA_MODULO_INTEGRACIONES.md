@@ -515,7 +515,7 @@ El resultado es `Validado(uri, direccion, puerto, confiableAdministrado)`. La di
 - Arranque (`backend\scripts\probar-arranque.ps1`): ARRANQUE VERIFICADO el 2026-11-10 tras la preparación de C4 (y tras corregir la rama IPv4 de recursos confiables: solo RFC1918 o públicas).
 
 ### 19.4 Discrepancias código ↔ documentos
-1. **Recursos confiables IPv4 (abierta, no corregida).** En `DestinoSaliente.admitidaParaConfiable`, la rama IPv4 devuelve `true` para cualquier dirección que no sea 0/8, 224 o superior, 127/8, ni 169.254/16, ni loopback, `any`, link-local o multicast. Por tanto admite CGNAT (100.64/10), `192.0.2.0/24`, `198.18.0.0/15`, `192.88.99.0/24` y otros rangos reservados o de documentación. La política escrita (Javadoc y D-C4-04) solo admite RFC1918. La rama IPv6 confiable sí usa `publica()` salvo ULA. **Debe corregirse o decidirse antes de cualquier cliente.** No se modificó el código.
+1. **Recursos confiables IPv4 (histórico; RESUELTA en código, verificado 2026-11-13).** Nota 2026-11-13: `DestinoSaliente.admitidaParaConfiable` ya solo admite RFC1918 o direcciones públicas (`publicaIpv4` excluye CGNAT, documentación y reservadas); la excepción de CGNAT solo aplica a la IP fijada exacta (D-WZ-01). Cubierto por `DestinoSalienteTest` (`laExcepcionConfiableSoloRelajaDireccionPrivadaYNoLoopbackMetadatosMulticastOMixtas`). **D-C4-04 sigue diciendo «discrepancia abierta»: pendiente de actualizar por el estudiante o por Claude principal.** Texto original: En `DestinoSaliente.admitidaParaConfiable`, la rama IPv4 devuelve `true` para cualquier dirección que no sea 0/8, 224 o superior, 127/8, ni 169.254/16, ni loopback, `any`, link-local o multicast. Por tanto admite CGNAT (100.64/10), `192.0.2.0/24`, `198.18.0.0/15`, `192.88.99.0/24` y otros rangos reservados o de documentación. La política escrita (Javadoc y D-C4-04) solo admite RFC1918. La rama IPv6 confiable sí usa `publica()` salvo ULA. **Debe corregirse o decidirse antes de cualquier cliente.** No se modificó el código.
 2. **`FuenteValidador.endpoint` no usa `DestinoSaliente`.** Confirmado por búsqueda: ningún código de `backend/src/main` referencia `DestinoSaliente` ni `WazuhNormalizador`. La validación de `FuenteValidador` (línea de `https`/`http`) acepta `http` y hosts internos, como indicaba D119. Pendiente (§19.5 a).
 3. **Commit de C3.** La documentación decía «sin commit». `git log` muestra `cd6d4e6` (feat integraciones, C3). Corregido en los documentos.
 4. **Redacción pendiente.** `location` y `manager` del detalle técnico se guardan sin redactar (ver §19.5 d). El Javadoc de `WazuhNormalizador` no lo advierte.
@@ -529,7 +529,7 @@ d. Redacción de `location` y `manager` por lista blanca, y no solo por nombre.
 e. Detección de Windows Defender por `providerName` declarado: no verificada contra un Wazuh real.
 f. Decisión del estudiante sobre `agentes_wazuh` (D-C4-05). Sin ella, el PULL desde un Manager compartido no tiene atribución por organización.
 g. Corregir la discrepancia §19.4.1.
-h. Validar con un Wazuh de laboratorio, que todavía no está instalado (`PLAN_TRABAJO_PENDIENTE.md` §3).
+h. Validar con un Wazuh de laboratorio, que todavía no está instalado (`PLAN_TRABAJO_PENDIENTE.md` §3). **[SUPERADO 2026-11-13: Wazuh 4.14.10 existe en Azure; la validación real sigue NO EJECUTADA. Ver §24.]**
 
 ### 19.6 Correspondencia académica
 - Fila «Alertas de Wazuh» de `docs/academico/MATRIZ_TRAZABILIDAD.md`: **I Parcial, P Unitario, V No.** El ID académico está por confirmar.
@@ -572,7 +572,7 @@ h. Validar con un Wazuh de laboratorio, que todavía no está instalado (`PLAN_T
 - **Qué es:** IncideSec consulta a Wazuh solo cuando un operador lo pide (`POST /api/integraciones/fuentes/{id}/sondear`). No hay sondeo automático ni planificador. Lee dos cosas: las alertas del **Wazuh Indexer** (`POST {endpoint}/{indice}/_search`) y el estado de los agentes **APROBADOS** de la fuente en el **Wazuh Manager API** (`GET .../agents`, en lotes de 100). Cada alerta se guarda como señal en estado PENDIENTE (`senales` y `senales_wazuh`). **Nunca** crea incidentes ni usa su nivel como riesgo P×I.
 - **Dónde está:** `integraciones/servicio/WazuhPullService.java` (orquestación, cursor, agentes); `integraciones/servicio/ClienteHttpsFijado.java` (transporte); `integraciones/servicio/WazuhNormalizador.java` (§19); `integraciones/servicio/DestinoSaliente.java` (validación del destino); `integraciones/config/WazuhPullConfig.java` (beans, truststore, puertos); `integraciones/web/FuenteController.java` (endpoint); `integraciones/repositorio/IngestaRepositorio.java` (`ultimoCursor`, `fijarCursor`, `insertarWazuh`). `integraciones/servicio/FuenteValidador.java` acepta `managerUrl` y `managerReferencia` en la configuración WAZUH.
 - **Activación:** `incidesec.integraciones.wazuh.pull-habilitado=false` (variable `INCIDESEC_WAZUH_PULL_HABILITADO`). Con la bandera apagada, 503 `WAZUH_PULL_DESHABILITADO`. Destinos permitidos: `incidesec.integraciones.salientes.confiables` (variable `INCIDESEC_SALIENTES_CONFIABLES`, formato `host:puerto`); puertos `incidesec.integraciones.salientes.puertos` con valor por defecto 443, 9200 y 55000. Truststore PKCS12 opcional: `incidesec.integraciones.wazuh.truststore` y `incidesec.integraciones.wazuh.truststore-password`.
-- **Permisos:** sondear exige `FUENTES_GESTIONAR` (D-C4-07). **Decisión pendiente B15:** el sondeo no exige `SENALES_*`; el estudiante debe confirmarlo.
+- **Permisos:** sondear exige `FUENTES_GESTIONAR` (D-C4-07). **Decisión pendiente B15:** el sondeo no exige `SENALES_*`; el estudiante debe confirmarlo. **Discrepancia 2026-11-13:** la consulta de solo lectura muestra que los ADMIN de Laboratorio A y B ya tienen `FUENTES_*`, `AGENTES_*`, `SENALES_*` e `IA_*`, aunque `ESTADO_ACTUAL.md` daba `conceder_permisos_integraciones_lab.sql` como no ejecutado. Origen no determinado (`ESTADO_ACTUAL.md` §0.WZ).
 - **Credencial:** referencia `env:INCIDESEC_WAZUH_CRED_<NOMBRE>` (patrón `[A-Z0-9_]{1,60}`). La variable de entorno del operador contiene un JSON `{organizacion, destino, usuario, password}`. Se usa solo si la organización y el destino coinciden con la fuente; si no coinciden, 409 `CREDENCIAL_NO_DISPONIBLE` con el mismo texto en todos los casos. No se guarda en la base de datos; se lee de la variable en cada sondeo. Ningún valor va al repositorio ni a esta guía.
 - **Flujo extremo a extremo:**
   1. Petición autenticada con cookie de sesión y CSRF; `FUENTES_GESTIONAR`.
@@ -584,19 +584,110 @@ h. Validar con un Wazuh de laboratorio, que todavía no está instalado (`PLAN_T
   7. Cada alerta: solo si su agente está APROBADO para esa fuente; se normaliza (C4) y se guarda como señal PENDIENTE. La deduplicación la hace el índice único de la base.
   8. El cursor se guarda en `ejecuciones_ingesta` (`cursor_inicio`, `cursor_final`) después de cada página. Respuesta con los conteos del sondeo (`SondeoResponse`).
 - **Seguridad del transporte (`ClienteHttpsFijado`):** conecta a la IP ya validada, sin segunda resolución DNS (sin DNS rebinding); verifica el nombre del certificado; TLS 1.3 y 1.2; sin redirecciones (3xx: `REDIRECCION_NO_PERMITIDA`); cabeceras de respuesta de máximo 16 KB y cuerpo de máximo 2 MB; plazos de 5 s de conexión, 15 s de lectura y 30 s total, con un vigía que cierra el socket. No añade ninguna dependencia HTTP nueva (D-C4-09).
-- **Límites de la ventana:** primera ventana de 24 h; solape de 10 minutos (`SOLAPE_SEGUNDOS = 600`) para recoger alertas indexadas tarde; máximo 1 000 alertas por sondeo (10 páginas de 100).
+- **Límites de la ventana:** primera ventana de 24 h; solape de 10 minutos (`SOLAPE_SEGUNDOS = 600`) para recoger alertas indexadas tarde; máximo 1 000 alertas por sondeo (10 páginas de 100). **[SUPERADO 2026-11-13 por §24.1: barrido de solape con exclusión, recuperación de hasta 72 h y presupuesto de 120 s.]**
 - **Estado:** IMPLEMENTADO con apagado por defecto. PROBADO contra un **simulador HTTPS propio** (`SimuladorWazuh`, certificados con keytool, en `backend/src/test/java/com/incidesec/backend/integraciones/servicio/`): `ClienteHttpsFijadoTest` 5/5, `WazuhPullIT` 4/4, `FuentesIT` 7/7, `FuenteValidadorTest` 10/10 (regresión comunicada del 2026-11-12). **NO VALIDADO**: Wazuh no está instalado en el entorno; el contrato real de la API (orden `sort` por `id` como keyword, `agents_list`, `lastKeepAlive`) está **POR VERIFICAR**.
 - **Auditoría (`auditor-incidesec`):** 0 hallazgos críticos. Corregidos A1, M1 a M5, B1 a B6 y B11.
 - **Limitaciones abiertas (no corregidas):**
-  - **A2:** una alerta de un agente aprobado que llega después de que el cursor avanzó se pierde.
+  - **A2:** una alerta de un agente aprobado que llega después de que el cursor avanzó se pierde. **[Estado 2026-11-13: PARCIALMENTE atendido: el barrido de solape con exclusión y `recuperarHoras` (§24.1) la recuperan a mano. El matiz de que el `timestamp` lo fija el Manager al analizar el evento es POR VERIFICAR con alertas reales.]**
   - Las alertas anteriores a la ventana de 24 h no se recogen en la primera ejecución.
   - Más de 1 000 alertas dentro del solape de 10 minutos pueden no recogerse en un sondeo (POR VERIFICAR el comportamiento exacto).
-  - **B10:** un recurso confiable puede resolver a una IP pública.
-  - **B12:** los códigos finos de error de conexión no se registran en la auditoría.
-  - **B13:** el normalizador rechaza caracteres de control; no hay muestra real para comprobarlo.
-  - **B15:** el permiso de sondeo (`FUENTES_GESTIONAR`) está pendiente de confirmar.
+  - **B10:** un recurso confiable puede resolver a una IP pública. **[Estado 2026-11-13: RESUELTO solo para destinos con IP fijada (`host:puerto=ip`, D-WZ-01). Sigue ABIERTO para recursos confiables sin IP fijada, que usan el resolutor DNS.]**
+  - **B12:** los códigos finos de error de conexión no se registran en la auditoría. **[Estado 2026-11-13: RESUELTO (D-WZ-04): `INDEXER:<código>` y `MANAGER:<código>` en `WAZUH_SONDEO_FALLIDO`.]**
+  - **B13:** el normalizador rechaza caracteres de control; no hay muestra real para comprobarlo. **[Estado 2026-11-13: RESUELTO con documentos de estructura sintética de las reglas 62107, 62130, 62154 y 60110 (`WazuhNormalizadorTest` 16). Sin capturas reales: no hay muestra del Wazuh del laboratorio.]**
+  - **B15:** el permiso de sondeo (`FUENTES_GESTIONAR`) está pendiente de confirmar. **[Estado 2026-11-13: ABIERTO, decisión del estudiante (M7/B15 del informe).]**
   - El candado de sondeo vive en memoria: vale para una sola instancia.
-- **Interfaz:** no hay pantalla de sondeo; solo API. El frontend no cambió en este hito.
+- **Interfaz:** no hay pantalla de sondeo; solo API. El frontend no cambió en este hito. **[SUPERADO 2026-11-13 por §24.5: hay botones «Consultar ahora» y «Recuperar 24 h» en Fuentes.]**
 - **Postman:** carpeta `8n. Wazuh PULL a pedido` (2 peticiones: sondeo con 503 por defecto o 200 con conteos, y 403 sin `FUENTES_GESTIONAR`). **No ejecutada** con Postman ni Newman (`docs/pruebas/GUIA_POSTMAN_WINDOWS.md` §4.18).
 - **Para validar:** un Wazuh instalado o de laboratorio con Indexer y Manager accesibles; certificados de confianza en el truststore; una fuente WAZUH PULL activa; `INCIDESEC_WAZUH_PULL_HABILITADO=true` solo en ese entorno. Hasta entonces, el PULL no está validado.
 - **Lo que NO debe afirmarse:** que IncideSec se conecta a un Wazuh real; que el sondeo es automático; que la API real de Wazuh coincide con el contrato simulado; que la detección de Wazuh es fiable.
+- **Postman (2026-11-13):** la carpeta `8n` pasa de 2 a 5 peticiones (§24.8). Colección sin ejecutar.
+
+## 24. Hito Wazuh real (2026-11-13; código `358a13c`, pruebas `0daa50c`)
+
+- **Qué es:** endurecimiento del cliente PULL de §23 para conectarlo al Wazuh del laboratorio (Azure, 4.14.10). Reutiliza `POST /api/integraciones/fuentes/{id}/sondear`. No hay conector nuevo, migración ni DDL.
+- **Estado:** IMPLEMENTADO y PROBADO con `SimuladorWazuh`. **Integración extremo a extremo con el Wazuh real: NO EJECUTADA.** No VALIDADO.
+- **Informes:** `docs/pruebas/2026-11-13/INFORME_HITO_WAZUH_REAL.md` (fuente de verdad de resultados). Procedimiento PREPARADO, NO EJECUTADO: `docs/despliegue/PROCEDIMIENTO_WAZUH_REAL_AZURE.md`.
+
+### 24.1 Cambios en el PULL (`WazuhPullService`, `IngestaRepositorio`)
+
+| Aspecto | Antes (§23) | Ahora (2026-11-13) |
+|---|---|---|
+| Consulta al Indexer | Sin filtro por agente; el filtro era solo la comprobación en `guardar` | `terms` sobre `agent.id` con los agentes APROBADOS de la fuente. Sin agentes aprobados no se consulta el Indexer. La comprobación en `guardar` (`AGENTE_NO_APROBADO`) se mantiene (D-WZ-02) |
+| Campos de la consulta | Orden por `timestamp` e `id` | `exists` sobre `id` y `timestamp`: un documento sin ellos no bloquea la fuente (M2 del auditor) |
+| Rango temporal | Sin formato explícito | `range` sobre `timestamp` con `format: epoch_millis` |
+| Solape y recuperación | Ventana `[cursor − 10 min, ...]`; el solape retrocedía el cursor | Barrido sobre `[cursor − max(10 min, recuperarHoras), cursor]`. **No mueve el cursor.** Excluye con `must_not` los `id` ya registrados (`identificadoresEnVentana`, máx. 10 000). Máx. 10 páginas; 50 con `recuperarHoras` |
+| Avance | `search_after` | `search_after` desde el cursor; el cursor solo avanza (`fijarCursor` por página). Máx. 10 páginas |
+| `recuperarHoras` | No existía | Opcional, 1 a 72. Fuera de rango: 400 `PARAMETRO_INVALIDO` con la bandera encendida; con la bandera apagada, 503 `WAZUH_PULL_DESHABILITADO` antes |
+| Presupuesto | No existía | 120 s por sondeo (`PRESUPUESTO_MS`); lo que no cabe queda para el siguiente sondeo (M3 del auditor) |
+| `hayMas` | Indicaba límite de páginas | Verdadero si se agotó el límite (páginas o presupuesto) con la última página llena. Puede ser falso positivo si la última página coincide con el final (B7) |
+| Auditoría `WAZUH_SONDEO` | `PAGINAS`, `NUEVAS`, `DUPLICADAS`, `RECHAZADAS`, `APROBADOS`, `AGENTES` | Añade `RECUPERADAS`, `HAY_MAS` y `RECUPERAR_HORAS` (si se pidió). Los rechazos de destino y de credencial registran el actor (`WAZUH_DESTINO_RECHAZADO`, `WAZUH_CREDENCIAL_RECHAZADA`) |
+| Respuesta `SondeoResponse` | Conteos y `hayMas` | Añade `recuperadas` (señales nuevas halladas por el solape o la recuperación) |
+
+### 24.2 Destino administrado con IP fijada (D-WZ-01; `DestinoSaliente`, `WazuhPullConfig`)
+
+- Formato de `INCIDESEC_SALIENTES_CONFIABLES`: `host:puerto` o `host:puerto=ip`. Con `=ip` no hay consulta DNS: `ClienteHttpsFijado` conecta a esa IP y verifica el certificado contra el nombre.
+- Solo la IP exacta declarada puede ser CGNAT 100.64/10. Otra IP de ese rango sigue rechazada (`DESTINO_INTERNO`).
+- Ni con IP fijada se admiten loopback, `any`, link-local, metadatos, multicast, `0.0.0.0`, `::1` ni rangos reservados o de documentación.
+- Configuración estricta: `=` sin IP válida, octal, valor vacío o duplicados impiden crear el bean al arrancar (`IllegalStateException`).
+- Motivación: el laboratorio usa Tailscale (CGNAT). **No es un requisito del producto** (`PROCEDIMIENTO_WAZUH_REAL_AZURE.md` §E).
+
+### 24.3 Diagnóstico de fallos (D-WZ-04)
+
+El usuario recibe 502 `WAZUH_NO_DISPONIBLE` con un texto genérico. El código fino se guarda solo en la auditoría (`WAZUH_SONDEO_FALLIDO`, campo `despues`), sin URL, IP ni credenciales. Un fallo del Manager solo deja `FALLIDO` en el estado de agentes.
+
+| Código en auditoría | Causa probable | Acción (procedimiento §B) |
+|---|---|---|
+| `INDEXER:CONEXION_RECHAZADA` | El Indexer no escucha en esa interfaz, o un cortafuegos lo rechaza | B2 |
+| `INDEXER:SIN_RUTA` o `TIEMPO_AGOTADO` | Tailscale caído, ACL o NSG | Revisar conectividad (A.4) |
+| `INDEXER:TLS_CA_NO_CONFIABLE` | La CA del certificado no está en el truststore | B4 |
+| `INDEXER:TLS_NOMBRE_NO_COINCIDE` | El certificado no contiene `wazuh.incidesec.internal` | B1 |
+| `INDEXER:TLS_CERTIFICADO_VENCIDO` | Certificado vencido o aún no vigente | Reemitir (B1) |
+| `INDEXER:TLS_NO_VERIFICADO` | Error TLS no clasificado | POR VERIFICAR: la clasificación depende de textos de excepciones del JDK 21 (B6) |
+| `INDEXER:HTTP_401` o `HTTP_403` | Usuario o permisos del Indexer | B3 |
+| `INDEXER:RESPUESTA_INVALIDA` | El contrato no coincide (p. ej. `sort` distinto) | A.3 |
+| `MANAGER:...` | Igual para el Manager API; el sondeo de alertas continúa | B1 a B3 |
+| `CREDENCIAL_NO_DISPONIBLE` (409, al usuario) | Variable ausente, o organización o destino distintos | B4 |
+| `DESTINO_NO_PERMITIDO` (409, al usuario) | La URL no coincide con `INCIDESEC_SALIENTES_CONFIABLES` | B4 o B5 |
+
+Los dos últimos códigos sí llegan al usuario, porque son errores de configuración y no de red.
+
+### 24.4 `GET /api/integraciones/fuentes/capacidades`
+
+- Permiso `FUENTES_LEER`. Responde `200 {"wazuhPullHabilitado": boolean}`; sin el permiso, 403. No contiene datos de fuentes.
+- La interfaz lo usa para ocultar el botón de consulta y mostrar el aviso con la bandera apagada. Revela la bandera a quien tiene `FUENTES_LEER` (B8 del informe, aceptado).
+
+### 24.5 Frontend (`frontend/src/features/fuentes/`)
+
+- Botones «Consultar ahora» (POST `sondear`) y «Recuperar 24 h» (POST `sondear?recuperarHoras=24`), solo en fuentes WAZUH en modo PULL activas y con la bandera encendida.
+- Aviso «Consulta no disponible en este servidor» cuando la bandera está apagada, visible también para quien solo lee.
+- Una sola petición mientras corre. Conteos traducidos. Aviso «Quedan alertas por leer» cuando `hayMas`. Un 502 se muestra como error, sin éxito falso.
+- Formulario WAZUH: `indice`, `managerUrl` y `managerReferencia` (referencia `env:...`, nunca el secreto). `verificarTls` ya no se ofrece: el backend siempre verifica TLS (`types.ts`). Queda la etiqueta `verificarTls` en `i18n/locales/es.ts` y `en.ts`; POR VERIFICAR si quedó sin uso.
+- i18n: `es.ts` es la base; `en.ts` está tipado por ella. Sin texto fuera de `i18n/locales`.
+
+### 24.6 Pruebas (2026-11-13)
+
+| Prueba | Resultado | Nota |
+|---|---|---|
+| `mvn -B -ntp test` | 342/342, 0 fallos | Unitarias |
+| `WazuhNormalizadorTest` | 16 | Incluye estructura sintética de las reglas 62107, 62130, 62154 y 60110 y fechas con `+0000`, `+00:00`, `Z`, `-0400` y `-04:00` |
+| `DestinoSalienteTest` | 12 | Incluye IP fijada sin DNS, CGNAT solo para la dirección exacta y configuración estricta |
+| `ClienteHttpsFijadoTest` | 6 | Códigos TLS y de conexión; hoja firmada por CA propia, como Wazuh |
+| `WazuhPullIT` (`Incidesec_test` y simulador HTTPS) | 8/8 | Paginación, incremental, deduplicación, solape, recuperación, filtro por agentes, Indexer que ignora el filtro, presupuesto, 1 050 alertas pendientes, aislamiento, 409, 502, 503 y `GET /capacidades` |
+| `FuentesIT` / `AgentesIT` | 7/7 / 6/6 | Regresión |
+| `mvn -B -ntp verify -Pintegracion` | 387 ejecutadas, 384 aprobadas, **3 fallos** | Fallos intermitentes ajenos al hito: `AuthIT` (2) y `SenalesIT` (1). Ver `ESTADO_ACTUAL.md` §0.WZ |
+| `probar-arranque.ps1 -Puerto 18080` | ARRANQUE VERIFICADO | Código 0; 401 en endpoints protegidos |
+| Vitest `features/fuentes` / total | 10/10 / 315/315 | `tsc -b`, `lint` y `build` sin errores |
+| Wazuh real (R1 a R11) | R1 y R2 FALLIDAS; R3 a R11 NO EJECUTADAS | Ver el informe §4 |
+
+### 24.7 Limitaciones y pendientes
+
+- **Abiertos:** A1 (dos organizaciones con el mismo Wazuh; ALTO, condicionado); A2 parcial (matiz del timestamp POR VERIFICAR); B1, B2, B3, B6 y B7 del informe §6; M7/B15 (permiso de sondeo, decisión del estudiante).
+- **Resueltos:** B10 solo con IP fijada; B12; B13 con documentos sintéticos (sin capturas reales).
+- **Contrato real POR VERIFICAR:** `sort` del Indexer como `[long, string]` (procedimiento A.3); `agents_list`, `select` y valores de `status` del Manager; duración del token (900 s por defecto según la documentación).
+- **Identidad TLS:** el certificado actual no verifica el nombre del laboratorio. La propuesta `wazuh.incidesec.internal` es D-WZ-05 y requiere autorización.
+- **Lo que NO debe afirmarse:** que IncideSec ya lee alertas del Wazuh real; que el Indexer del laboratorio es accesible (9200 rechazado); que los agentes generan señales en IncideSec; que la API real coincide con el simulador.
+
+### 24.8 Postman y permisos
+
+- Carpeta `8n. Wazuh PULL a pedido`: 2 peticiones previas más 3 nuevas (capacidades, sondeo con `recuperarHoras=24`, `recuperarHoras=73`). Total de la colección: 286 antes y 289 después (recuento de `request` con Node). **NO ejecutada** con Postman ni Newman. Hay que reimportar la colección. Detalle en `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` §4.18.
+- Permisos: los ADMIN de Laboratorio A y B ya tienen `FUENTES_*`, `AGENTES_*`, `SENALES_*` e `IA_*` según la consulta de solo lectura del 2026-11-13. El origen no está determinado. No hace falta ejecutar `conceder_permisos_integraciones_lab.sql` para este hito.

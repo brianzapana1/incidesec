@@ -13,6 +13,19 @@ Regla de lectura: "VALIDADO" solo cuando hay ejecución real citada y criterio a
 
 ## 0. Orden vigente (2026-11-12; prevalece sobre la tabla siguiente)
 
+### 0.WZ Wazuh real (2026-11-13; código `358a13c` y pruebas `0daa50c`; acciones del estudiante en orden; `docs/estado/ESTADO_ACTUAL.md` §0.WZ)
+Ninguna acción de esta lista se ha ejecutado. B1 a B5 requieren autorización expresa (B5 escribe en `Incidesec_test`). Procedimiento: `docs/despliegue/PROCEDIMIENTO_WAZUH_REAL_AZURE.md`.
+1. **B1, identidad TLS (servidor):** emitir el certificado `wazuh.incidesec.internal` con la CA existente de Wazuh, solo para la capa HTTP del Indexer y de la API del Manager. Respaldar `opensearch.yml` y `api.yaml` antes. Decidir si se autoriza (D-WZ-05).
+2. **B2, red privada (servidor y cortafuegos):** `network.host` del Indexer, reglas `ufw` solo en `tailscale0` para 9200 y 55000. Comprobar antes la regla SSH. Revisar el NSG (procedimiento A.4).
+3. **B3, usuarios de solo lectura:** `incidesec_lector` (alertas de `wazuh-alerts-4.x-*`) en el Indexer y `incidesec_api_ro` (`agent:read` de 001 y 002) en el Manager. Las contraseñas se introducen en avisos ocultos, nunca en archivos ni en el historial.
+4. **B4, confianza y credenciales en BRIANPC:** truststore PKCS12 con solo la CA pública (fuera de OneDrive); variables `INCIDESEC_WAZUH_TRUSTSTORE`, `INCIDESEC_WAZUH_TRUSTSTORE_PASSWORD`, `INCIDESEC_SALIENTES_CONFIABLES` (`=ip` fijada), `INCIDESEC_WAZUH_PULL_HABILITADO` y `INCIDESEC_WAZUH_CRED_IDX` / `_MGR` (JSON ligado a la organización y al destino). Luego `.\scripts\iniciar.cmd lab`.
+5. **B5, datos en `Incidesec_test` (autorización expresa):** como ADMIN de Laboratorio A, crear la fuente WAZUH PULL `wazuh-azure-lab` (inactiva), solicitar y aprobar los agentes 001 y 002, activarla y pulsar «Consultar ahora». Repetir para comprobar que no duplica. Revisar las señales como PENDIENTES. Comprobar el aislamiento con Laboratorio B.
+6. **R4 a R11 del informe** (`docs/pruebas/2026-11-13/INFORME_HITO_WAZUH_REAL.md` §4): contrato del Indexer (`sort` de `[long, string]`, procedimiento A.3); consulta de solo lectura del Manager (`GET /agents`); verificación de los agentes 001 y 002 (`agent_control`, `agent_groups`); alertas nuevas de Defender tras limpiar `ossec.conf` (A.2); sondeo controlado; segundo sondeo sin duplicar; revisión de señales; rechazo entre organizaciones.
+7. **Decisión A1 (ALTO, condicionado):** aislamiento de agentes si dos organizaciones comparten un Wazuh (DLS por `agent.id` o unicidad por instancia).
+8. **Decisión B15/M7:** qué permiso exige sondear (hoy `FUENTES_GESTIONAR`; ¿`SENALES_*` o un permiso nuevo?).
+9. **Revisar `AuthIT` intermitente:** `sesionExpiradaEnBdEsRechazadaAunqueElTokenSigaVigente` devolvió 200 con la sesión vencida. Un 200 así no debería ocurrir; revisar en un hito de seguridad antes de la entrega. Los otros dos fallos intermitentes (`auditoriaRegistraLoginLogoutYFalloSinSecretos`, `SenalesIT.transicionesDeEstadoConMotivoYHistorialAuditado`) quedan en la misma revisión.
+10. **Cierre:** `pruebas-incidesec` con la integración completa limpia (hoy 3 fallos), `probar-arranque.ps1`, Markdown verificados y commit local del hito por el estudiante o por Claude principal tras aprobación.
+
 ### 0.W Nexo: identidad, scroll, botón flotante, títulos, contexto de pantalla, revocación, V6 ensayada y nube gratuita (2026-11-12 noche / 2026-11-13; código en `cadafb2`; prevalece sobre §0.V en estos temas)
 
 **Cerrado con ejecución real comunicada** (cifras en `docs/pruebas/2026-11-12/REGRESION_HITO_NEXO.md`; estado en `ESTADO_ACTUAL.md` §0.0000000000):

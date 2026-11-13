@@ -384,13 +384,20 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Casos:** sesión sin cookie; CSRF sin cabecera propia; origen ajeno; login con TOTP; reutilización del código; perfil; listado; alta de organización; dominio duplicado; reenvío de invitación; suspender una organización pendiente; validar y aceptar la invitación; contraseña corta; reutilización del enlace; cierre de sesión.
 - **Estado:** preparada, **no ejecutada** con Postman ni con Newman. Guía de la funcionalidad: `docs/arquitectura/PROPUESTA_SUPERADMIN_PLATAFORMA.md`.
 
-### 4.18 Wazuh PULL a pedido (carpeta `8n`, 2 peticiones; 2026-11-12; NO ejecutada)
+### 4.18 Wazuh PULL a pedido (carpeta `8n`, 5 peticiones; 2026-11-12, ampliada el 2026-11-13; NO ejecutada)
 
-- **Requisito:** `FUENTES_GESTIONAR` y el `fuenteId` de una fuente WAZUH en modo PULL, activa y con endpoint (la carpeta `8h` la crea).
+- **Requisito:** `FUENTES_GESTIONAR` y el `fuenteId` de una fuente WAZUH en modo PULL, activa y con endpoint (la carpeta `8h` la crea). La petición de capacidades requiere `FUENTES_LEER`.
 - **Por defecto** (`INCIDESEC_WAZUH_PULL_HABILITADO=false`): **503** `WAZUH_PULL_DESHABILITADO`. Es la respuesta esperada en una instalación normal.
-- **Para habilitarlo** hace falta un Wazuh o un simulador accesible, el destino en `INCIDESEC_SALIENTES_CONFIABLES` y la credencial `INCIDESEC_WAZUH_CRED_*` ligada a la organización y al destino. Sin esos datos no se debe encender en ningún entorno.
-- **Resultado esperado:** crea señales PENDIENTES; nunca incidentes. La segunda petición comprueba el 403 sin `FUENTES_GESTIONAR`.
-- **Estado:** preparada, **no ejecutada**. Detalle: `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md` §23.
+- **Para habilitarlo** hace falta un Wazuh o un simulador accesible, el destino en `INCIDESEC_SALIENTES_CONFIABLES` (con IP fijada, `host:puerto=ip`, D-WZ-01) y la credencial `INCIDESEC_WAZUH_CRED_*` ligada a la organización y al destino. Sin esos datos no se debe encender en ningún entorno.
+- **Peticiones:**
+  1. «Sondear fuente Wazuh» (2026-11-12): 503 por defecto; 200 con conteos si se habilitó.
+  2. «Sondear sin FUENTES_GESTIONAR (403)».
+  3. **«Capacidades del servidor» (2026-11-13):** `GET /api/integraciones/fuentes/capacidades`, 200 con `wazuhPullHabilitado` booleano. Con `FUENTES_LEER`; sin ese permiso, 403.
+  4. **«Sondear con recuperación de 24 h» (2026-11-13):** `POST .../sondear?recuperarHoras=24`. Por defecto, 503 `WAZUH_PULL_DESHABILITADO`; habilitada, 200 con `recuperadas`, `hayMas`, `paginas` y `agentes`.
+  5. **«recuperarHoras fuera de rango» (2026-11-13):** `recuperarHoras=73`. Con la bandera encendida, 400 `PARAMETRO_INVALIDO`; con la bandera apagada, 503 `WAZUH_PULL_DESHABILITADO` (la bandera se comprueba antes).
+- **Resultado esperado:** el sondeo crea señales PENDIENTES; nunca incidentes.
+- **Reimportación:** la colección importada antes de este cambio no contiene las peticiones 3 a 5. Vuelva a importar `backend/postman/IncideSec.postman_collection.json` (Import, reemplazar la colección anterior). Recuento: **286 peticiones antes y 289 después** (Node, `JSON.parse` correcto). Las cifras de «256» y «242» de secciones anteriores son históricas. Las peticiones usan `{{accessToken}}` como las demás carpetas, obtenido por el login con cabecera `X-Incidesec-Token-Mode: body`.
+- **Estado:** preparada, **no ejecutada** con Postman ni con Newman. Detalle: `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md` §23 y §24.8.
 
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 

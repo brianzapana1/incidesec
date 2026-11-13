@@ -10489,6 +10489,152 @@
               }
             }
           ]
+        },
+        {
+          "name": "Capacidades del servidor (200 {wazuhPullHabilitado})",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/capacidades",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "capacidades"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con wazuhPullHabilitado booleano', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().wazuhPullHabilitado).to.be.a('boolean');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sondear con recuperacion de 24 h (503 con la configuracion por defecto; 200 con recuperadas si se habilito)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteId}}/sondear?recuperarHoras=24",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteId}}",
+                "sondear"
+              ],
+              "query": [
+                {
+                  "key": "recuperarHoras",
+                  "value": "24"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('503 apagado o 200 con recuperadas', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 503]);",
+                  "  if (pm.response.code === 503) pm.expect(pm.response.json().codigo).to.eql('WAZUH_PULL_DESHABILITADO');",
+                  "  else pm.expect(pm.response.json()).to.include.keys('recuperadas', 'paginas', 'hayMas', 'agentes');",
+                  "});",
+                  "pm.test('sin credenciales ni cursores en la respuesta', () => pm.expect(pm.response.text()).to.not.match(/password|token|cursor/i));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "recuperarHoras fuera de rango (400 PARAMETRO_INVALIDO con la bandera encendida; 503 con la bandera apagada)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteId}}/sondear?recuperarHoras=73",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteId}}",
+                "sondear"
+              ],
+              "query": [
+                {
+                  "key": "recuperarHoras",
+                  "value": "73"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 PARAMETRO_INVALIDO o 503 WAZUH_PULL_DESHABILITADO', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([400, 503]);",
+                  "  if (pm.response.code === 400) pm.expect(pm.response.json().codigo).to.eql('PARAMETRO_INVALIDO');",
+                  "  else pm.expect(pm.response.json().codigo).to.eql('WAZUH_PULL_DESHABILITADO');",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
