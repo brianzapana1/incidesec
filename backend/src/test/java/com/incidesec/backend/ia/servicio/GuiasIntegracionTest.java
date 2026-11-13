@@ -54,4 +54,17 @@ class GuiasIntegracionTest {
         assertEquals("12:30 y 3/4", ChatService.enlaces("12:30 y 3/4"), "horas y fracciones no son URL");
         assertFalse(ChatService.marca("ver https://otro.sitio/x").contains("otro.sitio"), "aplica en el filtro comun de salida");
     }
+
+    @Test
+    void laPreguntaSobreElIncidenteEnPantallaSiempreLoIdentificaSiEstaAutorizado() {
+        java.util.UUID id = java.util.UUID.randomUUID(), otro = java.util.UUID.randomUUID();
+        var ctx = new ChatService.Contexto("x", java.util.Map.of("INC-7", id), java.util.Set.of(), 1);
+        Pantalla p = Pantalla.CATALOGO.get("INCIDENTE");
+        var pag = new com.incidesec.backend.ia.web.dto.ChatDtos.PaginaContexto("INCIDENTE", id, null, null);
+        assertEquals("INC-7", ChatService.referenciaEnPantalla(ctx, p, pag, "Analiza este incidente"));
+        assertEquals(null, ChatService.referenciaEnPantalla(ctx, p, pag, "Que es phishing?"), "sin referencia a la pantalla");
+        assertEquals(null, ChatService.referenciaEnPantalla(ctx, p, new com.incidesec.backend.ia.web.dto.ChatDtos.PaginaContexto("INCIDENTE", otro, null, null),
+                "Analiza este incidente"), "un incidente no enviado en el contexto (ajeno o sin permiso) no se nombra");
+        assertEquals(null, ChatService.referenciaEnPantalla(ctx, null, pag, "Analiza este incidente"), "pantalla no permitida");
+    }
 }

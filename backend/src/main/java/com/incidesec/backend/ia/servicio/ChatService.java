@@ -434,12 +434,23 @@ public class ChatService {
         if (interna != null) prefijo.append(interna).append("\n\n");
         if (modo.equals("ORGANIZACION_SIN_DATOS")) prefijo.append(en ? SIN_DATOS_EN : SIN_DATOS_ES).append("\n\n");
         if (noDisponible != null) prefijo.append(noDisponible).append("\n\n");
+        // Trazabilidad (2026-11-13, ChatEnVivoRealIT N4 fallo 1 de 5): una pregunta sobre el incidente EN PANTALLA siempre identifica cual
+        // es con una referencia del servidor; antes dependia de que el modelo citara el codigo (temperatura 0.3: a veces no lo hacia).
+        // Solo si ese incidente se envio en el contexto (autorizado y de esta organizacion); la cita pasa la misma verificacion.
+        String enPantalla = referenciaEnPantalla(ctx, pantalla, pagina, pregunta);
+        if (enPantalla != null) prefijo.append(en ? "About [" : "Sobre [").append(enPantalla).append("]:\n\n");
         // permisos de los que depende la respuesta (contexto + historial reenviado): se guardan en permisosContexto y se revalidan en vivo
         Set<String> requeridos = new LinkedHashSet<>(ctx.permisos());
         requeridos.addAll(l.permisosHistorial());
         requeridos.remove("");
         // Otra organizacion: la respuesta neutral es del servidor y el modelo no se consulta (medido 2026-11-12: Qwen especulaba sobre "Banco X").
         return new Plan(l.conv(), ctx, mensajes, pregunta, en, modo, prefijo.toString(), noDisponible, advertencias, requeridos, l.historial().size(), l.ajena());
+    }
+
+    /** Codigo del incidente de la pantalla INCIDENTE si la pregunta se refiere a ella y ese incidente esta entre los citables; si no, null. */
+    static String referenciaEnPantalla(Contexto ctx, Pantalla pantalla, ChatDtos.PaginaContexto pagina, String pregunta) {
+        if (pantalla == null || pagina == null || !"INCIDENTE".equals(pagina.tipo()) || pagina.id() == null || !DEICTICO.matcher(pregunta).find()) return null;
+        return ctx.citables().entrySet().stream().filter(e -> pagina.id().equals(e.getValue())).map(Map.Entry::getKey).findFirst().orElse(null);
     }
 
     /** Codigos INC-n que el propio usuario escribio (si no existen se conservan como texto marcado, sin enlace). */

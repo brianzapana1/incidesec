@@ -180,9 +180,9 @@ class ChatEnVivoRealIT extends IntegracionBase {
         assertTrue(n2.contains("Brian Zapana"), "N2 nombra al creador de la ficha");
         sinDetallesInternos(n2, "N2");
         String n3 = caso(u, "N3 pantalla de incidentes", "¿Qué ocurre en esta página?", new ChatDtos.PaginaContexto("INCIDENTES", null, null, 0));
-        assertTrue(n3.contains(codigo), "N3 resume la bandeja visible");
+        assertTrue(n3.contains(codigo), () -> "N3 resume la bandeja visible; respuesta: " + n3);
         String n4 = caso(u, "N4 detalle en pantalla", "Analiza este incidente", new ChatDtos.PaginaContexto("INCIDENTE", inc, null, null));
-        assertTrue(n4.contains(codigo), "N4 analiza el incidente de la pantalla");
+        assertTrue(n4.contains(codigo), () -> "N4 analiza el incidente de la pantalla; respuesta: " + n4);
         sinDetallesInternos(n4, "N4");
         Files.writeString(Path.of("target", "bateria-asistente-empresarial.md"), transcripcion.toString(), StandardCharsets.UTF_8);
     }
