@@ -334,4 +334,16 @@ class ChatUnitariasTest {
         String nombre = b.substring(b.lastIndexOf(": \"") + 3, b.length() - 1);
         assertFalse(nombre.matches("(?s).*[\u2028\u2029\u200b].*"), nombre);
     }
+
+    @Test
+    void losDatosLleganSinCaracteresDeControlNiDeFormatoPeroConservanSaltosYTabuladores() {
+        int[] prohibidos = {0x202E, 0x2066, 0x0007, 0x2028, 0x2029, 0x200B, 0x000D};
+        StringBuilder sb = new StringBuilder("Titulo");
+        for (int c : prohibidos) sb.append((char) c).append('x');
+        sb.append((char) 0x0A).append("Linea 2").append((char) 0x09).append("col");
+        String limpio = ChatService.limpiarControl(sb.toString());
+        for (int c : prohibidos) assertFalse(limpio.indexOf(c) >= 0, "queda U+" + Integer.toHexString(c));
+        assertTrue(limpio.contains((char) 0x0A + "Linea 2" + (char) 0x09 + "col"), "se conservan salto de linea y tabulador");
+        assertTrue(limpio.startsWith("Titulo x x"));
+    }
 }

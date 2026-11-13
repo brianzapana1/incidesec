@@ -750,7 +750,7 @@ public class ChatService {
                 }
             }
         }
-        String texto = Redactor.redactar(t.toString()).replace("<<<", "< < <").replace(">>>", "> > >"); // nadie cierra el bloque de datos
+        String texto = Redactor.redactar(limpiarControl(t.toString())).replace("<<<", "< < <").replace(">>>", "> > >"); // nadie cierra el bloque de datos
         if (texto.length() > maxContexto) {
             texto = texto.substring(0, maxContexto) + "\n[contexto recortado por limite de tamano]";
             String enviado = texto;
@@ -936,6 +936,17 @@ public class ChatService {
      * Bloque CONFIABLE: ficha institucional aprobada (FICHA, fuente controlada; sin biografia, cargos, contactos ni mision) y la organizacion
      * ACTIVA de la sesion, citada como DATO (su nombre lo escribio una persona y no puede dar instrucciones). Nada interno.
      */
+    private static final java.util.regex.Pattern CONTROL = java.util.regex.Pattern.compile("[\\p{Cc}&&[^\\n\\t]]|\\p{Cf}|\\p{Zl}|\\p{Zp}");
+
+    /**
+     * IA-01 (2026-11-13): los DATOS (titulos, descripciones, detalle de acciones, rule.description de Wazuh) llegan al modelo sin
+     * caracteres de control ni de formato: un U+202E o un separador de linea no pueden esconder instrucciones ni partir el bloque.
+     * Se conservan salto de linea y tabulador.
+     */
+    static String limpiarControl(String s) {
+        return CONTROL.matcher(s).replaceAll(" ");
+    }
+
     static String sobreIncidesec(String organizacion, boolean en) {
         String org = organizacion == null || organizacion.isBlank() ? (en ? "not available" : "no disponible")
                 : IaService.recortar(organizacion.replaceAll("[\\p{Cntrl}\\p{Zl}\\p{Zp}\\p{Cf}<>\"«»]", " ").strip(), 160);
