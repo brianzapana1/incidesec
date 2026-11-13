@@ -98,3 +98,15 @@ El backend de laboratorio (PID 9572 y su árbol: 12784, 38472 y el `iniciar.ps1`
 - Resultado: **23 passed, 8 skipped, 0 failed, 0 did not run (1.4 min)**. La prueba nueva de scroll interno (escritorio y móvil) pasa dentro de la suite completa.
 - Omitidas (8, NO cuentan como aprobadas): `mfa-totp.spec.ts` x3 (sin variables `INCIDESEC_E2E_*`) y `plataforma.spec.ts` x5 (V6 no aplicada).
 - Las capturas de `capturas/` son anteriores al ajuste móvil.
+
+## Playwright tras corregir la expectativa
+
+- Contexto: el coordinador corrigió la expectativa de `frontend/e2e/asistente.spec.ts:202` (ahora `Nexo · Asistente de IA de IncideSec`). No hice cambios de código ni commits.
+- Backend: `.\scripts\iniciar.cmd lab` (Incidesec_test, sin `-Bootstrap`, Qwen real habilitado), `DISPONIBLE` y HTTP 401 en `/api/auth/me` antes de empezar.
+- Comando: `cd frontend; $env:INCIDESEC_E2E_LLM='real'; pnpm exec playwright test` (suite completa, 31 pruebas).
+- Resultado: `8 skipped, 23 passed (1.2m)`; código de salida 0.
+  - Aprobadas: 23. Fallidas: 0. No ejecutadas: 0. Omitidas: 8 (no cuentan como aprobadas).
+  - `asistente.spec.ts`: las 8 aprobadas, incluidas "sesion vencida con el chat abierto" (:198) y "sin IA_USAR" (:211) dentro de la misma suite, y la de scroll interno.
+  - Omitidas (8): `mfa-totp.spec.ts` x3 (sin variables `INCIDESEC_E2E_*`) y `plataforma.spec.ts` x5 (requieren V6 aprobada y credenciales de arranque). Siguen sin validarse.
+- Cierre del servidor: el árbol del backend (PID 35532 y su proceso hijo, más el `iniciar.ps1` 23840) se detuvo con `taskkill /T /F`. Comprobado: 0 procesos `java` con `backend-0.0.1-SNAPSHOT.jar`, `localhost:8080` sin respuesta (curl 000), nada escuchando en :8080, :5173 ni :18080. El único `java.exe` vivo es el de VS Code (PID 22608), ajeno a IncideSec.
+- Esta corrida sustituye a la de la sección 6 como resultado vigente de Playwright (la fallida de la sección 6 era la expectativa antigua).
