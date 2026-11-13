@@ -382,3 +382,10 @@ Estado (2026-11-12): **IMPLEMENTADO y PROBADO** con proveedor doble (`StubLlm`) 
 - **Seguridad:** las guías dicen que IncideSec y Nexo no instalan ni cambian Wazuh, el gateway ni el DNS, y que Nexo nunca pide secretos. Siguen vigentes la redacción de secretos, las defensas contra inyección y IA-01 (`D-IA-41`). Nexo no tiene herramientas de escritura.
 - **Pruebas:** `GuiasIntegracionTest` 4/4 (enlaces oficiales, selección por tema con máximo 3, ninguna guía pide secretos, la salida solo conserva enlaces aprobados). Regresión 2026-11-13: unitarias 357/357.
 - **Estado:** IMPLEMENTADO y PROBADO con pruebas unitarias. **POR VERIFICAR:** comportamiento del modelo real con las guías (no hay ejecución de `ChatEnVivoRealIT` que las cubra).
+
+## 19. Nota: referencia verificada en pantalla (2026-11-13; commit `7ee366f`)
+
+- **Qué cambia:** `ChatService.referenciaEnPantalla` antepone «Sobre [INC-n]:» (en inglés, «About [») cuando la pregunta trata del incidente en pantalla y ese incidente está en el contexto autorizado. La referencia la pone el servidor, en la respuesta en vivo y en la guardada.
+- **Motivo:** `ChatEnVivoRealIT` falló 1 de 5 (corrida 2, N4 «analiza el incidente de la pantalla»). El modelo (`qwen2.5:7b-instruct`, temperatura 0.3) respondió sin citar el código del incidente. Tras el cambio, 5/5. La aserción no se debilitó. Decisión D-IA-43.
+- **Límite:** la referencia no garantiza que el resto de la respuesta sea correcta. POR VERIFICAR: el texto de las 5 respuestas N4 de la última corrida (la evidencia `docs/pruebas/2026-11-13/chat-envivo-despues.txt` solo registra las corridas aprobadas).
+- **Pruebas:** `GuiasIntegracionTest` (la pregunta sobre el incidente en pantalla lo identifica si está autorizado) y `ChatEnVivoRealIT` 5/5 (antes 4/5).

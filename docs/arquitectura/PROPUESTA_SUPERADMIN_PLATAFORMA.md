@@ -122,3 +122,10 @@ Son tres operaciones distintas, que no deben confundirse:
 | M6: el dominio no se verifica por DNS | **Riesgo aceptado y visible en la interfaz** hasta implementar `verificaciones_dominio` |
 | M7: sin prueba HTTP con la plataforma habilitada ni prueba de 429 real | **Pendiente**: depende de V6 en `Incidesec_test` (ver lista de autorización) |
 | B3, B4, B7, B9 (GET de invitaciones con 401, 409 genérico en carrera de dominio, CORS sin la cabecera propia, texto de política) | Registrados; sin cambio. La plataforma funciona solo en el mismo origen (proxy Vite o Caddy) |
+
+## 9. Confirmación de instalaciones Wazuh dedicadas (IMPLEMENTADA 2026-11-13; commit `5eced53`)
+
+- **Estado:** lo que esta sección proponía está IMPLEMENTADO y ENSAYADO en base temporal (`PlataformaBdTemporalIT` 5/5 en dos aplicaciones). NO aplicado en `Incidesec_test` (requiere V6 aplicada). Sin E2E con HTTP real.
+- **Qué hace el SUPERADMIN:** ve las instalaciones Wazuh dedicadas (solo metadatos técnicos: organización, fuente, instancia, `cluster_uuid`, fecha de verificación); confirma con instancia y `cluster_uuid`; retira la confirmación; descarta la prueba de acceso de una fuente inactiva. Todo queda en `eventos_plataforma`.
+- **Reglas:** decisiones D-PLAT-04 (confirmación sin transferencias silenciosas) y D-PLAT-05 (regla 6B: desactivar no borra la prueba). Detalle en `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md` §27 y `docs/arquitectura/PRECONGELACION_MODELO_DATOS.md` §6.
+- **Límite aceptado:** la confirmación es una decisión de confianza. Si se confirma por error, la organización ve toda la instancia. Sin reautenticación en estas acciones (B8); la sesión de plataforma exige TOTP.

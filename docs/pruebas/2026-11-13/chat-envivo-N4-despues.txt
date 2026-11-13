@@ -1,0 +1,6 @@
+ChatEnVivoRealIT tras la correccion (2026-11-13): primera linea de la respuesta N4 'Analiza este incidente' en cada una de las 5 corridas (datos sinteticos).
+bateria-1.md: Sobre [INC-700766141]:
+bateria-2.md: Sobre [INC-764468105]:
+bateria-3.md: Sobre [INC-255896549]:
+bateria-4.md: Sobre [INC-508810497]:
+bateria-5.md: Sobre [INC-975602632]:

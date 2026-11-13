@@ -128,6 +128,22 @@
     {
       "key": "fuenteCorreoId",
       "value": ""
+    },
+    {
+      "key": "credUsuario",
+      "value": ""
+    },
+    {
+      "key": "credSecreto",
+      "value": ""
+    },
+    {
+      "key": "wazuhInstancia",
+      "value": ""
+    },
+    {
+      "key": "wazuhClusterUuid",
+      "value": ""
     }
   ],
   "item": [
@@ -10791,6 +10807,360 @@
                   "  if (pm.response.code === 409) pm.expect(pm.response.json().codigo).to.eql('FUENTE_NO_VERIFICABLE');",
                   "});",
                   "pm.test('sin credenciales en la respuesta', () => pm.expect(pm.response.text()).to.not.match(/password|token/i));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8p. Credenciales de servicio (V7) y confirmacion de Wazuh dedicadas (SUPERADMIN, V6); V6 y V7 PROPUESTAS, NO aplicadas en Incidesec_test; credenciales: FUENTES_LEER y FUENTES_GESTIONAR, fuenteId de una fuente WAZUH (8h), credUsuario, credSecreto y passwordActual a mano (variables vacias; nunca exporte la coleccion con valores); plataforma: sesion de plataforma (login en 8m), cabecera X-Incidesec-Plataforma y Origin, wazuhInstancia y wazuhClusterUuid a mano; preparada, NO ejecutada con Newman",
+      "item": [
+        {
+          "name": "Listar credenciales de servicio de la fuente (solo metadatos; 200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteId}}/credenciales-salientes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteId}}",
+                "credenciales-salientes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con lista de metadatos', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.be.an('array'); });",
+                  "pm.test('sin secreto en la respuesta', () => pm.expect(pm.response.text()).to.not.match(/secreto|password|passwordActual/i));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar credencial INDEXER (reautenticacion; 200 con metadatos; 503 CREDENCIALES_SALIENTES_NO_DISPONIBLE sin clave maestra)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteId}}/credenciales-salientes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteId}}",
+                "credenciales-salientes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"proposito\": \"INDEXER\", \"usuario\": \"{{credUsuario}}\", \"secreto\": \"{{credSecreto}}\", \"passwordActual\": \"{{passwordActual}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con metadatos o 503 sin clave maestra', () => pm.expect(pm.response.code).to.be.oneOf([200, 503]));",
+                  "pm.test('sin secreto en la respuesta', () => pm.expect(pm.response.text()).to.not.match(/secreto|password|passwordActual/i));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revocar credencial INDEXER (reautenticacion; 200 con metadatos en estado REVOCADA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteId}}/credenciales-salientes/INDEXER/revocar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteId}}",
+                "credenciales-salientes",
+                "INDEXER",
+                "revocar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passwordActual\": \"{{passwordActual}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 o 4xx sin error del servidor', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('sin secreto en la respuesta', () => pm.expect(pm.response.text()).to.not.match(/secreto|password|passwordActual/i));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Instalaciones Wazuh dedicadas (SUPERADMIN; solo metadatos; 200 con lista)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/plataforma/wazuh/dedicadas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plataforma",
+                "wazuh",
+                "dedicadas"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con lista o 401/404 sin sesion o sin plataforma', () => pm.expect(pm.response.code).to.be.oneOf([200, 401, 404]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirmar instalacion dedicada (204; 409 PRUEBA_CAMBIADA o INSTANCIA_COMPARTIDA si no procede)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/plataforma/wazuh/fuentes/{{fuenteId}}/confirmar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plataforma",
+                "wazuh",
+                "fuentes",
+                "{{fuenteId}}",
+                "confirmar"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"instancia\": \"{{wazuhInstancia}}\", \"clusterUuid\": \"{{wazuhClusterUuid}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 o 409 con codigo de negocio', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([204, 409]);",
+                  "  if (pm.response.code === 409) pm.expect(pm.response.json().codigo).to.be.oneOf(['PRUEBA_CAMBIADA', 'INSTANCIA_COMPARTIDA']);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Descartar acceso de fuente inactiva (204; 409 FUENTE_ACTIVA si la fuente sigue activa)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/plataforma/wazuh/fuentes/{{fuenteId}}/descartar-acceso",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plataforma",
+                "wazuh",
+                "fuentes",
+                "{{fuenteId}}",
+                "descartar-acceso"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 o 409 FUENTE_ACTIVA', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([204, 404, 409]);",
+                  "  if (pm.response.code === 409) pm.expect(pm.response.json().codigo).to.eql('FUENTE_ACTIVA');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retirar confirmacion de instalacion dedicada (204; 404 si no hay confirmacion)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "X-Incidesec-Plataforma",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/plataforma/wazuh/fuentes/{{fuenteId}}/retirar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plataforma",
+                "wazuh",
+                "fuentes",
+                "{{fuenteId}}",
+                "retirar"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 o 404 sin confirmacion', () => pm.expect(pm.response.code).to.be.oneOf([204, 404]));"
                 ]
               }
             }

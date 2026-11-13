@@ -817,3 +817,62 @@ Carpeta `8o. Asistente de verificacion de fuentes` (2 peticiones) en `backend/po
 - Un Wazuh compartido sin DLS en el Indexer no aísla a las organizaciones en el origen.
 - Con V7 pendiente, la credencial sigue viniendo de una variable de entorno del operador (`env:INCIDESEC_WAZUH_CRED_*`).
 - `MarcaTiempo` no garantiza orden con varias réplicas.
+
+## 27. Precongelación: credenciales salientes V7 y confirmación de instalaciones Wazuh dedicadas (2026-11-13; commits `5eced53` y `a47d9e2`)
+
+**Estado:** IMPLEMENTADO y ENSAYADO en base temporal desechable. V7 y V6 NO están aplicadas en `Incidesec_test`. Documento de referencia: `docs/arquitectura/PRECONGELACION_MODELO_DATOS.md`. Informe: `docs/pruebas/2026-11-13/INFORME_HITO_PRECONGELACION.md`.
+
+### 27.1 Archivos y piezas
+
+- `integraciones/servicio/CifradoCredenciales`: AES-256-GCM de la JCA; datos asociados `organizacion|fuente|proposito|instancia|version`; versión de clave `v<n>:<12 hex>`; `toString` enmascarado.
+- `integraciones/servicio/CredencialSalienteService`: registrar (rota la ACTIVA del mismo propósito), revocar con reautenticación, buscar para el PULL y recifrar pendientes. `recifrarPendientes` es un procedimiento del operador, sin endpoint.
+- `integraciones/repositorio/CredencialSalienteRepositorio`: record `Metadatos` (sin secreto).
+- `integraciones/servicio/WazuhPullService` y `WazuhPullConfig`: el PULL prefiere V7.
+- `integraciones/servicio/FuenteService`: `activar` acepta la credencial V7 activa del Indexer; quita `verificacion` y `confirmacion` del JSON del cliente (línea 136) y `confirmadaPor` de las respuestas (línea 146).
+- `integraciones/servicio/VinculacionWazuh`: `DEDICADA_VERIFICADA` también con confirmación.
+- `integraciones/web/FuenteController` (3 endpoints) y `integraciones/web/dto/FuentesDtos` (`CredencialSalienteRequest`, `ReautenticacionRequest`).
+- `plataforma/servicio/PlataformaWazuhService` y `plataforma/web/PlataformaWazuhController` (4 endpoints).
+- Frontend: `features/fuentes/components/CredencialesDialog.tsx`; `features/plataforma/components/DedicadasWazuh.tsx`.
+- SQL (no aplicado): `backend/sql/propuestas/V7__credenciales_salientes_fuente_PROPUESTA.sql` y su `_ROLLBACK`.
+
+### 27.2 Endpoints
+
+| Método y ruta | Permiso o acceso | Respuesta |
+|---|---|---|
+| `GET /api/integraciones/fuentes/{id}/credenciales-salientes` | `FUENTES_LEER` | Lista de metadatos |
+| `POST /api/integraciones/fuentes/{id}/credenciales-salientes` `{proposito, usuario, secreto, passwordActual}` | `FUENTES_GESTIONAR` y reautenticación | Lista de metadatos; 503 `CREDENCIALES_SALIENTES_NO_DISPONIBLE` sin clave maestra |
+| `POST /api/integraciones/fuentes/{id}/credenciales-salientes/{proposito}/revocar` `{passwordActual}` | `FUENTES_GESTIONAR` y reautenticación | Lista de metadatos (REVOCADA) |
+| `GET /api/plataforma/wazuh/dedicadas` | Sesión SUPERADMIN (V6) | Lista de metadatos técnicos |
+| `POST /api/plataforma/wazuh/fuentes/{id}/confirmar` `{instancia, clusterUuid}` | SUPERADMIN | 204; 409 `PRUEBA_CAMBIADA` o `INSTANCIA_COMPARTIDA` |
+| `POST /api/plataforma/wazuh/fuentes/{id}/retirar` | SUPERADMIN | 204; 404 sin confirmación |
+| `POST /api/plataforma/wazuh/fuentes/{id}/descartar-acceso` | SUPERADMIN | 204; 409 `FUENTE_ACTIVA`; 404 sin prueba |
+
+Las respuestas de credenciales solo contienen metadatos. El secreto se recibe, se cifra y no vuelve a salir.
+
+### 27.3 Reglas de negocio
+
+- V7: una sola credencial ACTIVA por fuente y propósito (`INDEXER` o `MANAGER`). Registrar otra revoca la anterior en la misma transacción. La fuente debe ser WAZUH y de la misma organización (fuente ajena: 404).
+- PULL: si la fuente tiene una credencial V7 del propósito, en cualquier estado, no vuelve a la referencia `env:` del operador (corrección A5). Cambiar el destino de la fuente invalida sus credenciales V7.
+- 6A: confirmar exige la misma instancia y el mismo `cluster_uuid` que la prueba vigente, y que ninguna otra organización tenga acceso o confirmación. Retirar quita la confirmación. Sin transferencias silenciosas (D-PLAT-04).
+- 6B: desactivar una fuente NO borra su prueba de acceso. Solo el SUPERADMIN la descarta, con la fuente inactiva y con auditoría (D-PLAT-05).
+- Auditoría: `eventos_plataforma` con `WAZUH_DEDICADA_CONFIRMADA`, `WAZUH_DEDICADA_RETIRADA` y `WAZUH_ACCESO_DESCARTADO`. La organización no ve `confirmadaPor`.
+
+### 27.4 Pruebas (2026-11-13)
+
+- Unitarias: `CifradoCredencialesTest` (nonce distinto por cifrado, datos asociados cruzados ilegibles, destino cambiado ilegible, clave inválida aborta; la columna Prueba de `PRECONGELACION_MODELO_DATOS.md` §5 detalla los casos). Regresión unitaria: 363/363.
+- Temporal: `PrecongelacionBdTemporalIT` 2/2 y `PlataformaBdTemporalIT` 5/5 en base temporal (`backend/scripts/ensayo-v6-v7.ps1`), en dos aplicaciones.
+- Integración afectada tras las correcciones: 91/91 (`FuentesIT`, `VerificacionWazuhIT`, `VerificacionGatewayIT`, `WazuhPullIT`, `MultiempresaWazuhIT`, `AgentesIT`, `ChatIT`, `AuthIT`).
+- Frontend: Vitest 319/319 (incluye `fuentes.test.tsx`).
+- NO EJECUTADO: Wazuh real, E2E de plataforma con HTTP real, Newman sobre la carpeta `8p`.
+
+### 27.5 Postman
+
+Carpeta `8p` (7 peticiones: 3 de credenciales y 4 de plataforma). La colección pasa de 292 a 299 peticiones. Variables vacías: `credUsuario`, `credSecreto`, `wazuhInstancia`, `wazuhClusterUuid`. No hay secretos. Una colección importada antes debe reimportarse. Detalle en `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` §4.20.
+
+### 27.6 Límites y riesgos
+
+- V6 y V7 no están aplicadas. `scripts/iniciar.ps1` todavía no carga la clave maestra V7 desde DPAPI (pendiente).
+- Sin Wazuh real ni gateway real: VM de Azure apagada.
+- La confirmación es una decisión de confianza: si se confirma por error, la organización ve toda la instancia (`docs/arquitectura/PROPUESTA_SUPERADMIN_PLATAFORMA.md` §9).
+- Registrados sin cambio: DoS por `cluster_uuid` ajeno (falla cerrada); sin reautenticación en acciones de plataforma (la sesión exige TOTP); editar una fuente borra la confirmación sin evento de plataforma; el secreto viaja como `String` y queda en el heap de la JVM hasta el recolector.
+- `verificaciones_dominio` está solo diseñada: ningún código la usa.

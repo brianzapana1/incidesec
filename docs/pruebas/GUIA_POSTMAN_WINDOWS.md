@@ -416,6 +416,15 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Reimportación:** la colección importada antes de este cambio no contiene las peticiones de `8o`. Vuelva a importar `backend/postman/IncideSec.postman_collection.json`.
 - **Estado:** preparada, **NO ejecutada** con Postman ni con Newman. Con Wazuh real y con el gateway real no se ha probado nada (ver `docs/estado/ESTADO_ACTUAL.md` §0.CONS).
 
+### 4.20 Credenciales de servicio V7 y confirmación de Wazuh dedicadas (carpeta `8p`, 7 peticiones; 2026-11-13; NO ejecutada)
+
+- **Credenciales salientes (3):** `GET`, `POST` (registrar; si ya hay una ACTIVA del mismo propósito, la rota) y `POST .../revocar`. Requieren `FUENTES_LEER` y `FUENTES_GESTIONAR` en el ADMIN, un `fuenteId` de una fuente WAZUH (carpeta `8h`) y, a mano, `credUsuario`, `credSecreto` y `passwordActual`. Las respuestas solo traen metadatos: el secreto nunca vuelve.
+- **Plataforma Wazuh (4):** `GET /api/plataforma/wazuh/dedicadas`, `POST .../confirmar`, `POST .../descartar-acceso` y `POST .../retirar`. Requieren una sesión de plataforma (login de la carpeta `8m`), V6 aplicada, `incidesec.plataforma.habilitada=true`, la cabecera `X-Incidesec-Plataforma: 1` y `Origin`. `wazuhInstancia` (`host:puerto`) y `wazuhClusterUuid` se rellenan a mano.
+- **Respuestas esperadas:** registrar devuelve 200 con metadatos, o 503 `CREDENCIALES_SALIENTES_NO_DISPONIBLE` sin clave maestra. Confirmar devuelve 204, o 409 `PRUEBA_CAMBIADA` o `INSTANCIA_COMPARTIDA`. Descartar devuelve 204, o 409 `FUENTE_ACTIVA`. Retirar devuelve 204, o 404 si no hay confirmación. Las 404 y 409 de descartar y retirar son esperadas según el estado de la fuente.
+- **Variables:** `credUsuario`, `credSecreto`, `wazuhInstancia` y `wazuhClusterUuid` están vacías en la colección. No exporte la colección con valores.
+- **Importación:** una colección importada antes no tiene estas 7 peticiones; reimpórtela. Pasa de 292 a 299 peticiones.
+- **Estado:** preparada, NO ejecutada con Newman. Sin V6 y V7 aplicadas no hay evidencia de respuesta real.
+
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 
 1. Cree la carpeta `docs\pruebas\<fecha>\postman\`.
@@ -449,7 +458,7 @@ Mientras no se registren resultados, el módulo de incidentes sigue en **PROBADO
 | _pendiente_ | | 8f (MFA), 8g (exigir cambio y restablecer MFA) y sesión por cookie | 25 | | | |
 | _pendiente_ | | 8h (fuentes de integración, C1) | 17 | | | |
 | _pendiente_ | | 8o (asistente de verificación de fuentes) | 2 | | | |
-| _pendiente_ | | colección completa | 292 (conteo de `backend/postman/IncideSec.postman_collection.json` el 2026-11-13; esta tabla no lista todas las carpetas) | | | |
+| _pendiente_ | | colección completa | 299 (conteo de `backend/postman/IncideSec.postman_collection.json` el 2026-11-13; esta tabla no lista todas las carpetas) | | | |
 
 Cobertura de permisos en la colección: `8b` usa el ADMIN con `INCIDENTES_LEER/CREAR/EDITAR/CAMBIAR_ESTADO/ASIGNAR/SEGUIMIENTO`; `8c` prueba 403 sin permisos (usuario sin rol), 404 entre organizaciones A/B y 404 de id inexistente. Los JSON de ejemplo se contrastaron el 2026-11-08 con los DTO de `IncidenteDtos` (campos `titulo`, `descripcion`, `estado`, `detalle`, `responsableId`, `tipo`).
 

@@ -2,6 +2,8 @@
 
 Fecha: 2026-11-13.
 
+> **Nota (2026-11-13):** la precongelación del modelo (V6, V7 y ensayo) está en `docs/arquitectura/PRECONGELACION_MODELO_DATOS.md`. V7 y la confirmación del SUPERADMIN están IMPLEMENTADAS y ensayadas, pero NO aplicadas; el esquema no está congelado.
+
 Alcance: hito «Consolidación final de arquitectura, integraciones y base de datos». Cubre las Fases A, B, C, D y F, y prepara la E.
 
 **Estado:** hay código **implementado y probado con un Wazuh simulado y un DNS simulado**. La integración real **no está validada**: la VM de Azure está apagada y no se tocó. El esquema final está **propuesto**: no se aplicó ninguna migración.
@@ -301,12 +303,16 @@ erDiagram
 
 `incidesec_dev` no se toca. Flyway sigue apagado; adoptarlo es una decisión aparte.
 
-### 8.6 Impacto en el código (tras la aprobación)
+### 8.6 Impacto en el código (IMPLEMENTADO el 2026-11-13, commit `5eced53`; ensayado, NO aplicado)
 
-- **Nuevos:** `CredencialSalienteRepositorio`, `CifradoCredenciales` (AES-GCM con datos asociados) y endpoints `POST/DELETE /api/integraciones/fuentes/{id}/credenciales-salientes`, con reautenticación.
-- **`WazuhPullService.credencial()`:** primero la credencial ACTIVA de V7, con la referencia `env:` como compatibilidad del laboratorio.
+Estado de cada punto tras la implementación. Detalle en `docs/arquitectura/PRECONGELACION_MODELO_DATOS.md`.
+
+- **Nuevos:** `CredencialSalienteRepositorio`, `CifradoCredenciales` (AES-GCM con datos asociados) y endpoints `GET` y `POST /api/integraciones/fuentes/{id}/credenciales-salientes` y `POST .../credenciales-salientes/{proposito}/revocar`, con reautenticación. No hay `DELETE`: revocar marca la credencial como REVOCADA.
+- **`WazuhPullService`:** prefiere la credencial V7. Si la fuente tiene una del propósito (en cualquier estado), no vuelve a la referencia `env:` del laboratorio (A5).
 - **Pruebas:** temporal V7, cifrado (datos asociados cruzados = fallo) y fuga de secretos en registros y respuestas.
 - **Frontend:** un formulario de identidad de servicio que nunca vuelve a mostrar el secreto.
+
+- **Estado (2026-11-13):** IMPLEMENTADO y ENSAYADO en base temporal; V7 NO aplicada en `Incidesec_test`. Frontend: `CredencialesDialog` en Fuentes (no vuelve a mostrar el secreto).
 
 ### 8.7 Diccionario de datos
 
