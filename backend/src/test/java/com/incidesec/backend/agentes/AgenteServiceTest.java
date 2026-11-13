@@ -39,7 +39,8 @@ class AgenteServiceTest {
     private final FuenteRepositorio fuentes = mock(FuenteRepositorio.class);
     private final AuditoriaService auditoria = mock(AuditoriaService.class);
     private final PoliticaAutenticacionService politicas = mock(PoliticaAutenticacionService.class);
-    private final AgenteService servicio = new AgenteService(repo, fuentes, auditoria, politicas);
+    private final AgenteService servicio = new AgenteService(repo, fuentes, auditoria, politicas,
+            new com.incidesec.backend.integraciones.servicio.AsignacionesWazuh(""));
     private final UsuarioAutenticado actor = mock(UsuarioAutenticado.class);
     private final UUID org = UUID.randomUUID();
     private final UUID usuario = UUID.randomUUID();
@@ -50,6 +51,7 @@ class AgenteServiceTest {
         when(actor.organizacionId()).thenReturn(org);
         when(actor.usuarioId()).thenReturn(usuario);
         when(repo.disponible()).thenReturn(true);
+        when(fuentes.porId(org, fuenteId)).thenReturn(java.util.Optional.of(fuente("WAZUH"))); // sin endpoint: sin instancia que asignar
     }
 
     private Fila fuente(String tipo) {

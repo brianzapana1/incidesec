@@ -162,7 +162,7 @@ class WazuhPullIT extends IntegracionBase {
 
     private WazuhPullService servicio(boolean habilitado) throws Exception {
         return new WazuhPullService(habilitado, fuentes, ingestaRepo, ingesta, agentes, auditoria, SimuladorWazuh.destinos(), sim.cliente(), entorno::get,
-                Clock.systemUTC());
+                Clock.systemUTC(), new AsignacionesWazuh(org.id() + "@" + SimuladorWazuh.HOST + ":9200=001|002"));
     }
 
     private UsuarioAutenticado actor(UsuarioPrueba u) {
