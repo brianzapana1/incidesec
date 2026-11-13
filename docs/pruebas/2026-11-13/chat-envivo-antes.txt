@@ -1,0 +1,8 @@
+﻿corrida 1: [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 85.76 s -- in com.incidesec.backend.ia.ChatEnVivoRealIT
+corrida 2: [ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 83.81 s <<< FAILURE! -- in com.incidesec.backend.ia.ChatEnVivoRealIT
+  N4 analiza el incidente de la pantalla; respuesta: En este incidente, se ha recibido un correo electr�nico que pide a un empleado ingresar su contrase�a para evitar el bloqueo de su cuenta. Vamos a analizarlo paso a paso:
+  [ERROR]   ChatEnVivoRealIT.asistenteEmpresarialEnVivoConModeloReal:185 N4 analiza el incidente de la pantalla; respuesta: En este incidente, se ha recibido un correo electr�nico que pide a un empleado ingresar su contrase�a para evitar el bloqueo de su cuenta. Vamos a analizarlo paso a paso:
+corrida 3: [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 80.66 s -- in com.incidesec.backend.ia.ChatEnVivoRealIT
+corrida 4: [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 81.92 s -- in com.incidesec.backend.ia.ChatEnVivoRealIT
+corrida 5: [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 74.72 s -- in com.incidesec.backend.ia.ChatEnVivoRealIT
+FIN

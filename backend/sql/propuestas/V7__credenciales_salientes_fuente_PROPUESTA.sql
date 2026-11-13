@@ -1,5 +1,7 @@
 -- ============================================================================
--- PROPUESTA V7 (NO APLICADA, NO esta en db/migration, NO ENSAYADA todavia): credenciales SALIENTES cifradas por fuente.
+-- PROPUESTA V7 (NO APLICADA en ninguna base permanente, NO esta en db/migration): credenciales SALIENTES cifradas por fuente.
+-- ENSAYADA el 2026-11-13 en una base temporal desechable (scripts/ensayo-v6-v7.ps1): 41 -> V6 46 -> V7 47 -> rollback 41 identico -> 47 identico;
+-- PrecongelacionBdTemporalIT y PlataformaBdTemporalIT aprobadas en ambas aplicaciones. Evidencia: docs/pruebas/2026-11-13/ensayo-v6-v7/.
 -- Diseno y justificacion: docs/arquitectura/CONSOLIDACION_FINAL_ARQUITECTURA_Y_ESQUEMA.md (seccion 8). Se aplica JUNTO con V6 en una sola
 -- ventana de cambio (esquema final propuesto: 41 + 5 + 1 = 47 tablas). Requiere aprobacion expresa, respaldo verificable y ensayo en una
 -- base temporal antes de tocar Incidesec_test.
@@ -12,7 +14,8 @@
 --    configuracion del servidor por cada empresa nueva.
 --
 -- Cifrado (fuera del SQL): AES-256-GCM de la JCA (no criptografia propia); nonce aleatorio de 96 bits por cifrado; datos asociados =
--- organizacion_id|fuente_id|proposito|clave_version, de modo que copiar el cifrado a otra fila u otra empresa no lo descifra. La clave
+-- organizacion_id|fuente_id|proposito|instancia de destino|clave_version: copiar el cifrado a otra empresa, fuente o proposito, o cambiar
+-- el destino de la fuente, lo vuelve indescifrable. El usuario y la identidad de la fila los protege el trigger de inmutabilidad. La clave
 -- maestra NO esta en la base: variable o archivo de secreto del servidor (Linux: systemd credentials o Docker secrets; laboratorio Windows:
 -- DPAPI del lanzador). clave_version permite rotar la clave maestra re-cifrando por lotes.
 -- Esta tabla no guarda claves de inscripcion de agentes ni secretos en claro (ninguna columna lo admite).
