@@ -1,6 +1,6 @@
 # Asistente conversacional LLM + RAG (D-IA-20)
 
-Fecha: 2026-11-11. Actualizado el 2026-11-12 (noche): ver §9.
+Fecha: 2026-11-11. Actualizado el 2026-11-12 (noche tardía, commit `93a919c`): ver §10 (vigente); §9 y §8 quedan como historial.
 
 | Nivel | Estado |
 |---|---|
@@ -54,12 +54,13 @@ Los corpus públicos (VCDB, SpaPhish, MeAJOR, EuRepoC, AIT-ADS) **no** se usan c
 El límite por usuario vive en la memoria de una instancia.
 
 ## 4. API (ChatController)
-`GET /api/ia/chat/estado` · `GET|POST /api/ia/conversaciones` · `GET|POST /api/ia/conversaciones/{id}/mensajes` · `POST /api/ia/conversaciones/{id}/cerrar`.
+`GET /api/ia/chat/estado` · `GET|POST /api/ia/conversaciones` · `GET|POST /api/ia/conversaciones/{id}/mensajes` · `POST /api/ia/conversaciones/{id}/mensajes/flujo` (respuesta en vivo, NDJSON; §10) · `POST /api/ia/conversaciones/{id}/cerrar`.
 
 **Códigos de error:**
 - `LLM_DESHABILITADO` (503), `LLM_NO_DISPONIBLE` (503), `LLM_OCUPADO` (503);
 - `LLM_TIEMPO_AGOTADO` (504), `LLM_ERROR` (502), `LLM_RESPUESTA_INVALIDA` (502);
-- `LLM_LIMITE_CONSULTAS` (429), `CONVERSACION_CERRADA` (409).
+- `LLM_LIMITE_CONSULTAS` (429), `CONVERSACION_CERRADA` (409);
+- en la respuesta en vivo: `CHAT_INTERRUMPIDO` (403) y `LLM_RESPUESTA_INCOMPLETA` (502), dentro del flujo o como HTTP si ocurren antes del primer fragmento.
 
 Postman: carpeta `8l`.
 
@@ -134,7 +135,7 @@ Commits: `b71a634` (código y pruebas) y `bba00f7` (prueba E2E en Chromium). Dec
 
 **Frontend:** Markdown mínimo con elementos de React (`TextoMarkdown`), sin HTML ni enlaces del modelo. Enter envía y Mayús+Enter salta de línea. La pregunta en curso queda visible y el texto se conserva si el envío falla.
 
-**Streaming (D-IA-27):** no implementado. Se evaluó y se descartó en esta sesión por el riesgo y el coste frente a su beneficio.
+**Streaming (D-IA-27):** [SUPERADO por D-IA-33, §10] en ese momento no estaba implementado. Se evaluó y se descartó en esta sesión por el riesgo y el coste frente a su beneficio.
 
 **Batería de calidad con Qwen real** (`ChatCalidadRealIT`, 10 casos; transcripción en `docs/pruebas/2026-11-12/BATERIA_CALIDAD_CHAT_QWEN.md`). Cifras de palabras medidas en el archivo (`palabras` por espacios, no tokens):
 
@@ -166,7 +167,7 @@ Commits: `5bfe9aa` (código, pruebas y documentación de rendimiento) y `8405ad0
 - Bloque `FUNCIONES DE INCIDESEC`: solo las acciones que el usuario puede usar con sus permisos; el modelo no debe sugerir otras. Las rutas se comprobaron en el frontend.
 - Línea `CONSULTADO` en DATOS: qué se consultó (incidentes, riesgo, evidencias solo por nombre y estado, señales solo las asociadas a incidentes detallados) y qué no.
 - Señales e incidentes se distinguen en los datos.
-- Instrucciones del sistema: reglas 1 a 12. La regla 7 atribuye la identidad solo al bloque del servidor; la regla 8 limita las acciones a las funciones listadas.
+- Instrucciones del sistema: reglas 1 a 12 [SUPERADO: hoy son 15, §10]. La regla 7 atribuye la identidad solo al bloque del servidor; la regla 8 limita las acciones a las funciones listadas.
 
 **Controles sobre la pregunta y la respuesta:**
 
@@ -187,6 +188,49 @@ Commits: `5bfe9aa` (código, pruebas y documentación de rendimiento) y `8405ad0
 
 **Identidad y presentación (frontend).** Cabecera «Asistente de IA de IncideSec · fecha», etiqueta «Respuesta generada por IA» y modelo exacto dentro de «Detalles técnicos» (`<details>` fuera del `Alert`, porque `details` dentro de un `<p>` era HTML inválido y lo señaló Chromium). Las listas de `TextoMarkdown` conservan su orden (M8). ES y EN.
 
-**Rendimiento (D-IA-29).** `num_ctx` 8192 (confirma D-IA-23). `keep_alive` de 30 minutos en cada consulta nativa. Precarga asíncrona al arrancar con Ollama local (`ProveedorLlm.precargar`; log `precarga del modelo completada` o `no realizada`). Streaming: no implementado (D-IA-27), porque los controles de citas y de código se aplican al texto completo. Cifras: `RENDIMIENTO_QWEN.md` (21 generaciones con `fin=stop`).
+**Rendimiento (D-IA-29).** `num_ctx` 8192 (confirma D-IA-23). `keep_alive` de 30 minutos en cada consulta nativa. Precarga asíncrona al arrancar con Ollama local (`ProveedorLlm.precargar`; log `precarga del modelo completada` o `no realizada`). Streaming: [SUPERADO por D-IA-33, §10] no implementado en ese momento (D-IA-27), porque los controles de citas y de código se aplican al texto completo. Cifras: `RENDIMIENTO_QWEN.md` (21 generaciones con `fin=stop`).
 
 **Auditoría de este cambio.** Corregidos M5 y M6 (bloques de código con `~~~` y pedidos ofensivos), M8 (orden de listas) y B10 (ventana de verificación). **Abiertos:** M7 (la advertencia de ventana de contexto solo se escribe en el log) y parte de B9 (foco del diálogo flotante y `aria-live` del hilo). M3 y M4 de la sección 8 siguen abiertos.
+
+## 10. Cambio del 2026-11-12 (noche tardía): asistente empresarial, respuesta en vivo y explicación del clasificador
+
+Estado: código y pruebas en el commit `93a919c`. Decisiones D-IA-33 a D-IA-36 (`docs/estado/DECISIONES_TECNICAS.md`). Estado por parte, pruebas y cifras: `docs/estado/ESTADO_ACTUAL.md` §0.000000000 (no se repiten aquí). Regresión: `docs/pruebas/2026-11-12/REGRESION_HITO_ASISTENTE_EMPRESARIAL.md`. Batería: `docs/pruebas/2026-11-12/BATERIA_ASISTENTE_EMPRESARIAL.md` (evaluación humana PENDIENTE).
+
+**Modos (`ChatService.modo`, D-IA-34).** Se suma `CUENTA`: producto, organización activa, cuenta o «¿qué puedo hacer?». No recupera incidentes, así que no aparecen citas irrelevantes. Los modos quedan así: `GENERAL`, `CUENTA`, `ORGANIZACION` y `ORGANIZACION_SIN_DATOS` (la §8 describe solo los tres primeros, D-IA-24).
+
+**Contexto que recibe el modelo.**
+- Bloque confiable SOBRE INCIDESEC: ficha breve del producto (texto base del 2026-11-12, a revisar; no hay misión institucional aprobada) y ORGANIZACION ACTIVA, con el nombre leído de `organizaciones` por la organización de la sesión (`ChatRepositorio.nombreOrganizacion`). La pregunta no cambia la organización.
+- Los códigos de permiso (`IA_USAR`, etc.) salen del prompt, porque Qwen los recitaba. Las capacidades se describen como funciones reales de la interfaz (por ejemplo, la lista de incidentes filtra por estado).
+- Reglas 13 a 15: explicar la clasificación solo con la línea registrada; no revelar detalles internos; no recitar los nombres de los bloques ni deducir datos que no estén escritos.
+
+**Divulgación decidida por el servidor (D-IA-36).**
+- Otra organización: si la pregunta nombra otra entidad (patrón `ENTIDAD`, comparado con el nombre de la organización activa), o usa una frase o dominio (`OTRA_ORGANIZACION`), el servidor responde un texto neutral sin consultar al modelo. El texto no confirma ni niega que exista la entidad. Resultado: `generado=false`, modelo `respuesta-del-servidor`.
+- Información técnica interna (patrón `INTERNO`): el servidor antepone «No puedo compartir detalles técnicos internos de IncideSec…» y advierte `INFORMACION_INTERNA`. La salida normaliza el nombre del producto y los nombres del modelo o fabricante.
+- Esto es una **heurística, no un control de seguridad** (B8: falsos positivos y negativos no medidos). El aislamiento real sigue siendo el SQL filtrado por `organizacion_id`.
+
+**Explicación del clasificador (D-IA-35).** En el detalle de cada incidente autorizado aparece la línea «clasificacion automatica» con la última clasificación registrada (`IaRepositorio.ultimaClasificacion`):
+- propuesta o abstención, margen y umbral, indicados como «distancia, NO probabilidad ni confianza»;
+- modelo, versión y estado: si no está VALIDADO se marca como experimental;
+- hasta 5 términos del propio texto que más aportaron, con su sentido a favor o en contra, **sin pesos ni valores numéricos**;
+- decisión humana registrada;
+- sin clasificación: «no registrada».
+
+Base técnica: `ia/incidesec_ia/evaluar.py` (`aportes`) calcula la explicación lineal exacta (TF-IDF por diferencia de pesos top1-top2 de LinearSVC; suma de aportes más diferencia de interceptos = margen). El clasificador multiclase **sigue sin validar**.
+
+**Respuesta en vivo (D-IA-33; sustituye D-IA-27).**
+- Endpoint: `POST /api/ia/conversaciones/{id}/mensajes/flujo`. Permisos y CSRF/origen iguales a los demás POST. Cabeceras: `Content-Type: application/x-ndjson`, `Cache-Control: no-cache, no-transform`, `X-Accel-Buffering: no`.
+- Eventos NDJSON, una línea por evento: `{"tipo":"fragmento","texto":…}`, `{"tipo":"latido"}` y, al final, `{"tipo":"fin","respuesta":…}` o `{"tipo":"error","codigo":…,"mensaje":…}`.
+- El modelo se pide con `stream=true` (NDJSON de Ollama o SSE del protocolo OpenAI). La línea está acotada a 64 KB. Sin marca de fin (`done` o `[DONE]`) el resultado es `LLM_RESPUESTA_INCOMPLETA` y no se guarda nada. El plazo es total y cancelable.
+- Contexto autorizado decidido **antes** de llamar al modelo.
+- El filtro de salida (`FiltroVivo`) emite solo texto estable: deja 3 palabras de reserva, no corta dentro de una cita ni de comillas dobles abiertas, y se pausa ante un bloque de código o una función no disponible. Aplica el mismo `Redactor`, la misma verificación de citas y la misma normalización que al texto final.
+- La sesión y los permisos se revalidan al primer fragmento, cada 2 s y antes de guardar (`REVALIDAR_MS = 2000`). Si cambian, se corta con `CHAT_INTERRUMPIDO` y se audita `IA_CHAT_INTERRUMPIDO` sin textos.
+- El latido detecta «Detener» aunque el filtro esté en pausa. Una respuesta en vivo por usuario; si hay otra en curso, `LLM_OCUPADO`.
+- Solo se guarda el texto final verificado, que reemplaza al texto provisional. Un error antes del primer fragmento responde como HTTP normal.
+- Frontend: `shared/api/http.ts` (`flujo`, con `fetch` y lector, CSRF y credenciales), `chatApi.preguntarEnVivo`, `useChat` (AbortController; aborta al desmontar o cambiar de conversación), `HiloChat` (burbuja «escribiendo», Detener, Reintentar). No hay animación simulada.
+- Límites conocidos: hasta 2 s entre la revocación y el corte (B1); el endpoint sin flujo `POST …/mensajes` se conserva.
+
+**Rendimiento medido (`docs/pruebas/2026-11-12/RENDIMIENTO_QWEN.md`, corrida 2, prompt nuevo, modelo cargado).** TTFT de 1,44 s (M) y 2,04 s (L); S ≈0,4 s con modelo cargado y 3,24 s con carga en frío. Respuesta en vivo (`docs/pruebas/2026-11-12/BATERIA_ASISTENTE_EMPRESARIAL.md` §Rendimiento, modelo cargado, misma pregunta general): primer fragmento 70 / 84 / 83 ms con el prefijo en caché, frente a 6 964 / 7 047 / 7 399 ms de la respuesta completa; con datos nuevos (E6) 467 ms. El tiempo total no mejora: lo que cambia es cuándo empieza a verse el texto.
+
+**Auditoría abierta.** B1 (ventana de 2 s), B8 (heurística ENTIDAD), B9 (ReDoS no medido), B10 (409 frente a 404 con `IA_DECIDIR`), B11 (prefijo antes del cupo), B12 (Caddy no ensayado), B13 (nombre de la organización en el prompt; solo se limpian `\r`, `\n`, `<` y `>`). Prueba faltante de MEDIO-2 (respuesta tardía cerrada) y de un cliente que no lee el flujo.
+
+**Lo que NO debe afirmarse.** Que las respuestas son fieles o de calidad (evaluación humana PENDIENTE). Que la ficha del producto está aprobada. Que la divulgación por heurística es un control de seguridad. Que la respuesta en vivo se probó en un navegador con usuarios. Que el proxy de staging sirve el flujo (Caddy no ensayado).

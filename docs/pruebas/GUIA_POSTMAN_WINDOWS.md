@@ -362,14 +362,16 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Límites de la guía:** las pruebas automatizadas `IaIT` (13) e `IaPythonRealIT` (5) cubren el comportamiento con MockMvc y con el servicio Python real; no sustituyen la ejecución de esta carpeta.
 - **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_IA.md` §12.
 
-### 4.16 Asistente conversacional LLM + RAG (carpeta `8l. Asistente conversacional LLM + RAG`, 10 peticiones; 2026-11-11; NO ejecutada)
+### 4.16 Asistente conversacional LLM + RAG (carpeta `8l. Asistente conversacional LLM + RAG`, 11 peticiones; 2026-11-11; NO ejecutada)
+
+- **Petición nueva (2026-11-12, noche tardía; cambios SIN COMMIT):** «Preguntar en vivo» (`POST {{baseUrl}}/api/ia/conversaciones/{{conversacionId}}/mensajes/flujo`, cuerpo igual que «Preguntar»). Si responde 200, el script comprueba `Content-Type` `application/x-ndjson`, que cada línea sea JSON con `tipo` (`fragmento`, `latido`, `fin` o `error`) y que la última línea sea `fin` o `error`. Un error antes del primer fragmento es HTTP normal (503, 429, 404 y similares) y el script lo acepta como código de estado. Sin secretos en la colección. Mismas precondiciones que el resto de la carpeta (`IA_USAR` e `INCIDENTES_LEER`). Estado: **NO EJECUTADA** con Postman ni Newman. Guía técnica: `docs/ia/CHAT_LLM_RAG.md` §10.
 
 - **Precondiciones:** usuario con `IA_USAR` e `INCIDENTES_LEER` (la concesión en `Incidesec_test` no está ejecutada); servidor arrancado. Sin `INCIDESEC_LLM_HABILITADO=true` el LLM está apagado (valor por defecto).
 - **Variable:** `conversacionId`, de colección, la fija «Crear conversacion» (`pm.collectionVariables.set`). No hay secretos en la colección.
 - **Respuesta esperada con el LLM apagado:** «Preguntar» responde **503 `LLM_DESHABILITADO`**. La carpeta acepta 201 o 503 `LLM_DESHABILITADO`, y 409 `CONVERSACION_CERRADA` o 503 en la pregunta posterior al cierre.
 - **Con un modelo real:** requiere Ollama y las variables de `docs/ia/CHAT_LLM_RAG.md` §6. No hay modelo instalado; la respuesta real no está probada.
 - **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_IA.md` §17.
-- **Reimportar:** la colección del repositorio tiene **284 peticiones en 26 carpetas** (2026-11-12; antes 266 en 24; carpetas nuevas `8m` §4.17 y `8n` §4.18). Reemplace la colección importada antes: Postman no se sincroniza sola.
+- **Reimportar:** la colección del repositorio tiene **284 peticiones en 26 carpetas** (2026-11-12; antes 266 en 24; carpetas nuevas `8m` §4.17 y `8n` §4.18). Desde el cierre de la noche tardía, `8l` tiene una petición más (11 en total): **285 peticiones** (recontado con un parser JSON el 2026-11-12, que además validó la sintaxis). Reemplace la colección importada antes: Postman no se sincroniza sola, y una colección ya importada sin «Preguntar en vivo» no tiene esa petición hasta reimportarla.
 
 ### 4.17 Plataforma SUPERADMIN e invitaciones (carpeta `8m`, 16 peticiones; 2026-11-12; NO ejecutada; V6 PROPUESTA, NO aplicada)
 

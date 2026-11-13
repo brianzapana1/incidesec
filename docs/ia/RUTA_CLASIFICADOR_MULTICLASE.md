@@ -8,6 +8,8 @@ Fecha: 2026-11-11.
 - La taxonomía v2 está **propuesta, no aprobada**.
 - El experimento SpaPhish (F1 macro 0,924) es **binario, exploratorio y con etiquetas de sus autores**. No valida esta ruta. Desde 2026-11-12 hay una validación cruzada solo en train (palabra, F1 macro 0,9525±0,018) y un MeAJOR binario agregado (test fuera de distribución, F1 macro 0,8997). Ninguno es multiclase ni valida esta ruta.
 - El asistente conversacional (LLM) es otra función y **no** sustituye al clasificador TF-IDF + LinearSVC.
+- **Desde 2026-11-12 (noche tardía):** la predicción muestra términos que explican el resultado (sin pesos) y la línea de clasificación del detalle del incidente. Es explicación de un modelo no validado: no cambia estos pasos ni los criterios de salida.
+- **Falta para entrenar un multiclase:** (a) anotación humana con dos evaluadores independientes (pasos 2 a 4); (b) aprobación de la taxonomía v2 (paso 1); (c) kappa y adjudicación de desacuerdos (pasos 5 y 6); (d) división agrupada sin fuga de grupos (paso 7); (e) validación cruzada agrupada solo en entrenamiento y validación (paso 8); (f) abrir el test sellado una sola vez (paso 9). Hoy ninguno de los seis está cumplido.
 
 Este documento ordena los pasos y remite a los protocolos que ya existen; no los duplica. Cada paso tiene un criterio de salida: no se avanza al siguiente sin cumplirlo.
 

@@ -1,6 +1,6 @@
 # Estado del componente de IA
 
-Fecha de corte: 2026-11-12 (último commit de IA: `5ce0908`, primera inferencia real con Ollama, asistente flotante y pantalla de agentes; ver «Hito estabilización 2026-11-12»; antes, 2026-11-11, último commit de IA `e871c21`, asistente conversacional LLM+RAG; ver «Hito asistente conversacional»; antes, hito IA-DATA: commit `746d18f`, sin push; ver «Hito IA-DATA»). Anterior, 2026-11-10 (hito IA integral: commits `539b4d9` y `1a3c593`, sin push; anteriores `e74a7b8`, `e4258fc` y `3a40d6e`). Python 3.12.10 (64 bits) instalado y venv en `%LOCALAPPDATA%\IncideSec\venv-ia`. **PROBADO** significa "pruebas de LOGICA e INTEGRACION sobre datos sinteticos/inventados y registros de `Incidesec_test`, `78 passed` (2026-11-10; antes `45 passed`, superado)" (`ENTORNO_Y_RESULTADOS_PRUEBAS.md`). No es evaluacion cientifica; no existe modelo entrenado ni metricas; nada esta VALIDADO.
+Fecha de corte: 2026-11-12 (noche tardía: commit `93a919c` sobre `0be27ac`; ver «Hito asistente empresarial (2026-11-12, noche tardía)». Anterior: último commit de IA `5ce0908`, primera inferencia real con Ollama, asistente flotante y pantalla de agentes; ver «Hito estabilización 2026-11-12»; antes, 2026-11-11, último commit de IA `e871c21`, asistente conversacional LLM+RAG; ver «Hito asistente conversacional»; antes, hito IA-DATA: commit `746d18f`, sin push; ver «Hito IA-DATA»). Anterior, 2026-11-10 (hito IA integral: commits `539b4d9` y `1a3c593`, sin push; anteriores `e74a7b8`, `e4258fc` y `3a40d6e`). Python 3.12.10 (64 bits) instalado y venv en `%LOCALAPPDATA%\IncideSec\venv-ia`. **PROBADO** significa "pruebas de LOGICA e INTEGRACION sobre datos sinteticos/inventados y registros de `Incidesec_test`, `78 passed` (2026-11-10; antes `45 passed`, superado)" (`ENTORNO_Y_RESULTADOS_PRUEBAS.md`). No es evaluacion cientifica; no existe modelo entrenado ni metricas; nada esta VALIDADO.
 
 | Capacidad | DISENADO | IMPLEMENTADO | PROBADO (logica) | VALIDADO |
 |---|---|---|---|---|
@@ -24,6 +24,21 @@ Fecha de corte: 2026-11-12 (último commit de IA: `5ce0908`, primera inferencia 
 | Permisos `IA_USAR` / `IA_DECIDIR` (D-IA-13) | SI (E-09 pendiente) | SI (`Permisos.java`, `IaController`) | SI (`IaIT.rbacPorFuncion`, `PermisosCatalogoTest`, `SeguridadPoliticaIT`); concesion en BD NO EJECUTADA | NO |
 | Experimento con test sellado (`experimento ejecutar` / `abrir-test`, D-IA-16) | SI | SI (`experimento.py`) | SI solo con ensayo `SINTETICO_PRUEBA` (`test_experimento.py`; cifras sin validez) | NO |
 | Panel web de IA (`frontend/src/features/ia`) | SI | SI (`IaPanel` en el detalle del incidente) | SI (`ia.test.tsx` 9; API simulada) | NO (sin navegador) |
+
+## Hito asistente empresarial (2026-11-12, noche tardía): explicación del clasificador y respuesta en vivo
+
+Código y pruebas en el commit `93a919c`. Detalle del chat: `docs/ia/CHAT_LLM_RAG.md` §10. Decisiones D-IA-33 a D-IA-36. Estado por parte, pruebas y cifras: `docs/estado/ESTADO_ACTUAL.md` §0.000000000.
+
+| Capacidad | DISEÑADO | IMPLEMENTADO | PROBADO | VALIDADO |
+|---|---|---|---|---|
+| Explicación del clasificador por términos del propio texto, sin pesos (`evaluar.aportes`, campo `aportes` de la API; margen exacto) | SI | SI | SI: `ia/tests/test_modelo.py`, `test_servicio.py`; pytest 105/105 en la corrida final | NO |
+| Línea «clasificacion automatica» en el detalle del incidente (propuesta o abstención, margen y umbral, estado NO validado, decisión humana) | SI | SI (`ChatService.clasificacion`) | SI: `ChatIT` con doble | NO |
+| Modelo multiclase TF-IDF + LinearSVC activo | SI | SI (sin cambio de estado) | NO: sin etiquetas humanas | NO: 0 etiquetas humanas; taxonomía v2 no aprobada |
+| Respuesta en vivo del asistente (NDJSON; Qwen real) | SI | SI | SI: `ChatIT` (`enVivo*`); `ChatEnVivoRealIT` 1/1 con Qwen real (`REGRESION_HITO_ASISTENTE_EMPRESARIAL.md`) | NO |
+| Asistente empresarial: modos, ficha del producto, divulgación por el servidor | SI | SI | SI: `ChatUnitariasTest`, `ChatIT`, `ChatCalidadRealIT` 1/1 con Qwen real | NO: batería humana PENDIENTE |
+
+- **Lo que NO debe afirmarse:** que el clasificador multiclase está validado; que la explicación por términos prueba la causa de la clasificación; que el valor de margen es probabilidad o confianza; que las respuestas del asistente son fieles.
+- **Clasificador en la API:** la explicación no devuelve pesos ni valores numéricos (auditoría MEDIO-3), y se omite cuando el modelo se abstiene.
 
 ## Hito asistente conversacional LLM+RAG (2026-11-11): commit `e871c21`
 

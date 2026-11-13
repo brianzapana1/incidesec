@@ -9213,6 +9213,58 @@
           ]
         },
         {
+          "name": "Preguntar en vivo (flujo NDJSON; 200 con fragmentos y fin/error al final, o error HTTP previo; requiere IA_USAR e INCIDENTES_LEER)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ia/conversaciones/{{conversacionId}}/mensajes/flujo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ia",
+                "conversaciones",
+                "{{conversacionId}}",
+                "mensajes",
+                "flujo"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"pregunta\": \"¿Qué incidentes tengo pendientes?\", \"idioma\": \"es\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 (flujo) o error HTTP previo al primer fragmento', () => pm.expect([200, 400, 403, 404, 409, 429, 502, 503, 504]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Content-Type application/x-ndjson', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/x-ndjson'));",
+                  "  const lineas = pm.response.text().split('\\n').filter(l => l.trim() !== '');",
+                  "  pm.test('cada linea es JSON con un tipo conocido', () => lineas.forEach(l => pm.expect(['fragmento', 'latido', 'fin', 'error']).to.include(JSON.parse(l).tipo)));",
+                  "  pm.test('la ultima linea es fin o error', () => pm.expect(['fin', 'error']).to.include(JSON.parse(lineas[lineas.length - 1]).tipo));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Pregunta demasiado larga (400)",
           "request": {
             "method": "POST",
