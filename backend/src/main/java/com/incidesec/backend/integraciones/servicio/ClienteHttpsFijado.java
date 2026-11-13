@@ -96,10 +96,36 @@ public final class ClienteHttpsFijado {
             throw f;
         } catch (IOException e) {
             if (e instanceof java.net.SocketTimeoutException || System.currentTimeMillis() >= limite) throw new Fallo("TIEMPO_AGOTADO");
-            throw new Fallo(e instanceof SSLException ? "TLS_NO_VERIFICADO" : "SIN_CONEXION");
+            throw new Fallo(codigo(e));
         } finally {
             vigia.cancel(false);
         }
+    }
+
+    /**
+     * Codigo fijo de diagnostico para auditoria (B12): nunca la URL, la IP ni el texto de la excepcion. Distingue lo que el operador
+     * corrige de forma distinta: CA no confiable, nombre del certificado, certificado vencido, puerto cerrado o sin ruta.
+     */
+    static String codigo(IOException e) {
+        if (e instanceof java.net.ConnectException) return "CONEXION_RECHAZADA";
+        if (e instanceof java.net.NoRouteToHostException) return "SIN_RUTA";
+        if (!(e instanceof SSLException)) return "SIN_CONEXION";
+        for (Throwable t = e; t != null; t = t.getCause()) { // primero: el JDK envuelve el vencimiento en CertPathValidatorException
+            if (t instanceof java.security.cert.CertificateExpiredException || t instanceof java.security.cert.CertificateNotYetValidException) {
+                return "TLS_CERTIFICADO_VENCIDO";
+            }
+        }
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.security.cert.CertPathBuilderException || t instanceof java.security.cert.CertPathValidatorException) return "TLS_CA_NO_CONFIABLE";
+            // sun.security.util.HostnameChecker lanza CertificateException("No subject alternative ... matching ...")
+            if (t instanceof java.security.cert.CertificateException && t.getMessage() != null && t.getMessage().contains("No subject alternative")) {
+                return "TLS_NOMBRE_NO_COINCIDE";
+            }
+            if (t instanceof java.security.cert.CertificateException && t.getMessage() != null && t.getMessage().startsWith("No name matching")) {
+                return "TLS_NOMBRE_NO_COINCIDE";
+            }
+        }
+        return "TLS_NO_VERIFICADO";
     }
 
     private static final java.util.concurrent.ScheduledExecutorService VIGIA = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {

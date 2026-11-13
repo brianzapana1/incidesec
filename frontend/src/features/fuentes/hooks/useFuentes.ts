@@ -14,3 +14,17 @@ export const useCrearFuente = () => useMut((d: CrearFuente) => fuentesApi.crear(
 export const useActualizarFuente = () => useMut((v: { id: string; datos: ActualizarFuente }) => fuentesApi.actualizar(v.id, v.datos))
 export const useActivarFuente = () => useMut((id: string) => fuentesApi.activar(id))
 export const useDesactivarFuente = () => useMut((id: string) => fuentesApi.desactivar(id))
+
+export const useCapacidades = () => useQuery({ queryKey: ['fuentes', 'capacidades'], queryFn: fuentesApi.capacidades, staleTime: 60_000 })
+
+/** Un sondeo crea senales y puede actualizar el estado de agentes: se releen ambas listas. */
+export function useSondear() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { id: string; recuperarHoras?: number }) => fuentesApi.sondear(v.id, v.recuperarHoras),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['senales'] })
+      void qc.invalidateQueries({ queryKey: ['agentes'] })
+    },
+  })
+}

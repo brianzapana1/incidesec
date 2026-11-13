@@ -71,6 +71,19 @@ public class IngestaRepositorio {
                 documentoId, detalleJson);
     }
 
+    /**
+     * Identificadores externos ya registrados de una fuente con fecha_evento en [desde, hasta] (barrido de solape del PULL). Devuelve
+     * como maximo max + 1 filas: si llega a max + 1 el llamador sabe que la lista esta incompleta.
+     */
+    public java.util.List<String> identificadoresEnVentana(UUID org, String fuenteTipo, String fuenteClave, Instant desde, Instant hasta, int max) {
+        return jdbc.query("""
+                SELECT identificador_externo FROM senales
+                 WHERE organizacion_id = ? AND fuente_tipo = ? AND fuente_clave = ? AND identificador_externo IS NOT NULL
+                   AND fecha_evento BETWEEN ? AND ?
+                 LIMIT ?
+                """, (rs, n) -> rs.getString(1), org, fuenteTipo, fuenteClave, java.sql.Timestamp.from(desde), java.sql.Timestamp.from(hasta), max + 1);
+    }
+
     /** Huella guardada de una senal existente; permite distinguir un reenvio identico de un evento distinto con la misma identidad. */
     public Optional<String> hashExistente(UUID org, String fuenteTipo, String fuenteClave, String identificador) {
         return jdbc.query("""

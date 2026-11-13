@@ -23,10 +23,48 @@ import java.util.function.Function;
  */
 public final class DestinoSaliente {
 
-    public record Confiable(String host, int puerto) {
+    /**
+     * Recurso confiable administrado. {@code fijada} (opcional) es la direccion EXACTA del servicio fijada por el operador
+     * ("host:puerto=ip"): entonces no se consulta DNS (inmune a rebinding y sin depender de MagicDNS) y el nombre solo sirve para
+     * verificar TLS. Una IP literal como host equivale a fijarla. Solo una direccion fijada puede ser CGNAT 100.64/10 (Tailscale del
+     * laboratorio, D-WZ-01): nunca el rango entero ni un nombre que resuelva ahi.
+     */
+    public record Confiable(String host, int puerto, InetAddress fijada) {
         public Confiable {
             host = host.toLowerCase(Locale.ROOT);
             if (host.endsWith(".")) host = host.substring(0, host.length() - 1);
+        }
+
+        public Confiable(String host, int puerto) {
+            this(host, puerto, null);
+        }
+
+        /** "host:puerto" o "host:puerto=ip" (la ip solo como literal; nunca se resuelve un nombre aqui). */
+        public static Confiable de(String texto) {
+            String t = texto.trim();
+            int igual = t.indexOf('=');
+            String hp = igual < 0 ? t : t.substring(0, igual).trim();
+            int i = hp.lastIndexOf(':');
+            if (i <= 0) throw new IllegalStateException("incidesec.integraciones.salientes.confiables espera host:puerto[=ip]");
+            InetAddress ip = igual < 0 ? null : literal(t.substring(igual + 1).trim());
+            if (igual >= 0 && ip == null) throw new IllegalStateException("incidesec.integraciones.salientes.confiables: la ip fijada debe ser un literal IPv4/IPv6");
+            return new Confiable(hp.substring(0, i).trim(), Integer.parseInt(hp.substring(i + 1).trim()), ip);
+        }
+
+        String clave() {
+            return host + ":" + puerto;
+        }
+    }
+
+    /** Literal IPv4 canonico o IPv6 (con o sin corchetes) sin consulta DNS; null si no es un literal. */
+    static InetAddress literal(String s) {
+        String h = s.startsWith("[") && s.endsWith("]") ? s.substring(1, s.length() - 1) : s;
+        boolean v4 = h.matches("(0|[1-9][0-9]{0,2})(\\.(0|[1-9][0-9]{0,2})){3}") && !numericoNoCanonico(h);
+        if (!v4 && !(h.contains(":") && h.matches("[0-9A-Fa-f:.]{2,45}"))) return null;
+        try {
+            return InetAddress.getByName(h); // un literal no provoca consulta DNS
+        } catch (UnknownHostException e) {
+            return null;
         }
     }
 
@@ -48,12 +86,14 @@ public final class DestinoSaliente {
     }
 
     private final Set<Integer> puertosPermitidos;
-    private final Set<Confiable> confiables;
+    private final java.util.Map<String, Confiable> confiables = new java.util.HashMap<>();
     private final Function<String, List<InetAddress>> resolutor;
 
     public DestinoSaliente(Set<Integer> puertosPermitidos, Set<Confiable> confiables, Function<String, List<InetAddress>> resolutor) {
         this.puertosPermitidos = Set.copyOf(puertosPermitidos);
-        this.confiables = Set.copyOf(confiables);
+        for (Confiable c : confiables) {
+            if (this.confiables.put(c.clave(), c) != null) throw new IllegalStateException("Recurso confiable duplicado: " + c.clave());
+        }
         this.resolutor = resolutor;
     }
 
@@ -95,11 +135,14 @@ public final class DestinoSaliente {
         String host = u.getHost().toLowerCase(Locale.ROOT);
         if (host.endsWith(".")) host = host.substring(0, host.length() - 1); // "host." es el mismo destino
         if (numericoNoCanonico(host)) throw new Rechazado("DESTINO_INVALIDO"); // 0177.0.0.1, 0x7f.1, 2130706433, 127.1: cada pila los lee distinto
-        boolean confiable = confiables.contains(new Confiable(host, puerto));
-        List<InetAddress> direcciones = resolutor.apply(host);
+        Confiable c = confiables.get(host + ":" + puerto);
+        boolean confiable = c != null;
+        InetAddress fija = c == null ? null : c.fijada() != null ? c.fijada() : literal(host);
+        List<InetAddress> direcciones = fija != null ? List.of(fija) : resolutor.apply(host);
         if (direcciones == null || direcciones.isEmpty()) throw new Rechazado("DESTINO_NO_RESUELVE");
         for (InetAddress a : direcciones) { // basta UNA direccion no admitida (DNS con respuestas mixtas)
-            if (confiable ? !admitidaParaConfiable(a) : !publica(a)) throw new Rechazado("DESTINO_INTERNO");
+            boolean ok = confiable ? admitidaParaConfiable(a) || (fija != null && cgnat(a)) : publica(a);
+            if (!ok) throw new Rechazado("DESTINO_INTERNO");
         }
         return new Validado(u, direcciones.get(0), puerto, confiable);
     }
@@ -125,6 +168,12 @@ public final class DestinoSaliente {
             return publica(a);
         }
         return false;
+    }
+
+    /** 100.64.0.0/10 (CGNAT; Tailscale asigna sus IPv4 aqui). */
+    static boolean cgnat(InetAddress a) {
+        byte[] b = a.getAddress();
+        return a instanceof Inet4Address && (b[0] & 0xFF) == 100 && (b[1] & 0xC0) == 64;
     }
 
     /** true si el host parece una IPv4 (todos sus componentes numericos o 0x...) pero no es un cuadrante canonico sin ceros a la izquierda. */

@@ -1,4 +1,4 @@
-import { CheckCircle2, MinusCircle, Plus } from 'lucide-react'
+import { CheckCircle2, MinusCircle, Plus, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/features/auth/state/authContext'
@@ -7,8 +7,8 @@ import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { FuenteFormDialog } from '../components/FuenteFormDialog'
-import { useActivarFuente, useDesactivarFuente, useFuentes } from '../hooks/useFuentes'
-import type { Fuente } from '../types'
+import { useActivarFuente, useCapacidades, useDesactivarFuente, useFuentes, useSondear } from '../hooks/useFuentes'
+import type { Fuente, Sondeo } from '../types'
 
 export default function FuentesPage() {
   const { t } = useTranslation()
@@ -20,6 +20,21 @@ export default function FuentesPage() {
   const [dialogo, setDialogo] = useState<{ fuente?: Fuente } | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [falloAccion, setFalloAccion] = useState<unknown>(null)
+  const capacidades = useCapacidades()
+  const sondear = useSondear()
+  const [sondeo, setSondeo] = useState<Sondeo | null>(null)
+  const pullHabilitado = capacidades.data?.wazuhPullHabilitado === true
+
+  const consultar = async (f: Fuente, recuperarHoras?: number) => {
+    setFalloAccion(null)
+    setAviso(null)
+    setSondeo(null)
+    try {
+      setSondeo(await sondear.mutateAsync({ id: f.id, recuperarHoras }))
+    } catch (e) {
+      setFalloAccion(e)
+    }
+  }
 
   const cambiar = async (f: Fuente) => {
     setFalloAccion(null)
@@ -32,7 +47,7 @@ export default function FuentesPage() {
       setFalloAccion(e) // p. ej. 409 FUENTE_INCOMPLETA: la fuente NO queda activa; se muestra el error, no un exito
     }
   }
-  const pendiente = activar.isPending || desactivar.isPending
+  const pendiente = activar.isPending || desactivar.isPending || sondear.isPending
   const errAccion = falloAccion ? mensajeDeError(falloAccion, t) : null
 
   return (
@@ -48,6 +63,15 @@ export default function FuentesPage() {
       </div>
 
       {aviso && <Alert tipo="ok">{aviso}</Alert>}
+      {sondear.isPending && <p className="text-fg-muted" role="status">{t('sources.polling')}</p>}
+      {sondeo && (
+        <Alert tipo={sondeo.agentes === 'FALLIDO' ? 'info' : 'ok'}>
+          <span className="block">{t('sources.pollResult', { ...sondeo })}</span>
+          <span className="block">{t(`sources.pollAgents.${sondeo.agentes}`, { count: sondeo.agentesActualizados })}</span>
+          {sondeo.hayMas && <span className="block font-medium">{t('sources.pollMore')}</span>}
+          <span className="block text-fg-muted">{t('sources.pollNote')}</span>
+        </Alert>
+      )}
       {errAccion && <Alert tipo="error" referencia={errAccion.referencia}>{errAccion.texto}</Alert>}
 
       {isError && (
@@ -92,6 +116,9 @@ export default function FuentesPage() {
                       {f.activa ? <CheckCircle2 className="size-4" aria-hidden /> : <MinusCircle className="size-4" aria-hidden />}
                       {f.activa ? t('sources.active') : t('sources.inactive')}
                     </span>
+                    {f.activa && f.tipo === 'WAZUH' && f.modo === 'PULL' && capacidades.data && !pullHabilitado && (
+                      <span className="mt-0.5 block text-xs text-fg-muted">{t('sources.pollOff')}</span>
+                    )}
                     <span className="mt-0.5 block text-xs text-fg-muted">{fechaHora(f.updatedAt)}</span>
                   </td>
                   {gestionar && (
@@ -99,6 +126,16 @@ export default function FuentesPage() {
                       <div className="flex justify-end gap-2">
                         <Button variante="secondary" aria-label={`${t('sources.edit')}: ${f.clave}`} disabled={f.activa || pendiente} title={f.activa ? t('sources.deactivateFirst') : undefined} onClick={() => { setAviso(null); setDialogo({ fuente: f }) }}>{t('sources.edit')}</Button>
                         <Button variante={f.activa ? 'secondary' : 'primary'} aria-label={`${f.activa ? t('sources.deactivate') : t('sources.activate')}: ${f.clave}`} disabled={pendiente} onClick={() => void cambiar(f)}>{f.activa ? t('sources.deactivate') : t('sources.activate')}</Button>
+                        {f.tipo === 'WAZUH' && f.modo === 'PULL' && (
+                          <>
+                            <Button variante="secondary" aria-label={`${t('sources.poll')}: ${f.clave}`} disabled={!pullHabilitado || !f.activa || pendiente}
+                              title={!pullHabilitado ? t('sources.pollDisabled') : !f.activa ? t('sources.pollInactive') : undefined} onClick={() => void consultar(f)}>
+                              <RefreshCw className="size-4" aria-hidden />{t('sources.poll')}
+                            </Button>
+                            <Button variante="secondary" aria-label={`${t('sources.pollRecover')}: ${f.clave}`} disabled={!pullHabilitado || !f.activa || pendiente}
+                              title={t('sources.pollRecoverHelp')} onClick={() => void consultar(f, 24)}>{t('sources.pollRecover')}</Button>
+                          </>
+                        )}
                       </div>
                     </td>
                   )}
@@ -107,6 +144,10 @@ export default function FuentesPage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {capacidades.data && !pullHabilitado && data?.some((f) => f.tipo === 'WAZUH' && f.modo === 'PULL') && (
+        <Alert tipo="info">{t('sources.pollDisabled')}</Alert>
       )}
 
       <section className="space-y-2 rounded-xl border border-dashed border-line p-5" aria-labelledby="fu-no-disp">

@@ -28,7 +28,7 @@ import com.incidesec.backend.seguridad.servicio.AuditoriaService;
 
 /**
  * Conexiones salientes (cliente PULL de Wazuh). Apagado por defecto (incidesec.integraciones.wazuh.pull-habilitado=false). Los puertos
- * permitidos y los recursos confiables internos (host:puerto) son configuracion del OPERADOR, nunca de un usuario. Confianza TLS: la del
+ * permitidos y los recursos confiables internos (host:puerto[=ip fijada]) son configuracion del OPERADOR, nunca de un usuario. Confianza TLS: la del
  * JDK o un almacen PKCS12 propio (la CA del laboratorio Wazuh); jamas trust-all. Con el cliente habilitado, un almacen ilegible aborta el arranque.
  */
 @Configuration
@@ -39,10 +39,7 @@ public class WazuhPullConfig {
             @Value("${incidesec.integraciones.salientes.confiables:}") List<String> confiables) {
         Set<DestinoSaliente.Confiable> c = new HashSet<>();
         for (String hp : confiables) {
-            if (hp.isBlank()) continue;
-            int i = hp.lastIndexOf(':');
-            if (i <= 0) throw new IllegalStateException("incidesec.integraciones.salientes.confiables espera host:puerto");
-            c.add(new DestinoSaliente.Confiable(hp.substring(0, i).trim(), Integer.parseInt(hp.substring(i + 1).trim())));
+            if (!hp.isBlank()) c.add(DestinoSaliente.Confiable.de(hp));
         }
         return new DestinoSaliente(Set.copyOf(puertos), c, DestinoSaliente::resolutorSistema);
     }

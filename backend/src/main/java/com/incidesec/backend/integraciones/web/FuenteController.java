@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.incidesec.backend.integraciones.servicio.FuenteService;
 import com.incidesec.backend.integraciones.servicio.WazuhPullService;
 import com.incidesec.backend.integraciones.web.dto.FuentesDtos.ActualizarFuenteRequest;
+import com.incidesec.backend.integraciones.web.dto.FuentesDtos.CapacidadesResponse;
 import com.incidesec.backend.integraciones.web.dto.FuentesDtos.CrearFuenteRequest;
 import com.incidesec.backend.integraciones.web.dto.FuentesDtos.FuenteResponse;
 import com.incidesec.backend.integraciones.web.dto.FuentesDtos.SondeoResponse;
@@ -44,6 +45,13 @@ public class FuenteController {
     public List<FuenteResponse> listar(@AuthenticationPrincipal UsuarioAutenticado actor,
             @RequestParam(required = false) String tipo, @RequestParam(required = false) Boolean activa) {
         return servicio.listar(actor, tipo, activa);
+    }
+
+    /** Que puede hacer este servidor (sin datos de fuentes): la interfaz no ofrece el sondeo si la bandera esta apagada. */
+    @GetMapping("/capacidades")
+    @PreAuthorize("hasAuthority('PERM_FUENTES_LEER')")
+    public CapacidadesResponse capacidades() {
+        return new CapacidadesResponse(wazuh.habilitado());
     }
 
     @GetMapping("/{id}")
@@ -81,9 +89,10 @@ public class FuenteController {
     /** Sondeo PULL a pedido (Wazuh Indexer y, si se configuro, estado de agentes en el Manager). Crea senales PENDIENTES, nunca incidentes. */
     @PostMapping("/{id}/sondear")
     @PreAuthorize("hasAuthority('PERM_FUENTES_GESTIONAR')")
-    public SondeoResponse sondear(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id) {
-        var r = wazuh.sondear(actor, id);
+    public SondeoResponse sondear(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id,
+            @RequestParam(required = false) Integer recuperarHoras) {
+        var r = wazuh.sondear(actor, id, recuperarHoras);
         return new SondeoResponse(r.paginas(), r.recibidas(), r.registradas(), r.duplicadas(), r.rechazadas(), r.hayMas(), r.agentes(),
-                r.agentesActualizados());
+                r.agentesActualizados(), r.recuperadas());
     }
 }

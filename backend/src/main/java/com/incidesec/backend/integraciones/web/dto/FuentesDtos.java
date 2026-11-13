@@ -42,6 +42,10 @@ public final class FuentesDtos {
 
     /** Resultado de un sondeo PULL de Wazuh: conteos, si quedan paginas y el estado de la sincronizacion de agentes. Sin cursores ni datos. */
     public record SondeoResponse(int paginas, int recibidas, int registradas, int duplicadas, int rechazadas, boolean hayMas, String agentes,
-            int agentesActualizados) {
+            int agentesActualizados, int recuperadas) {
+    }
+
+    /** Capacidades del servidor: si el cliente PULL de Wazuh esta habilitado (INCIDESEC_WAZUH_PULL_HABILITADO). */
+    public record CapacidadesResponse(boolean wazuhPullHabilitado) {
     }
 }

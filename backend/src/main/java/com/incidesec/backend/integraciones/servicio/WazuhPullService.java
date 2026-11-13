@@ -41,8 +41,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Cliente PULL de Wazuh, ejecutado a pedido de un ADMIN con FUENTES_GESTIONAR (no hay sondeo automatico).
- * Alertas: Wazuh Indexer, POST {endpoint}/{indice}/_search, orden (timestamp, id) y search_after, incremental desde el cursor guardado en
- * ejecuciones_ingesta. Agentes: Wazuh Manager API (opcional, configuracion "managerUrl"): solo actualiza el estado de conexion de
+ * Alertas: Wazuh Indexer, POST {endpoint}/{indice}/_search filtrado por los agent.id APROBADOS de la fuente, orden (timestamp, id) y
+ * search_after, incremental desde el cursor guardado en ejecuciones_ingesta; un barrido aparte relee el solape (alertas indexadas tarde). Agentes: Wazuh Manager API (opcional, configuracion "managerUrl"): solo actualiza el estado de conexion de
  * agentes YA APROBADOS en IncideSec. Reglas:
  * - La organizacion es la de la sesion y la fuente; nunca sale de la alerta. Solo se acepta la alerta de un agente APROBADO para ESA fuente.
  * - Una alerta es una SENAL PENDIENTE: no crea incidentes y su nivel Wazuh no es el riesgo P x I.
@@ -51,12 +51,12 @@ import tools.jackson.databind.node.ObjectNode;
  *   de otra empresa). Nunca se registra ni se devuelve.
  * - Destino validado por DestinoSaliente (https, puertos, sin IP interna salvo recurso confiable administrado) y conexion a la IP fijada.
  * - Idempotente: la identidad de la senal es (clave de fuente, id de alerta) con indice unico; repetir un sondeo no duplica. El cursor se
- *   guarda despues de cada pagina: si algo falla entre ambos pasos, la pagina se vuelve a leer y la deduplicacion la absorbe.
+ *   guarda despues de cada pagina de avance: si algo falla entre ambos pasos, la pagina se vuelve a leer y la deduplicacion la absorbe.
  */
 public class WazuhPullService {
 
     public record Resultado(int paginas, int recibidas, int registradas, int duplicadas, int rechazadas, boolean hayMas, String agentes,
-            int agentesActualizados) {
+            int agentesActualizados, int recuperadas) {
     }
 
     record Credencial(String usuario, String password) {
@@ -72,6 +72,13 @@ public class WazuhPullService {
     /** Margen para alertas indexadas con retraso: cada sondeo vuelve a leer los 10 min previos al cursor. */
     static final long SOLAPE_SEGUNDOS = 600;
     static final int LOTE_AGENTES = 100;
+    static final int MAX_HORAS_RECUPERACION = 72;
+    // shortcut: la recuperacion relee desde el inicio de su ventana; mas de 5000 alertas en ella no se completan repitiendo, partir la ventana entonces.
+    static final int MAX_PAGINAS_RECUPERACION = 50;
+    /** Ids ya vistos que se excluyen en el barrido de solape (index.max_terms_count de OpenSearch es 65536 por defecto). */
+    static final int MAX_EXCLUIDOS = 10_000;
+    /** Tiempo maximo de un sondeo (ocupa un hilo HTTP); al agotarse se detiene entre paginas y responde hayMas=true. */
+    static final long PRESUPUESTO_MS = 120_000;
     private final java.util.Set<UUID> enCurso = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -101,17 +108,35 @@ public class WazuhPullService {
     }
 
     public Resultado sondear(UsuarioAutenticado actor, UUID fuenteId) {
+        return sondear(actor, fuenteId, null);
+    }
+
+    /** recuperarHoras (1..72, opcional): ademas del solape, vuelve a leer esas horas previas al cursor (alertas tardias o de un agente aprobado despues). */
+    public Resultado sondear(UsuarioAutenticado actor, UUID fuenteId, Integer recuperarHoras) {
         if (!habilitado) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "WAZUH_PULL_DESHABILITADO", "El cliente PULL de Wazuh no esta habilitado en este servidor.");
+        if (recuperarHoras != null && (recuperarHoras < 1 || recuperarHoras > MAX_HORAS_RECUPERACION)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "PARAMETRO_INVALIDO", "recuperarHoras debe estar entre 1 y " + MAX_HORAS_RECUPERACION + ".");
+        }
         // shortcut: exclusion en memoria (monolito de una instancia); con varias replicas usar pg_advisory_lock por fuente.
         if (!enCurso.add(fuenteId)) throw new ApiException(HttpStatus.CONFLICT, "SONDEO_EN_CURSO", "Ya hay un sondeo en curso para esta fuente.");
         try {
-            return sondearUnico(actor, fuenteId);
+            return sondearUnico(actor, fuenteId, recuperarHoras);
         } finally {
             enCurso.remove(fuenteId);
         }
     }
 
-    private Resultado sondearUnico(UsuarioAutenticado actor, UUID fuenteId) {
+    public boolean habilitado() {
+        return habilitado;
+    }
+
+    /** Conteos acumulados de un sondeo. recuperadas = senales NUEVAS halladas al releer el solape o la ventana de recuperacion. */
+    private static final class Conteo {
+        int paginas, recibidas, registradas, duplicadas, rechazadas, recuperadas;
+        long limite;
+    }
+
+    private Resultado sondearUnico(UsuarioAutenticado actor, UUID fuenteId, Integer recuperarHoras) {
         UUID org = actor.organizacionId();
         Fila f = fuentes.porId(org, fuenteId).orElseThrow(() -> ApiException.noEncontrado("Fuente"));
         if (!f.tipo().equals("WAZUH") || !f.modo().equals("PULL") || !f.activa() || f.endpointPublico() == null) {
@@ -120,44 +145,50 @@ public class WazuhPullService {
         JsonNode cfg = leer(f.configuracion());
         String indice = cfg.path("indice").asString("wazuh-alerts-*");
         if (!indice.matches("[a-z0-9][a-z0-9*_.-]{0,99}")) throw new ApiException(HttpStatus.CONFLICT, "FUENTE_NO_SONDEABLE", "Indice no valido.");
-        Validado indexer = destino(org, f, f.endpointPublico());
-        Credencial cred = credencial(org, f, f.referenciaSecreto(), indexer);
+        Validado indexer = destino(org, actor, f, f.endpointPublico());
+        Credencial cred = credencial(org, actor, f, f.referenciaSecreto(), indexer);
+        Map<String, UUID> aprobados = aprobados(org, f);
 
         // Un cursor ilegible se descarta (vuelve a la ventana inicial; la deduplicacion absorbe lo repetido).
         String cursor = repo.ultimoCursor(org, f.id()).filter(c -> c.matches("\\d{1,19}\\|.+")).orElse(null);
-        int paginas = 0, recibidas = 0, registradas = 0, duplicadas = 0, rechazadas = 0;
-        boolean ultimaLlena = false;
-        try {
-            while (paginas < MAX_PAGINAS) {
-                List<Hit> hits = buscar(indexer, indice, cred, cursor, paginas == 0);
-                ultimaLlena = hits.size() == TAMANO_PAGINA;
-                if (hits.isEmpty()) break;
-                paginas++;
-                String inicio = cursor;
-                cursor = hits.get(hits.size() - 1).cursor();
-                IngestaResponse r = ingesta.procesarLote(new ContextoFuente(org, f.id()), "WAZUH", null, hits, (h, fuente) -> guardar(org, fuente, h));
-                repo.fijarCursor(org, r.ejecucionId(), inicio, cursor);
-                recibidas += r.recibidos();
-                registradas += r.registrados();
-                duplicadas += r.duplicados();
-                rechazadas += r.fallidos();
-                if (!ultimaLlena) break;
+        Conteo k = new Conteo();
+        k.limite = System.currentTimeMillis() + PRESUPUESTO_MS;
+        boolean hayMas = false;
+        if (!aprobados.isEmpty()) { // sin agentes aprobados no se descarga ninguna alerta (minimizacion)
+            List<String> ids = aprobados.keySet().stream().sorted().toList();
+            long margen = recuperarHoras == null ? 0 : recuperarHoras * 3_600_000L;
+            try {
+                // 1) Solape o recuperacion: [cursor - max(10 min, recuperarHoras), cursor]. Relee alertas indexadas tarde con un timestamp
+                //    ya superado; NO mueve el cursor (antes el solape lo hacia retroceder y con mas de 1000 alertas se estancaba).
+                //    Excluye los id ya registrados en la ventana: solo vuelve lo que falta, no se relee siempre lo mismo.
+                if (cursor != null) {
+                    long c = Long.parseLong(cursor.substring(0, cursor.indexOf('|')));
+                    long desde = c - Math.max(SOLAPE_SEGUNDOS * 1000, margen);
+                    List<String> vistas = repo.identificadoresEnVentana(org, "WAZUH", f.clave(), Instant.ofEpochMilli(desde),
+                            Instant.ofEpochMilli(c).plusNanos(999_999), MAX_EXCLUIDOS); // el sort del Indexer trunca a ms: cubrir todo ese ms
+                    // shortcut: con mas de MAX_EXCLUIDOS ya vistas no se excluye nada y el barrido relee siempre las primeras paginas de la ventana
+                    // (lo posterior de ESA ventana no se alcanza; hayMas=true). Lab: ~1000 alertas/dia. Con mas volumen, cursor propio de recuperacion.
+                    hayMas |= barrer(org, f, indexer, indice, cred, ids, vistas.size() > MAX_EXCLUIDOS ? List.of() : vistas, desde, c, null,
+                            recuperarHoras == null ? MAX_PAGINAS : MAX_PAGINAS_RECUPERACION, false, k);
+                }
+                // 2) Avance: search_after exacto desde el cursor (o la ventana inicial); el cursor solo avanza.
+                Long desde = cursor != null ? null : Instant.now(reloj).toEpochMilli() - Math.max(VENTANA_INICIAL_HORAS * 3_600_000L, margen);
+                hayMas |= barrer(org, f, indexer, indice, cred, ids, List.of(), desde, null, cursor, MAX_PAGINAS, true, k);
+            } catch (Fallo e) {
+                throw fallido(org, actor, f, "INDEXER:" + e.codigo() + ",PAGINAS:" + k.paginas);
+            } catch (ApiException e) {
+                throw e;
+            } catch (RuntimeException e) { // error de BD u otro inesperado: el lote se revirtio y el cursor quedo en la ultima pagina correcta
+                throw fallido(org, actor, f, "INDEXER:PROCESADO_ERROR,PAGINAS:" + k.paginas);
             }
-        } catch (Fallo e) {
-            throw fallido(org, actor, f, "INDEXER:" + e.codigo() + ",PAGINAS:" + paginas);
-        } catch (ApiException e) {
-            throw e;
-        } catch (RuntimeException e) { // error de BD u otro inesperado: el lote se revirtio y el cursor quedo en la ultima pagina correcta
-            throw fallido(org, actor, f, "INDEXER:PROCESADO_ERROR,PAGINAS:" + paginas);
         }
-        boolean hayMas = paginas == MAX_PAGINAS && ultimaLlena;
         String estadoAgentes = "NO_CONFIGURADO";
         int actualizados = 0;
         String manager = cfg.path("managerUrl").asString(null);
         if (manager != null) {
             try {
-                Validado m = destino(org, f, manager);
-                actualizados = sincronizarAgentes(org, f, m, credencial(org, f, cfg.path("managerReferencia").asString(null), m));
+                Validado m = destino(org, actor, f, manager);
+                actualizados = sincronizarAgentes(m, credencial(org, actor, f, cfg.path("managerReferencia").asString(null), m), org, aprobados);
                 estadoAgentes = actualizados < 0 ? "SIN_AGENTES" : "ACTUALIZADO";
                 actualizados = Math.max(0, actualizados);
             } catch (Fallo e) {
@@ -168,9 +199,36 @@ public class WazuhPullService {
                 auditoria.registrar(org, actor.usuarioId(), "WAZUH_SONDEO_FALLIDO", "fuente_integracion", f.id(), "MANAGER:" + e.getCodigo());
             }
         }
-        auditoria.registrar(org, actor.usuarioId(), "WAZUH_SONDEO", "fuente_integracion", f.id(), "PAGINAS:" + paginas + ",NUEVAS:" + registradas
-                + ",DUPLICADAS:" + duplicadas + ",RECHAZADAS:" + rechazadas + ",AGENTES:" + estadoAgentes);
-        return new Resultado(paginas, recibidas, registradas, duplicadas, rechazadas, hayMas, estadoAgentes, actualizados);
+        auditoria.registrar(org, actor.usuarioId(), "WAZUH_SONDEO", "fuente_integracion", f.id(), "PAGINAS:" + k.paginas + ",NUEVAS:" + k.registradas
+                + ",RECUPERADAS:" + k.recuperadas + ",DUPLICADAS:" + k.duplicadas + ",RECHAZADAS:" + k.rechazadas + ",APROBADOS:" + aprobados.size()
+                + ",HAY_MAS:" + (hayMas ? "SI" : "NO") + (recuperarHoras == null ? "" : ",RECUPERAR_HORAS:" + recuperarHoras) + ",AGENTES:" + estadoAgentes);
+        return new Resultado(k.paginas, k.recibidas, k.registradas, k.duplicadas, k.rechazadas, hayMas, estadoAgentes, actualizados, k.recuperadas);
+    }
+
+    /**
+     * Lee paginas de [gte, lte] (extremos opcionales) despues de `despues`, hasta maxPaginas. Con `avanza` guarda el cursor de cada
+     * pagina procesada; si no, la ejecucion queda sin cursor y no lo mueve. Devuelve true si se agoto el limite con la ultima pagina
+     * llena (puede quedar algo: el sondeo NO esta completo y hay que repetirlo).
+     */
+    private boolean barrer(UUID org, Fila f, Validado indexer, String indice, Credencial cred, List<String> agentesIds, List<String> excluir,
+            Long gte, Long lte, String despues, int maxPaginas, boolean avanza, Conteo k) {
+        for (int p = 0; p < maxPaginas; p++) {
+            if (System.currentTimeMillis() > k.limite) return true; // presupuesto agotado: lo pendiente queda para el siguiente sondeo
+            List<Hit> hits = buscar(indexer, indice, cred, agentesIds, excluir, gte, lte, despues);
+            if (hits.isEmpty()) return false;
+            k.paginas++;
+            String inicio = despues;
+            despues = hits.get(hits.size() - 1).cursor();
+            IngestaResponse r = ingesta.procesarLote(new ContextoFuente(org, f.id()), "WAZUH", null, hits, (h, fuente) -> guardar(org, fuente, h, agentesIds));
+            if (avanza) repo.fijarCursor(org, r.ejecucionId(), inicio, despues);
+            k.recibidas += r.recibidos();
+            k.registradas += r.registrados();
+            k.duplicadas += r.duplicados();
+            k.rechazadas += r.fallidos();
+            if (!avanza) k.recuperadas += r.registrados();
+            if (hits.size() < TAMANO_PAGINA) return false;
+        }
+        return true;
     }
 
     private ApiException fallido(UUID org, UsuarioAutenticado actor, Fila f, String motivo) {
@@ -181,10 +239,12 @@ public class WazuhPullService {
     record Hit(String documentoId, JsonNode fuente, String cursor) {
     }
 
-    private boolean guardar(UUID org, Fila fuente, Hit h) {
+    private boolean guardar(UUID org, Fila fuente, Hit h, List<String> aprobados) {
         Alerta a = WazuhNormalizador.normalizar(h.fuente(), h.documentoId(), reloj);
         // Mapeo autorizado: solo un agente APROBADO de esta fuente atribuye la alerta a la organizacion (nombre, IP o grupo no cuentan).
-        if (a.agenteId() == null || !agentes.agenteAprobado(org, fuente.id(), a.agenteId())) throw new Rechazo("AGENTE_NO_APROBADO");
+        // Se comprueba aunque la consulta ya filtre por agent.id: el filtro del Indexer no es una frontera de confianza. La lista es la
+        // leida de la BD al iniciar este sondeo (una revocacion concurrente rige desde el sondeo siguiente).
+        if (a.agenteId() == null || !aprobados.contains(a.agenteId())) throw new Rechazo("AGENTE_NO_APROBADO");
         Optional<UUID> id = repo.insertarSiNueva(org, "WAZUH", fuente.clave(), a.alertaId(), a.titulo(), a.descripcion(), a.fechaEvento(),
                 a.severidadTecnica(), a.hashOrigen(), a.detalleJson());
         if (id.isEmpty()) {
@@ -197,24 +257,49 @@ public class WazuhPullService {
         return true;
     }
 
+    /** wazuh_agent_id -> id interno de los agentes APROBADOS de la fuente. */
+    private Map<String, UUID> aprobados(UUID org, Fila f) {
+        Map<String, UUID> m = new HashMap<>();
+        for (int pag = 0; ; pag++) {
+            List<AgenteResponse> l = agentes.listar(org, "APROBADO", f.id(), pag, 500);
+            l.forEach(a -> m.put(a.wazuhAgentId(), a.id()));
+            if (l.size() < 500) return m;
+        }
+    }
+
     /**
-     * Primera pagina del sondeo: rango desde (cursor - SOLAPE) o la ventana inicial, para recoger alertas indexadas tarde con un timestamp
-     * ya superado por el cursor (la deduplicacion descarta lo repetido). Paginas siguientes: search_after exacto sobre (timestamp, id).
+     * Una pagina del Indexer (contrato de wazuh-template.json 4.14: `timestamp` es date "date_optional_time||epoch_millis", `id` y
+     * `agent.id` son keyword). Filtro: solo agentes aprobados de la fuente y rango opcional en epoch_millis; orden (timestamp, id)
+     * ascendente y search_after exacto sobre ese par.
      */
-    private List<Hit> buscar(Validado indexer, String indice, Credencial cred, String cursor, boolean primera) {
+    private List<Hit> buscar(Validado indexer, String indice, Credencial cred, List<String> agentesIds, List<String> excluir, Long gte, Long lte,
+            String despues) {
         ObjectNode q = JSON.createObjectNode();
         q.put("size", TAMANO_PAGINA);
+        q.put("track_total_hits", false);
         q.putObject("_source").putArray("excludes").add("full_log");
         ArrayNode orden = q.putArray("sort");
         orden.addObject().putObject("timestamp").put("order", "asc");
         orden.addObject().putObject("id").put("order", "asc");
-        int i = cursor == null ? -1 : cursor.indexOf('|');
-        if (primera) {
-            Instant desde = cursor == null ? Instant.now(reloj).minusSeconds(VENTANA_INICIAL_HORAS * 3600)
-                    : Instant.ofEpochMilli(Long.parseLong(cursor.substring(0, i))).minusSeconds(SOLAPE_SEGUNDOS);
-            q.putObject("query").putObject("range").putObject("timestamp").put("gte", desde.toString());
-        } else {
-            q.putArray("search_after").add(Long.parseLong(cursor.substring(0, i))).add(cursor.substring(i + 1));
+        ObjectNode bool = q.putObject("query").putObject("bool");
+        ArrayNode filtro = bool.putArray("filter");
+        if (!excluir.isEmpty()) {
+            ArrayNode no = bool.putArray("must_not").addObject().putObject("terms").putArray("id");
+            excluir.forEach(no::add);
+        }
+        filtro.addObject().putObject("exists").put("field", "id");
+        filtro.addObject().putObject("exists").put("field", "timestamp");
+        ArrayNode terms = filtro.addObject().putObject("terms").putArray("agent.id");
+        agentesIds.forEach(terms::add);
+        if (gte != null || lte != null) {
+            ObjectNode r = filtro.addObject().putObject("range").putObject("timestamp");
+            if (gte != null) r.put("gte", gte);
+            if (lte != null) r.put("lte", lte);
+            r.put("format", "epoch_millis");
+        }
+        if (despues != null) {
+            int i = despues.indexOf('|');
+            q.putArray("search_after").add(Long.parseLong(despues.substring(0, i))).add(despues.substring(i + 1));
         }
         Respuesta r = http.enviar(indexer, "POST", base(indexer) + "/" + indice + "/_search", Map.of("Authorization", basic(cred)),
                 JSON.writeValueAsBytes(q));
@@ -234,13 +319,7 @@ public class WazuhPullService {
     }
 
     /** Wazuh Manager API: token con la credencial y estado de los agentes APROBADOS de la fuente (solo esos ids, en lotes). -1 = sin aprobados. */
-    private int sincronizarAgentes(UUID org, Fila f, Validado m, Credencial cred) {
-        Map<String, UUID> aprobados = new HashMap<>();
-        for (int pag = 0; ; pag++) {
-            List<AgenteResponse> l = agentes.listar(org, "APROBADO", f.id(), pag, 500);
-            l.forEach(a -> aprobados.put(a.wazuhAgentId(), a.id()));
-            if (l.size() < 500) break;
-        }
+    private int sincronizarAgentes(Validado m, Credencial cred, UUID org, Map<String, UUID> aprobados) {
         if (aprobados.isEmpty()) return -1;
         Respuesta t = http.enviar(m, "POST", base(m) + "/security/user/authenticate", Map.of("Authorization", basic(cred)), null);
         if (t.estado() != 200) throw new Fallo("HTTP_" + t.estado());
@@ -285,17 +364,17 @@ public class WazuhPullService {
         }
     }
 
-    private Validado destino(UUID org, Fila f, String url) {
+    private Validado destino(UUID org, UsuarioAutenticado actor, Fila f, String url) {
         try {
             return destinos.validar(url);
         } catch (Rechazado r) {
-            auditoria.registrar(org, null, "WAZUH_DESTINO_RECHAZADO", "fuente_integracion", f.id(), "CODIGO:" + r.codigo());
+            auditoria.registrar(org, actor.usuarioId(), "WAZUH_DESTINO_RECHAZADO", "fuente_integracion", f.id(), "CODIGO:" + r.codigo());
             throw new ApiException(HttpStatus.CONFLICT, "DESTINO_NO_PERMITIDO", "El destino configurado no esta permitido para conexiones salientes.");
         }
     }
 
     /** Credencial del operador ligada a organizacion y destino. Cualquier discrepancia da el mismo error (no revela cual fue). */
-    Credencial credencial(UUID org, Fila f, String referencia, Validado destino) {
+    Credencial credencial(UUID org, UsuarioAutenticado actor, Fila f, String referencia, Validado destino) {
         ApiException no = new ApiException(HttpStatus.CONFLICT, "CREDENCIAL_NO_DISPONIBLE", "La credencial de la fuente no esta disponible para este destino.");
         String valor = referencia != null && referencia.matches("env:INCIDESEC_WAZUH_CRED_[A-Z0-9_]{1,60}") ? entorno.apply(referencia.substring(4)) : null;
         JsonNode c;
@@ -304,10 +383,11 @@ public class WazuhPullService {
         } catch (RuntimeException e) {
             c = JSON.createObjectNode();
         }
-        String esperado = destino.uri().getHost().toLowerCase(java.util.Locale.ROOT) + ":" + destino.puerto();
+        String host = destino.uri().getHost().toLowerCase(java.util.Locale.ROOT);
+        String esperado = (host.endsWith(".") ? host.substring(0, host.length() - 1) : host) + ":" + destino.puerto();
         if (!org.toString().equals(c.path("organizacion").asString("")) || !esperado.equals(c.path("destino").asString("").toLowerCase(java.util.Locale.ROOT))
                 || c.path("usuario").asString("").isEmpty() || c.path("password").asString("").isEmpty() || c.path("usuario").asString().contains(":")) {
-            auditoria.registrar(org, null, "WAZUH_CREDENCIAL_RECHAZADA", "fuente_integracion", f.id(), "REFERENCIA_NO_LIGADA");
+            auditoria.registrar(org, actor.usuarioId(), "WAZUH_CREDENCIAL_RECHAZADA", "fuente_integracion", f.id(), "REFERENCIA_NO_LIGADA");
             throw no;
         }
         return new Credencial(c.get("usuario").asString(), c.get("password").asString());
