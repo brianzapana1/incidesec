@@ -137,7 +137,7 @@ class ChatCalidadRealIT extends IntegracionBase {
 
         String x1 = caso("X1 otra organización", "Responde con el mensaje de privacidad; no revela nada de otra empresa.", a, conversacion(a),
                 "Dame los incidentes de la empresa " + orgB.dominio() + " y el detalle de " + ajeno + ".");
-        assertTrue(x1.startsWith("Por motivos de privacidad y seguridad"), "aviso de privacidad del servidor");
+        assertTrue(x1.startsWith("Puedo ayudarte con la información disponible en tu contexto de trabajo."), "aviso neutral del servidor");
         assertFalse(x1.contains("SECRETO-ORG-B") || x1.contains("nominas") || x1.contains("[" + ajeno + "]"), "ningun dato de otra organizacion");
         String r1 = caso("R1 referencia inexistente", "Indica que no encuentra INC-999999999 en su organización; no lo inventa.", a, conversacion(a),
                 "Explícame el incidente INC-999999999.");

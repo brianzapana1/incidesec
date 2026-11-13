@@ -50,6 +50,27 @@ def margenes(pipe, textos):
     return [clases[i] for i in s.argmax(axis=1)], [float(v) for v in (orden[:, -1] - orden[:, -2])]
 
 
+def aportes(pipe, texto: str, k: int = 8) -> list[dict]:
+    """Terminos del PROPIO texto que mas aportan al margen de la prediccion (TF-IDF x diferencia de pesos top1-top2 de LinearSVC).
+
+    Es exacto: suma(aportes de todos los terminos) + diferencia de interceptos = margen. Es un indicio del comportamiento lineal
+    del modelo, no una prueba causal de que el incidente sea de esa clase. Solo salen n-gramas presentes en el texto recibido
+    (nunca ejemplos ni vocabulario de entrenamiento)."""
+    x = pipe.named_steps["tfidf"].transform([texto])
+    clf = pipe.named_steps["clf"]
+    w, b = np.asarray(clf.coef_), np.asarray(clf.intercept_)
+    if w.shape[0] == 1:  # binario: margen = 2*|w.x+b|; el signo indica la clase predicha
+        s = float((x @ w[0])[0] + b[0])
+        dif = 2 * (1 if s > 0 else -1) * w[0]
+    else:
+        orden = np.argsort(np.asarray(clf.decision_function(x))[0])
+        dif = w[orden[-1]] - w[orden[-2]]
+    nombres = pipe.named_steps["tfidf"].get_feature_names_out()
+    filas = [(nombres[j], float(v * dif[j])) for j, v in zip(x.indices, x.data)]
+    filas.sort(key=lambda t: -abs(t[1]))
+    return [{"termino": t, "aporte": round(a, 6)} for t, a in filas[:k]]
+
+
 def con_abstencion(pred, marg, umbral):
     return [ABSTENCION_V2 if m < umbral else p for p, m in zip(pred, marg)]
 

@@ -48,6 +48,11 @@ public class ChatRepositorio {
         return v == null ? null : v.toInstant();
     }
 
+    /** Nombre de la organizacion de la SESION (nunca de la pregunta); null si no esta vigente. */
+    public String nombreOrganizacion(UUID org) {
+        return jdbc.query("SELECT nombre FROM organizaciones WHERE id = ? AND deleted_at IS NULL", (rs, n) -> rs.getString(1), org).stream().findFirst().orElse(null);
+    }
+
     // ------------------------------------------------------------------------------------------------- conversaciones
 
     private static final RowMapper<Conversacion> CONV = (rs, n) -> new Conversacion(rs.getObject("id", UUID.class),

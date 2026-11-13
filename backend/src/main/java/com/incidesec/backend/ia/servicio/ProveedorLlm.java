@@ -227,6 +227,173 @@ public class ProveedorLlm {
         }
     }
 
+    /**
+     * Generacion en vivo (D-IA-33): pide stream=true y entrega cada fragmento de texto en cuanto llega (NDJSON de Ollama o SSE del protocolo
+     * OpenAI-compatible). Mismas garantias que generar: cupos, plazo TOTAL (un temporizador cierra el flujo al vencer), tamano acotado y
+     * nada registrado. Si alFragmento lanza una excepcion (el cliente se desconecto, la sesion cambio) se propaga tal cual y se cierra la
+     * conexion con el proveedor, que deja de generar. Devuelve el texto completo y las metricas, como generar.
+     */
+    public Generacion generar(List<Mensaje> mensajes, java.util.function.Consumer<String> alFragmento) {
+        if (!habilitado) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "LLM_DESHABILITADO", "El asistente conversacional no esta habilitado en este servidor.");
+        boolean conCupo;
+        try {
+            conCupo = cupos.tryAcquire(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            conCupo = false;
+        }
+        if (!conCupo) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "LLM_OCUPADO", "El modelo esta atendiendo otras consultas; intente de nuevo.", 10L);
+        long t0 = System.currentTimeMillis(), limite = t0 + timeoutMs;
+        java.util.concurrent.atomic.AtomicReference<InputStream> flujo = new java.util.concurrent.atomic.AtomicReference<>();
+        CompletableFuture<HttpResponse<InputStream>> llamada = null;
+        java.util.concurrent.ScheduledFuture<?> vencimiento = null;
+        try {
+            ObjectNode cuerpo = JSON.createObjectNode().put("model", modelo).put("stream", true);
+            if (nativoOllama) {
+                cuerpo.put("keep_alive", KEEP_ALIVE);
+                cuerpo.putObject("options").put("num_ctx", contextoTokens).put("num_predict", maxTokens).put("temperature", temperatura);
+            } else {
+                cuerpo.put("temperature", temperatura).put("max_tokens", maxTokens);
+                cuerpo.putObject("stream_options").put("include_usage", true);
+            }
+            var arr = cuerpo.putArray("messages");
+            mensajes.forEach(m -> arr.addObject().put("role", m.rol()).put("content", m.contenido()));
+            HttpRequest.Builder req = HttpRequest.newBuilder(destino).timeout(Duration.ofMillis(timeoutMs)).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(cuerpo)));
+            if (!apiKey.isBlank()) req.header("Authorization", "Bearer " + apiKey);
+            llamada = http.sendAsync(req.build(), HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> resp = llamada.get(timeoutMs, TimeUnit.MILLISECONDS);
+            flujo.set(resp.body());
+            if (resp.statusCode() / 100 != 2) {
+                log.warn("el proveedor LLM respondio {}", resp.statusCode());
+                throw new ApiException(HttpStatus.BAD_GATEWAY, "LLM_ERROR", "El modelo no pudo responder; no se guardo ninguna respuesta.");
+            }
+            // plazo total: al vencer se cierra el flujo y la lectura bloqueada termina (un proveedor que gotea no retiene el cupo)
+            vencimiento = PLAZOS.schedule(() -> cerrar(flujo), Math.max(1, limite - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
+            var lector = new java.io.BufferedReader(new java.io.InputStreamReader(resp.body(), StandardCharsets.UTF_8));
+            StringBuilder texto = new StringBuilder();
+            long leidos = 0, primero = -1;
+            Integer entrada = null, salida = null;
+            String fin = "?", modeloResp = modelo;
+            boolean terminado = false; // EOF sin done/[DONE]/finish_reason = respuesta cortada: nunca se guarda como completa (auditoria ALTO-2)
+            for (String linea; (linea = linea(lector)) != null;) {
+                leidos += linea.length() + 1;
+                if (leidos > MAX_RESPUESTA_BYTES) throw new ApiException(HttpStatus.BAD_GATEWAY, "LLM_RESPUESTA_INVALIDA", "La respuesta del modelo supera el tamano permitido.");
+                if (!nativoOllama) {
+                    if (!linea.startsWith("data:")) continue;
+                    linea = linea.substring(5).strip();
+                    if ("[DONE]".equals(linea)) {
+                        terminado = true;
+                        break;
+                    }
+                }
+                if (linea.isBlank()) continue;
+                JsonNode r = JSON.readTree(linea);
+                if (r.has("error")) throw new ApiException(HttpStatus.BAD_GATEWAY, "LLM_ERROR", "El modelo no pudo responder; no se guardo ninguna respuesta.");
+                modeloResp = r.path("model").asString(modeloResp);
+                JsonNode eleccion = r.path("choices").path(0);
+                String d = nativoOllama ? r.path("message").path("content").asString("") : eleccion.path("delta").path("content").asString("");
+                if (!d.isEmpty()) {
+                    if (primero < 0) primero = System.currentTimeMillis() - t0;
+                    texto.append(d);
+                    alFragmento.accept(d);
+                }
+                if (nativoOllama && r.path("done").asBoolean(false)) {
+                    terminado = true;
+                    entrada = entero(r, "prompt_eval_count");
+                    salida = entero(r, "eval_count");
+                    fin = r.path("done_reason").asString("?");
+                    break;
+                }
+                if (!nativoOllama) {
+                    if (eleccion.path("finish_reason").isString()) {
+                        fin = eleccion.path("finish_reason").asString();
+                        terminado = true;
+                    }
+                    if (r.path("usage").isObject()) {
+                        entrada = entero(r.path("usage"), "prompt_tokens");
+                        salida = entero(r.path("usage"), "completion_tokens");
+                    }
+                }
+            }
+            if (System.currentTimeMillis() >= limite) throw tiempoAgotado();
+            if (!terminado) {
+                log.warn("proveedor LLM: el flujo termino sin marca de fin");
+                throw new ApiException(HttpStatus.BAD_GATEWAY, "LLM_RESPUESTA_INCOMPLETA", "La respuesta del modelo llego incompleta; no se guardo nada.");
+            }
+            if (texto.isEmpty() || texto.toString().isBlank()) {
+                throw new ApiException(HttpStatus.BAD_GATEWAY, "LLM_RESPUESTA_INVALIDA", "El modelo devolvio una respuesta vacia o con formato inesperado.");
+            }
+            long ms = System.currentTimeMillis() - t0;
+            log.info("proveedor LLM: en vivo primerFragmentoMs={} totalMs={}", primero, ms); // sin textos
+            if (entrada != null && entrada + maxTokens > contextoTokens) log.warn("proveedor LLM: el prompt y la salida pueden no caber en la ventana (tokensEntrada={} maxSalida={} ventana={})", entrada, maxTokens, contextoTokens);
+            return new Generacion(texto.toString(), modeloResp, entrada, salida, fin, ms);
+        } catch (TimeoutException e) {
+            throw tiempoAgotado();
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof java.net.http.HttpTimeoutException) throw tiempoAgotado();
+            log.warn("proveedor LLM no disponible: {}", e.getCause() == null ? "?" : e.getCause().getClass().getSimpleName());
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "LLM_NO_DISPONIBLE", "El modelo generativo no esta disponible.");
+        } catch (IOException e) { // flujo cerrado por el plazo total o conexion perdida con el proveedor
+            if (System.currentTimeMillis() >= limite) throw tiempoAgotado();
+            log.warn("proveedor LLM: flujo interrumpido ({})", e.getClass().getSimpleName());
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "LLM_NO_DISPONIBLE", "El modelo generativo no esta disponible.");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "LLM_NO_DISPONIBLE", "El modelo generativo no esta disponible.");
+        } catch (JacksonException e) {
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "LLM_RESPUESTA_INVALIDA", "El modelo devolvio una respuesta con formato inesperado.");
+        } finally {
+            if (vencimiento != null) vencimiento.cancel(false);
+            // cabeceras que llegan despues del plazo: se cierran al llegar para que el proveedor deje de generar (auditoria MEDIO-2)
+            if (llamada != null) llamada.thenAccept(r -> cerrarSilencioso(r.body()));
+            cerrar(flujo); // corta la conexion: el proveedor deja de generar (cancelacion, error o fin)
+            cupos.release();
+        }
+    }
+
+    /** Un hilo daemon para los plazos totales de las respuestas en vivo (se cancelan al terminar). */
+    private static final java.util.concurrent.ScheduledExecutorService PLAZOS = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "llm-plazos");
+        t.setDaemon(true);
+        return t;
+    });
+    static final int MAX_LINEA = 64 * 1024;
+
+    /** readLine acotado: una linea de mas de MAX_LINEA caracteres es una respuesta invalida (sin acumular memoria sin limite). */
+    private static String linea(java.io.BufferedReader in) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        for (int c; (c = in.read()) != -1;) {
+            if (c == '\n') return sb.toString();
+            if (sb.length() >= MAX_LINEA) throw new ApiException(HttpStatus.BAD_GATEWAY, "LLM_RESPUESTA_INVALIDA", "La respuesta del modelo supera el tamano permitido.");
+            if (c != '\r') sb.append((char) c);
+        }
+        return sb.isEmpty() ? null : sb.toString();
+    }
+
+    private static void cerrarSilencioso(InputStream in) {
+        try {
+            in.close();
+        } catch (IOException ignorada) {
+            // ya cerrado
+        }
+    }
+
+    private static ApiException tiempoAgotado() {
+        log.warn("proveedor LLM: tiempo agotado");
+        return new ApiException(HttpStatus.GATEWAY_TIMEOUT, "LLM_TIEMPO_AGOTADO", "El modelo tardo demasiado en responder.");
+    }
+
+    private static void cerrar(java.util.concurrent.atomic.AtomicReference<InputStream> flujo) {
+        InputStream in = flujo.get();
+        if (in == null) return;
+        try {
+            in.close();
+        } catch (IOException ignorada) {
+            // ya cerrado
+        }
+    }
+
     /** Lee el cuerpo acotado; un estado no 2xx es error del proveedor (su cuerpo no se registra). Cierra el flujo siempre. */
     private static byte[] leer(HttpResponse<InputStream> resp, java.util.concurrent.atomic.AtomicReference<InputStream> flujo) {
         flujo.set(resp.body());

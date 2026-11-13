@@ -38,17 +38,18 @@ export function HiloChat({ conversacionId, cerrada, deshabilitado, compacto, onC
   const [texto, setTexto] = useState('')
   const [ultima, setUltima] = useState<{ advertencias: string[]; generado: boolean; modelo: string } | null>(null)
   const finRef = useRef<HTMLDivElement>(null)
+  // Desplazamiento inteligente: solo se sigue el final si el usuario no subio a leer mensajes anteriores.
+  const pegado = useRef(true)
 
   // Cuerpo de bloque: el efecto no debe DEVOLVER el valor de scrollIntoView (Chrome puede devolver una Promise y React la trataria
   // como funcion de limpieza: "destroy is not a function"). Ver chat.test.tsx "regresion: scrollIntoView...".
   useEffect(() => {
-    finRef.current?.scrollIntoView?.({ block: 'end' })
-  }, [mensajes.data, preguntar.isPending])
+    if (pegado.current) finRef.current?.scrollIntoView?.({ block: 'end' })
+  }, [mensajes.data, preguntar.isPending, preguntar.parcial])
 
-  const enviar = (e: FormEvent) => {
-    e.preventDefault()
-    const p = texto.trim()
-    if (!p) return
+  const preguntarTexto = (p: string) => {
+    pegado.current = true
+    setUltima(null)
     preguntar.mutate({ pregunta: p, idioma: i18n.language.startsWith('en') ? 'en' : 'es' }, {
       onSuccess: (r) => {
         setTexto('')
@@ -56,19 +57,40 @@ export function HiloChat({ conversacionId, cerrada, deshabilitado, compacto, onC
       },
     })
   }
+  const enviar = (e: FormEvent) => {
+    e.preventDefault()
+    const p = texto.trim()
+    if (p) preguntarTexto(p)
+  }
+  const detenida = preguntar.error instanceof DOMException && preguntar.error.name === 'AbortError'
   const idCampo = `chat-pregunta-${compacto ? 'flotante' : 'pagina'}`
 
   return (
     <>
-      <div className={clsx('flex-1 space-y-4 overflow-y-auto p-4', compacto && 'max-h-[50vh] sm:max-h-80')} aria-live="polite" aria-busy={preguntar.isPending || undefined}>
+      <div className={clsx('flex-1 space-y-4 overflow-y-auto p-4', compacto && 'max-h-[50vh] sm:max-h-80')} aria-live="polite" aria-busy={preguntar.isPending || undefined}
+        onScroll={(e) => { const d = e.currentTarget; pegado.current = d.scrollHeight - d.scrollTop - d.clientHeight < 80 }}>
         {mensajes.isError && <Alert tipo="error">{mensajeDeError(mensajes.error, t).texto}</Alert>}
         {mensajes.data?.length === 0 && <p className="text-sm text-fg-muted">{t('chat.empty')}</p>}
         {mensajes.data?.map((m) => <Burbuja key={m.id} m={m} puedeAbrir={tienePermiso('INCIDENTES_LEER')} />)}
         {preguntar.isPending && (
           <>
             <article className="flex flex-row-reverse gap-3"><div className="max-w-[85%] rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 text-sm whitespace-pre-wrap break-words opacity-70">{preguntar.variables?.pregunta}</div></article>
-            <p className="animate-pulse text-sm text-fg-muted" role="status">{t('chat.sending')}</p>
+            {preguntar.parcial ? (
+              <article className="flex gap-3">
+                <Bot className="mt-1 size-5 shrink-0 text-fg-muted" aria-hidden />
+                <div className="max-w-[85%] rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm">
+                  <p className="mb-1 text-xs font-medium text-fg-muted">{t('chat.assistant')} · {t('chat.live')}</p>
+                  <TextoMarkdown texto={preguntar.parcial} />
+                </div>
+              </article>
+            ) : <p className="text-sm text-fg-muted" role="status">{t('chat.sending')}</p>}
           </>
+        )}
+        {detenida && (
+          <Alert>
+            {t('chat.stopped')}{' '}
+            {preguntar.variables && <Button type="button" variante="ghost" onClick={() => preguntarTexto(preguntar.variables!.pregunta)}>{t('chat.retry')}</Button>}
+          </Alert>
         )}
         {ultima && (
           <div className="space-y-2">
@@ -83,7 +105,12 @@ export function HiloChat({ conversacionId, cerrada, deshabilitado, compacto, onC
             ))}
           </div>
         )}
-        {preguntar.isError && <Alert tipo="error" referencia={mensajeDeError(preguntar.error, t).referencia}>{mensajeDeError(preguntar.error, t).texto}</Alert>}
+        {preguntar.isError && !detenida && (
+          <Alert tipo="error" referencia={mensajeDeError(preguntar.error, t).referencia}>
+            {mensajeDeError(preguntar.error, t).texto}{' '}
+            {preguntar.variables && <Button type="button" variante="ghost" onClick={() => preguntarTexto(preguntar.variables!.pregunta)}>{t('chat.retry')}</Button>}
+          </Alert>
+        )}
         <div ref={finRef} />
       </div>
       {cerrada ? (
@@ -109,7 +136,9 @@ export function HiloChat({ conversacionId, cerrada, deshabilitado, compacto, onC
             <span className="text-xs text-fg-muted" aria-live="polite">{texto.length}/{MAX}</span>
             <div className="flex gap-2">
               {onCerrar && <Button type="button" variante="ghost" onClick={onCerrar} cargando={cerrando}>{t('chat.close')}</Button>}
-              <Button type="submit" cargando={preguntar.isPending} disabled={!texto.trim() || deshabilitado}>{t('chat.send')}</Button>
+              {preguntar.isPending
+                ? <Button type="button" variante="ghost" onClick={preguntar.detener}>{t('chat.stop')}</Button>
+                : <Button type="submit" disabled={!texto.trim() || deshabilitado}>{t('chat.send')}</Button>}
             </div>
           </div>
         </form>

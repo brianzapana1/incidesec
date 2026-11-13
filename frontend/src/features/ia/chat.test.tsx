@@ -12,6 +12,23 @@ const respuestaTexto = 'Hechos registrados: [INC-000001] sigue abierto. <img src
 const respuestaMsg = { id: 'm-2', rol: 'ASISTENTE', contenido: respuestaTexto, referencias: [{ tipo: 'incidente', id: 'i-1', codigo: 'INC-000001' }],
   oculto: false, creadaAt: '2026-11-11T10:01:05Z' }
 
+const FLUJO = 'POST /api/ia/conversaciones/c-1/mensajes/flujo'
+/** Respuesta NDJSON del endpoint en vivo, entera de una vez. */
+const ndjson = (...eventos: unknown[]) =>
+  new Response(eventos.map((e) => JSON.stringify(e)).join('\n') + '\n', { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } })
+
+/** Flujo controlado por la prueba: emitir() escribe una linea; abortar la senal de fetch corta el flujo como lo haria el navegador. */
+function flujoManual(init: RequestInit) {
+  let ctrl!: ReadableStreamDefaultController<Uint8Array>
+  const cuerpo = new ReadableStream<Uint8Array>({ start: (c) => { ctrl = c } })
+  init.signal?.addEventListener('abort', () => ctrl.error(new DOMException('Aborted', 'AbortError')))
+  return {
+    respuesta: new Response(cuerpo, { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } }),
+    emitir: (e: unknown) => ctrl.enqueue(new TextEncoder().encode(JSON.stringify(e) + '\n')),
+    cerrar: () => ctrl.close(),
+  }
+}
+
 function entrar(permisos: string[], rutas: Rutas, ruta = '/asistente?c=c-1') {
   const api = simularApi({ 'GET /api/auth/me': () => respuesta(200, perfilDe(permisos)), 'GET /api/ia/chat/estado': () => respuesta(200, estadoOk),
     'GET /api/ia/conversaciones': () => respuesta(200, [conv]), ...rutas }, { conSesion: true })
@@ -39,9 +56,10 @@ describe('asistente conversacional (LLM + RAG)', () => {
     let enviados = false
     const { api, montaje, usuario } = entrar(USAR, {
       'GET /api/ia/conversaciones/c-1/mensajes': () => respuesta(200, enviados ? [pregunta, respuestaMsg] : []),
-      'POST /api/ia/conversaciones/c-1/mensajes': () => {
+      [FLUJO]: () => {
         enviados = true
-        return respuesta(201, { pregunta, respuesta: respuestaMsg, generado: true, modelo: 'qwen2.5:7b-instruct', advertencias: ['SIN_CITAS'] })
+        return ndjson({ tipo: 'fragmento', texto: 'Hechos registrados: ' },
+          { tipo: 'fin', respuesta: { pregunta, respuesta: respuestaMsg, generado: true, modelo: 'qwen2.5:7b-instruct', advertencias: ['SIN_CITAS'] } })
       },
     })
     await montaje
@@ -57,14 +75,15 @@ describe('asistente conversacional (LLM + RAG)', () => {
     expect(screen.queryByText(/Generado por qwen/)).toBeNull()
     expect(screen.getByText('La respuesta no cita ningún incidente: trátela con cautela.')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Pendientes' })).getByRole('link', { name: 'INC-000001' })).toHaveAttribute('href', '/incidentes/i-1')
-    const post = api.llamadas.find((l) => l.clave === 'POST /api/ia/conversaciones/c-1/mensajes')!
+    const post = api.llamadas.find((l) => l.clave === FLUJO)!
+    expect(new Headers(post.init.headers).get('Accept')).toContain('application/x-ndjson')
     expect(JSON.parse(post.init.body as string)).toEqual({ pregunta: '¿Qué tengo pendiente?', idioma: 'es' })
   })
 
   it('respuesta oculta por permisos revocados y error del proveedor traducido', async () => {
     const { montaje, usuario } = entrar(USAR, {
       'GET /api/ia/conversaciones/c-1/mensajes': () => respuesta(200, [pregunta, { ...respuestaMsg, contenido: null, referencias: [], oculto: true }]),
-      'POST /api/ia/conversaciones/c-1/mensajes': () => respuesta(504, { codigo: 'LLM_TIEMPO_AGOTADO', mensaje: 'x' }),
+      [FLUJO]: () => respuesta(504, { codigo: 'LLM_TIEMPO_AGOTADO', mensaje: 'x' }),
     })
     await montaje
     expect(await screen.findByText('Esta respuesta usó información que usted ya no tiene permiso para ver.')).toBeInTheDocument()
@@ -171,5 +190,39 @@ describe('asistente conversacional (LLM + RAG)', () => {
     await montaje
     expect(await screen.findByText('Esta conversación está cerrada. Abra una nueva para seguir preguntando.')).toBeInTheDocument()
     expect(screen.queryByLabelText('Su pregunta')).not.toBeInTheDocument()
+  })
+
+  it('en vivo: muestra el texto mientras llega, permite Detener y no deja nada guardado', async () => {
+    let flujo: ReturnType<typeof flujoManual> | undefined
+    const { montaje, usuario } = entrar(USAR, {
+      'GET /api/ia/conversaciones/c-1/mensajes': () => respuesta(200, []),
+      [FLUJO]: ({ init }) => { flujo = flujoManual(init); return flujo.respuesta },
+    })
+    await montaje
+    await usuario.type(screen.getByLabelText('Su pregunta'), '¿Qué tengo pendiente?')
+    await usuario.click(screen.getByRole('button', { name: 'Enviar' }))
+    await vi.waitFor(() => expect(flujo).toBeDefined())
+    flujo!.emitir({ tipo: 'fragmento', texto: 'Primera parte de la respuesta ' })
+    expect(await screen.findByText(/Primera parte de la respuesta/)).toBeInTheDocument()
+    expect(screen.getByText(/Asistente de IA de IncideSec · escribiendo/)).toBeInTheDocument()
+    flujo!.emitir({ tipo: 'fragmento', texto: 'y la segunda.' })
+    expect(await screen.findByText(/Primera parte de la respuesta y la segunda\./)).toBeInTheDocument()
+    await usuario.click(screen.getByRole('button', { name: 'Detener' }))
+    expect(await screen.findByText('Respuesta detenida: no se guardó nada en la conversación.')).toBeInTheDocument()
+    expect(screen.queryByText(/Primera parte/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Su pregunta')).toHaveValue('¿Qué tengo pendiente?') // el texto escrito se conserva
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
+  })
+
+  it('en vivo: un error a mitad del flujo se traduce y lo provisional desaparece', async () => {
+    const { montaje, usuario } = entrar(USAR, {
+      'GET /api/ia/conversaciones/c-1/mensajes': () => respuesta(200, []),
+      [FLUJO]: () => ndjson({ tipo: 'fragmento', texto: 'Texto provisional que no se guarda ' }, { tipo: 'error', codigo: 'CHAT_INTERRUMPIDO', mensaje: 'x' }),
+    })
+    await montaje
+    await usuario.type(screen.getByLabelText('Su pregunta'), 'hola')
+    await usuario.click(screen.getByRole('button', { name: 'Enviar' }))
+    expect(await screen.findByText(/Su sesión o sus permisos cambiaron mientras el asistente respondía/)).toBeInTheDocument()
+    expect(screen.queryByText(/Texto provisional/)).not.toBeInTheDocument()
   })
 })

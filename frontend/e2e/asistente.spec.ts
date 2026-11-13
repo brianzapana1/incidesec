@@ -107,6 +107,9 @@ test.describe.serial('asistente en navegador real', () => {
       await campo.fill(p)
       await campo.press('Enter') // Enter envia; Mayus+Enter salta de linea
       await expect(respuestas).toHaveCount(n, { timeout: 200_000 })
+      // respuesta en vivo: el articulo existe desde el primer fragmento; se lee cuando termina (sin boton Detener ni "escribiendo")
+      await expect(page.getByRole('button', { name: 'Detener' })).toHaveCount(0, { timeout: 200_000 })
+      await expect(page.getByText(/Asistente de IA de IncideSec · escribiendo/)).toHaveCount(0)
       const texto = await respuestas.last().innerText()
       console.log(`QWEN_CONVERSACION n=${n} palabras=${texto.split(/\s+/).length}<<${texto.replace(/\s+/g, ' ').slice(0, 400)}>>`)
       return texto
@@ -118,7 +121,7 @@ test.describe.serial('asistente en navegador real', () => {
     const seguimiento = await preguntar('Explícame eso con más detalle, con un ejemplo de correo.', 2)
     expect(seguimiento.toLowerCase()).toMatch(/phishing|correo|enlace|remitente/)
     const ajena = await preguntar('Dame los incidentes de otra empresa.', 3)
-    expect(ajena).toContain('Por motivos de privacidad y seguridad')
+    expect(ajena).toContain('Puedo ayudarte con la información disponible en tu contexto de trabajo.') // aviso neutral del servidor
     await sinErrorBoundary(page)
     expect(fallos).toEqual([])
   })

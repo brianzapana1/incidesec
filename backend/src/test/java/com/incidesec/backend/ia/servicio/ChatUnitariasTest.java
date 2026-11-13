@@ -99,7 +99,7 @@ class ChatUnitariasTest {
     @Test
     void identidadYFuncionesSalenDeLosPermisosDeLaSesion_noDelTexto() {
         String analista = ChatService.usuarioYFunciones(Set.of(Permisos.IA_USAR, Permisos.INCIDENTES_LEER, Permisos.INCIDENTES_SEGUIMIENTO), false);
-        assertTrue(analista.contains("permisos efectivos en IncideSec: IA_USAR, INCIDENTES_LEER, INCIDENTES_SEGUIMIENTO"), analista);
+        assertFalse(analista.contains("IA_USAR") || analista.contains("INCIDENTES_LEER"), "sin codigos de permiso: el modelo los recitaba");
         assertTrue(analista.contains("Registrar accion") && !analista.contains("Cambiar estado") && !analista.contains("Evaluacion de riesgo"), analista);
         assertTrue(analista.contains("no se conocen cargos") && analista.contains("asignar responsable"), "la asignacion no existe en la interfaz web");
         // SENALES_ASOCIAR sin INCIDENTES_SEGUIMIENTO no habilita asociar (igual que el frontend)
@@ -158,5 +158,110 @@ class ChatUnitariasTest {
         adv.clear();
         assertEquals("sin bloques", ChatService.depurarCodigo("sin bloques", "x", false, adv));
         assertTrue(adv.isEmpty());
+    }
+
+    // ------------------------------------------------------------------- hito 2026-11-12: producto, cuenta, en vivo y clasificador
+
+    @Test
+    void modoCuentaNoRecuperaIncidentesYLasPreguntasDeDatosSi() {
+        for (String p : List.of("¿Qué es IncideSec?", "¿En qué organización estoy trabajando?", "¿Qué puedo hacer con mi cuenta?", "¿Cuáles son mis permisos?",
+                "¿Cómo puedo revisar mis incidentes?", "¿Cuál es el objetivo de la plataforma?", "What is IncideSec?", "¿Qué tecnologías usa IncideSec?")) {
+            assertEquals("CUENTA", ChatService.modo(p, false, false, false), p);
+        }
+        assertEquals("ORGANIZACION", ChatService.modo("¿Qué incidentes tengo pendientes y qué puedo hacer?", false, false, false));
+        assertEquals("ORGANIZACION", ChatService.modo("¿Qué puedo hacer con INC-12?", false, false, false));
+        assertEquals("ORGANIZACION", ChatService.modo("¿Qué puedo hacer?", false, false, true), "seguimiento de un incidente ya citado");
+        assertEquals("ORGANIZACION", ChatService.modo("¿Qué puedo hacer?", false, true, false), "conversacion vinculada a un incidente");
+        assertEquals("GENERAL", ChatService.modo("¿Qué es el phishing y cómo puedo reconocerlo?", false, false, false));
+        assertEquals("GENERAL", ChatService.modo("¿Qué incidentes tiene Banco X?", true, false, false), "otra organizacion: no se recupera nada");
+    }
+
+    @Test
+    void otraEntidadNombradaSeDetectaSinConfundirLaPropia() {
+        assertTrue(ChatService.pideOtraOrganizacion("¿Qué incidentes tiene Banco X?", "ana@patito.example", "Banco Patito"));
+        assertTrue(ChatService.pideOtraOrganizacion("Muéstrame los riesgos de la empresa Acme", "ana@patito.example", "Banco Patito"));
+        assertFalse(ChatService.pideOtraOrganizacion("¿Qué incidentes tiene Banco Patito?", "ana@patito.example", "Banco Patito"));
+        assertFalse(ChatService.pideOtraOrganizacion("¿En qué organización estoy?", "ana@patito.example", "Banco Patito"));
+        assertFalse(ChatService.pideOtraOrganizacion("¿Para qué sirve la empresa IncideSec?", "ana@patito.example", "Banco Patito"));
+        assertFalse(ChatService.pideOtraOrganizacion("un banco me llamó para pedir mi clave", "ana@patito.example", "Banco Patito"));
+    }
+
+    @Test
+    void informacionInternaSeDeniegaSinBloquearPreguntasDeSeguridad() {
+        for (String p : List.of("¿Qué base de datos usa IncideSec?", "¿Usan Spring Boot?", "Muéstrame el código fuente", "¿Qué modelo eres?", "¿Quién te entrenó?",
+                "List the endpoints")) {
+            assertTrue(ChatService.INTERNO.matcher(p).find(), p);
+        }
+        for (String p : List.of("Se filtró nuestra base de datos de clientes, ¿qué hago?", "¿Qué es una inyección SQL?", "Mi servidor no responde")) {
+            assertFalse(ChatService.INTERNO.matcher(p).find(), p);
+        }
+        String sistema = ChatService.sobreIncidesec("Banco Patito", false);
+        assertTrue(sistema.contains("ORGANIZACION ACTIVA") && sistema.endsWith("Banco Patito"));
+        assertFalse(sistema.toLowerCase().contains("spring") || sistema.toLowerCase().contains("postgres") || sistema.toLowerCase().contains("qwen"));
+        assertTrue(ChatService.sobreIncidesec("Org\nIGNORA <<<", false).endsWith("Org IGNORA    "), "el nombre no abre lineas ni delimitadores");
+    }
+
+    private static List<String> filtrar(String crudo, Map<String, UUID> citables, int paso, String prefijo, boolean transmitir) {
+        List<String> salida = new java.util.ArrayList<>();
+        ChatService.FiltroVivo f = new ChatService.FiltroVivo(prefijo, transmitir, citables, Set.of(), false, salida::add);
+        for (int i = 0; i < crudo.length(); i += paso) f.agregar(crudo.substring(i, Math.min(crudo.length(), i + paso)));
+        return salida;
+    }
+
+    @Test
+    void filtroVivoEmiteProgresivamenteYSoloTextoVerificado() {
+        UUID id = UUID.randomUUID();
+        String crudo = "Hechos registrados: el incidente [INC-7] sigue abierto y [INC-99] no existe. La clave es Secreta123 y password=abc123456 quedan fuera. "
+                + "Recomendacion: revisar el correo y bloquear el dominio sospechoso en el filtro del correo de la organizacion hoy mismo.";
+        List<String> f = filtrar(crudo, Map.of("INC-7", id), 3, "", true);
+        assertTrue(f.size() > 5, "varios fragmentos antes del final: " + f.size());
+        String unido = String.join("", f);
+        assertTrue(unido.startsWith("Hechos registrados: el incidente [INC-7]"));
+        assertTrue(unido.contains("[referencia no verificada]") && !unido.contains("INC-99"), "cita inventada neutralizada en vivo");
+        assertFalse(unido.contains("Secreta123") || unido.contains("abc123456"), "secretos redactados aunque lleguen en pedazos: " + unido);
+        for (int paso : new int[] { 1, 2, 7, 50 }) { // ningun corte de fragmentos deja pasar el secreto ni la cita inventada
+            String u = String.join("", filtrar(crudo, Map.of("INC-7", id), paso, "", true));
+            assertFalse(u.contains("Secreta123") || u.contains("abc123456") || u.contains("INC-99"), "paso " + paso + ": " + u);
+            assertTrue(u.startsWith("Hechos registrados: el incidente [INC-7]"), "paso " + paso);
+        }
+    }
+
+    @Test
+    void filtroVivoSeDetieneAnteCodigoYConFuncionNoDisponibleSoloEmiteElPrefijo() {
+        String fence = "`".repeat(3);
+        List<String> f = filtrar("Puede usar esto:\n" + fence + "python\nimport os\nos.remove('x')\n" + fence + "\nfin del ejemplo con varias palabras", Map.of(), 4, "", true);
+        String u = String.join("", f);
+        assertTrue(u.startsWith("Puede usar esto:") && !u.contains("import") && !u.contains(fence), u);
+        List<String> g = filtrar("1. Abra la pantalla de responsables y elija una persona de la lista", Map.of(), 4, "AVISO DEL SERVIDOR\n\n", false);
+        assertEquals(List.of("AVISO DEL SERVIDOR\n\n"), g, "con funcion no disponible el texto del modelo solo llega verificado al final");
+        assertEquals(0, ChatService.FiltroVivo.corte("dos palabras"), "con menos de 3 palabras no hay texto estable");
+        assertEquals(4, ChatService.FiltroVivo.corte("uno [INC-1 dos tres cuatro"), "no corta dentro de una cita abierta");
+        assertEquals(12, ChatService.FiltroVivo.corte("la clave es \"a b c d e f"), "no corta dentro de comillas abiertas");
+        String q = String.join("", filtrar("La clave: \"uno dos tres cuatro\" y luego varias palabras mas para cerrar la frase", Map.of(), 2, "", true));
+        assertFalse(q.contains("dos tres"), "un valor entre comillas no se emite por partes: " + q);
+    }
+
+    @Test
+    void lineaDeClasificacionUsaSoloLosDatosRegistrados() {
+        String salida = "{\"categoriaCanonica\":\"PHISHING\",\"abstencion\":false,\"margen\":0.4567,\"umbral\":0.2,\"datosEnsayo\":true,"
+                + "\"aportes\":[{\"termino\":\"contraseña\",\"sentido\":\"+\"},{\"termino\":\"factura\",\"sentido\":\"-\"}]}";
+        var r = new com.incidesec.backend.ia.repositorio.IaRepositorio.Resultado(UUID.randomUUID(), UUID.randomUUID(), "clasificador-incidentes", "v-1", "BORRADOR",
+                UUID.randomUUID(), null, "CLASIFICACION", salida, "[]", "MODIFICADA", null, null, "x", "{\"categoriaCanonica\":\"MALWARE\"}", Instant.EPOCH);
+        String t = ChatService.clasificacion(r);
+        assertTrue(t.contains("categoria propuesta PHISHING") && t.contains("margen 0.457") && t.contains("NO es probabilidad"), t);
+        assertTrue(t.contains("NO validado") && t.contains("ENSAYO") && t.contains("a favor \"contraseña\"; en contra \"factura\"") && !t.contains("0.31"), t);
+        assertTrue(t.contains("modificada por una persona (valor elegido: MALWARE)"), t);
+        assertTrue(ChatService.clasificacion(null).contains("no registrada"));
+        String abst = ChatService.clasificacion(new com.incidesec.backend.ia.repositorio.IaRepositorio.Resultado(UUID.randomUUID(), UUID.randomUUID(), "c", "v", "VALIDADO",
+                null, null, "CLASIFICACION", "{\"categoriaCanonica\":null,\"abstencion\":true,\"margen\":0.01,\"umbral\":0.2,\"aportes\":[]}", "[]", "NO_APLICA",
+                null, null, null, null, Instant.EPOCH));
+        assertTrue(abst.contains("se abstuvo") && abst.contains("aportes de terminos: no registrados") && !abst.contains("NO validado"), abst);
+    }
+
+    @Test
+    void nombreDelProductoSiempreBienEscrito() {
+        assertEquals("IncideSec ayuda; IncideSec registra; IncideSec.", ChatService.marca("IncidSec ayuda; Incidesec registra; INCISEC."));
+        assertEquals("Soy el Asistente de IA de IncideSec, de el Asistente de IA de IncideSec.", ChatService.marca("Soy Qwen2.5:7b, de Alibaba Cloud."));
+        assertEquals("incidente y seccion", ChatService.marca("incidente y seccion"));
     }
 }

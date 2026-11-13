@@ -1,6 +1,15 @@
 # Un solo origen HTTPS (certificado automatico de Let's Encrypt para DOMINIO_PUBLICO). Con Cloudflare Tunnel, ver la guia (http interno).
 {$DOMINIO_PUBLICO} {
-	encode zstd gzip
+	# Compresion solo de tipos conocidos: la respuesta en vivo del asistente (application/x-ndjson) NO se comprime para que cada
+	# fragmento salga al instante (un compresor acumula bytes antes de emitirlos).
+	encode zstd gzip {
+		match {
+			header Content-Type text/*
+			header Content-Type application/json*
+			header Content-Type application/javascript*
+			header Content-Type image/svg+xml*
+		}
+	}
 
 	header {
 		Strict-Transport-Security "max-age=31536000"
@@ -17,7 +26,10 @@
 		request_body {
 			max_size 12MB
 		}
-		reverse_proxy backend:8080
+		# flush_interval -1: sin acumular la respuesta (streaming del asistente); las demas respuestas son pequenas.
+		reverse_proxy backend:8080 {
+			flush_interval -1
+		}
 	}
 
 	# Frontend compilado (SPA): rutas desconocidas -> index.html

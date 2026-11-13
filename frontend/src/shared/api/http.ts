@@ -87,7 +87,7 @@ export interface Opciones {
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
 
-export async function peticion<T>(ruta: string, op: Opciones = {}): Promise<T> {
+async function enviar(ruta: string, op: Opciones): Promise<{ res: Response; generacionUsada: number }> {
   const url = new URL(BASE + ruta, window.location.origin)
   for (const [k, v] of Object.entries(op.query ?? {})) if (v !== undefined && v !== '') url.searchParams.set(k, String(v))
   const multipart = typeof FormData !== 'undefined' && op.cuerpo instanceof FormData
@@ -100,27 +100,61 @@ export async function peticion<T>(ruta: string, op: Opciones = {}): Promise<T> {
     if (xsrf) headers['X-XSRF-TOKEN'] = xsrf
   }
 
-  let res: Response
   try {
-    res = await fetch(url, {
+    const res = await fetch(url, {
       method: metodo,
       headers,
       credentials: 'include',
       body: op.cuerpo === undefined ? undefined : multipart ? (op.cuerpo as FormData) : JSON.stringify(op.cuerpo),
       signal: op.signal,
     })
+    return { res, generacionUsada }
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e
     throw new NetworkError()
   }
+}
 
+export async function peticion<T>(ruta: string, op: Opciones = {}): Promise<T> {
+  const { res, generacionUsada } = await enviar(ruta, op)
   if (res.ok && op.blob) return (await res.blob()) as T
   if (res.ok) {
     // 204 y 202 (reenvio MFA) llegan sin cuerpo: se lee como texto y se parsea solo si hay contenido.
     const texto = await res.text()
     return (texto ? JSON.parse(texto) : undefined) as T
   }
+  return fallo(res, op, generacionUsada)
+}
 
+/**
+ * Respuesta en vivo (NDJSON): entrega cada evento JSON en cuanto llega una linea completa. Mismas cookies, CSRF y manejo de errores que
+ * peticion; un error HTTP (antes del primer evento) se lanza como ApiError. Abortar la senal corta la conexion (el servidor deja de generar).
+ */
+export async function flujo(ruta: string, op: Opciones, alEvento: (e: unknown) => void): Promise<void> {
+  const { res, generacionUsada } = await enviar(ruta, { ...op, cabeceras: { Accept: 'application/x-ndjson, application/json', ...op.cabeceras } })
+  if (!res.ok) return fallo(res, op, generacionUsada)
+  if (!res.body) throw new NetworkError()
+  const lector = res.body.getReader()
+  const dec = new TextDecoder()
+  let resto = ''
+  try {
+    for (;;) {
+      const { done, value } = await lector.read()
+      resto += dec.decode(value, { stream: !done })
+      const lineas = resto.split('\n')
+      resto = lineas.pop() ?? ''
+      for (const l of lineas) if (l.trim()) alEvento(JSON.parse(l))
+      if (done) break
+    }
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e
+    if (e instanceof SyntaxError) throw e
+    throw new NetworkError()
+  }
+  if (resto.trim()) alEvento(JSON.parse(resto))
+}
+
+async function fallo(res: Response, op: Opciones, generacionUsada: number): Promise<never> {
   let codigo = 'ERROR_INTERNO'
   let mensaje = ''
   let correlacion: string | undefined

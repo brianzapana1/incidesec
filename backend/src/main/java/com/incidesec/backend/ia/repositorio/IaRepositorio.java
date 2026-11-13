@@ -175,6 +175,12 @@ public class IaRepositorio {
                 MAPA, org, incidenteId, limite);
     }
 
+    /** Ultima clasificacion automatica del incidente (para que el asistente la explique con sus datos reales). */
+    public Optional<Resultado> ultimaClasificacion(UUID org, UUID incidenteId) {
+        return jdbc.query(SELECT_RESULTADO + " WHERE r.organizacion_id = ? AND r.incidente_id = ? AND r.tipo = 'CLASIFICACION' ORDER BY r.creada_at DESC, r.id DESC LIMIT 1",
+                MAPA, org, incidenteId).stream().findFirst();
+    }
+
     /** Unica transicion permitida: PENDIENTE -> decision definitiva (el trigger de V1 impide cualquier otro cambio). */
     public int decidir(UUID org, UUID id, String decision, UUID usuario, String justificacion, String salidaModificadaJson) {
         return jdbc.update("""

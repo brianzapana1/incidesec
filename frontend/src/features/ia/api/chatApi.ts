@@ -1,4 +1,4 @@
-import { peticion } from '@/shared/api/http'
+import { ApiError, flujo, peticion } from '@/shared/api/http'
 
 export interface EstadoChat { habilitado: boolean; modelo: string | null; local: boolean; maxCaracteresPregunta: number; retencionDias: number }
 export interface Conversacion { id: string; titulo: string | null; estado: 'ACTIVA' | 'CERRADA' | 'ARCHIVADA'; incidenteId: string | null; creadaAt: string; actualizadaAt: string }
@@ -16,5 +16,22 @@ export const chatApi = {
   mensajes: (id: string) => peticion<MensajeChat[]>(`${conv(id)}/mensajes`),
   preguntar: (id: string, pregunta: string, idioma: 'es' | 'en') =>
     peticion<RespuestaChat>(`${conv(id)}/mensajes`, { metodo: 'POST', cuerpo: { pregunta, idioma } }),
+  /**
+   * Respuesta en vivo: alFragmento recibe el texto a medida que el servidor lo genera y verifica; la promesa resuelve con la respuesta
+   * final guardada (texto verificado que reemplaza lo provisional). Abortar la senal detiene la generacion y no se guarda nada.
+   */
+  preguntarEnVivo: async (id: string, pregunta: string, idioma: 'es' | 'en', alFragmento: (texto: string) => void, signal?: AbortSignal) => {
+    let final: RespuestaChat | undefined
+    let error: ApiError | undefined
+    await flujo(`${conv(id)}/mensajes/flujo`, { metodo: 'POST', cuerpo: { pregunta, idioma }, signal }, (e) => {
+      const ev = e as { tipo?: string; texto?: string; respuesta?: RespuestaChat; codigo?: string; mensaje?: string }
+      if (ev.tipo === 'fragmento' && typeof ev.texto === 'string') alFragmento(ev.texto)
+      else if (ev.tipo === 'fin' && ev.respuesta) final = ev.respuesta
+      else if (ev.tipo === 'error') error = new ApiError(502, ev.codigo ?? 'LLM_ERROR', ev.mensaje ?? '')
+    })
+    if (error) throw error
+    if (!final) throw new ApiError(502, 'LLM_RESPUESTA_INCOMPLETA', '')
+    return final
+  },
   cerrar: (id: string) => peticion<Conversacion>(`${conv(id)}/cerrar`, { metodo: 'POST' }),
 }

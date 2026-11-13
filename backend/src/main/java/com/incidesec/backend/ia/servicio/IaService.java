@@ -148,6 +148,14 @@ public class IaService {
                 .put("aplicable", cat.isPresent()).put("categoriaId", cat.map(c -> c.id().toString()).orElse(null))
                 .put("categoriaNombre", cat.map(IaRepositorio.Categoria::nombre).orElse(null)).put("estadoModelo", modelo.estado())
                 .put("datosEnsayo", ensayo).put("versionTaxonomia", texto(m, "version_taxonomia"));
+        // Aportes de terminos al margen (explicacion lineal exacta, calculada por Python): solo n-gramas del propio texto; un formato
+        // inesperado se descarta (no invalida la clasificacion) para que nunca se muestre una explicacion no verificada.
+        var aportes = salida.putArray("aportes");
+        JsonNode a = b.path("aportes");
+        if (a.isArray() && a.size() <= 10 && a.valueStream().allMatch(x -> x.path("termino").isString() && x.path("termino").asString().length() <= 80
+                && x.path("sentido").isString() && x.path("sentido").asString().matches("[+-]"))) {
+            a.forEach(x -> aportes.addObject().put("termino", x.path("termino").asString()).put("sentido", x.path("sentido").asString()));
+        }
         return guardar(actor, modelo, CLASIFICADOR, version, inc, "CLASIFICACION", salida, refIncidente(inc), cuerpo, abstencion ? "NO_APLICA" : "PENDIENTE");
     }
 

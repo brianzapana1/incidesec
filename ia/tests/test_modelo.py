@@ -92,3 +92,26 @@ def test_baselines_palabras_clave_abstiene_y_complement_nb_entrena(filas):
     assert b.predict(["hay un enlace raro", "troyano detectado", "nada relevante"]) == ["PHISHING", "MALWARE", ABSTENCION_V2]
     nb = baseline_complement_nb().fit([f["texto"] for f in _cls(filas)], [f["etiqueta"] for f in _cls(filas)])
     assert set(nb.predict(["troyano"])) <= {f["etiqueta"] for f in _cls(filas)}
+
+
+def test_aportes_reconstruyen_el_margen_exacto_multiclase_y_binario(filas):
+    """La explicacion no se inventa: la suma de TODOS los aportes mas la diferencia de interceptos es el margen."""
+    import numpy as np
+    from incidesec_ia.evaluar import aportes
+    cls = _cls(filas)
+    binario = [f for f in cls if f["etiqueta"] in {cls[0]["etiqueta"], next(g["etiqueta"] for g in cls if g["etiqueta"] != cls[0]["etiqueta"])}]
+    for datos in (cls, binario):
+        pipe = entrenar(datos, 42)
+        texto = datos[0]["texto"]
+        a = aportes(pipe, texto, k=10_000)
+        _, m = margenes(pipe, [texto])
+        clf = pipe.named_steps["clf"]
+        s = np.asarray(clf.decision_function(pipe.named_steps["tfidf"].transform([texto])))
+        if clf.coef_.shape[0] == 1:
+            base = 2 * float(np.sign(s[0])) * float(clf.intercept_[0])  # margen = 2|w.x+b|
+        else:
+            o = np.argsort(s[0])
+            base = float(clf.intercept_[o[-1]] - clf.intercept_[o[-2]])
+        assert abs(sum(x["aporte"] for x in a) + base - m[0]) < 1e-4
+        assert {x["termino"] for x in a} <= set(pipe.named_steps["tfidf"].build_analyzer()(texto))  # solo n-gramas del propio texto
+        assert len(aportes(pipe, texto)) <= 8

@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from incidesec_ia.asistente import VERSION_ASISTENTE, consultar
 from incidesec_ia.entrenar import cargar_modelo
-from incidesec_ia.evaluar import margenes
+from incidesec_ia.evaluar import aportes, margenes
 from incidesec_ia.recuperar import UMBRAL_PROVISIONAL, Recuperador, componer
 from incidesec_ia.resumir import VERSION_RESUMEN, resumir_incidente
 
@@ -136,8 +136,12 @@ def create_app(modelo_dir: str | None = None, token: str | None = None, permitir
         pred, marg = margenes(clasificador["pipe"], [e.texto])
         umbral = float(clasificador["umbral_abstencion"])
         abst = marg[0] < umbral
+        # aportes: explicacion lineal exacta del margen (solo sin abstencion: sin categoria no hay a que atribuirlos)
         return {"version_contrato": VERSION_CONTRATO, "categoria": None if abst else str(pred[0]), "abstencion": abst,
-                "margen": round(float(marg[0]), 6), "umbral": umbral, "modelo": publico}
+                "margen": round(float(marg[0]), 6), "umbral": umbral, "modelo": publico,
+                # solo termino y sentido, ordenados: los valores numericos permitirian reconstruir pesos del modelo (auditoria MEDIO-3)
+                "aportes": [] if abst else [{"termino": x["termino"], "sentido": "+" if x["aporte"] >= 0 else "-"}
+                                            for x in aportes(clasificador["pipe"], e.texto, k=5)]}
 
     @app.post("/v1/similares")
     def similares(e: SimilaresIn):

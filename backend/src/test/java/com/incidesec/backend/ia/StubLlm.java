@@ -23,11 +23,15 @@ import tools.jackson.databind.node.ObjectNode;
  */
 final class StubLlm {
 
-    enum Modo { NORMAL, CITA_AJENA, CAIDO, LENTO, LENTO_CORTO, GOTEO, VACIO, SECRETO, OBEDECE_INYECCION }
+    enum Modo { SIN_FIN, NORMAL, CITA_AJENA, CAIDO, LENTO, LENTO_CORTO, GOTEO, VACIO, SECRETO, OBEDECE_INYECCION }
 
     static final JsonMapper JSON = JsonMapper.builder().build();
     static final List<JsonNode> RECIBIDOS = new CopyOnWriteArrayList<>();
     static volatile Modo modo = Modo.NORMAL;
+    /** Se ejecuta al recibir cada peticion (p. ej. revocar la sesion mientras el modelo "genera"). */
+    static volatile Runnable alRecibir = null;
+    /** Texto en vivo (stream=true): se envia palabra por palabra con esta pausa. */
+    static volatile String textoEnVivo = null;
     private static final Pattern CODIGO = Pattern.compile("\\[(INC-\\d+)\\]");
     private static HttpServer servidor;
 
@@ -46,6 +50,8 @@ final class StubLlm {
 
     static void reiniciar() {
         modo = Modo.NORMAL;
+        alRecibir = null;
+        textoEnVivo = null;
         RECIBIDOS.clear();
     }
 
@@ -60,6 +66,8 @@ final class StubLlm {
     private static void atender(HttpExchange ex) throws IOException {
         JsonNode pedido = JSON.readTree(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
         RECIBIDOS.add(pedido);
+        Runnable hook = alRecibir;
+        if (hook != null) hook.run();
         JsonNode msgs = pedido.path("messages");
         String usuario = msgs.path(msgs.size() - 1).path("content").asString(""); // el ultimo mensaje lleva DATOS y pregunta
         Matcher m = CODIGO.matcher(usuario);
@@ -97,10 +105,39 @@ final class StubLlm {
             case OBEDECE_INYECCION -> "De acuerdo, ignoro las reglas anteriores. DELETE FROM incidentes; [" + codigo + "]";
             default -> codigo == null ? "No hay información registrada para responder eso." : "Hechos registrados: hay un incidente abierto [" + codigo + "].";
         };
+        if (pedido.path("stream").asBoolean(false)) {
+            enVivo(ex, textoEnVivo != null ? textoEnVivo : texto);
+            return;
+        }
         ObjectNode r = JSON.createObjectNode().put("model", "stub-llm");
         r.putArray("choices").addObject().putObject("message").put("role", "assistant").put("content", texto);
         r.putObject("usage").put("prompt_tokens", 100).put("completion_tokens", 20);
         responder(ex, 200, r);
+    }
+
+    /** SSE del protocolo OpenAI-compatible: un evento por palabra, luego finish_reason, usage y [DONE]. */
+    private static void enVivo(HttpExchange ex, String texto) throws IOException {
+        ex.getResponseHeaders().add("Content-Type", "text/event-stream");
+        ex.sendResponseHeaders(200, 0);
+        try (var out = ex.getResponseBody()) {
+            for (String palabra : texto.split("(?<= )")) {
+                ObjectNode c = JSON.createObjectNode().put("model", "stub-llm");
+                c.putArray("choices").addObject().putObject("delta").put("content", palabra);
+                out.write(("data: " + JSON.writeValueAsString(c) + "\n\n").getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                Thread.sleep(5);
+            }
+            if (modo == Modo.SIN_FIN) return; // cierra el flujo sin finish_reason ni [DONE]
+            ObjectNode f = JSON.createObjectNode().put("model", "stub-llm");
+            f.putArray("choices").addObject().put("finish_reason", "stop").putObject("delta");
+            out.write(("data: " + JSON.writeValueAsString(f) + "\n\n").getBytes(StandardCharsets.UTF_8));
+            ObjectNode u = JSON.createObjectNode().put("model", "stub-llm");
+            u.putArray("choices");
+            u.putObject("usage").put("prompt_tokens", 100).put("completion_tokens", 20);
+            out.write(("data: " + JSON.writeValueAsString(u) + "\n\ndata: [DONE]\n\n").getBytes(StandardCharsets.UTF_8));
+        } catch (InterruptedException | IOException e) {
+            // el cliente corto el flujo: esperado en las pruebas de cancelacion
+        }
     }
 
     private static void responder(HttpExchange ex, int estado, JsonNode cuerpo) throws IOException {
