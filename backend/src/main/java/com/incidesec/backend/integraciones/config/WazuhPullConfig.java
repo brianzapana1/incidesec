@@ -20,6 +20,7 @@ import org.springframework.context.annotation.Configuration;
 import com.incidesec.backend.agentes.repositorio.AgenteRepositorio;
 import com.incidesec.backend.integraciones.repositorio.FuenteRepositorio;
 import com.incidesec.backend.integraciones.repositorio.IngestaRepositorio;
+import com.incidesec.backend.integraciones.servicio.AsignacionesWazuh;
 import com.incidesec.backend.integraciones.servicio.ClienteHttpsFijado;
 import com.incidesec.backend.integraciones.servicio.DestinoSaliente;
 import com.incidesec.backend.integraciones.servicio.IngestaService;
@@ -44,14 +45,21 @@ public class WazuhPullConfig {
         return new DestinoSaliente(Set.copyOf(puertos), c, DestinoSaliente::resolutorSistema);
     }
 
+    /** Asignacion de agentes del operador; una contradiccion (un agente en dos organizaciones) aborta el arranque. */
+    @Bean
+    AsignacionesWazuh asignacionesWazuh(@Value("${incidesec.integraciones.wazuh.asignaciones:}") String config) {
+        return new AsignacionesWazuh(config);
+    }
+
     @Bean
     WazuhPullService wazuhPullService(@Value("${incidesec.integraciones.wazuh.pull-habilitado:false}") boolean habilitado,
             @Value("${incidesec.integraciones.wazuh.truststore:}") String almacen,
             @Value("${incidesec.integraciones.wazuh.truststore-password:}") String claveAlmacen, FuenteRepositorio fuentes, IngestaRepositorio repo,
-            IngestaService ingesta, AgenteRepositorio agentes, AuditoriaService auditoria, DestinoSaliente destinos) throws Exception {
+            IngestaService ingesta, AgenteRepositorio agentes, AuditoriaService auditoria, DestinoSaliente destinos, AsignacionesWazuh asignaciones)
+            throws Exception {
         SSLSocketFactory tls = habilitado ? fabricaTls(almacen, claveAlmacen) : null;
         ClienteHttpsFijado http = tls == null ? null : new ClienteHttpsFijado(tls, 2 * 1024 * 1024, 5_000, 15_000, 30_000);
-        return new WazuhPullService(habilitado, fuentes, repo, ingesta, agentes, auditoria, destinos, http, System::getenv, Clock.systemUTC());
+        return new WazuhPullService(habilitado, fuentes, repo, ingesta, agentes, auditoria, destinos, http, System::getenv, Clock.systemUTC(), asignaciones);
     }
 
     static SSLSocketFactory fabricaTls(String almacen, String clave) throws Exception {

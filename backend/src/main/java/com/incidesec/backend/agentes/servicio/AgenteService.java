@@ -35,12 +35,37 @@ public class AgenteService {
     private final FuenteRepositorio fuentes;
     private final AuditoriaService auditoria;
     private final PoliticaAutenticacionService politicas;
+    private final com.incidesec.backend.integraciones.servicio.AsignacionesWazuh asignaciones;
 
-    public AgenteService(AgenteRepositorio repo, FuenteRepositorio fuentes, AuditoriaService auditoria, PoliticaAutenticacionService politicas) {
+    public AgenteService(AgenteRepositorio repo, FuenteRepositorio fuentes, AuditoriaService auditoria, PoliticaAutenticacionService politicas,
+            com.incidesec.backend.integraciones.servicio.AsignacionesWazuh asignaciones) {
+        this.asignaciones = asignaciones;
         this.repo = repo;
         this.fuentes = fuentes;
         this.auditoria = auditoria;
         this.politicas = politicas;
+    }
+
+    /**
+     * A1: solo se solicita o aprueba un agente que el OPERADOR asigno a esta organizacion en la instancia Wazuh de la fuente, y una
+     * misma identidad (instancia + agente) no queda vigente en dos fuentes. Sin endpoint no hay instancia: se permite registrar, pero el
+     * sondeo no importara nada hasta que la asignacion coincida (la comprobacion definitiva esta en WazuhPullService). El error es
+     * generico: no revela si el agente existe ni a quien esta asignado.
+     */
+    private void exigirAsignado(UsuarioAutenticado actor, UUID fuenteId, UUID agenteRegistro, String agenteId) {
+        UUID org = actor.organizacionId();
+        var f = fuentes.porId(org, fuenteId).orElseThrow(() -> ApiException.noEncontrado("Fuente"));
+        String inst = com.incidesec.backend.integraciones.servicio.AsignacionesWazuh.instancia(f.endpointPublico());
+        if (inst == null) return;
+        repo.bloquearIdentidad(inst, agenteId);
+        boolean duplicado = repo.endpointsVigentes(org, agenteId, agenteRegistro).stream()
+                .anyMatch(e -> inst.equals(com.incidesec.backend.integraciones.servicio.AsignacionesWazuh.instancia(e)));
+        if (!asignaciones.asignado(org, inst, agenteId) || duplicado) {
+            // transaccion propia: el rechazo queda auditado aunque la operacion se revierta
+            auditoria.registrar(org, actor.usuarioId(), "AGENTE_NO_ASIGNADO_RECHAZADO", ENTIDAD, agenteRegistro, duplicado ? "DUPLICADO_EN_INSTANCIA" : "SIN_ASIGNACION");
+            throw new ApiException(HttpStatus.CONFLICT, "AGENTE_NO_ASIGNADO",
+                    "Ese agente no esta asignado a su organizacion en esta instancia de Wazuh. Solicite la asignacion al operador de la plataforma.");
+        }
     }
 
     private void exigirDisponible() {
@@ -77,6 +102,7 @@ public class AgenteService {
         if (!"WAZUH".equals(fuente.tipo())) throw new ApiException(HttpStatus.BAD_REQUEST, "FUENTE_NO_WAZUH", "La fuente debe ser de tipo WAZUH.");
         if (req.activoId() != null && !repo.existeActivo(org, req.activoId())) throw ApiException.noEncontrado("Activo");
         String agenteId = req.wazuhAgentId() == null || req.wazuhAgentId().isBlank() ? null : req.wazuhAgentId().trim();
+        if (agenteId != null) exigirAsignado(actor, fuente.id(), null, agenteId);
         UUID id;
         try {
             id = repo.insertar(org, fuente.id(), req.activoId(), agenteId, req.nombreEquipo().strip(), actor.usuarioId());
@@ -97,6 +123,7 @@ public class AgenteService {
         if (!"SOLICITADO".equals(a.estadoVinculacion())) throw new ApiException(HttpStatus.CONFLICT, "ESTADO_INVALIDO", "Solo se aprueba una solicitud pendiente.");
         String agenteId = wazuhAgentId != null && !wazuhAgentId.isBlank() ? wazuhAgentId.trim() : a.wazuhAgentId();
         if (agenteId == null) throw new ApiException(HttpStatus.CONFLICT, "AGENTE_SIN_ID", "Indique el id tecnico del agente para aprobar.");
+        exigirAsignado(actor, a.fuenteId(), id, agenteId);
         try {
             repo.aprobar(org, id, agenteId, actor.usuarioId());
         } catch (DuplicateKeyException e) {

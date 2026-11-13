@@ -92,9 +92,12 @@ public class WazuhPullService {
     private final ClienteHttpsFijado http;
     private final UnaryOperator<String> entorno;
     private final Clock reloj;
+    private final AsignacionesWazuh asignaciones;
 
     public WazuhPullService(boolean habilitado, FuenteRepositorio fuentes, IngestaRepositorio repo, IngestaService ingesta, AgenteRepositorio agentes,
-            AuditoriaService auditoria, DestinoSaliente destinos, ClienteHttpsFijado http, UnaryOperator<String> entorno, Clock reloj) {
+            AuditoriaService auditoria, DestinoSaliente destinos, ClienteHttpsFijado http, UnaryOperator<String> entorno, Clock reloj,
+            AsignacionesWazuh asignaciones) {
+        this.asignaciones = asignaciones;
         this.habilitado = habilitado;
         this.fuentes = fuentes;
         this.repo = repo;
@@ -148,6 +151,10 @@ public class WazuhPullService {
         Validado indexer = destino(org, actor, f, f.endpointPublico());
         Credencial cred = credencial(org, actor, f, f.referenciaSecreto(), indexer);
         Map<String, UUID> aprobados = aprobados(org, f);
+        // A1: ademas de APROBADO en la organizacion, el operador debe haber asignado el agente de ESTA instancia a ESTA organizacion.
+        int sinAsignar = aprobados.size();
+        aprobados.keySet().retainAll(asignaciones.asignados(org, AsignacionesWazuh.instancia(f.endpointPublico()), aprobados.keySet()));
+        sinAsignar -= aprobados.size();
 
         // Un cursor ilegible se descarta (vuelve a la ventana inicial; la deduplicacion absorbe lo repetido).
         String cursor = repo.ultimoCursor(org, f.id()).filter(c -> c.matches("\\d{1,19}\\|.+")).orElse(null);
@@ -200,7 +207,7 @@ public class WazuhPullService {
             }
         }
         auditoria.registrar(org, actor.usuarioId(), "WAZUH_SONDEO", "fuente_integracion", f.id(), "PAGINAS:" + k.paginas + ",NUEVAS:" + k.registradas
-                + ",RECUPERADAS:" + k.recuperadas + ",DUPLICADAS:" + k.duplicadas + ",RECHAZADAS:" + k.rechazadas + ",APROBADOS:" + aprobados.size()
+                + ",RECUPERADAS:" + k.recuperadas + ",DUPLICADAS:" + k.duplicadas + ",RECHAZADAS:" + k.rechazadas + ",APROBADOS:" + aprobados.size() + ",SIN_ASIGNAR:" + sinAsignar
                 + ",HAY_MAS:" + (hayMas ? "SI" : "NO") + (recuperarHoras == null ? "" : ",RECUPERAR_HORAS:" + recuperarHoras) + ",AGENTES:" + estadoAgentes);
         return new Resultado(k.paginas, k.recibidas, k.registradas, k.duplicadas, k.rechazadas, hayMas, estadoAgentes, actualizados, k.recuperadas);
     }

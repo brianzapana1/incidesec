@@ -129,6 +129,7 @@ const en: Recursos = {
     SONDEO_EN_CURSO: 'A Wazuh query is already running for this source. Wait for it to finish.',
     WAZUH_NO_DISPONIBLE: 'Wazuh could not be queried. Check the endpoint, the certificate and the credential.',
     PARAMETRO_INVALIDO: 'A request parameter is not valid.',
+    AGENTE_NO_ASIGNADO: 'That agent is not assigned to your organization on this Wazuh instance. Ask the platform operator for the assignment.',
     ERROR_INTERNO: 'The server had a problem. Try again in a few minutes.',
     tooManyAttempts: 'Too many attempts. Wait {{seconds}} s before trying again.',
     tooManyAttemptsNoTime: 'Too many attempts. Wait a few minutes before trying again.',

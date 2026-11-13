@@ -126,6 +126,7 @@ const es = {
     SONDEO_EN_CURSO: 'Ya hay una consulta a Wazuh en curso para esta fuente. Espere a que termine.',
     WAZUH_NO_DISPONIBLE: 'No se pudo consultar Wazuh. Revise el endpoint, el certificado y la credencial.',
     PARAMETRO_INVALIDO: 'Un parámetro de la solicitud no es válido.',
+    AGENTE_NO_ASIGNADO: 'Ese agente no está asignado a su organización en esta instancia de Wazuh. Solicite la asignación al operador de la plataforma.',
     ERROR_INTERNO: 'El servidor tuvo un problema. Intente de nuevo en unos minutos.',
     tooManyAttempts: 'Demasiados intentos. Espere {{seconds}} s antes de volver a intentarlo.',
     tooManyAttemptsNoTime: 'Demasiados intentos. Espere unos minutos antes de volver a intentarlo.',

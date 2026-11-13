@@ -42,6 +42,23 @@ public class AgenteRepositorio {
         return o == null ? null : o.toInstant();
     }
 
+    /**
+     * Serializa, hasta el fin de la transaccion, toda alta o aprobacion de la misma identidad (instancia Wazuh + agente). Sin DDL:
+     * pg_advisory_xact_lock. Evita que dos aprobaciones simultaneas en fuentes distintas de la misma instancia pasen ambas.
+     */
+    public void bloquearIdentidad(String instancia, String agenteId) {
+        jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))::text", String.class, "agente-wazuh:" + instancia + "#" + agenteId);
+    }
+
+    /** Endpoints de las fuentes de la organizacion con una vinculacion VIGENTE de ese id de agente, salvo la indicada. */
+    public List<String> endpointsVigentes(UUID org, String agenteId, UUID excluirAgente) {
+        return jdbc.query("""
+                SELECT f.endpoint_publico FROM agentes_wazuh a JOIN fuentes_integracion f ON f.organizacion_id = a.organizacion_id AND f.id = a.fuente_id
+                 WHERE a.organizacion_id = ? AND a.wazuh_agent_id = ? AND a.estado_vinculacion IN ('SOLICITADO', 'APROBADO') AND a.id <> ?
+                   AND f.endpoint_publico IS NOT NULL
+                """, (rs, n) -> rs.getString(1), org, agenteId, excluirAgente == null ? new UUID(0, 0) : excluirAgente);
+    }
+
     /** La tabla existe solo si V5 fue aplicada. */
     public boolean disponible() {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT to_regclass('public.agentes_wazuh') IS NOT NULL", Boolean.class));
