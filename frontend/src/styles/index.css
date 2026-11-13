@@ -58,3 +58,8 @@ body {
 .trace-line { transform-origin: top; transform: scaleY(0); animation: trace-draw 420ms ease-out forwards; }
 /* Apertura del asistente flotante (disparada por el usuario): 160 ms; prefers-reduced-motion la anula con la regla global. */
 .panel-in { transform-origin: bottom right; animation: trace-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+/* Boton de Nexo: un halo suave que aparece tres veces al cargar y se detiene (discreto, no publicitario). Con prefers-reduced-motion
+   no hay halo (regla especifica: la global solo acorta la duracion). */
+@keyframes nexo-halo { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 45%, transparent); } 70%, 100% { box-shadow: 0 0 0 12px transparent; } }
+.nexo-boton { animation: nexo-halo 2.4s ease-out 0.6s 3; }
+@media (prefers-reduced-motion: reduce) { .nexo-boton { animation: none; } }

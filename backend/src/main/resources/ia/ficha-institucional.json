@@ -1,0 +1,18 @@
+{
+  "_nota": "Ficha institucional APROBADA que Nexo puede afirmar. Fuente controlada: se cambia aqui (y se reinicia el backend), nunca desde el chat. Sin biografia, cargos, contactos ni mision: no hay textos aprobados.",
+  "producto": "IncideSec",
+  "creador": "Brian Zapana",
+  "asistente": "Nexo",
+  "proposito": {
+    "es": "apoyar el registro, el analisis, la evaluacion de riesgo y el seguimiento de incidentes de seguridad tecnologica",
+    "en": "support the recording, analysis, risk assessment and follow-up of technology security incidents"
+  },
+  "enfoque": {
+    "es": "organizaciones, especialmente micro, pequenas y medianas empresas (MYPES y PYMES) de Bolivia",
+    "en": "organizations, especially micro, small and medium-sized companies in Bolivia"
+  },
+  "alcance": {
+    "es": "registro y consulta de incidentes; evaluacion de riesgo (probabilidad por impacto); evidencias privadas; acciones de seguimiento y cambios de estado; senales recibidas de fuentes como el correo o el monitoreo; asistencia de IA cuyas sugerencias siempre decide una persona",
+    "en": "recording and consulting incidents; risk assessment (likelihood by impact); private evidence; follow-up actions and status changes; signals received from sources such as email or monitoring; AI assistance whose suggestions are always decided by a person"
+  }
+}

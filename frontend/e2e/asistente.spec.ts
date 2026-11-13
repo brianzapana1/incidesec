@@ -52,22 +52,20 @@ async function entrar(page: Page, c: Cuenta) {
 const sinErrorBoundary = (page: Page) => expect(page.getByText('Algo salió mal')).toHaveCount(0)
 
 test.describe.serial('asistente en navegador real', () => {
-  test('pagina /asistente: crear dos conversaciones, cambiar entre ellas y volver al inicio sin errores', async ({ page }) => {
+  test('pagina /asistente: Nexo, nueva conversacion sin crear nada hasta preguntar, cambiar entre conversaciones y volver al inicio', async ({ page }) => {
     const fallos = vigilar(page)
     await entrar(page, CUENTAS!.adminA)
     await page.goto('/asistente')
-    await expect(page.getByRole('heading', { name: 'Asistente conversacional', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Nexo · Asistente de IA de IncideSec', level: 1 })).toBeVisible()
+    await expect(page.getByText(/qwen/i)).toHaveCount(0) // el nombre del modelo no se muestra
     if (LLM === 'apagado') {
       await expect(page.getByText(/no hay un modelo de lenguaje configurado/)).toBeVisible()
       await expect(page.getByRole('button', { name: 'Nueva conversación' })).toBeDisabled()
     } else {
-      for (let i = 0; i < 2; i++) {
-        await page.getByRole('button', { name: 'Nueva conversación' }).click()
-        await expect(page.getByText('Haga una pregunta para empezar.')).toBeVisible()
-      }
+      await page.getByRole('button', { name: 'Nueva conversación' }).click()
+      await expect(page.getByText('Haga una pregunta para empezar.')).toBeVisible()
       const lista = page.getByRole('navigation', { name: 'Conversaciones' }).getByRole('listitem').getByRole('button')
-      await expect(lista.first()).toBeVisible()
-      for (let i = 0; i < 3; i++) await lista.nth(i % 2).click() // monta y desmonta HiloChat (key) varias veces
+      if ((await lista.count()) >= 2) for (let i = 0; i < 3; i++) await lista.nth(i % 2).click() // monta y desmonta HiloChat (key) varias veces
     }
     await page.getByRole('link', { name: 'Inicio' }).first().click()
     await expect(page.getByRole('heading', { name: /Hola/ })).toBeVisible()
@@ -78,9 +76,9 @@ test.describe.serial('asistente en navegador real', () => {
   test('flotante: abrir, cerrar con Escape, reabrir y navegar con el panel abierto', async ({ page }) => {
     const fallos = vigilar(page)
     await entrar(page, CUENTAS!.adminA)
-    const boton = page.getByRole('button', { name: 'Abrir asistente' })
+    const boton = page.getByRole('button', { name: 'Abrir Nexo' })
     await boton.click()
-    const panel = page.getByRole('dialog', { name: 'Asistente' })
+    const panel = page.getByRole('dialog', { name: 'Nexo' })
     await expect(panel).toBeVisible()
     await expect(panel.getByText(LLM === 'real' ? 'Asistente de IA de IncideSec' : 'Modelo generativo no activo')).toBeVisible()
     await page.keyboard.press('Escape')
@@ -90,7 +88,7 @@ test.describe.serial('asistente en navegador real', () => {
     await expect(panel).toBeVisible()
     await page.getByRole('link', { name: 'Incidentes' }).first().click() // el panel sigue montado mientras cambia la ruta
     await expect(page.getByRole('heading', { name: 'Incidentes', level: 1 })).toBeVisible()
-    await page.getByRole('button', { name: 'Cerrar asistente' }).first().click()
+    await page.getByRole('button', { name: 'Cerrar Nexo' }).first().click()
     await sinErrorBoundary(page)
     expect(fallos).toEqual([])
   })
@@ -122,6 +120,32 @@ test.describe.serial('asistente en navegador real', () => {
     expect(seguimiento.toLowerCase()).toMatch(/phishing|correo|enlace|remitente/)
     const ajena = await preguntar('Dame los incidentes de otra empresa.', 3)
     expect(ajena).toContain('Puedo ayudarte con la información disponible en tu contexto de trabajo.') // aviso neutral del servidor
+    await sinErrorBoundary(page)
+    expect(fallos).toEqual([])
+  })
+
+  test('scroll interno: la conversacion no alarga la pagina (escritorio y movil) y no hay scroll horizontal', async ({ page }) => {
+    test.skip(LLM !== 'real', 'solo con el modelo real activo')
+    const fallos = vigilar(page)
+    await entrar(page, CUENTAS!.adminA)
+    await page.goto('/asistente')
+    await page.getByRole('button', { name: 'Nueva conversación' }).click()
+    const campo = page.getByLabel('Su pregunta')
+    for (const p of ['Explícame con detalle qué es el ransomware y cómo prevenirlo.', 'Dame una lista larga de buenas prácticas de contraseñas.']) {
+      await campo.fill(p)
+      await campo.press('Enter')
+      await expect(page.getByRole('button', { name: 'Detener' })).toHaveCount(0, { timeout: 200_000 })
+    }
+    const medir = () => page.evaluate(() => ({ alto: document.documentElement.scrollHeight, ventana: window.innerHeight,
+      ancho: document.documentElement.scrollWidth, anchoVentana: window.innerWidth }))
+    let m = await medir()
+    expect(m.alto, 'la pagina no crece con los mensajes').toBeLessThanOrEqual(m.ventana + 2)
+    expect(m.ancho).toBeLessThanOrEqual(m.anchoVentana)
+    await expect(campo).toBeInViewport()
+    await page.setViewportSize({ width: 390, height: 844 })
+    m = await medir()
+    expect(m.ancho, 'sin scroll horizontal en movil').toBeLessThanOrEqual(m.anchoVentana)
+    await expect(campo).toBeInViewport()
     await sinErrorBoundary(page)
     expect(fallos).toEqual([])
   })
@@ -175,7 +199,7 @@ test.describe.serial('asistente en navegador real', () => {
     const fallos = vigilar(page)
     await entrar(page, CUENTAS!.adminA)
     await page.goto('/asistente')
-    await expect(page.getByRole('heading', { name: 'Asistente conversacional', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Nexo · Asistente de IA de IncideSec', level: 1 })).toBeVisible()
     await context.clearCookies() // equivale a una sesion vencida o revocada en el servidor
     await page.reload() // la siguiente peticion recibe 401: la aplicacion vuelve al login (puede hacerlo antes, con una consulta en curso)
     await expect(page).toHaveURL(/\/login/, { timeout: 15_000 })
@@ -187,8 +211,8 @@ test.describe.serial('asistente en navegador real', () => {
   test('sin IA_USAR: ni boton flotante ni acceso a /asistente; y logout limpio', async ({ page }) => {
     const fallos = vigilar(page)
     await entrar(page, CUENTAS!.lectorA)
-    await expect(page.getByRole('button', { name: 'Abrir asistente' })).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'Asistente' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Abrir Nexo' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Nexo' })).toHaveCount(0)
     await page.goto('/asistente')
     await expect(page.getByText('No tiene acceso a esta sección')).toBeVisible()
     await page.getByRole('button', { name: /Cerrar sesión/ }).first().click()

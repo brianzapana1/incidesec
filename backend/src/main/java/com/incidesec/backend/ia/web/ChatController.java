@@ -89,7 +89,7 @@ public class ChatController {
     @PreAuthorize("hasAuthority('PERM_IA_USAR') and hasAuthority('PERM_INCIDENTES_LEER')")
     public ChatDtos.Respuesta preguntar(@AuthenticationPrincipal UsuarioAutenticado actor, Authentication auth, @PathVariable UUID id,
             @Valid @RequestBody ChatDtos.PreguntaRequest req) {
-        return servicio.preguntar(actor, id, req.pregunta(), req.idioma(), permisos(auth));
+        return servicio.preguntar(actor, id, req.pregunta(), req.idioma(), permisos(auth), req.pagina());
     }
 
     /**
@@ -112,7 +112,7 @@ public class ChatController {
         boolean[] abierto = { false };
         try {
             ChatDtos.Respuesta r = servicio.preguntarEnVivo(actor, id, req.pregunta(), req.idioma(), permisos(auth), vigentes,
-                    texto -> evento(res, abierto, Map.of("tipo", "fragmento", "texto", texto)), () -> evento(res, abierto, Map.of("tipo", "latido")));
+                    texto -> evento(res, abierto, Map.of("tipo", "fragmento", "texto", texto)), () -> evento(res, abierto, Map.of("tipo", "latido")), req.pagina());
             evento(res, abierto, Map.of("tipo", "fin", "respuesta", r));
         } catch (ApiException e) {
             if (!abierto[0]) throw e; // nada enviado: respuesta de error HTTP normal

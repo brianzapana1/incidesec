@@ -29,7 +29,18 @@ public final class ChatDtos {
     public record Mensaje(UUID id, String rol, String contenido, JsonNode referencias, boolean oculto, Instant creadaAt) {
     }
 
-    public record PreguntaRequest(@NotBlank @Size(max = 2000) String pregunta, @Pattern(regexp = "es|en") String idioma) {
+    /**
+     * Pantalla en la que esta el usuario (la informa la interfaz). NO autoriza nada: el servidor solo la usa para elegir que consultar
+     * con la organizacion y los permisos de la sesion. filtro: estado de la bandeja de incidentes o nivel de la pantalla de riesgos.
+     */
+    public record PaginaContexto(@Pattern(regexp = "[A-Z_]{2,30}") String tipo, UUID id, @Pattern(regexp = "[A-Z_]{0,30}") String filtro,
+            @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(100000) Integer pagina) {
+    }
+
+    public record PreguntaRequest(@NotBlank @Size(max = 2000) String pregunta, @Pattern(regexp = "es|en") String idioma, @jakarta.validation.Valid PaginaContexto pagina) {
+        public PreguntaRequest(String pregunta, String idioma) {
+            this(pregunta, idioma, null);
+        }
     }
 
     /** generado=true solo si el texto lo produjo el modelo indicado; false = respuesta fija del sistema (sin datos autorizados). */

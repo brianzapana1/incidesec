@@ -1,13 +1,21 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 
 /**
  * Markdown MINIMO y seguro para las respuestas del asistente: parrafos, titulos (#), listas (- * 1.), **negrita**, `codigo` y bloques
  * ``` (el servidor solo los deja si el usuario pidio un ejemplo; uno sin cerrar se cierra al final del texto).
- * Solo crea elementos React con texto (React escapa): nunca HTML crudo, enlaces ni imagenes del modelo.
+ * Solo crea elementos React con texto (React escapa): nunca HTML crudo, enlaces ni imagenes del modelo. Una cita [INC-n] solo se vuelve
+ * enlace si el SERVIDOR la verifico (enlaces = referencias de la respuesta): la ruta la arma la interfaz, nunca el modelo.
  */
-function enLinea(texto: string, clave: string): ReactNode[] {
-  return texto.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).map((t, i) => {
+type Enlaces = Record<string, string>
+
+function enLinea(texto: string, clave: string, enlaces: Enlaces = {}): ReactNode[] {
+  return texto.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|\[INC-\d{1,12}\])/g).map((t, i) => {
+    const cita = /^\[(INC-\d{1,12})\]$/.exec(t)
+    if (cita && enlaces[cita[1]]) {
+      return <Link key={`${clave}-${i}`} to={`/incidentes/${encodeURIComponent(enlaces[cita[1]])}`} className="font-mono underline underline-offset-2">{cita[1]}</Link>
+    }
     if (t.startsWith('**') && t.endsWith('**') && t.length > 4) return <strong key={`${clave}-${i}`}>{t.slice(2, -2)}</strong>
     if (t.startsWith('`') && t.endsWith('`') && t.length > 2) return <code key={`${clave}-${i}`} className="rounded bg-surface-2 px-1 font-mono text-[0.85em]">{t.slice(1, -1)}</code>
     return t
@@ -51,19 +59,19 @@ function bloques(texto: string): Bloque[] {
   return out
 }
 
-export function TextoMarkdown({ texto }: { texto: string }) {
+export function TextoMarkdown({ texto, enlaces }: { texto: string; enlaces?: Enlaces }) {
   const { t } = useTranslation()
   return (
     <div className="space-y-2 break-words">
       {bloques(texto).map((b, i) => {
-        if (b.tipo === 'h') return <h3 key={i} className="text-sm font-semibold">{enLinea(b.texto, `h${i}`)}</h3>
-        if (b.tipo === 'p') return <p key={i} className="whitespace-pre-wrap">{enLinea(b.texto, `p${i}`)}</p>
+        if (b.tipo === 'h') return <h3 key={i} className="text-sm font-semibold">{enLinea(b.texto, `h${i}`, enlaces)}</h3>
+        if (b.tipo === 'p') return <p key={i} className="whitespace-pre-wrap">{enLinea(b.texto, `p${i}`, enlaces)}</p>
         if (b.tipo === 'pre') return <pre key={i} tabIndex={0} aria-label={t('chat.codeBlock')} className="overflow-x-auto rounded-lg bg-surface-2 p-3 font-mono text-xs"><code>{b.texto}</code></pre>
         if (!('items' in b)) return null
         const Lista = b.tipo === 'ul' ? 'ul' : 'ol'
         return (
           <Lista key={i} start={b.tipo === 'ol' && b.inicio && b.inicio > 1 ? b.inicio : undefined} className={b.tipo === 'ul' ? 'list-disc space-y-1 pl-5' : 'list-decimal space-y-1 pl-5'}>
-            {b.items.map((it, j) => <li key={j}>{enLinea(it, `l${i}-${j}`)}</li>)}
+            {b.items.map((it, j) => <li key={j}>{enLinea(it, `l${i}-${j}`, enlaces)}</li>)}
           </Lista>
         )
       })}

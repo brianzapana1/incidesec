@@ -83,6 +83,9 @@ public class ChatRepositorio {
     public List<Conversacion> conversaciones(UUID org, UUID usuario, int retencionDias, int limite) {
         return jdbc.query(SELECT_CONV + """
                  WHERE organizacion_id = ? AND usuario_id = ? AND deleted_at IS NULL AND updated_at > now() - make_interval(days => ?)
+                   -- una conversacion sin mensajes (primera pregunta abortada o fallida) deja de listarse a los 10 minutos
+                   AND (created_at > now() - interval '10 minutes'
+                        OR EXISTS (SELECT 1 FROM mensajes_ia m WHERE m.organizacion_id = conversaciones_ia.organizacion_id AND m.conversacion_id = conversaciones_ia.id))
                  ORDER BY updated_at DESC, id DESC LIMIT ?
                 """, CONV, org, usuario, retencionDias, limite);
     }
@@ -180,6 +183,12 @@ public class ChatRepositorio {
                 """, (rs, n) -> new Detalle(rs.getObject("id", UUID.class), rs.getString("codigo"), rs.getString("titulo"), rs.getString("descripcion"),
                 rs.getString("estado"), rs.getString("categoria"), rs.getObject("categoria_id", UUID.class), t(rs, "abierto_at"), t(rs, "cerrado_at"),
                 rs.getBoolean("con_resp"), rs.getString("activo"), rs.getString("activo_tipo")), org, id).stream().findFirst();
+    }
+
+    /** Senales de la organizacion por estado (pantalla de senales; sin contenido). */
+    public List<Conteo> senalesPorEstado(UUID org) {
+        return jdbc.query("SELECT estado, count(*) AS total FROM senales WHERE organizacion_id = ? AND deleted_at IS NULL GROUP BY estado ORDER BY estado",
+                (rs, n) -> new Conteo(rs.getString("estado"), rs.getInt("total")), org);
     }
 
     public List<SenalBreve> senalesDe(UUID org, UUID incidenteId, int limite) {

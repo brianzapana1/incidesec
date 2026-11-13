@@ -4,6 +4,14 @@ export interface EstadoChat { habilitado: boolean; modelo: string | null; local:
 export interface Conversacion { id: string; titulo: string | null; estado: 'ACTIVA' | 'CERRADA' | 'ARCHIVADA'; incidenteId: string | null; creadaAt: string; actualizadaAt: string }
 export interface Referencia { tipo: 'incidente'; id: string; codigo: string }
 export interface MensajeChat { id: string; rol: 'USUARIO' | 'ASISTENTE'; contenido: string | null; referencias: Referencia[]; oculto: boolean; creadaAt: string }
+/** Pantalla actual (solo orienta al servidor; nunca autoriza): ver usePaginaActual. */
+export interface PaginaContexto {
+  tipo: 'INICIO' | 'INCIDENTES' | 'INCIDENTE' | 'NUEVO_INCIDENTE' | 'SENALES' | 'SENAL' | 'FUENTES' | 'AGENTES' | 'RIESGOS' | 'ASISTENTE' | 'USUARIOS'
+    | 'ROLES' | 'ORGANIZACION' | 'AUDITORIA' | 'SEGURIDAD' | 'CUENTA'
+  id?: string
+  filtro?: string
+  pagina?: number
+}
 export interface RespuestaChat { pregunta: MensajeChat; respuesta: MensajeChat; generado: boolean; modelo: string; advertencias: string[] }
 
 const conv = (id: string) => `/api/ia/conversaciones/${encodeURIComponent(id)}`
@@ -20,10 +28,10 @@ export const chatApi = {
    * Respuesta en vivo: alFragmento recibe el texto a medida que el servidor lo genera y verifica; la promesa resuelve con la respuesta
    * final guardada (texto verificado que reemplaza lo provisional). Abortar la senal detiene la generacion y no se guarda nada.
    */
-  preguntarEnVivo: async (id: string, pregunta: string, idioma: 'es' | 'en', alFragmento: (texto: string) => void, signal?: AbortSignal) => {
+  preguntarEnVivo: async (id: string, pregunta: string, idioma: 'es' | 'en', alFragmento: (texto: string) => void, signal?: AbortSignal, pagina?: PaginaContexto) => {
     let final: RespuestaChat | undefined
     let error: ApiError | undefined
-    await flujo(`${conv(id)}/mensajes/flujo`, { metodo: 'POST', cuerpo: { pregunta, idioma }, signal }, (e) => {
+    await flujo(`${conv(id)}/mensajes/flujo`, { metodo: 'POST', cuerpo: { pregunta, idioma, ...(pagina ? { pagina } : {}) }, signal }, (e) => {
       const ev = e as { tipo?: string; texto?: string; respuesta?: RespuestaChat; codigo?: string; mensaje?: string }
       if (ev.tipo === 'fragmento' && typeof ev.texto === 'string') alFragmento(ev.texto)
       else if (ev.tipo === 'fin' && ev.respuesta) final = ev.respuesta

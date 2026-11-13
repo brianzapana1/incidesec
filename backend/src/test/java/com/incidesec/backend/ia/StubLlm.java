@@ -32,6 +32,8 @@ final class StubLlm {
     static volatile Runnable alRecibir = null;
     /** Texto en vivo (stream=true): se envia palabra por palabra con esta pausa. */
     static volatile String textoEnVivo = null;
+    /** Pausa entre palabras del flujo en vivo. */
+    static volatile int pausaMs = 5;
     private static final Pattern CODIGO = Pattern.compile("\\[(INC-\\d+)\\]");
     private static HttpServer servidor;
 
@@ -52,6 +54,7 @@ final class StubLlm {
         modo = Modo.NORMAL;
         alRecibir = null;
         textoEnVivo = null;
+        pausaMs = 5;
         RECIBIDOS.clear();
     }
 
@@ -125,7 +128,7 @@ final class StubLlm {
                 c.putArray("choices").addObject().putObject("delta").put("content", palabra);
                 out.write(("data: " + JSON.writeValueAsString(c) + "\n\n").getBytes(StandardCharsets.UTF_8));
                 out.flush();
-                Thread.sleep(5);
+                Thread.sleep(pausaMs);
             }
             if (modo == Modo.SIN_FIN) return; // cierra el flujo sin finish_reason ni [DONE]
             ObjectNode f = JSON.createObjectNode().put("model", "stub-llm");

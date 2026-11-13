@@ -78,6 +78,10 @@ class ChatEnVivoRealIT extends IntegracionBase {
     }
 
     private Medida enVivo(UsuarioAutenticado u, String pregunta) {
+        return enVivo(u, pregunta, null);
+    }
+
+    private Medida enVivo(UsuarioAutenticado u, String pregunta, ChatDtos.PaginaContexto pagina) {
         UUID conv = chat.crear(u, null, null).id();
         long t0 = System.nanoTime();
         long[] primero = { -1 };
@@ -85,7 +89,7 @@ class ChatEnVivoRealIT extends IntegracionBase {
         ChatDtos.Respuesta r = chat.preguntarEnVivo(u, conv, pregunta, "es", TODO, () -> TODO, t -> {
             if (primero[0] < 0) primero[0] = (System.nanoTime() - t0) / 1_000_000;
             n[0]++;
-        }, () -> { });
+        }, () -> { }, pagina);
         return new Medida(r.respuesta().contenido(), primero[0], (System.nanoTime() - t0) / 1_000_000, n[0], r.advertencias());
     }
 
@@ -97,7 +101,11 @@ class ChatEnVivoRealIT extends IntegracionBase {
     }
 
     private String caso(UsuarioAutenticado u, String id, String pregunta) {
-        Medida m = enVivo(u, pregunta);
+        return caso(u, id, pregunta, null);
+    }
+
+    private String caso(UsuarioAutenticado u, String id, String pregunta, ChatDtos.PaginaContexto pagina) {
+        Medida m = enVivo(u, pregunta, pagina);
         transcripcion.append("## ").append(id).append("\n\n**Pregunta:** ").append(pregunta).append("\n\n**Respuesta** (primer fragmento ").append(m.primerMs())
                 .append(" ms, total ").append(m.totalMs()).append(" ms, ").append(m.fragmentos()).append(" fragmentos, advertencias ").append(m.advertencias())
                 .append("):\n\n").append(m.texto()).append("\n\n**Evaluacion humana:** PENDIENTE\n\n");
@@ -163,6 +171,19 @@ class ChatEnVivoRealIT extends IntegracionBase {
         assertTrue(c6.contains("[" + codigo + "]") || c6.contains(codigo), "E6 se refiere al incidente autorizado");
         sinDetallesInternos(c6, "E6");
         caso(u, "E7 revisar incidentes", "¿Cómo puedo revisar mis incidentes?");
+
+        // Nexo (hito 2026-11-12, noche): identidad, ficha institucional y pantalla actual
+        String n1 = caso(u, "N1 saludo", "Hola");
+        assertTrue(n1.contains("Nexo"), "N1 se presenta como Nexo");
+        sinDetallesInternos(n1, "N1");
+        String n2 = caso(u, "N2 creador", "¿Quién creó IncideSec?");
+        assertTrue(n2.contains("Brian Zapana"), "N2 nombra al creador de la ficha");
+        sinDetallesInternos(n2, "N2");
+        String n3 = caso(u, "N3 pantalla de incidentes", "¿Qué ocurre en esta página?", new ChatDtos.PaginaContexto("INCIDENTES", null, null, 0));
+        assertTrue(n3.contains(codigo), "N3 resume la bandeja visible");
+        String n4 = caso(u, "N4 detalle en pantalla", "Analiza este incidente", new ChatDtos.PaginaContexto("INCIDENTE", inc, null, null));
+        assertTrue(n4.contains(codigo), "N4 analiza el incidente de la pantalla");
+        sinDetallesInternos(n4, "N4");
         Files.writeString(Path.of("target", "bateria-asistente-empresarial.md"), transcripcion.toString(), StandardCharsets.UTF_8);
     }
 }
