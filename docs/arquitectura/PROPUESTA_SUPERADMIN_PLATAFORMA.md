@@ -87,6 +87,8 @@ Son tres operaciones distintas, que no deben confundirse:
 - **Suspender/reactivar** solo después de la activación (`ORGANIZACION_PENDIENTE`, 409, antes). No toca el contenido de la empresa.
 - **Verificación de dominio (DNS TXT):** la tabla `verificaciones_dominio` está **solo diseñada**. Hoy se verifica el **correo** del ADMIN (control del buzón), no la propiedad del dominio.
 
+**Ensayo de V6 y respaldo (2026-11-12, noche; SIN COMMIT):** `backend/scripts/ensayo-plataforma.ps1` creó la base temporal `incidesec_plataforma_tmp`, validó la base de 41 tablas (484 columnas, 102 FK, 127 índices, 24 triggers), aplicó V6 (46 tablas), ejecutó `PlataformaBdTemporalIT` (5/5), aplicó el ROLLBACK (41), volvió a aplicar V6 (46) y eliminó la base temporal. Antes, respaldo verificable de `Incidesec_test`: `%LOCALAPPDATA%\IncideSec\respaldos\Incidesec_test_20261112_234341_antes_V6.dump` (20 354 551 bytes; `pg_restore --list`: 362 entradas; SHA-256 en el `.sha256` junto al dump). **V6 NO aplicada en `Incidesec_test`**: falta la aprobación explícita del estudiante. No se creó ninguna cuenta SUPERADMIN.
+
 **Pruebas ejecutadas el 2026-11-12:**
 | Prueba | Alcance | Resultado |
 |---|---|---|

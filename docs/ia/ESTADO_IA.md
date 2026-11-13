@@ -25,6 +25,14 @@ Fecha de corte: 2026-11-12 (noche tardía: commit `93a919c` sobre `0be27ac`; ver
 | Experimento con test sellado (`experimento ejecutar` / `abrir-test`, D-IA-16) | SI | SI (`experimento.py`) | SI solo con ensayo `SINTETICO_PRUEBA` (`test_experimento.py`; cifras sin validez) | NO |
 | Panel web de IA (`frontend/src/features/ia`) | SI | SI (`IaPanel` en el detalle del incidente) | SI (`ia.test.tsx` 9; API simulada) | NO (sin navegador) |
 
+## Hito Nexo (2026-11-13, commit `cadafb2`): identidad, contexto de pantalla, títulos y revocación
+
+Cambios sin commit sobre `77d8d64` (código base `93a919c`). Detalle del chat: `docs/ia/CHAT_LLM_RAG.md` §11. Decisiones D-IA-37 a D-IA-40. Estado por parte, pruebas y cifras: `docs/estado/ESTADO_ACTUAL.md` §0.0000000000.
+
+- **Probado:** regresión final en `docs/pruebas/2026-11-12/REGRESION_HITO_NEXO.md` (unitarias 336/336; integración 383/383; pytest 105/105; Vitest 310/310; Playwright 23 passed, 8 skipped, 0 failed). Batería con Qwen real en `docs/pruebas/2026-11-12/BATERIA_NEXO.md` (N1 a N4).
+- **No validado:** evaluación humana de las respuestas PENDIENTE; la ficha institucional (`backend/src/main/resources/ia/ficha-institucional.json`) es texto base sin aprobación; el clasificador multiclase sigue sin validar.
+- **Pendiente de IA:** auditoría abierta de Nexo (MEDIO-2, B1, B5, B6, B8, B9); nueva corrida de la batería tras los cambios de redacción.
+
 ## Hito asistente empresarial (2026-11-12, noche tardía): explicación del clasificador y respuesta en vivo
 
 Código y pruebas en el commit `93a919c`. Detalle del chat: `docs/ia/CHAT_LLM_RAG.md` §10. Decisiones D-IA-33 a D-IA-36. Estado por parte, pruebas y cifras: `docs/estado/ESTADO_ACTUAL.md` §0.000000000.

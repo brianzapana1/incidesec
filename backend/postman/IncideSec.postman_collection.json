@@ -9265,6 +9265,52 @@
           ]
         },
         {
+          "name": "Preguntar con contexto de pantalla (INCIDENTES; 201 con LLM habilitado; 503 LLM_DESHABILITADO si no)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ia/conversaciones/{{conversacionId}}/mensajes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ia",
+                "conversaciones",
+                "{{conversacionId}}",
+                "mensajes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"pregunta\": \"¿Qué ocurre en esta página?\", \"idioma\": \"es\", \"pagina\": {\"tipo\": \"INCIDENTES\", \"pagina\": 0}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 o 503 LLM_DESHABILITADO', () => pm.expect([201, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 503) { pm.test('codigo LLM_DESHABILITADO', () => pm.expect(pm.response.json().codigo).to.eql('LLM_DESHABILITADO')); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Pregunta demasiado larga (400)",
           "request": {
             "method": "POST",
