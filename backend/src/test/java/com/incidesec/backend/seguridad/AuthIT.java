@@ -227,7 +227,9 @@ class AuthIT extends IntegracionBase {
         OrgPrueba org = crearOrg();
         UsuarioPrueba u = crearUsuario(org);
         String token = token(u);
-        jdbc.update("UPDATE sesiones SET expira_at = creada_at + interval '1 millisecond' WHERE usuario_id = ?", u.id());
+        // Vencida hace 59 min segun la BD (antes: creada_at + 1 ms, por debajo de la resolucion ~15 ms del reloj de la JVM en Windows:
+        // para la aplicacion aun no habia vencido y la prueba fallaba al azar; reproducido 54/200 el 2026-11-13).
+        jdbc.update("UPDATE sesiones SET creada_at = creada_at - interval '1 hour', expira_at = creada_at - interval '59 minutes' WHERE usuario_id = ?", u.id());
         mvc.perform(get("/api/auth/me").header("Authorization", bearer(token))).andExpect(status().isUnauthorized());
     }
 

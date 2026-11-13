@@ -43,7 +43,7 @@ public class EventoAuditoria {
     private String despues;
 
     @Column(name = "creado_at", nullable = false, updatable = false)
-    private Instant creadoAt = Instant.now();
+    private Instant creadoAt = MarcaTiempo.siguiente(); // orden estricto del historial (ver MarcaTiempo)
 
     @Column(name = "correlacion_id", updatable = false)
     private UUID correlacionId;

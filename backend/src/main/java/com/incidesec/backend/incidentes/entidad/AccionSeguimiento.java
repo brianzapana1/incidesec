@@ -41,7 +41,7 @@ public class AccionSeguimiento {
     private String estadoNuevo;
 
     @Column(name = "creada_at", nullable = false, updatable = false)
-    private Instant creadaAt = Instant.now();
+    private Instant creadaAt = com.incidesec.backend.seguridad.entidad.MarcaTiempo.siguiente(); // orden estricto del seguimiento
 
     protected AccionSeguimiento() {
     }
