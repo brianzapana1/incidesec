@@ -6,6 +6,7 @@ import { fechaHora } from '@/shared/lib/format'
 import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
+import { CredencialesDialog } from '../components/CredencialesDialog'
 import { FuenteFormDialog } from '../components/FuenteFormDialog'
 import { GuiaPreparacion, PanelGateway, PanelWazuh } from '../components/VerificacionPanel'
 import { useActivarFuente, useCapacidades, useDesactivarFuente, useFuentes, useSondear, useVerificarGateway, useVerificarWazuh } from '../hooks/useFuentes'
@@ -20,6 +21,7 @@ export default function FuentesPage() {
   const desactivar = useDesactivarFuente()
   const [dialogo, setDialogo] = useState<{ fuente?: Fuente } | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
+  const [credenciales, setCredenciales] = useState<Fuente | null>(null)
   const [falloAccion, setFalloAccion] = useState<unknown>(null)
   const capacidades = useCapacidades()
   const sondear = useSondear()
@@ -159,6 +161,11 @@ export default function FuentesPage() {
                             <ShieldCheck className="size-4" aria-hidden />{t('sources.verify.action')}
                           </Button>
                         )}
+                        {f.tipo === 'WAZUH' && (
+                          <Button variante="secondary" aria-label={`${t('sources.creds.action')}: ${f.clave}`} disabled={pendiente} onClick={() => setCredenciales(f)}>
+                            {t('sources.creds.action')}
+                          </Button>
+                        )}
                         {f.tipo === 'WAZUH' && f.modo === 'PULL' && (
                           <>
                             <Button variante="secondary" aria-label={`${t('sources.poll')}: ${f.clave}`} disabled={!pullHabilitado || !f.activa || pendiente}
@@ -194,6 +201,7 @@ export default function FuentesPage() {
         </ul>
       </section>
 
+      {credenciales && <CredencialesDialog fuente={credenciales} alCerrar={() => setCredenciales(null)} />}
       {dialogo && <FuenteFormDialog fuente={dialogo.fuente} alCerrar={() => setDialogo(null)} alGuardar={() => setAviso(t(dialogo.fuente ? 'sources.form.updated' : 'sources.form.created'))} />}
     </div>
   )

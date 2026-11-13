@@ -33,10 +33,18 @@ public class FuenteService {
 
     private final FuenteRepositorio repo;
     private final AuditoriaService auditoria;
+    private final com.incidesec.backend.integraciones.repositorio.CredencialSalienteRepositorio credenciales; // V7; null en pruebas unitarias
 
     public FuenteService(FuenteRepositorio repo, AuditoriaService auditoria) {
+        this(repo, auditoria, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public FuenteService(FuenteRepositorio repo, AuditoriaService auditoria,
+            com.incidesec.backend.integraciones.repositorio.CredencialSalienteRepositorio credenciales) {
         this.repo = repo;
         this.auditoria = auditoria;
+        this.credenciales = credenciales;
     }
 
     @Transactional(readOnly = true)
@@ -92,7 +100,11 @@ public class FuenteService {
         UUID org = actor.organizacionId();
         Fila f = repo.bloquear(org, id).orElseThrow(() -> ApiException.noEncontrado("Fuente"));
         if (!f.activa()) {
-            List<String> faltan = FuenteValidador.faltantesParaActivar(f.modo(), f.endpointPublico(), f.referenciaSecreto(), f.intervaloSegundos());
+            List<String> faltan = new java.util.ArrayList<>(FuenteValidador.faltantesParaActivar(f.modo(), f.endpointPublico(), f.referenciaSecreto(), f.intervaloSegundos()));
+            // Una fuente Wazuh con su credencial de servicio del Indexer registrada desde la interfaz (V7) no necesita referencia del operador.
+            if (f.tipo().equals("WAZUH") && credenciales != null && credenciales.disponible() && credenciales.activa(org, id, "INDEXER").isPresent()) {
+                faltan.remove("referenciaSecreto");
+            }
             if (!faltan.isEmpty()) {
                 throw new ApiException(HttpStatus.CONFLICT, "FUENTE_INCOMPLETA", "Faltan datos para activar la fuente.").conMotivos(faltan);
             }
@@ -108,6 +120,9 @@ public class FuenteService {
         Fila f = repo.bloquear(org, id).orElseThrow(() -> ApiException.noEncontrado("Fuente"));
         if (f.activa()) {
             repo.fijarActiva(org, id, false);
+            // 6B (auditoria 2026-11-13, A1): desactivar NO borra la prueba de acceso. Si la borrara, otra organizacion confirmada sobre la misma
+            // instancia recuperaria en silencio la modalidad dedicada aunque esta siga teniendo credenciales (instancia compartida). La
+            // prueba solo la descarta el SUPERADMIN, de forma explicita y auditada (PlataformaWazuhService.descartarAcceso).
             auditoria.registrarAtomico(org, actor.usuarioId(), "FUENTE_DESACTIVADA", ENTIDAD, id, "TIPO:" + f.tipo() + ",CLAVE:" + f.clave());
         }
         return aRespuesta(repo.porId(org, id).orElseThrow());
@@ -118,7 +133,7 @@ public class FuenteService {
         // borra la prueba anterior (hay que volver a verificar).
         if (n instanceof tools.jackson.databind.node.ObjectNode o) {
             n = o.deepCopy();
-            ((tools.jackson.databind.node.ObjectNode) n).remove("verificacion");
+            ((tools.jackson.databind.node.ObjectNode) n).remove(java.util.List.of("verificacion", "confirmacion"));
         }
         String s = n == null || n.isNull() ? "{}" : JSON.writeValueAsString(n);
         FuenteValidador.configuracion(tipo, n, s);
@@ -126,7 +141,10 @@ public class FuenteService {
     }
 
     private static FuenteResponse aRespuesta(Fila f) {
-        return new FuenteResponse(f.id(), f.tipo(), f.clave(), f.nombre(), f.modo(), f.endpointPublico(), JSON.readTree(f.configuracion()),
+        JsonNode cfg = JSON.readTree(f.configuracion());
+        // la organizacion ve que su instalacion esta confirmada y cuando, pero no que administrador de plataforma lo hizo (auditoria A4)
+        if (cfg.path("confirmacion") instanceof tools.jackson.databind.node.ObjectNode c) c.remove("confirmadaPor");
+        return new FuenteResponse(f.id(), f.tipo(), f.clave(), f.nombre(), f.modo(), f.endpointPublico(), cfg,
                 f.referenciaSecreto() != null, f.activa(), f.intervaloSegundos(), f.creadaAt(), f.updatedAt());
     }
 }

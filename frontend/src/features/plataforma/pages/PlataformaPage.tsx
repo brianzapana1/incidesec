@@ -8,6 +8,7 @@ import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { Field } from '@/shared/ui/Field'
+import { DedicadasWazuh } from '../components/DedicadasWazuh'
 import { plataformaApi, type Inscripcion, type OrganizacionPlataforma } from '../api/plataformaApi'
 
 const sinReintento = { retry: false } as const
@@ -124,6 +125,7 @@ function Panel({ nombre }: { nombre: string }) {
           <Button type="submit" cargando={crear.isPending}>{t('plat.createAndInvite')}</Button>
         </div>
       </form>
+      <DedicadasWazuh />
       <section aria-labelledby="plat-lista" className="space-y-2">
         <h2 id="plat-lista" className="text-lg font-semibold">{t('plat.orgs')}</h2>
         {orgs.isError && <Alert tipo="error">{mensajeDeError(orgs.error, t).texto}</Alert>}

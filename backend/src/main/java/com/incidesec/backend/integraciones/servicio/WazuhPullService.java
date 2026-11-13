@@ -59,6 +59,18 @@ public class WazuhPullService {
             int agentesActualizados, int recuperadas) {
     }
 
+    /** Credenciales SALIENTES registradas desde la interfaz (V7). NINGUNO = solo la referencia del operador. */
+    public interface AlmacenCredenciales {
+        AlmacenCredenciales NINGUNO = (org, f, proposito) -> Optional.empty();
+
+        Optional<Credencial> buscar(UUID org, Fila f, String proposito);
+
+        /** true si la fuente tiene (o tuvo) credenciales V7 de ese proposito: entonces la referencia del operador no se usa. */
+        default boolean gestiona(UUID org, Fila f, String proposito) {
+            return false;
+        }
+    }
+
     record Credencial(String usuario, String password) {
         @Override
         public String toString() {
@@ -93,11 +105,13 @@ public class WazuhPullService {
     private final UnaryOperator<String> entorno;
     private final Clock reloj;
     private final VinculacionWazuh vinculacion;
+    private final AlmacenCredenciales almacen;
 
     public WazuhPullService(boolean habilitado, FuenteRepositorio fuentes, IngestaRepositorio repo, IngestaService ingesta, AgenteRepositorio agentes,
             AuditoriaService auditoria, DestinoSaliente destinos, ClienteHttpsFijado http, UnaryOperator<String> entorno, Clock reloj,
-            VinculacionWazuh vinculacion) {
+            VinculacionWazuh vinculacion, AlmacenCredenciales almacen) {
         this.vinculacion = vinculacion;
+        this.almacen = almacen;
         this.habilitado = habilitado;
         this.fuentes = fuentes;
         this.repo = repo;
@@ -164,7 +178,7 @@ public class WazuhPullService {
         List<AgenteVisible> visibles = new ArrayList<>();
 
         Validado ix = paso(pasos, "INDEXER_DESTINO", () -> destino(org, actor, f, f.endpointPublico()));
-        Credencial c = ix == null ? omitir(pasos, "INDEXER_CREDENCIAL") : paso(pasos, "INDEXER_CREDENCIAL", () -> credencial(org, actor, f, f.referenciaSecreto(), ix));
+        Credencial c = ix == null ? omitir(pasos, "INDEXER_CREDENCIAL") : paso(pasos, "INDEXER_CREDENCIAL", () -> credencial(org, actor, f, "INDEXER", f.referenciaSecreto(), ix));
         JsonNode info = c == null ? omitir(pasos, "INDEXER_AUTENTICACION") : paso(pasos, "INDEXER_AUTENTICACION", () -> {
             Respuesta r = enviar(ix, "GET", "/", Map.of("Authorization", basic(c)), null);
             if (r.estado() != 200) throw new Fallo("HTTP_" + r.estado());
@@ -191,7 +205,7 @@ public class WazuhPullService {
         } else {
             Validado m = paso(pasos, "MANAGER_DESTINO", () -> destino(org, actor, f, manager));
             Credencial cm = m == null ? omitir(pasos, "MANAGER_CREDENCIAL")
-                    : paso(pasos, "MANAGER_CREDENCIAL", () -> credencial(org, actor, f, cfg.path("managerReferencia").asString(null), m));
+                    : paso(pasos, "MANAGER_CREDENCIAL", () -> credencial(org, actor, f, "MANAGER", cfg.path("managerReferencia").asString(null), m));
             String jwt = cm == null ? omitir(pasos, "MANAGER_AUTENTICACION") : paso(pasos, "MANAGER_AUTENTICACION", () -> {
                 Respuesta t = enviar(m, "POST", "/security/user/authenticate", Map.of("Authorization", basic(cm)), null);
                 if (t.estado() != 200) throw new Fallo("HTTP_" + t.estado());
@@ -279,7 +293,7 @@ public class WazuhPullService {
         String indice = cfg.path("indice").asString("wazuh-alerts-*");
         if (!indice.matches(OperacionesWazuh.INDICE)) throw new ApiException(HttpStatus.CONFLICT, "FUENTE_NO_SONDEABLE", "Indice no valido.");
         Validado indexer = destino(org, actor, f, f.endpointPublico());
-        Credencial cred = credencial(org, actor, f, f.referenciaSecreto(), indexer);
+        Credencial cred = credencial(org, actor, f, "INDEXER", f.referenciaSecreto(), indexer);
         Map<String, UUID> aprobados = aprobados(org, f);
         // A1: ademas de APROBADO en la organizacion, el agente de ESTA instancia debe estar asignado por el operador a ESTA organizacion,
         // o la instancia ser DEDICADA y verificada por ella sin que otra organizacion haya demostrado acceso (VinculacionWazuh).
@@ -326,7 +340,7 @@ public class WazuhPullService {
         if (manager != null) {
             try {
                 Validado m = destino(org, actor, f, manager);
-                actualizados = sincronizarAgentes(m, credencial(org, actor, f, cfg.path("managerReferencia").asString(null), m), org, aprobados);
+                actualizados = sincronizarAgentes(m, credencial(org, actor, f, "MANAGER", cfg.path("managerReferencia").asString(null), m), org, aprobados);
                 estadoAgentes = actualizados < 0 ? "SIN_AGENTES" : "ACTUALIZADO";
                 actualizados = Math.max(0, actualizados);
             } catch (Fallo e) {
@@ -511,8 +525,19 @@ public class WazuhPullService {
         }
     }
 
-    /** Credencial del operador ligada a organizacion y destino. Cualquier discrepancia da el mismo error (no revela cual fue). */
-    Credencial credencial(UUID org, UsuarioAutenticado actor, Fila f, String referencia, Validado destino) {
+    /**
+     * Credencial de la fuente para ese proposito: primero la registrada desde la interfaz (V7, cifrada y ligada a organizacion, fuente,
+     * proposito y destino); si no hay, la referencia del operador ligada a organizacion y destino. Cualquier discrepancia da el mismo
+     * error (no revela cual fue).
+     */
+    Credencial credencial(UUID org, UsuarioAutenticado actor, Fila f, String proposito, String referencia, Validado destino) {
+        Optional<Credencial> registrada = almacen.buscar(org, f, proposito);
+        if (registrada.isPresent()) return registrada.get();
+        // revocada o ilegible: NO se vuelve a la referencia del operador (revocar debe cortar el acceso; auditoria A5)
+        if (almacen.gestiona(org, f, proposito)) {
+            auditoria.registrar(org, actor.usuarioId(), "WAZUH_CREDENCIAL_RECHAZADA", "fuente_integracion", f.id(), "CREDENCIAL_SALIENTE_NO_VIGENTE");
+            throw new ApiException(HttpStatus.CONFLICT, "CREDENCIAL_NO_DISPONIBLE", "La credencial de la fuente no esta disponible para este destino.");
+        }
         ApiException no = new ApiException(HttpStatus.CONFLICT, "CREDENCIAL_NO_DISPONIBLE", "La credencial de la fuente no esta disponible para este destino.");
         String valor = referencia != null && referencia.matches("env:INCIDESEC_WAZUH_CRED_[A-Z0-9_]{1,60}") ? entorno.apply(referencia.substring(4)) : null;
         JsonNode c;

@@ -16,7 +16,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.incidesec.backend.integraciones.repositorio.CredencialSalienteRepositorio.Metadatos;
+import com.incidesec.backend.integraciones.servicio.CredencialSalienteService;
 import com.incidesec.backend.integraciones.servicio.FuenteService;
+import com.incidesec.backend.integraciones.web.dto.FuentesDtos.CredencialSalienteRequest;
+import com.incidesec.backend.integraciones.web.dto.FuentesDtos.ReautenticacionRequest;
 import com.incidesec.backend.integraciones.servicio.VerificacionGatewayService;
 import com.incidesec.backend.integraciones.servicio.VerificacionWazuhService;
 import com.incidesec.backend.integraciones.servicio.WazuhPullService;
@@ -38,9 +42,11 @@ public class FuenteController {
     private final WazuhPullService wazuh;
     private final VerificacionWazuhService verificacionWazuh;
     private final VerificacionGatewayService verificacionGateway;
+    private final CredencialSalienteService credenciales;
 
     public FuenteController(FuenteService servicio, WazuhPullService wazuh, VerificacionWazuhService verificacionWazuh,
-            VerificacionGatewayService verificacionGateway) {
+            VerificacionGatewayService verificacionGateway, CredencialSalienteService credenciales) {
+        this.credenciales = credenciales;
         this.servicio = servicio;
         this.wazuh = wazuh;
         this.verificacionWazuh = verificacionWazuh;
@@ -111,6 +117,28 @@ public class FuenteController {
     @PreAuthorize("hasAuthority('PERM_FUENTES_GESTIONAR')")
     public VerificacionWazuhService.Resultado verificarWazuh(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id) {
         return verificacionWazuh.verificar(actor, id);
+    }
+
+    /** Credenciales de servicio de la fuente (V7): solo metadatos, nunca el secreto. */
+    @GetMapping("/{id}/credenciales-salientes")
+    @PreAuthorize("hasAuthority('PERM_FUENTES_LEER')")
+    public List<Metadatos> credenciales(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id) {
+        return credenciales.listar(actor, id);
+    }
+
+    /** Registra o rota (reemplaza) la credencial de servicio de un proposito (INDEXER o MANAGER). Exige reautenticacion. */
+    @PostMapping("/{id}/credenciales-salientes")
+    @PreAuthorize("hasAuthority('PERM_FUENTES_GESTIONAR')")
+    public List<Metadatos> registrarCredencial(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id,
+            @Valid @RequestBody CredencialSalienteRequest req) {
+        return credenciales.registrar(actor, id, req.proposito(), req.usuario(), req.secreto().toCharArray(), req.passwordActual());
+    }
+
+    @PostMapping("/{id}/credenciales-salientes/{proposito}/revocar")
+    @PreAuthorize("hasAuthority('PERM_FUENTES_GESTIONAR')")
+    public List<Metadatos> revocarCredencial(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id, @PathVariable String proposito,
+            @Valid @RequestBody ReautenticacionRequest req) {
+        return credenciales.revocar(actor, id, proposito, req.passwordActual());
     }
 
     /** Asistente del gateway de correo: DNS/MX (consulta), credencial del colector, fuente activa y eventos recibidos. Solo lectura. */

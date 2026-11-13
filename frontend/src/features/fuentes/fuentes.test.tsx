@@ -201,4 +201,28 @@ describe('fuentes de integración', () => {
       expect(a).toHaveAttribute('rel', 'noopener noreferrer')
     }
   })
+
+  it('las credenciales de servicio se envian una vez y la lista nunca muestra el secreto', async () => {
+    let lista: unknown[] = []
+    const { api, usuario } = await entrar(['FUENTES_LEER', 'FUENTES_GESTIONAR'], {
+      'GET /api/integraciones/fuentes': () => respuesta(200, [fuente()]),
+      'GET /api/integraciones/fuentes/f-1/credenciales-salientes': () => respuesta(200, lista),
+      'POST /api/integraciones/fuentes/f-1/credenciales-salientes': () => {
+        lista = [{ id: 'c-1', proposito: 'INDEXER', usuario: 'lector', estado: 'ACTIVA', creadaAt: '2026-11-13T15:00:00Z', ultimoUsoAt: null, revocadaAt: null }]
+        return respuesta(200, lista)
+      },
+    })
+    await usuario.click(await screen.findByRole('button', { name: 'Credenciales de servicio: wz-lab' }))
+    const d = await screen.findByRole('dialog')
+    await usuario.type(within(d).getByLabelText('Usuario de servicio'), 'lector')
+    await usuario.type(within(d).getByLabelText('Contraseña del usuario de servicio'), 'secreto-sintetico')
+    await usuario.type(within(d).getByLabelText('Su contraseña actual (confirmación)'), 'Secreta-123')
+    await usuario.click(within(d).getByRole('button', { name: 'Guardar credencial' }))
+    expect(await within(d).findByText('Credencial guardada (cifrada).')).toBeInTheDocument()
+    const cuerpo = JSON.parse(String(api.llamadas.find((l) => l.clave === 'POST /api/integraciones/fuentes/f-1/credenciales-salientes')!.init.body))
+    expect(cuerpo).toEqual({ proposito: 'INDEXER', usuario: 'lector', secreto: 'secreto-sintetico', passwordActual: 'Secreta-123' })
+    expect(within(d).queryByText(/secreto-sintetico/)).not.toBeInTheDocument()
+    expect(within(d).getByLabelText('Contraseña del usuario de servicio')).toHaveValue('')
+    expect(within(d).getByLabelText('Contraseña del usuario de servicio')).toHaveAttribute('autocomplete', 'new-password')
+  })
 })

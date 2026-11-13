@@ -62,7 +62,9 @@ class PlataformaBdTemporalIT {
         Assumptions.assumeTrue(url != null && !url.isBlank(), "PlataformaBdTemporalIT omitida: ejecute scripts/ensayo-plataforma.ps1 Crear");
         DriverManagerDataSource ds = new DriverManagerDataSource(url, System.getenv("INCIDESEC_TEST_DB_USER"), System.getenv("INCIDESEC_TEST_DB_PASSWORD"));
         jdbc = new JdbcTemplate(ds);
-        assertEquals("incidesec_plataforma_tmp", jdbc.queryForObject("SELECT current_database()", String.class), "solo la base temporal");
+        String db = jdbc.queryForObject("SELECT current_database()", String.class);
+        // solo bases temporales: la de ensayo-plataforma.ps1 o la de ensayo-v6-v7.ps1 (nombre unico)
+        assertTrue(db.equals("incidesec_plataforma_tmp") || db.matches("incidesec_ensayo_v67_[a-z0-9]{8}"), "solo la base temporal: " + db);
         repo = new PlataformaRepositorio(jdbc);
         assertTrue(repo.esquemaDisponible());
         MfaCripto cripto = mock(MfaCripto.class);

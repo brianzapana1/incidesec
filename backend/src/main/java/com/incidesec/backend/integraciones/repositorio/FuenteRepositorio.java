@@ -3,6 +3,7 @@ package com.incidesec.backend.integraciones.repositorio;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -78,6 +79,44 @@ public class FuenteRepositorio {
                        referencia_secreto = ?, intervalo_segundos = ?, updated_at = now()
                  WHERE organizacion_id = ? AND id = ? AND deleted_at IS NULL
                 """, nombre, modo, endpoint, cfgJson, referenciaSecreto, intervalo, org, id);
+    }
+
+    /**
+     * Fuentes WAZUH (de cualquier organizacion y modalidad, activas o no) con prueba de acceso o confirmacion: lo que el SUPERADMIN necesita
+     * para decidir la propiedad de cada instancia. Solo metadatos tecnicos, sin contenido de las empresas.
+     */
+    public record Dedicada(UUID fuenteId, UUID organizacionId, String organizacion, String fuente, String modalidad, boolean activa, String instancia,
+            String clusterUuid, String verificadaAt, boolean confirmada) {
+    }
+
+    public List<Dedicada> dedicadasVerificadas(int limite) {
+        return jdbc.query("""
+                SELECT f.id, f.organizacion_id, o.nombre, f.nombre, coalesce(f.configuracion_no_secreta->>'modalidad', 'COMPARTIDA'), f.activa,
+                       coalesce(f.configuracion_no_secreta->'verificacion'->>'instancia', f.configuracion_no_secreta->'confirmacion'->>'instancia'),
+                       coalesce(f.configuracion_no_secreta->'verificacion'->>'clusterUuid', f.configuracion_no_secreta->'confirmacion'->>'clusterUuid'),
+                       f.configuracion_no_secreta->'verificacion'->>'verificadaAt',
+                       (f.configuracion_no_secreta -> 'confirmacion') IS NOT NULL
+                  FROM fuentes_integracion f JOIN organizaciones o ON o.id = f.organizacion_id
+                 WHERE f.tipo = 'WAZUH' AND f.deleted_at IS NULL
+                   AND ((f.configuracion_no_secreta -> 'verificacion') IS NOT NULL OR (f.configuracion_no_secreta -> 'confirmacion') IS NOT NULL)
+                 ORDER BY (f.configuracion_no_secreta -> 'confirmacion') IS NOT NULL, f.updated_at DESC LIMIT ?
+                """, (rs, n) -> new Dedicada(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4), rs.getString(5),
+                rs.getBoolean(6), rs.getString(7), rs.getString(8), rs.getString(9), rs.getBoolean(10)), limite);
+    }
+
+    /** Fila de CUALQUIER organizacion, bloqueada (solo para el plano de plataforma). Devuelve [organizacion, fila]. */
+    public Optional<Map.Entry<UUID, Fila>> bloquearGlobal(UUID id) {
+        return jdbc.query(SELECT.replace("SELECT id,", "SELECT organizacion_id, id,") + " WHERE id = ? AND deleted_at IS NULL FOR UPDATE",
+                (rs, n) -> Map.entry(rs.getObject("organizacion_id", UUID.class), MAPA.mapRow(rs, n)), id).stream().findFirst();
+    }
+
+    /** Organizaciones con una confirmacion de propiedad vigente sobre esa instancia o ese cluster_uuid. */
+    public java.util.Set<UUID> organizacionesConfirmadas(String instancia, String clusterUuid) {
+        return new java.util.HashSet<>(jdbc.queryForList("""
+                SELECT DISTINCT organizacion_id FROM fuentes_integracion
+                 WHERE tipo = 'WAZUH' AND deleted_at IS NULL
+                   AND (configuracion_no_secreta->'confirmacion'->>'instancia' = ? OR configuracion_no_secreta->'confirmacion'->>'clusterUuid' = ?)
+                """, UUID.class, instancia, clusterUuid));
     }
 
     /** Solo el servidor escribe la configuracion completa (p. ej. el resultado de una verificacion). */

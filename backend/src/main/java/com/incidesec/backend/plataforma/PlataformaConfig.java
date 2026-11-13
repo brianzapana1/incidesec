@@ -87,6 +87,13 @@ public class PlataformaConfig {
 
     /** Desactiva el registro automatico como filtro de servlet: solo corre dentro de la cadena de Spring Security. */
     @Bean
+    com.incidesec.backend.plataforma.servicio.PlataformaWazuhService plataformaWazuhService(
+            com.incidesec.backend.integraciones.repositorio.FuenteRepositorio fuentes, PlataformaRepositorio repo,
+            org.springframework.transaction.PlatformTransactionManager tm) {
+        return new com.incidesec.backend.plataforma.servicio.PlataformaWazuhService(fuentes, repo, new TransactionTemplate(tm));
+    }
+
+    @Bean
     org.springframework.boot.web.servlet.FilterRegistrationBean<PlataformaSesionFilter> registroFiltroPlataforma(PlataformaSesionFilter f) {
         var r = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(f);
         r.setEnabled(false);

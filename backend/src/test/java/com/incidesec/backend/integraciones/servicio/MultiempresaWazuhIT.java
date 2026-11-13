@@ -152,7 +152,7 @@ class MultiempresaWazuhIT extends IntegracionBase {
 
     private WazuhPullService pull() throws Exception {
         return new WazuhPullService(true, fuentes, ingestaRepo, ingesta, agentesRepo, auditoria, SimuladorWazuh.destinos(), sim.cliente(), entorno::get,
-                Clock.systemUTC(), new VinculacionWazuh(fuentes, asignaciones));
+                Clock.systemUTC(), new VinculacionWazuh(fuentes, asignaciones), WazuhPullService.AlmacenCredenciales.NINGUNO);
     }
 
     private static UsuarioAutenticado actor(UsuarioPrueba u) {

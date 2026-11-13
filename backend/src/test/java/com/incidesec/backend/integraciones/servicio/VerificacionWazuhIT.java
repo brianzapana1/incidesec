@@ -137,7 +137,7 @@ class VerificacionWazuhIT extends IntegracionBase {
 
     private WazuhPullService pull(boolean habilitado) throws Exception {
         return new WazuhPullService(habilitado, fuentes, ingestaRepo, ingesta, agentesRepo, auditoria, destinos(), sim.cliente(), entorno::get,
-                Clock.systemUTC(), vinculacion());
+                Clock.systemUTC(), vinculacion(), WazuhPullService.AlmacenCredenciales.NINGUNO);
     }
 
     private DestinoSaliente destinos() {
@@ -246,7 +246,7 @@ class VerificacionWazuhIT extends IntegracionBase {
         credencial("INCIDESEC_WAZUH_CRED_A", orgA, host + ":9200", "pw-sintetica");
         try (SimuladorWazuh otro = new SimuladorWazuh(java.nio.file.Files.createDirectories(dir.resolve("otro")), "otro.lab")) {
             WazuhPullService w = new WazuhPullService(true, fuentes, ingestaRepo, ingesta, agentesRepo, auditoria, destinos(),
-                    sim.cliente(otro.confianza, 1024 * 1024, 5_000), entorno::get, Clock.systemUTC(), vinculacion());
+                    sim.cliente(otro.confianza, 1024 * 1024, 5_000), entorno::get, Clock.systemUTC(), vinculacion(), WazuhPullService.AlmacenCredenciales.NINGUNO);
             var t = verificador(w).verificar(actor(adminA), fuenteA);
             var paso = t.pasos().stream().filter(p -> p.paso().equals("INDEXER_AUTENTICACION")).findFirst().orElseThrow();
             assertEquals("FALLO", paso.estado());

@@ -45,6 +45,22 @@ public final class FuentesDtos {
             int agentesActualizados, int recuperadas) {
     }
 
+    /** Registro o rotacion de una credencial de servicio (V7). El secreto nunca se devuelve ni aparece en toString. */
+    public record CredencialSalienteRequest(@NotBlank @Size(max = 10) String proposito, @NotBlank @Size(max = 128) String usuario,
+            @NotBlank @Size(max = 1024) String secreto, @NotBlank @Size(max = 200) String passwordActual) {
+        @Override
+        public String toString() {
+            return "CredencialSalienteRequest[proposito=" + proposito + ", usuario=" + usuario + ", secreto=***, passwordActual=***]";
+        }
+    }
+
+    public record ReautenticacionRequest(@NotBlank @Size(max = 200) String passwordActual) {
+        @Override
+        public String toString() {
+            return "ReautenticacionRequest[***]";
+        }
+    }
+
     /** Capacidades del servidor: si el cliente PULL de Wazuh esta habilitado (INCIDESEC_WAZUH_PULL_HABILITADO). */
     public record CapacidadesResponse(boolean wazuhPullHabilitado) {
     }

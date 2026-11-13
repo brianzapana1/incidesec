@@ -1,5 +1,5 @@
 import { peticion } from '@/shared/api/http'
-import type { ActualizarFuente, Capacidades, CrearFuente, Fuente, Sondeo, VerificacionGateway, VerificacionWazuh } from '../types'
+import type { ActualizarFuente, Capacidades, CrearFuente, CredencialSaliente, Fuente, PropositoCredencial, Sondeo, VerificacionGateway, VerificacionWazuh } from '../types'
 
 const base = '/api/integraciones/fuentes'
 const ruta = (id: string) => `${base}/${encodeURIComponent(id)}`
@@ -19,4 +19,10 @@ export const fuentesApi = {
   verificarWazuh: (id: string) => peticion<VerificacionWazuh>(`${ruta(id)}/wazuh/verificar`, { metodo: 'POST' }),
   /** Asistente del gateway: DNS/MX publico, credencial del colector y eventos recibidos (solo lectura). */
   verificarGateway: (id: string) => peticion<VerificacionGateway>(`${ruta(id)}/correo/verificar`, { metodo: 'POST' }),
+  /** Identidades de servicio cifradas (V7): solo metadatos; registrar otra del mismo proposito la rota. */
+  credenciales: (id: string) => peticion<CredencialSaliente[]>(`${ruta(id)}/credenciales-salientes`),
+  registrarCredencial: (id: string, d: { proposito: PropositoCredencial; usuario: string; secreto: string; passwordActual: string }) =>
+    peticion<CredencialSaliente[]>(`${ruta(id)}/credenciales-salientes`, { metodo: 'POST', cuerpo: d }),
+  revocarCredencial: (id: string, proposito: PropositoCredencial, passwordActual: string) =>
+    peticion<CredencialSaliente[]>(`${ruta(id)}/credenciales-salientes/${proposito}/revocar`, { metodo: 'POST', cuerpo: { passwordActual } }),
 }

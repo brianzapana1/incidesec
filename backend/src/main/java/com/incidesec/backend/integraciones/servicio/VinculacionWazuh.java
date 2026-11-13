@@ -18,8 +18,8 @@ import tools.jackson.databind.json.JsonMapper;
  *   1) la organizacion la declaro DEDICADA (configuracion.modalidad);
  *   2) la fuente supero la verificacion de solo lectura: credencial valida, permiso de lectura de alertas y cluster_uuid del Indexer de
  *      ESA instancia, registrados por el servidor en configuracion.verificacion;
- *   3) el operador de la plataforma CONFIRMO la instancia como dedicada a esa organizacion (AsignacionesWazuh "org@host:puerto=*"; con V6,
- *      una decision auditable del SUPERADMIN).
+ *   3) el operador de la plataforma CONFIRMO la instancia como dedicada a esa organizacion: desde la interfaz del SUPERADMIN (V6,
+ *      configuracion.confirmacion + eventos_plataforma) o, sin V6, con AsignacionesWazuh "org@host:puerto=*".
  *   Y ninguna otra organizacion demostro acceso a la misma instancia (mismo host:puerto o cluster_uuid) ni tiene agentes de ella asignados.
  *
  * Por que hace falta la confirmacion (auditoria 2026-11-13, A-1 y A-3): poseer una credencial valida NO prueba la propiedad. Una credencial
@@ -54,7 +54,16 @@ public class VinculacionWazuh {
         if (!inst.equals(v.path("instancia").asString("")) || cluster == null) return "DEDICADA_SIN_VERIFICAR";
         Set<UUID> conAcceso = fuentes.organizacionesVerificadas(inst, cluster);
         if (asignaciones.asignadaAOtra(org, inst) || conAcceso.stream().anyMatch(o -> !o.equals(org))) return "CONFLICTO";
-        return asignaciones.dedicada(org, inst) ? "DEDICADA_VERIFICADA" : "DEDICADA_SIN_CONFIRMAR";
+        return asignaciones.dedicada(org, inst) || confirmada(f, inst, cluster) ? "DEDICADA_VERIFICADA" : "DEDICADA_SIN_CONFIRMAR";
+    }
+
+    /**
+     * Confirmacion de propiedad escrita por el SUPERADMIN (configuracion.confirmacion, nunca por el cliente): vale solo para la misma
+     * instancia y el mismo cluster_uuid de la prueba vigente. Si la instalacion cambia (otro endpoint o cluster), hay que confirmar de nuevo.
+     */
+    static boolean confirmada(Fila f, String instancia, String cluster) {
+        JsonNode c = leer(f.configuracion()).path("confirmacion");
+        return instancia.equals(c.path("instancia").asString("")) && cluster.equals(c.path("clusterUuid").asString(""));
     }
 
     public boolean autorizado(UUID org, Fila f, String agenteId) {

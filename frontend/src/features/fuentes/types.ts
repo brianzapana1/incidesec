@@ -64,6 +64,18 @@ export interface Capacidades {
   wazuhPullHabilitado: boolean
 }
 
+export type PropositoCredencial = 'INDEXER' | 'MANAGER'
+/** GET/POST /api/integraciones/fuentes/{id}/credenciales-salientes: solo metadatos; el secreto nunca vuelve. */
+export interface CredencialSaliente {
+  id: string
+  proposito: PropositoCredencial
+  usuario: string
+  estado: 'ACTIVA' | 'REVOCADA'
+  creadaAt: string
+  ultimoUsoAt: string | null
+  revocadaAt: string | null
+}
+
 export type EstadoPaso = 'OK' | 'FALLO' | 'OMITIDO'
 export interface Paso {
   paso: string
