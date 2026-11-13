@@ -210,4 +210,64 @@ class WazuhNormalizadorTest {
         assertNull(norm(con("data.srcip", "\"dead:beef:zz\"")).ipOrigen());
         assertNull(norm(con("data.srcip", null)).ipOrigen());
     }
+
+    // ------------------------------------------------------------------------------------------------ B13 (hito Wazuh real)
+    /**
+     * Forma de alertas Windows EventChannel de Wazuh 4.x para las reglas observadas en el laboratorio (62107, 62130, 62154, 60110).
+     * SINTETICAS: estructura escrita a mano (campos y tipos de wazuh-template.json 4.14), valores inventados; no son capturas.
+     * Incluyen lo que trae una alerta real y el normalizador NO debe guardar: data.win.system.message con comillas y \r\n,
+     * datos de cuenta de usuario (4738), rule.mitre y agent.ip.
+     */
+    private static String windows(String regla, int nivel, String desc, String evento, String grupos, String eventdata) {
+        return """
+                {"timestamp":"2026-11-10T14:30:01.512+0000","id":"1762785001.%s","_comentario":"SINTETICO",
+                 "rule":{"level":%d,"description":"%s","id":"%s","firedtimes":3,"mail":false,"groups":[%s],
+                         "mitre":{"id":["T1098"],"tactic":["Persistence"],"technique":["Account Manipulation"]}},
+                 "agent":{"id":"002","name":"BRIAN-SINTETICO","ip":"100.98.16.122"},"manager":{"name":"vm-sintetica"},
+                 "decoder":{"name":"windows_eventchannel"},"location":"EventChannel","input":{"type":"log"},
+                 "data":{"win":{"system":{"providerName":"%s","eventID":"%s","level":"4","channel":"%s",
+                   "computer":"BRIAN-SINTETICO","systemTime":"2026-11-10T14:30:00.9876543Z","eventRecordID":"48213",
+                   "message":"\\"Texto con comillas\\"\\r\\nSegunda linea\\r\\n\\tTabulada"},
+                   "eventdata":{%s}}}}
+                """.formatted(regla, nivel, desc, regla, grupos,
+                evento.equals("4738") ? "Microsoft-Windows-Security-Auditing" : "Microsoft-Windows-Windows Defender", evento,
+                evento.equals("4738") ? "Security" : "Microsoft-Windows-Windows Defender/Operational", eventdata);
+    }
+
+    @Test
+    void alertasWindowsYDefenderDelLaboratorioSeNormalizanSinDatosPersonalesNiMensajeCompleto() {
+        String[][] casos = {
+                {"62107", "3", "Windows Defender: Antimalware scan started.", "1000", "\"windows\",\"windows_defender\"", "\"scanType\":\"Quick Scan\""},
+                {"62130", "3", "Windows Defender: Antimalware definitions updated successfully.", "2000", "\"windows\",\"windows_defender\"", "\"currentSignatureVersion\":\"1.0.0.0\""},
+                {"62154", "5", "Windows Defender: Antimalware platform feature configuration changed.", "5007", "\"windows\",\"windows_defender\"", "\"newValue\":\"HKLM\\\\SOFTWARE\\\\Sintetico = 0x1\""},
+                {"60110", "8", "User account changed.", "4738", "\"windows\",\"windows_security\",\"account_changed\"",
+                        "\"targetUserName\":\"usuario.sintetico\",\"subjectUserName\":\"admin.sintetico\",\"targetSid\":\"S-1-5-21-0-0-0-1001\""},
+        };
+        for (String[] c : casos) {
+            Alerta a = norm(windows(c[0], Integer.parseInt(c[1]), c[2], c[3], c[4], c[5]));
+            assertEquals("1762785001." + c[0], a.alertaId());
+            assertEquals(c[0], a.reglaId());
+            assertEquals(Integer.parseInt(c[1]), a.nivel());
+            assertEquals("002", a.agenteId());
+            assertEquals(c[3], a.eventoWindowsId(), "eventID es texto en el Indexer");
+            assertEquals(Instant.parse("2026-11-10T14:30:01.512Z"), a.fechaEvento(), "timestamp de Wazuh (+0000) como instante UTC");
+            assertEquals("Wazuh regla " + c[0] + ": " + c[2], a.titulo());
+            assertNull(a.amenazaDefender(), "sin threatName: no hay amenaza");
+            assertNull(a.ipOrigen(), "agent.ip no es la IP de origen del evento");
+            String guardado = a.titulo() + a.descripcion() + a.detalleJson();
+            for (String nunca : new String[] {"Segunda linea", "usuario.sintetico", "admin.sintetico", "S-1-5-21", "T1098", "100.98.16.122", "HKLM"}) {
+                assertFalse(guardado.contains(nunca), c[0] + " no guarda " + nunca);
+            }
+        }
+        assertEquals("Security", norm(windows("60110", 8, "User account changed.", "4738", "\"windows\"", "")).canalWindows());
+    }
+
+    @Test
+    void laFechaAceptaDesfaseConDosPuntosYZuluComoElMismoInstante() {
+        Instant esperado = Instant.parse("2026-11-10T14:30:01.512Z");
+        for (String f : new String[] {"2026-11-10T14:30:01.512+0000", "2026-11-10T14:30:01.512+00:00", "2026-11-10T14:30:01.512Z",
+                "2026-11-10T10:30:01.512-0400", "2026-11-10T10:30:01.512-04:00"}) {
+            assertEquals(esperado, norm(windows("62107", 3, "x", "1000", "\"windows\"", "").replace("2026-11-10T14:30:01.512+0000", f)).fechaEvento(), f);
+        }
+    }
 }

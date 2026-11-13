@@ -172,4 +172,57 @@ class DestinoSalienteTest {
         assertEquals("DESTINO_INVALIDO", assertThrows(Rechazado.class, () -> seguro.validarRedireccion("http://wazuh.publico.example")).codigo());
         assertEquals(443, seguro.validarRedireccion("https://wazuh.publico.example/otra").puerto());
     }
+
+    // --------------------------------------------------- destino administrado con IP fijada (Wazuh por Tailscale, D-WZ-01)
+
+    /** Literales si (no son DNS); cualquier nombre hace fallar la prueba: con IP fijada no se consulta DNS. */
+    private static final java.util.function.Function<String, List<InetAddress>> SIN_DNS = h -> {
+        if (h.matches("[0-9.]+|.*:.*")) return List.of(ip(h));
+        throw new AssertionError("con IP fijada no se consulta DNS: " + h);
+    };
+
+    private static DestinoSaliente tailscale() {
+        return new DestinoSaliente(Set.of(443, 9200, 55000), Set.of(Confiable.de("wazuh-lab.incidesec.internal:9200=100.90.235.64"),
+                Confiable.de("100.90.235.64:55000")), SIN_DNS);
+    }
+
+    @Test
+    void unDestinoConIpFijadaCgnatSeAdmiteSinDnsYVerificaTlsContraElNombre() {
+        Validado v = tailscale().validar("https://wazuh-lab.incidesec.internal:9200");
+        assertEquals("100.90.235.64", v.direccion().getHostAddress(), "se conecta a la IP fijada por el operador");
+        assertEquals("wazuh-lab.incidesec.internal", v.uri().getHost(), "el nombre original es el que verifica TLS");
+        assertTrue(v.confiableAdministrado());
+        Validado m = tailscale().validar("https://100.90.235.64:55000");
+        assertEquals("100.90.235.64", m.direccion().getHostAddress(), "una IP literal configurada equivale a fijarla");
+    }
+
+    @Test
+    void cgnatSoloParaLaDireccionYElPuertoExactosConfigurados() {
+        DestinoSaliente d = tailscale();
+        assertEquals("DESTINO_INTERNO", codigo(d, "https://100.90.235.65:9200"), "otra IP de Tailscale no configurada");
+        assertEquals("DESTINO_INTERNO", codigo(d, "https://100.90.235.64:9200"), "la IP literal no esta configurada para :9200");
+        assertEquals("DESTINO_INTERNO", codigo(d, "https://100.90.235.64:443"), "mismo host, par host:puerto no configurado");
+        assertEquals("PUERTO_NO_PERMITIDO", codigo(d, "https://wazuh-lab.incidesec.internal:9300"));
+        assertEquals("DESTINO_INVALIDO", codigo(d, "http://wazuh-lab.incidesec.internal:9200"));
+        assertEquals("DESTINO_INVALIDO", codigo(d, "https://u:p@wazuh-lab.incidesec.internal:9200"));
+        // Un nombre confiable SIN fijar que resuelve a CGNAT sigue rechazado (no se confia en el rango 100.64/10).
+        DestinoSaliente porDns = new DestinoSaliente(Set.of(9200), Set.of(new Confiable("ts.lab", 9200)), h -> List.of(ip("100.90.235.64")));
+        assertEquals("DESTINO_INTERNO", codigo(porDns, "https://ts.lab:9200"));
+        // Ni siquiera fijada se admite loopback, metadatos, any, multicast o reservadas.
+        for (String fija : new String[] {"127.0.0.1", "169.254.169.254", "0.0.0.0", "224.0.0.1", "192.0.2.10", "::1"}) {
+            DestinoSaliente x = new DestinoSaliente(Set.of(9200), Set.of(Confiable.de("x.lab:9200=" + fija)), SIN_DNS);
+            assertEquals("DESTINO_INTERNO", codigo(x, "https://x.lab:9200"), fija);
+        }
+    }
+
+    @Test
+    void laConfiguracionDeDestinosFijadosEsEstricta() {
+        assertEquals("10.0.0.5", Confiable.de(" wazuh.lab:9200 = 10.0.0.5 ").fijada().getHostAddress());
+        assertEquals(null, Confiable.de("wazuh.lab:9200").fijada());
+        for (String malo : new String[] {"wazuh.lab:9200=otro.nombre", "wazuh.lab:9200=0100.90.235.64", "wazuh.lab:9200=", "wazuh.lab=1.2.3.4"}) {
+            assertThrows(IllegalStateException.class, () -> Confiable.de(malo), malo);
+        }
+        assertThrows(IllegalStateException.class, () -> new DestinoSaliente(Set.of(9200),
+                Set.of(Confiable.de("w.lab:9200=10.0.0.1"), Confiable.de("w.lab:9200=10.0.0.2")), SIN_DNS), "par duplicado ambiguo");
+    }
 }

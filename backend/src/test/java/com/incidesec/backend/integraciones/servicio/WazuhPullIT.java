@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -56,16 +57,18 @@ class WazuhPullIT extends IntegracionBase {
     private UUID fuenteId;
     private final Map<String, String> entorno = new HashMap<>();
     /** Alerta del simulador: clave de orden (timestamp ms, id) como en el Indexer. */
-    private record Doc(long ms, String id, String json) {
+    private record Doc(long ms, String id, String agente, String json) {
     }
 
     private final List<Doc> alertas = java.util.Collections.synchronizedList(new ArrayList<>());
     private volatile int estadoIndexer = 200;
+    /** Simula un Indexer que NO respeta el filtro agent.id (defensa en profundidad: el servicio debe rechazar igual). */
+    private volatile boolean ignorarFiltroAgentes;
     private volatile java.util.concurrent.CountDownLatch retener;
     private final java.util.concurrent.CountDownLatch dentro = new java.util.concurrent.CountDownLatch(1);
 
     private void agregar(String id, String agente, Instant t) {
-        alertas.add(new Doc(t.toEpochMilli(), id, alerta(id, agente, t)));
+        alertas.add(new Doc(t.toEpochMilli(), id, agente, alerta(id, agente, t)));
     }
 
     private static int comparar(long ms, String id, long ms2, String id2) {
@@ -119,12 +122,25 @@ class WazuhPullIT extends IntegracionBase {
             synchronized (alertas) { orden = new ArrayList<>(alertas); }
             orden.sort((x, y) -> comparar(x.ms(), x.id(), y.ms(), y.id()));
             JsonNode sa = q.path("search_after");
-            long gte = q.path("query").path("range").path("timestamp").has("gte")
-                    ? Instant.parse(q.path("query").path("range").path("timestamp").path("gte").asString()).toEpochMilli() : Long.MIN_VALUE;
+            // Contrato del servicio: bool.filter con terms agent.id y range timestamp en epoch_millis; bool.must_not con terms id.
+            java.util.Set<String> agentesQ = new java.util.HashSet<>();
+            java.util.Set<String> excluidos = new java.util.HashSet<>();
+            long[] rango = {Long.MIN_VALUE, Long.MAX_VALUE};
+            for (JsonNode fl : q.path("query").path("bool").path("filter")) {
+                fl.path("terms").path("agent.id").forEach(x -> agentesQ.add(x.asString()));
+                JsonNode r = fl.path("range").path("timestamp");
+                if (!r.isMissingNode()) {
+                    assertEquals("epoch_millis", r.path("format").asString(), "rango en epoch_millis");
+                    if (r.has("gte")) rango[0] = r.get("gte").asLong();
+                    if (r.has("lte")) rango[1] = r.get("lte").asLong();
+                }
+            }
+            q.path("query").path("bool").path("must_not").forEach(m -> m.path("terms").path("id").forEach(x -> excluidos.add(x.asString())));
             StringBuilder hits = new StringBuilder();
             int n = 0;
             for (Doc d : orden) {
-                if (d.ms() < gte || (sa.isArray() && comparar(d.ms(), d.id(), sa.get(0).asLong(), sa.get(1).asString()) <= 0)) continue;
+                if (d.ms() < rango[0] || d.ms() > rango[1] || excluidos.contains(d.id()) || (!ignorarFiltroAgentes && !agentesQ.contains(d.agente()))
+                        || (sa.isArray() && comparar(d.ms(), d.id(), sa.get(0).asLong(), sa.get(1).asString()) <= 0)) continue;
                 if (n++ == q.get("size").asInt()) break;
                 if (hits.length() > 0) hits.append(',');
                 hits.append("{\"_id\":\"doc-").append(d.id()).append("\",\"_source\":").append(d.json()).append(",\"sort\":[").append(d.ms())
@@ -167,8 +183,8 @@ class WazuhPullIT extends IntegracionBase {
         int incidentesAntes = contar("SELECT count(*) FROM incidentes WHERE organizacion_id = ?");
         var r = s.sondear(actor(admin), fuenteId);
         assertEquals(2, r.paginas());
-        assertEquals(126, r.recibidas());
-        assertEquals(2, r.rechazadas(), "099 y 002 (no aprobado) se rechazan");
+        assertEquals(124, r.recibidas(), "099 y 002 (no aprobado) ni se descargan: la consulta filtra por agentes aprobados");
+        assertEquals(0, r.rechazadas());
         assertEquals(1, r.duplicadas(), "a-050 re-entregada");
         assertEquals(123, r.registradas());
         assertFalse(r.hayMas());
@@ -185,18 +201,22 @@ class WazuhPullIT extends IntegracionBase {
         String eventos = jdbc.queryForObject("SELECT string_agg(coalesce(despues::text,''), ' ') FROM eventos_auditoria WHERE organizacion_id = ?",
                 String.class, org.id());
         assertTrue(eventos.contains("PAGINAS:2"));
+        assertTrue(eventos.contains("APROBADOS:1") && eventos.contains("HAY_MAS:NO"));
+        assertTrue(sim.recibidas.stream().filter(x -> x.ruta().endsWith("/_search")).allMatch(x -> x.cuerpo().contains("\"agent.id\":[\"001\"]")),
+                "al Indexer solo se piden alertas de agentes aprobados");
         assertFalse(eventos.contains("pw-idx") || eventos.contains("pw-mgr") || eventos.contains("tok.sintetico"), "sin secretos en auditoria");
 
-        // Incremental con solape de 10 min: el segundo sondeo vuelve a leer lo cercano al cursor y no registra nada nuevo.
+        // Incremental: el solape de 10 min excluye lo ya registrado, asi que el segundo sondeo no descarga ni registra nada.
         var r2 = s.sondear(actor(admin), fuenteId);
         assertEquals(0, r2.registradas());
-        assertEquals(r2.recibidas(), r2.duplicadas() + r2.rechazadas());
+        assertEquals(0, r2.recibidas(), "solape con exclusion de ids ya vistos");
         // Auditoria A1: alerta indexada TARDE con timestamp ya superado por el cursor (dentro del solape) y una nueva: entran ambas.
         Instant cursorTs = Instant.ofEpochMilli(alertas.stream().mapToLong(Doc::ms).max().orElseThrow());
         agregar("a-tardia", "001", cursorTs.minusSeconds(120));
         agregar("a-200", "001", Instant.now().minusSeconds(60));
         var r3 = s.sondear(actor(admin), fuenteId);
         assertEquals(2, r3.registradas());
+        assertEquals(1, r3.recuperadas(), "la tardia entra por el barrido de solape");
         assertEquals(125, contar("SELECT count(*) FROM senales WHERE organizacion_id = ? AND fuente_tipo = 'WAZUH'"));
         assertEquals(1, contar("SELECT count(*) FROM senales WHERE organizacion_id = ? AND identificador_externo = 'a-100'"), "empate en el borde: ni perdida ni doble");
         assertTrue(sim.recibidas.stream().filter(x -> x.ruta().startsWith("/agents")).allMatch(x -> x.ruta().endsWith("agents_list=001")),
@@ -221,6 +241,9 @@ class WazuhPullIT extends IntegracionBase {
             assertEquals("DESTINO_NO_PERMITIDO", codigo(() -> s.sondear(actor(admin), fuenteId)), url);
         }
         assertTrue(sim.recibidas.isEmpty(), "ningun intento llego a conectarse");
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion IN "
+                + "('WAZUH_DESTINO_RECHAZADO','WAZUH_CREDENCIAL_RECHAZADA') AND actor_id IS DISTINCT FROM ?", Integer.class, org.id(), admin.id()),
+                "cada rechazo de destino o credencial registra que ADMIN lo intento");
         assertEquals(0, contar("SELECT count(*) FROM senales WHERE organizacion_id = ? AND fuente_tipo = 'WAZUH'"));
     }
 
@@ -244,8 +267,73 @@ class WazuhPullIT extends IntegracionBase {
         var gestor = crearUsuario(org, crearRol(org, "GESTOR", "FUENTES_GESTIONAR"));
         mvc.perform(post("/api/integraciones/fuentes/" + fuenteId + "/sondear").header("Authorization", "Bearer " + token(gestor)))
                 .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.codigo").value("WAZUH_PULL_DESHABILITADO"));
+        mvc.perform(post("/api/integraciones/fuentes/" + fuenteId + "/sondear?recuperarHoras=6").header("Authorization", "Bearer " + token(gestor)))
+                .andExpect(status().isServiceUnavailable());
         var lector = crearUsuario(org, crearRol(org, "LECTOR", "FUENTES_LEER"));
         mvc.perform(post("/api/integraciones/fuentes/" + fuenteId + "/sondear").header("Authorization", "Bearer " + token(lector)))
                 .andExpect(status().isForbidden());
+        // Capacidades: la interfaz solo ofrece el sondeo si el servidor lo tiene habilitado (aqui, apagado por defecto).
+        mvc.perform(get("/api/integraciones/fuentes/capacidades").header("Authorization", "Bearer " + token(lector)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.wazuhPullHabilitado").value(false));
+        var sinPermiso = crearUsuario(org, crearRol(org, "NADA", "INCIDENTES_LEER"));
+        mvc.perform(get("/api/integraciones/fuentes/capacidades").header("Authorization", "Bearer " + token(sinPermiso)))
+                .andExpect(status().isForbidden());
+    }
+
+    // ----------------------------------------------------------------- hito Wazuh real: A2, paginacion y defensa en profundidad
+
+    @Test
+    void unIndexerQueIgnoraElFiltroNoColaAlertasDeAgentesNoAprobados() throws Exception {
+        ignorarFiltroAgentes = true;
+        var r = servicio(true).sondear(actor(admin), fuenteId);
+        assertEquals(2, r.rechazadas(), "099 y 002 llegan igual y se rechazan por el registro de agentes");
+        assertEquals(123, r.registradas());
+        assertEquals(0, contar("SELECT count(*) FROM senales_wazuh WHERE organizacion_id = ? AND wazuh_agent_id <> '001'"));
+    }
+
+    @Test
+    void unAgenteAprobadoDespuesRecuperaSusAlertasConElSolapeORecuperarHoras() throws Exception {
+        WazuhPullService s = servicio(true);
+        Instant base = Instant.ofEpochMilli(alertas.get(0).ms());
+        agregar("a-antigua-002", "002", base.minusSeconds(2 * 3600)); // dentro de las 24 h iniciales, fuera del solape
+        assertEquals(123, s.sondear(actor(admin), fuenteId).registradas(), "002 aun SOLICITADO: nada suyo");
+        jdbc.update("UPDATE agentes_wazuh SET estado_vinculacion = 'APROBADO', aprobado_por = ?, aprobado_at = now() WHERE organizacion_id = ? AND wazuh_agent_id = '002'",
+                admin.id(), org.id());
+        var r = s.sondear(actor(admin), fuenteId);
+        assertEquals(1, r.recuperadas(), "a-007 (002) esta dentro del solape de 10 min");
+        assertEquals(0, contar("SELECT count(*) FROM senales WHERE organizacion_id = ? AND identificador_externo = 'a-antigua-002'"));
+        var rec = s.sondear(actor(admin), fuenteId, 3);
+        assertEquals(1, rec.recuperadas(), "recuperarHoras=3 alcanza la alerta de hace 2 h");
+        assertEquals(1, contar("SELECT count(*) FROM senales WHERE organizacion_id = ? AND identificador_externo = 'a-antigua-002'"));
+        assertEquals(0, s.sondear(actor(admin), fuenteId, 3).registradas(), "repetir la recuperacion no duplica");
+        assertEquals("PARAMETRO_INVALIDO", codigo(() -> s.sondear(actor(admin), fuenteId, 0)));
+        assertEquals("PARAMETRO_INVALIDO", codigo(() -> s.sondear(actor(admin), fuenteId, 73)));
+    }
+
+    @Test
+    void masDeMilAlertasPendientesAvanzanSinEstancarseNiPerderNada() throws Exception {
+        WazuhPullService s = servicio(true);
+        s.sondear(actor(admin), fuenteId);
+        Instant tras = Instant.ofEpochMilli(alertas.stream().mapToLong(Doc::ms).max().orElseThrow()).plusSeconds(30);
+        for (int i = 0; i < 1050; i++) agregar("b-%04d".formatted(i), "001", tras.plusMillis(i % 3 == 0 ? 0 : i)); // con empates de timestamp
+        var r = s.sondear(actor(admin), fuenteId);
+        assertEquals(1000, r.registradas());
+        assertTrue(r.hayMas(), "quedan alertas: el sondeo no se presenta como completo");
+        var r2 = s.sondear(actor(admin), fuenteId);
+        assertEquals(50, r2.registradas(), "el cursor avanzo: no relee las 1000 ni se estanca en el solape");
+        assertFalse(r2.hayMas());
+        assertEquals(1173, contar("SELECT count(*) FROM senales WHERE organizacion_id = ? AND fuente_tipo = 'WAZUH'"));
+        assertTrue(jdbc.queryForObject("SELECT string_agg(coalesce(despues::text,''), ' ') FROM eventos_auditoria WHERE organizacion_id = ?",
+                String.class, org.id()).contains("HAY_MAS:SI"));
+    }
+
+    @Test
+    void sinAgentesAprobadosNoSeDescargaNingunaAlerta() throws Exception {
+        jdbc.update("UPDATE agentes_wazuh SET estado_vinculacion = 'REVOCADO', revocado_por = ?, revocado_at = now(), motivo_revocacion = 'prueba' WHERE organizacion_id = ? AND wazuh_agent_id = '001'",
+                admin.id(), org.id());
+        var r = servicio(true).sondear(actor(admin), fuenteId);
+        assertEquals(0, r.paginas());
+        assertEquals("SIN_AGENTES", r.agentes());
+        assertTrue(sim.recibidas.stream().noneMatch(x -> x.ruta().endsWith("/_search")), "minimizacion: ni una consulta al Indexer");
     }
 }
