@@ -396,7 +396,10 @@ public class ChatService {
         if (modo.equals("ORGANIZACION_SIN_DATOS")) advertencias.add("SIN_DATOS_AUTORIZADOS");
         List<ProveedorLlm.Mensaje> mensajes = new ArrayList<>();
         // Prefijo fijo (instrucciones) + bloque del servidor con permisos y funciones reales: el prefijo identico aprovecha la cache de Ollama.
-        mensajes.add(new ProveedorLlm.Mensaje("system", instrucciones(en) + "\n\n" + usuarioYFunciones(permisos, en) + "\n\n" + sobreIncidesec(l.organizacion(), en)));
+        // Guias aprobadas de integraciones (D-IA-42): documentacion institucional, solo si la pregunta trata el tema.
+        String guias = GuiasIntegracion.GUIAS.bloque(pregunta, pantalla == null ? null : pagina.tipo(), en);
+        mensajes.add(new ProveedorLlm.Mensaje("system", instrucciones(en) + "\n\n" + usuarioYFunciones(permisos, en) + "\n\n" + sobreIncidesec(l.organizacion(), en)
+                + (guias.isEmpty() ? "" : "\n\n" + guias)));
         mensajes.addAll(l.historial());
         if (l.ajena()) advertencias.add("OTRA_ORGANIZACION");
         // Funcion que la interfaz no tiene: el hecho lo escribe el servidor y la parte "como lo hago" NO llega al modelo (medido 2026-11-12:
@@ -456,7 +459,27 @@ public class ChatService {
      * fabricante en la salida (politica de divulgacion; el modelo exacto queda en los metadatos tecnicos autorizados).
      */
     static String marca(String texto) {
-        return NOMBRE_MODELO.matcher(MARCA.matcher(texto).replaceAll("IncideSec")).replaceAll("Nexo");
+        return enlaces(NOMBRE_MODELO.matcher(MARCA.matcher(texto).replaceAll("IncideSec")).replaceAll("Nexo"));
+    }
+
+    // sin distinguir mayusculas; incluye esquemas distintos de http(s) y "//host" sin esquema
+    private static final Pattern URL = Pattern.compile("(?i)(?:\\b[a-z][a-z0-9+.-]{1,15}:)?//[^\\s)\\]>\"'<]+");
+    private static final Set<String> ENLACES_APROBADOS = GuiasIntegracion.GUIAS.guias().stream()
+            .flatMap(g -> g.enlaces().stream()).map(GuiasIntegracion.Enlace::url).collect(java.util.stream.Collectors.toUnmodifiableSet());
+
+    /**
+     * D-IA-42: Nexo solo entrega enlaces de las guias aprobadas. Cualquier otra URL (inventada o copiada de un dato externo) se sustituye
+     * por un aviso; asi no puede dirigir al usuario a un sitio no verificado. Se aplica igual al texto en vivo y al final.
+     */
+    static String enlaces(String texto) {
+        Matcher m = URL.matcher(texto);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            String u = m.group().replaceAll("[.,;:!?]+$", "");
+            m.appendReplacement(sb, Matcher.quoteReplacement(ENLACES_APROBADOS.contains(u) ? m.group() : "(enlace no verificado)"));
+        }
+        m.appendTail(sb);
+        return sb.toString();
     }
 
     record Citado(String texto, int descartadas) {

@@ -40,7 +40,7 @@ class AgenteServiceTest {
     private final AuditoriaService auditoria = mock(AuditoriaService.class);
     private final PoliticaAutenticacionService politicas = mock(PoliticaAutenticacionService.class);
     private final AgenteService servicio = new AgenteService(repo, fuentes, auditoria, politicas,
-            new com.incidesec.backend.integraciones.servicio.AsignacionesWazuh(""));
+            new com.incidesec.backend.integraciones.servicio.VinculacionWazuh(fuentes, new com.incidesec.backend.integraciones.servicio.AsignacionesWazuh("")));
     private final UsuarioAutenticado actor = mock(UsuarioAutenticado.class);
     private final UUID org = UUID.randomUUID();
     private final UUID usuario = UUID.randomUUID();

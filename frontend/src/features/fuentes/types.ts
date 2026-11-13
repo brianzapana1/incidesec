@@ -9,9 +9,11 @@ export const MODOS_POR_TIPO: Record<TipoFuenteConfig, ModoFuente[]> = { CORREO: 
  * Campos de configuracion no secreta por tipo (esquema permitido en el backend). WAZUH: managerUrl/managerReferencia son el Wazuh
  * Manager API (estado de agentes). verificarTls ya no se ofrece: el backend lo ignora y SIEMPRE verifica TLS.
  */
-export const CONFIG_POR_TIPO: Record<TipoFuenteConfig, { clave: string; booleano?: boolean }[]> = {
-  CORREO: [{ clave: 'gateway' }, { clave: 'etiqueta' }],
-  WAZUH: [{ clave: 'indice' }, { clave: 'managerUrl' }, { clave: 'managerReferencia' }, { clave: 'etiqueta' }],
+export const CONFIG_POR_TIPO: Record<TipoFuenteConfig, { clave: string; booleano?: boolean; opciones?: string[] }[]> = {
+  // dominio y gatewayHost: el asistente del gateway comprueba que el MX publico del dominio apunte al gateway (solo lectura).
+  CORREO: [{ clave: 'dominio' }, { clave: 'gatewayHost' }, { clave: 'gateway' }, { clave: 'etiqueta' }],
+  // modalidad: COMPARTIDA (por defecto, la asigna el operador) o DEDICADA (instalacion propia, se verifica). Ver VinculacionWazuh.
+  WAZUH: [{ clave: 'modalidad', opciones: ['COMPARTIDA', 'DEDICADA'] }, { clave: 'indice' }, { clave: 'managerUrl' }, { clave: 'managerReferencia' }, { clave: 'etiqueta' }],
   API: [{ clave: 'version' }, { clave: 'etiqueta' }],
 }
 
@@ -22,7 +24,8 @@ export interface Fuente {
   nombre: string
   modo: ModoFuente
   endpointPublico: string | null
-  configuracion: Record<string, string | boolean>
+  /** Incluye `verificacion` (objeto), escrita solo por el servidor tras verificar la conexion. */
+  configuracion: Record<string, unknown>
   tieneReferenciaSecreto: boolean
   activa: boolean
   intervaloSegundos: number | null
@@ -59,4 +62,41 @@ export interface Sondeo {
 /** GET /api/integraciones/fuentes/capacidades */
 export interface Capacidades {
   wazuhPullHabilitado: boolean
+}
+
+export type EstadoPaso = 'OK' | 'FALLO' | 'OMITIDO'
+export interface Paso {
+  paso: string
+  estado: EstadoPaso
+  codigo: string | null
+}
+
+/** CONFLICTO no llega al cliente: el servidor lo informa como DEDICADA_SIN_CONFIRMAR (no revela otras organizaciones). */
+export type Vinculacion = 'SIN_ENDPOINT' | 'COMPARTIDA' | 'DEDICADA_SIN_VERIFICAR' | 'DEDICADA_SIN_CONFIRMAR' | 'DEDICADA_VERIFICADA'
+
+/** POST /api/integraciones/fuentes/{id}/wazuh/verificar (VerificacionWazuhService.Resultado). Solo lectura. */
+export interface VerificacionWazuh {
+  pasos: Paso[]
+  instancia: string | null
+  versionIndexer: string | null
+  versionManager: string | null
+  modalidad: 'COMPARTIDA' | 'DEDICADA'
+  vinculacion: Vinculacion
+  /** Solo los que ESTA organizacion puede incorporar; del resto, el numero. */
+  agentes: { id: string; nombre: string | null; sistemaOperativo: string | null; estado: string | null; incorporable: boolean }[]
+  agentesNoAutorizados: number
+}
+
+export type EstadoGateway = 'PENDIENTE_CONFIGURACION' | 'DNS_NO_VALIDO' | 'ESPERANDO_EVENTOS' | 'OPERATIVO' | 'DEGRADADO'
+
+/** POST /api/integraciones/fuentes/{id}/correo/verificar (VerificacionGatewayService.Resultado). Solo lectura. */
+export interface VerificacionGateway {
+  dominio: string | null
+  gatewayHost: string | null
+  registrosMx: string[]
+  pasos: Paso[]
+  ultimoEvento: string | null
+  eventosRecientes: number
+  horasVentana: number
+  estado: EstadoGateway
 }

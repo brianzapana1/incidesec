@@ -1,5 +1,5 @@
 import { peticion } from '@/shared/api/http'
-import type { ActualizarFuente, Capacidades, CrearFuente, Fuente, Sondeo } from '../types'
+import type { ActualizarFuente, Capacidades, CrearFuente, Fuente, Sondeo, VerificacionGateway, VerificacionWazuh } from '../types'
 
 const base = '/api/integraciones/fuentes'
 const ruta = (id: string) => `${base}/${encodeURIComponent(id)}`
@@ -15,4 +15,8 @@ export const fuentesApi = {
   /** Sondeo PULL de Wazuh a pedido; recuperarHoras (1..72) relee esas horas previas al cursor. */
   sondear: (id: string, recuperarHoras?: number) =>
     peticion<Sondeo>(`${ruta(id)}/sondear${recuperarHoras ? `?recuperarHoras=${recuperarHoras}` : ''}`, { metodo: 'POST' }),
+  /** Asistente Wazuh: verificacion de solo lectura (no descarga alertas ni modifica Wazuh). */
+  verificarWazuh: (id: string) => peticion<VerificacionWazuh>(`${ruta(id)}/wazuh/verificar`, { metodo: 'POST' }),
+  /** Asistente del gateway: DNS/MX publico, credencial del colector y eventos recibidos (solo lectura). */
+  verificarGateway: (id: string) => peticion<VerificacionGateway>(`${ruta(id)}/correo/verificar`, { metodo: 'POST' }),
 }

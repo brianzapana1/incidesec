@@ -157,4 +157,48 @@ describe('fuentes de integración', () => {
       expect(boton).toBeDisabled()
     })
   })
+
+  it('el asistente Wazuh verifica en solo lectura y muestra pasos, vinculacion y agentes incorporables', async () => {
+    const { api, usuario } = await entrar(['FUENTES_LEER', 'FUENTES_GESTIONAR'], {
+      'GET /api/integraciones/fuentes': () => respuesta(200, [fuente({ configuracion: { modalidad: 'DEDICADA' } })]),
+      'GET /api/integraciones/fuentes/capacidades': () => respuesta(200, { wazuhPullHabilitado: true }),
+      'POST /api/integraciones/fuentes/f-1/wazuh/verificar': () => respuesta(200, {
+        pasos: [{ paso: 'INDEXER_AUTENTICACION', estado: 'OK', codigo: null }, { paso: 'MANAGER_AGENTES', estado: 'OK', codigo: null }],
+        instancia: 'wazuh.lab.example:443', versionIndexer: '7.10.2', versionManager: '4.14.0', modalidad: 'DEDICADA', vinculacion: 'DEDICADA_VERIFICADA',
+        agentes: [{ id: '001', nombre: 'BRIANPC', sistemaOperativo: 'Microsoft Windows 11 Pro', estado: 'active', incorporable: true }], agentesNoAutorizados: 1,
+      }),
+    })
+    await usuario.click(await screen.findByRole('button', { name: 'Verificar conexión: wz-lab' }))
+    expect(await screen.findByText(/Instalación dedicada verificada/)).toBeInTheDocument()
+    expect(screen.getByText('BRIANPC')).toBeInTheDocument()
+    expect(screen.getByText('Se puede incorporar')).toBeInTheDocument()
+    expect(screen.getByText(/1 agente visible no se muestra/)).toBeInTheDocument()
+    expect(screen.getByText(/no se descargaron alertas ni se modificó Wazuh/)).toBeInTheDocument()
+    expect(api.cuenta('POST /api/integraciones/fuentes/f-1/sondear')).toBe(0) // verificar no sondea
+  })
+
+  it('el asistente del gateway muestra el estado derivado y no ofrece cambiar DNS', async () => {
+    const { usuario } = await entrar(['FUENTES_LEER', 'FUENTES_GESTIONAR'], {
+      'GET /api/integraciones/fuentes': () => respuesta(200, [fuente({ id: 'g-1', tipo: 'CORREO', clave: 'gw', nombre: 'Gateway', modo: 'PUSH', endpointPublico: null, configuracion: {} })]),
+      'GET /api/integraciones/fuentes/capacidades': () => respuesta(200, { wazuhPullHabilitado: false }),
+      'POST /api/integraciones/fuentes/g-1/correo/verificar': () => respuesta(200, {
+        dominio: 'empresa.bo', gatewayHost: 'mx1.gw.bo', registrosMx: ['mx.otro.com'], estado: 'DNS_NO_VALIDO', ultimoEvento: null, eventosRecientes: 0, horasVentana: 24,
+        pasos: [{ paso: 'DNS_MX', estado: 'FALLO', codigo: 'MX_NO_APUNTA_AL_GATEWAY' }],
+      }),
+    })
+    await usuario.click(await screen.findByRole('button', { name: 'Verificar conexión: gw' }))
+    expect(await screen.findByText(/no apunta al gateway/)).toBeInTheDocument()
+    expect(screen.getByText(/El cambio se hace en el proveedor DNS del dominio, no en IncideSec/)).toBeInTheDocument()
+    expect(screen.getByText('(MX_NO_APUNTA_AL_GATEWAY)')).toBeInTheDocument()
+  })
+
+  it('la guia de preparacion solo enlaza sitios oficiales y abre en una pestana segura', async () => {
+    await entrar(['FUENTES_LEER'], { 'GET /api/integraciones/fuentes': () => respuesta(200, []) })
+    const enlaces = await screen.findAllByRole('link', { name: /Wazuh:|Rspamd:|RFC / })
+    expect(enlaces.length).toBeGreaterThanOrEqual(10)
+    for (const a of enlaces) {
+      expect(a.getAttribute('href')).toMatch(/^https:\/\/(documentation\.wazuh\.com|docs\.rspamd\.com|www\.rfc-editor\.org)\//)
+      expect(a).toHaveAttribute('rel', 'noopener noreferrer')
+    }
+  })
 })

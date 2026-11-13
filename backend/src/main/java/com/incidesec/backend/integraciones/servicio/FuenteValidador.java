@@ -106,8 +106,11 @@ public final class FuenteValidador {
     private static final Map<String, Map<String, Tipo>> CONFIG_POR_TIPO = Map.of(
             // verificarTls se conserva por compatibilidad pero NO tiene efecto: el cliente PULL siempre verifica TLS.
             // managerUrl/managerReferencia: Wazuh Manager API (estado de agentes); el destino se valida como el endpoint.
-            "WAZUH", Map.of("indice", Tipo.TEXTO, "verificarTls", Tipo.BOOLEANO, "managerUrl", Tipo.TEXTO, "managerReferencia", Tipo.TEXTO),
-            "CORREO", Map.of("gateway", Tipo.TEXTO),
+            // modalidad: DEDICADA (instalacion propia, verificable) o COMPARTIDA (operador confiable; por defecto). Ver VinculacionWazuh.
+            "WAZUH", Map.of("indice", Tipo.TEXTO, "verificarTls", Tipo.BOOLEANO, "managerUrl", Tipo.TEXTO, "managerReferencia", Tipo.TEXTO,
+                    "modalidad", Tipo.TEXTO),
+            // dominio: dominio corporativo que recibe el correo; gatewayHost: nombre del gateway que debe figurar en sus registros MX.
+            "CORREO", Map.of("gateway", Tipo.TEXTO, "dominio", Tipo.TEXTO, "gatewayHost", Tipo.TEXTO),
             "API", Map.of("version", Tipo.TEXTO));
     private static final int MAX_VALOR_CONFIG = 200;
 
@@ -139,6 +142,23 @@ public final class FuenteValidador {
                     throw invalido("La configuracion no puede contener credenciales.");
                 }
             }
+        }
+        valores(tipo, n);
+    }
+
+    /** Nombre DNS en minusculas (sin punto final), al menos dos etiquetas. */
+    public static final Pattern DOMINIO = Pattern.compile("[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+");
+
+    private static void valores(String tipo, JsonNode n) {
+        String modalidad = n.path("modalidad").asString(null);
+        if (tipo.equals("WAZUH") && modalidad != null && !Set.of("DEDICADA", "COMPARTIDA").contains(modalidad)) {
+            throw invalido("La modalidad debe ser DEDICADA o COMPARTIDA.");
+        }
+        String indice = tipo.equals("WAZUH") ? n.path("indice").asString(null) : null;
+        if (indice != null && !indice.matches(OperacionesWazuh.INDICE)) throw invalido("El indice debe ser de alertas de Wazuh (wazuh-alerts-...).");
+        for (String k : List.of("dominio", "gatewayHost")) {
+            String v = tipo.equals("CORREO") ? n.path(k).asString(null) : null;
+            if (v != null && (v.length() > 253 || !DOMINIO.matcher(v).matches())) throw invalido("El campo " + k + " debe ser un nombre DNS en minusculas.");
         }
     }
 

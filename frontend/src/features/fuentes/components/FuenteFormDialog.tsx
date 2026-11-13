@@ -26,7 +26,7 @@ export function FuenteFormDialog({ fuente, alCerrar, alGuardar }: { fuente?: Fue
   const [endpoint, setEndpoint] = useState(fuente?.endpointPublico ?? '')
   const [intervalo, setIntervalo] = useState(fuente?.intervaloSegundos?.toString() ?? '')
   const [referencia, setReferencia] = useState('') // la API no devuelve la referencia: vacio = no cambiar tampoco aqui (se reenvia solo si se escribe)
-  const [config, setConfig] = useState<Record<string, string | boolean>>(fuente?.configuracion ?? {})
+  const [config, setConfig] = useState<Record<string, unknown>>(fuente?.configuracion ?? {})
   const [intento, setIntento] = useState(false)
   const [fallo, setFallo] = useState<unknown>(null)
   const enviando = crear.isPending || actualizar.isPending
@@ -97,7 +97,15 @@ export function FuenteFormDialog({ fuente, alCerrar, alGuardar }: { fuente?: Fue
           placeholder={fuente?.tieneReferenciaSecreto ? t('sources.hasSecret') : undefined} />
         <fieldset className="space-y-3 rounded-lg border border-line p-3">
           <legend className="px-1 text-sm font-medium">{t('sources.form.configTitle')}</legend>
-          {CONFIG_POR_TIPO[tipo].map((c) => c.booleano ? (
+          {CONFIG_POR_TIPO[tipo].map((c) => c.opciones ? (
+            <div key={c.clave} className="space-y-1.5">
+              <label htmlFor={`fu-cfg-${c.clave}`} className="block text-sm font-medium">{t(`sources.config.${c.clave}`)}</label>
+              <select id={`fu-cfg-${c.clave}`} className={select} disabled={enviando} value={typeof config[c.clave] === 'string' ? (config[c.clave] as string) : c.opciones[0]}
+                onChange={(e) => setConfig({ ...config, [c.clave]: e.target.value })}>
+                {c.opciones.map((o) => <option key={o} value={o}>{t(`sources.options.${o}`)}</option>)}
+              </select>
+            </div>
+          ) : c.booleano ? (
             <label key={c.clave} className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={config[c.clave] === true} disabled={enviando} onChange={(e) => setConfig({ ...config, [c.clave]: e.target.checked })} />
               {t(`sources.config.${c.clave}`)}

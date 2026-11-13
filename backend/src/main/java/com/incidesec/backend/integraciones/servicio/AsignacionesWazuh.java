@@ -16,7 +16,8 @@ import java.util.UUID;
  * instancia solo puede asignarse a UNA organizacion: si la configuracion lo contradice, el arranque falla.
  *
  * Formato: entradas separadas por coma "uuid-org@host:puerto=001|002". Vacio = ningun agente asignado (nada se aprueba ni se importa
- * desde fuentes con endpoint). Sustituye provisionalmente a la tabla de asignaciones del SUPERADMIN (V6, no autorizada).
+ * desde fuentes con endpoint). "uuid-org@host:puerto=*" = el operador CONFIRMA que la instancia es DEDICADA a esa organizacion: no
+ * admite agentes de esa instancia asignados a otra ni una segunda confirmacion (el arranque falla). Sustituye provisionalmente a la tabla de asignaciones del SUPERADMIN (V6, no autorizada).
  */
 public final class AsignacionesWazuh {
 
@@ -24,6 +25,8 @@ public final class AsignacionesWazuh {
 
     /** instancia + "#" + agente -> organizacion */
     private final Map<String, UUID> duenos = new HashMap<>();
+    /** instancia -> organizacion que el operador confirmo como duena (instancia DEDICADA, ver VinculacionWazuh) */
+    private final Map<String, UUID> dedicadas = new HashMap<>();
 
     public AsignacionesWazuh(String config) {
         if (config == null || config.isBlank()) return;
@@ -40,6 +43,13 @@ public final class AsignacionesWazuh {
             }
             String inst = instancia("https://" + e.substring(arroba + 1, igual).strip());
             if (inst == null) throw invalida(e);
+            if (e.substring(igual + 1).strip().equals("*")) {
+                UUID previa = dedicadas.putIfAbsent(inst, org);
+                if (previa != null && !previa.equals(org)) {
+                    throw new IllegalStateException("INCIDESEC_WAZUH_ASIGNACIONES: la instancia " + inst + " esta confirmada como dedicada a dos organizaciones");
+                }
+                continue;
+            }
             for (String agente : e.substring(igual + 1).split("\\|")) {
                 String a = agente.strip();
                 if (!a.matches(ID)) throw invalida(e);
@@ -49,6 +59,16 @@ public final class AsignacionesWazuh {
                 }
             }
         }
+        for (Map.Entry<String, UUID> d : dedicadas.entrySet()) {
+            if (asignadaAOtra(d.getValue(), d.getKey())) {
+                throw new IllegalStateException("INCIDESEC_WAZUH_ASIGNACIONES: la instancia " + d.getKey() + " es dedicada y tiene agentes asignados a otra organizacion");
+            }
+        }
+    }
+
+    /** true si el operador confirmo esa instancia como DEDICADA a esa organizacion (entrada "uuid-org@host:puerto=*"). */
+    public boolean dedicada(UUID org, String instancia) {
+        return instancia != null && org.equals(dedicadas.get(instancia));
     }
 
     private static IllegalStateException invalida(String e) {
@@ -72,6 +92,14 @@ public final class AsignacionesWazuh {
     /** true solo si el operador asigno ese agente de esa instancia a esa organizacion. */
     public boolean asignado(UUID org, String instancia, String agenteId) {
         return instancia != null && agenteId != null && org.equals(duenos.get(instancia + "#" + agenteId));
+    }
+
+    /** true si el operador asigno algun agente de esa instancia a OTRA organizacion (la instancia es compartida). */
+    public boolean asignadaAOtra(UUID org, String instancia) {
+        if (instancia == null) return false;
+        String prefijo = instancia + "#";
+        return duenos.entrySet().stream().anyMatch(e -> e.getKey().startsWith(prefijo) && !e.getValue().equals(org))
+                || (dedicadas.containsKey(instancia) && !dedicadas.get(instancia).equals(org));
     }
 
     /** Filtra un conjunto de ids aprobados a los asignados (lo que no esta asignado no se consulta ni se importa). */

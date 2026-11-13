@@ -28,3 +28,7 @@ export function useSondear() {
     },
   })
 }
+
+/** La verificacion Wazuh registra la prueba de acceso en la configuracion de la fuente: se relee la lista. */
+export const useVerificarWazuh = () => useMut((id: string) => fuentesApi.verificarWazuh(id))
+export const useVerificarGateway = () => useMut((id: string) => fuentesApi.verificarGateway(id))

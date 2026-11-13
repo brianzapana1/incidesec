@@ -1,0 +1,98 @@
+{
+  "_nota": "Guias APROBADAS que Nexo puede usar (documentacion institucional, no datos de ninguna organizacion). Enlaces oficiales verificados el 2026-11-13. Se cambia aqui (y se reinicia el backend), nunca desde el chat. Cada texto: una linea, maximo 700 caracteres.",
+  "verificadas": "2026-11-13",
+  "guias": [
+    {
+      "id": "wazuh",
+      "patron": "(?iu)\\bwazuh\\b|\\bsiem\\b|\\bxdr\\b",
+      "es": "Wazuh es una plataforma de monitoreo de seguridad que cada organizacion instala y administra por su cuenta (local, virtual o en la nube): Manager, Indexer, Dashboard y agentes en los equipos. Es opcional en IncideSec. IncideSec no instala, actualiza ni administra Wazuh: solo consulta, en lectura, las alertas de los agentes autorizados para registrar senales.",
+      "en": "Wazuh is a security monitoring platform that each organization installs and runs itself (on premises, virtual or cloud): Manager, Indexer, Dashboard and agents on the endpoints. It is optional in IncideSec. IncideSec does not install, update or administer Wazuh: it only reads the alerts of authorized agents to record signals.",
+      "enlaces": [
+        { "titulo": "Wazuh - Quickstart", "url": "https://documentation.wazuh.com/current/quickstart.html" },
+        { "titulo": "Wazuh - Installation guide", "url": "https://documentation.wazuh.com/current/installation-guide/index.html" }
+      ]
+    },
+    {
+      "id": "wazuh_asistente",
+      "patron": "(?iu)conectar (el |un |mi )?servidor|asistente de (conexion|conexión|wazuh)|\\b(dedicada|compartida)\\b|verificar (la )?(conexion|conexión|fuente)|connect (the |a |my )?server|\\b(dedicated|shared) (instance|installation)",
+      "es": "Integraciones > Fuentes, fuente Wazuh: 1) registre la URL del Indexer (y, opcional, la del Manager API) y la modalidad: DEDICADA si la instalacion es propia de su organizacion, COMPARTIDA si la administra un operador para varias empresas; 2) el operador de la plataforma deja disponible la credencial de servicio; 3) pulse Verificar conexion: se comprueba destino, TLS, autenticacion, permiso de lectura, identidad de la instalacion y agentes visibles, sin modificar Wazuh; 4) en una instalacion DEDICADA, el operador de la plataforma confirma que es de su organizacion (tener una credencial no prueba la propiedad); 5) solicite y apruebe los agentes incorporables; 6) active la fuente y consulte alertas. Sin esa confirmacion, o si otra organizacion tambien tiene acceso, solo se incorporan los agentes que asigne el operador.",
+      "en": "Integrations > Sources, Wazuh source: 1) enter the Indexer URL (and optionally the Manager API URL) and the mode: DEDICATED if the installation belongs to your organization, SHARED if an operator runs it for several companies; 2) the platform operator makes the service credential available; 3) press Verify connection: destination, TLS, authentication, read permission, installation identity and visible agents are checked without changing Wazuh; 4) for a DEDICATED installation, the platform operator confirms that it belongs to your organization (holding a credential does not prove ownership); 5) request and approve the agents that can be added; 6) activate the source and fetch alerts. Without that confirmation, or if another organization also has access, only the agents the operator assigns are added.",
+      "enlaces": []
+    },
+    {
+      "id": "wazuh_agentes",
+      "patron": "(?iu)\\bagentes?\\b|\\bagents?\\b|\\bmsi\\b|\\bgpo\\b|active directory|directiva de grupo|group policy|\\bintune\\b|\\brmm\\b|despleg|deploy",
+      "es": "El agente Wazuh se instala en cada equipo Windows con el paquete MSI oficial. Para muchos equipos se automatiza con las variables de despliegue (direccion del Manager, grupo, nombre) desde Active Directory/GPO, Intune o una herramienta RMM; esa automatizacion la hace el responsable de TI de la organizacion, no IncideSec. La clave de inscripcion de agentes NO es una credencial de la API y nunca debe escribirse en IncideSec ni en el chat.",
+      "en": "The Wazuh agent is installed on each Windows endpoint with the official MSI package. For many endpoints it is automated with the deployment variables (Manager address, group, name) through Active Directory/GPO, Intune or an RMM tool; the organization's IT staff does that, not IncideSec. The agent enrollment key is NOT an API credential and must never be typed into IncideSec or the chat.",
+      "enlaces": [
+        { "titulo": "Wazuh - Deploying Wazuh agents on Windows endpoints", "url": "https://documentation.wazuh.com/current/installation-guide/wazuh-agent/wazuh-agent-package-windows.html" },
+        { "titulo": "Wazuh - Deployment variables for Windows", "url": "https://documentation.wazuh.com/current/user-manual/agent/agent-enrollment/deployment-variables/deployment-variables-windows.html" }
+      ]
+    },
+    {
+      "id": "wazuh_grupos_defender",
+      "patron": "(?iu)\\bgrupos?\\b|\\bgroups?\\b|agent\\.conf|configuraci[oó]n centralizada|centralized configuration|\\bdefender\\b|antimalware|antivirus",
+      "es": "Los grupos de agentes y su archivo agent.conf permiten aplicar la misma configuracion a varios equipos (por ejemplo, recolectar los registros de Microsoft Defender). Los grupos los gestiona el administrador de Wazuh; en IncideSec no autorizan nada: la autorizacion de un agente es su aprobacion dentro de la organizacion.",
+      "en": "Agent groups and their agent.conf file apply the same configuration to several endpoints (for example, collecting Microsoft Defender logs). Groups are managed by the Wazuh administrator; in IncideSec they authorize nothing: an agent is authorized by its approval inside the organization.",
+      "enlaces": [
+        { "titulo": "Wazuh - Centralized configuration (agent.conf)", "url": "https://documentation.wazuh.com/current/user-manual/reference/centralized-configuration.html" },
+        { "titulo": "Wazuh - Windows Defender logs collection", "url": "https://documentation.wazuh.com/current/user-manual/capabilities/malware-detection/win-defender-logs-collection.html" }
+      ]
+    },
+    {
+      "id": "wazuh_credenciales",
+      "patron": "(?iu)credencial|contrase[nñ]a|password|usuario de servicio|service (user|account)|\\brbac\\b|privilegio|permiso de lectura|read.only",
+      "es": "Para conectar Wazuh se usan identidades de SERVICIO de solo lectura, distintas para el Manager API y para el Indexer, nunca la cuenta administrativa personal de alguien. El secreto lo registra el operador o el administrador por el canal protegido; IncideSec no lo muestra despues de guardarlo y Nexo nunca lo pide: no escriba contrasenas, tokens ni claves en el chat.",
+      "en": "Wazuh is connected with read-only SERVICE identities, separate for the Manager API and the Indexer, never someone's personal admin account. The secret is registered by the operator or administrator through the protected channel; IncideSec does not show it after storing it and Nexo never asks for it: do not type passwords, tokens or keys in the chat.",
+      "enlaces": [
+        { "titulo": "Wazuh server API - Role-Based Access Control", "url": "https://documentation.wazuh.com/current/user-manual/api/rbac/index.html" },
+        { "titulo": "Wazuh - How to create and map internal users", "url": "https://documentation.wazuh.com/current/user-manual/user-administration/rbac.html" }
+      ]
+    },
+    {
+      "id": "wazuh_tls_red",
+      "patron": "(?iu)\\btls\\b|TLS_[A-Z_]+|DESTINO_NO_PERMITIDO|\\bssl\\b|certificad|certificate|handshake|conectividad|connectivity|red privada|private network|\\bvpn\\b|tailscale|\\bpuertos?\\b|\\bports?\\b|9200|55000|firewall|cortafuegos",
+      "es": "IncideSec siempre verifica el certificado TLS: TLS_CA_NO_CONFIABLE = la CA no es la configurada; TLS_NOMBRE_NO_COINCIDE = el certificado no incluye el nombre usado para conectar; TLS_CERTIFICADO_VENCIDO = vencido. La solucion es emitir el certificado correcto, nunca desactivar la verificacion. Los puertos 9200 y 55000 no deben exponerse a Internet: se usa una red privada o un proxy autorizado. DESTINO_NO_PERMITIDO indica una direccion privada que el operador aun no habilito.",
+      "en": "IncideSec always verifies the TLS certificate: TLS_CA_NO_CONFIABLE = the CA is not the configured one; TLS_NOMBRE_NO_COINCIDE = the certificate does not include the name used to connect; TLS_CERTIFICADO_VENCIDO = expired. The fix is to issue the right certificate, never to disable verification. Ports 9200 and 55000 must not be exposed to the Internet: use a private network or an authorized proxy. DESTINO_NO_PERMITIDO means a private address the operator has not enabled yet.",
+      "enlaces": [
+        { "titulo": "Wazuh - Certificates deployment", "url": "https://documentation.wazuh.com/current/user-manual/wazuh-dashboard/certificates.html" }
+      ]
+    },
+    {
+      "id": "wazuh_errores",
+      "patron": "(?iu)HTTP_40[13]|SIN_PERMISO_LECTURA|CREDENCIAL_NO_DISPONIBLE|DEDICADA_SIN_CONFIRMAR|AGENTE_NO_ASIGNADO|WAZUH_PULL_DESHABILITADO|WAZUH_NO_DISPONIBLE|FUENTE_NO_SONDEABLE|\\berror(es)?\\b.{0,40}\\b(wazuh|fuente|source|verific)",
+      "es": "HTTP_401: usuario o contrasena de servicio incorrectos. HTTP_403 o SIN_PERMISO_LECTURA: la identidad no tiene permiso de lectura sobre el indice o los agentes. CREDENCIAL_NO_DISPONIBLE: la credencial no esta registrada para esa organizacion y ese destino. WAZUH_PULL_DESHABILITADO: el servidor de IncideSec no tiene habilitada la conexion con Wazuh. DEDICADA_SIN_CONFIRMAR: el operador aun no confirmo que la instalacion es de su organizacion. AGENTE_NO_ASIGNADO: ese agente no esta autorizado para su organizacion en esa instalacion.",
+      "en": "HTTP_401: wrong service user or password. HTTP_403 or SIN_PERMISO_LECTURA: the identity lacks read permission on the index or the agents. CREDENCIAL_NO_DISPONIBLE: the credential is not registered for that organization and destination. WAZUH_PULL_DESHABILITADO: the IncideSec server has the Wazuh connection disabled. DEDICADA_SIN_CONFIRMAR: the operator has not yet confirmed that the installation belongs to your organization. AGENTE_NO_ASIGNADO: that agent is not authorized for your organization in that installation.",
+      "enlaces": []
+    },
+    {
+      "id": "gateway",
+      "patron": "(?iu)postfix|rspamd|\\bmilter\\b|\\bgateway\\b|pasarela|\\bsmtp\\b|cola de correo|\\bhold\\b|mail queue",
+      "es": "Cada organizacion necesita un gateway de correo entrante (Postfix con Rspamd por Milter o uno compatible), instalado y administrado fuera de IncideSec. Postfix y Rspamd deciden entregar, advertir, rechazar, diferir o retener; IncideSec solo recibe del colector, autenticado, los resultados y evidencias disponibles, y no libera, borra ni modifica mensajes ni politicas. En Integraciones > Fuentes, la fuente de correo muestra el estado: PENDIENTE_CONFIGURACION, DNS_NO_VALIDO, ESPERANDO_EVENTOS, OPERATIVO o DEGRADADO.",
+      "en": "Each organization needs an inbound mail gateway (Postfix with Rspamd through Milter, or a compatible one), installed and run outside IncideSec. Postfix and Rspamd decide to deliver, warn, reject, defer or hold; IncideSec only receives, from the authenticated collector, the available results and evidence, and does not release, delete or change messages or policies. In Integrations > Sources, the email source shows its status: PENDIENTE_CONFIGURACION, DNS_NO_VALIDO, ESPERANDO_EVENTOS, OPERATIVO or DEGRADADO.",
+      "enlaces": [
+        { "titulo": "Rspamd - MTA integration (Postfix, Milter)", "url": "https://docs.rspamd.com/tutorials/integration" },
+        { "titulo": "Rspamd Documentation", "url": "https://docs.rspamd.com/" }
+      ]
+    },
+    {
+      "id": "dns_autenticacion",
+      "patron": "(?iu)\\bdns\\b|\\bmx\\b|registros? (dns|mx)|\\bspf\\b|\\bdkim\\b|\\bdmarc\\b|cloudflare",
+      "es": "El registro MX del dominio indica que servidor recibe su correo: debe apuntar al gateway. SPF dice que servidores pueden enviar en nombre del dominio, DKIM firma los mensajes y DMARC define que hacer si fallan; el gateway los valida al recibir. IncideSec solo consulta el MX publico para comprobarlo; nunca cambia registros DNS: los cambia el administrador del dominio en su proveedor.",
+      "en": "The domain's MX record tells which server receives its email: it must point to the gateway. SPF says which servers may send for the domain, DKIM signs messages and DMARC says what to do when they fail; the gateway checks them on receipt. IncideSec only reads the public MX to check it; it never changes DNS records: the domain administrator changes them at their provider.",
+      "enlaces": [
+        { "titulo": "RFC 5321 - SMTP (seccion 5, MX)", "url": "https://www.rfc-editor.org/rfc/rfc5321" },
+        { "titulo": "RFC 7208 - SPF", "url": "https://www.rfc-editor.org/rfc/rfc7208" },
+        { "titulo": "RFC 6376 - DKIM", "url": "https://www.rfc-editor.org/rfc/rfc6376" },
+        { "titulo": "RFC 7489 - DMARC (actualizado por RFC 9989 a 9991)", "url": "https://www.rfc-editor.org/rfc/rfc7489" }
+      ]
+    },
+    {
+      "id": "senales_incidentes",
+      "patron": "(?iu)diferencia.{0,30}(alerta|se[nñ]al|incidente)|(alerta|se[nñ]al).{0,30}(incidente)|difference.{0,30}(alert|signal|incident)|actividad (informativa|de (los )?equipos)",
+      "es": "Una alerta de Wazuh o un resultado del gateway entra como SENAL pendiente de revision; no es un incidente. Hay actividad informativa (actualizaciones, escaneos antimalware) y senales que requieren revision. Un INCIDENTE solo existe cuando una persona lo registra o asocia senales a el; su riesgo lo calcula IncideSec con probabilidad por impacto, no con el nivel de la alerta.",
+      "en": "A Wazuh alert or a gateway result arrives as a SIGNAL pending review; it is not an incident. There is informational activity (updates, antimalware scans) and signals that need review. An INCIDENT exists only when a person records it or links signals to it; its risk is computed by IncideSec as likelihood by impact, not from the alert level.",
+      "enlaces": []
+    }
+  ]
+}

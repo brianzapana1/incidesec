@@ -80,6 +80,30 @@ public class FuenteRepositorio {
                 """, nombre, modo, endpoint, cfgJson, referenciaSecreto, intervalo, org, id);
     }
 
+    /** Solo el servidor escribe la configuracion completa (p. ej. el resultado de una verificacion). */
+    public void fijarConfiguracion(UUID org, UUID id, String cfgJson) {
+        jdbc.update("UPDATE fuentes_integracion SET configuracion_no_secreta = ?::jsonb, updated_at = now() WHERE organizacion_id = ? AND id = ? AND deleted_at IS NULL",
+                cfgJson, org, id);
+    }
+
+    /** Serializa las verificaciones de una misma instancia Wazuh (de cualquier organizacion) hasta el fin de la transaccion. */
+    public void bloquearInstancia(String instancia) {
+        jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))::text", String.class, "instancia-wazuh:" + instancia);
+    }
+
+    /**
+     * Organizaciones (todas, no solo la de la sesion) con una fuente WAZUH vigente que demostro acceso a la instancia: misma host:puerto
+     * o mismo cluster_uuid del Indexer. Solo devuelve ids de organizacion, nunca datos de la otra.
+     */
+    public java.util.Set<UUID> organizacionesVerificadas(String instancia, String clusterUuid) {
+        return new java.util.HashSet<>(jdbc.queryForList("""
+                SELECT DISTINCT organizacion_id FROM fuentes_integracion
+                 WHERE tipo = 'WAZUH' AND deleted_at IS NULL
+                   AND (configuracion_no_secreta->'verificacion'->>'instancia' = ?
+                        OR (?::text IS NOT NULL AND configuracion_no_secreta->'verificacion'->>'clusterUuid' = ?))
+                """, UUID.class, instancia, clusterUuid, clusterUuid));
+    }
+
     public void fijarActiva(UUID org, UUID id, boolean activa) {
         jdbc.update("UPDATE fuentes_integracion SET activa = ?, updated_at = now() WHERE organizacion_id = ? AND id = ? AND deleted_at IS NULL",
                 activa, org, id);

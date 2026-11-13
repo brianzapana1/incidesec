@@ -108,7 +108,7 @@ class MultiempresaWazuhIT extends IntegracionBase {
         // Asignacion del OPERADOR: 001 (BRIANPC) a A y 002 (BRIAN) a B en la instancia compartida; en OTRA instancia, 001 es de B.
         asignaciones = new AsignacionesWazuh(orgA.id() + "@" + SimuladorWazuh.HOST + ":9200=001, " + orgB.id() + "@" + SimuladorWazuh.HOST + ":9200=002,"
                 + orgB.id() + "@" + SIM2 + ":9200=001");
-        agentes = new AgenteService(agentesRepo, fuentes, auditoria, politicas, asignaciones);
+        agentes = new AgenteService(agentesRepo, fuentes, auditoria, politicas, new VinculacionWazuh(fuentes, asignaciones));
         Instant base = Instant.now().minusSeconds(1800);
         for (int i = 0; i < 6; i++) alerta("brianpc-" + i, "001", base.plusSeconds(i));
         for (int i = 0; i < 4; i++) alerta("brian-" + i, "002", base.plusSeconds(10 + i));
@@ -152,7 +152,7 @@ class MultiempresaWazuhIT extends IntegracionBase {
 
     private WazuhPullService pull() throws Exception {
         return new WazuhPullService(true, fuentes, ingestaRepo, ingesta, agentesRepo, auditoria, SimuladorWazuh.destinos(), sim.cliente(), entorno::get,
-                Clock.systemUTC(), asignaciones);
+                Clock.systemUTC(), new VinculacionWazuh(fuentes, asignaciones));
     }
 
     private static UsuarioAutenticado actor(UsuarioPrueba u) {

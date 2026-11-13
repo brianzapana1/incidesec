@@ -24,6 +24,7 @@ import com.incidesec.backend.integraciones.servicio.AsignacionesWazuh;
 import com.incidesec.backend.integraciones.servicio.ClienteHttpsFijado;
 import com.incidesec.backend.integraciones.servicio.DestinoSaliente;
 import com.incidesec.backend.integraciones.servicio.IngestaService;
+import com.incidesec.backend.integraciones.servicio.VinculacionWazuh;
 import com.incidesec.backend.integraciones.servicio.WazuhPullService;
 import com.incidesec.backend.seguridad.servicio.AuditoriaService;
 
@@ -52,14 +53,19 @@ public class WazuhPullConfig {
     }
 
     @Bean
+    VinculacionWazuh vinculacionWazuh(FuenteRepositorio fuentes, AsignacionesWazuh asignaciones) {
+        return new VinculacionWazuh(fuentes, asignaciones);
+    }
+
+    @Bean
     WazuhPullService wazuhPullService(@Value("${incidesec.integraciones.wazuh.pull-habilitado:false}") boolean habilitado,
             @Value("${incidesec.integraciones.wazuh.truststore:}") String almacen,
             @Value("${incidesec.integraciones.wazuh.truststore-password:}") String claveAlmacen, FuenteRepositorio fuentes, IngestaRepositorio repo,
-            IngestaService ingesta, AgenteRepositorio agentes, AuditoriaService auditoria, DestinoSaliente destinos, AsignacionesWazuh asignaciones)
+            IngestaService ingesta, AgenteRepositorio agentes, AuditoriaService auditoria, DestinoSaliente destinos, VinculacionWazuh vinculacion)
             throws Exception {
         SSLSocketFactory tls = habilitado ? fabricaTls(almacen, claveAlmacen) : null;
         ClienteHttpsFijado http = tls == null ? null : new ClienteHttpsFijado(tls, 2 * 1024 * 1024, 5_000, 15_000, 30_000);
-        return new WazuhPullService(habilitado, fuentes, repo, ingesta, agentes, auditoria, destinos, http, System::getenv, Clock.systemUTC(), asignaciones);
+        return new WazuhPullService(habilitado, fuentes, repo, ingesta, agentes, auditoria, destinos, http, System::getenv, Clock.systemUTC(), vinculacion);
     }
 
     static SSLSocketFactory fabricaTls(String almacen, String clave) throws Exception {

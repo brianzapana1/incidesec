@@ -48,6 +48,21 @@ public class IngestaRepositorio {
                 """, estado, recibidos, registrados, duplicados, fallidos, org, ejecucionId);
     }
 
+    /** Actividad de una fuente: fecha de la ultima ejecucion con eventos recibidos y eventos recibidos desde `desde`. */
+    public record Actividad(Instant ultimoEvento, long recientes) {
+    }
+
+    public Actividad actividad(UUID org, UUID fuenteId, Instant desde) {
+        return jdbc.queryForObject("""
+                SELECT max(iniciada_at) FILTER (WHERE recibidos > 0) AS ultima,
+                       coalesce(sum(recibidos) FILTER (WHERE iniciada_at >= ?), 0) AS recientes
+                  FROM ejecuciones_ingesta
+                 WHERE organizacion_id = ? AND fuente_id = ? AND estado IN ('COMPLETADA', 'PARCIAL')
+                """, (rs, n) -> new Actividad(rs.getObject("ultima", java.time.OffsetDateTime.class) == null ? null
+                        : rs.getObject("ultima", java.time.OffsetDateTime.class).toInstant(), rs.getLong("recientes")),
+                java.sql.Timestamp.from(desde), org, fuenteId);
+    }
+
     /** Cursor de la ultima pagina PULL guardada de la fuente (cursor_final de la ejecucion mas reciente que lo tenga). */
     public Optional<String> ultimoCursor(UUID org, UUID fuenteId) {
         return jdbc.query("""

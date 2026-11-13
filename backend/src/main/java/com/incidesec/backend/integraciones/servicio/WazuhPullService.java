@@ -92,12 +92,12 @@ public class WazuhPullService {
     private final ClienteHttpsFijado http;
     private final UnaryOperator<String> entorno;
     private final Clock reloj;
-    private final AsignacionesWazuh asignaciones;
+    private final VinculacionWazuh vinculacion;
 
     public WazuhPullService(boolean habilitado, FuenteRepositorio fuentes, IngestaRepositorio repo, IngestaService ingesta, AgenteRepositorio agentes,
             AuditoriaService auditoria, DestinoSaliente destinos, ClienteHttpsFijado http, UnaryOperator<String> entorno, Clock reloj,
-            AsignacionesWazuh asignaciones) {
-        this.asignaciones = asignaciones;
+            VinculacionWazuh vinculacion) {
+        this.vinculacion = vinculacion;
         this.habilitado = habilitado;
         this.fuentes = fuentes;
         this.repo = repo;
@@ -129,6 +129,136 @@ public class WazuhPullService {
         }
     }
 
+    /** Un paso de la verificacion: OK, FALLO u OMITIDO, con un codigo cerrado (nunca el texto remoto). */
+    public record Paso(String paso, String estado, String codigo) {
+    }
+
+    /** Agente visible con la credencial de la fuente (datos informativos de Wazuh; no identifican la organizacion). */
+    public record AgenteVisible(String id, String nombre, String sistemaOperativo, String estado) {
+    }
+
+    public record Inspeccion(List<Paso> pasos, String instancia, String clusterUuid, String versionIndexer, String versionManager,
+            List<AgenteVisible> agentes) {
+    }
+
+    static final int MAX_AGENTES_VISIBLES = 500;
+    private static final byte[] BUSQUEDA_VACIA = "{\"size\":0,\"track_total_hits\":false}".getBytes(StandardCharsets.UTF_8);
+    private static final java.util.regex.Pattern NO_IMPRIMIBLE = java.util.regex.Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]");
+
+    /**
+     * Verificacion de SOLO LECTURA de una fuente WAZUH (asistente "Conectar servidor"): destino permitido, TLS verificado, autenticacion
+     * y permiso de busqueda en el Indexer, identidad de la instalacion (cluster_uuid y version), autenticacion en el Manager y agentes
+     * visibles. No descarga alertas ni escribe nada en Wazuh. Cada paso falla de forma independiente con un codigo cerrado.
+     */
+    public Inspeccion inspeccionar(UsuarioAutenticado actor, UUID fuenteId) {
+        if (!habilitado) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "WAZUH_PULL_DESHABILITADO", "El cliente PULL de Wazuh no esta habilitado en este servidor.");
+        UUID org = actor.organizacionId();
+        Fila f = fuentes.porId(org, fuenteId).orElseThrow(() -> ApiException.noEncontrado("Fuente"));
+        if (!f.tipo().equals("WAZUH") || f.endpointPublico() == null) {
+            throw new ApiException(HttpStatus.CONFLICT, "FUENTE_NO_VERIFICABLE", "Solo se verifica una fuente WAZUH con endpoint del Indexer.");
+        }
+        JsonNode cfg = leer(f.configuracion());
+        String indice = cfg.path("indice").asString("wazuh-alerts-*");
+        List<Paso> pasos = new ArrayList<>();
+        String cluster = null, versionIx = null, versionMg = null;
+        List<AgenteVisible> visibles = new ArrayList<>();
+
+        Validado ix = paso(pasos, "INDEXER_DESTINO", () -> destino(org, actor, f, f.endpointPublico()));
+        Credencial c = ix == null ? omitir(pasos, "INDEXER_CREDENCIAL") : paso(pasos, "INDEXER_CREDENCIAL", () -> credencial(org, actor, f, f.referenciaSecreto(), ix));
+        JsonNode info = c == null ? omitir(pasos, "INDEXER_AUTENTICACION") : paso(pasos, "INDEXER_AUTENTICACION", () -> {
+            Respuesta r = enviar(ix, "GET", "/", Map.of("Authorization", basic(c)), null);
+            if (r.estado() != 200) throw new Fallo("HTTP_" + r.estado());
+            return leerRemoto(r);
+        });
+        if (info != null) {
+            cluster = token(info.path("cluster_uuid").asString(""), "[A-Za-z0-9_-]{1,64}");
+            versionIx = token(info.path("version").path("number").asString(""), "[0-9A-Za-z.+-]{1,40}");
+            if (cluster == null) { // sin identidad de la instalacion no hay verificacion
+                pasos.set(pasos.size() - 1, new Paso("INDEXER_AUTENTICACION", "FALLO", "RESPUESTA_INVALIDA"));
+                info = null;
+            }
+        }
+        if (info == null || !indice.matches(OperacionesWazuh.INDICE)) omitir(pasos, "INDEXER_LECTURA");
+        else paso(pasos, "INDEXER_LECTURA", () -> {
+            Respuesta r = enviar(ix, "POST", "/" + indice + "/_search", Map.of("Authorization", basic(c)), BUSQUEDA_VACIA);
+            if (r.estado() != 200) throw new Fallo(r.estado() == 403 ? "SIN_PERMISO_LECTURA" : "HTTP_" + r.estado());
+            return Boolean.TRUE;
+        });
+
+        String manager = cfg.path("managerUrl").asString(null);
+        if (manager == null) {
+            pasos.add(new Paso("MANAGER", "OMITIDO", "NO_CONFIGURADO"));
+        } else {
+            Validado m = paso(pasos, "MANAGER_DESTINO", () -> destino(org, actor, f, manager));
+            Credencial cm = m == null ? omitir(pasos, "MANAGER_CREDENCIAL")
+                    : paso(pasos, "MANAGER_CREDENCIAL", () -> credencial(org, actor, f, cfg.path("managerReferencia").asString(null), m));
+            String jwt = cm == null ? omitir(pasos, "MANAGER_AUTENTICACION") : paso(pasos, "MANAGER_AUTENTICACION", () -> {
+                Respuesta t = enviar(m, "POST", "/security/user/authenticate", Map.of("Authorization", basic(cm)), null);
+                if (t.estado() != 200) throw new Fallo("HTTP_" + t.estado());
+                String tk = leerRemoto(t).path("data").path("token").asString("");
+                if (!tk.matches("[A-Za-z0-9._-]{10,4096}")) throw new Fallo("RESPUESTA_INVALIDA");
+                return tk;
+            });
+            if (jwt == null) {
+                omitir(pasos, "MANAGER_INFO");
+                omitir(pasos, "MANAGER_AGENTES");
+            } else {
+                JsonNode raiz = paso(pasos, "MANAGER_INFO", () -> {
+                    Respuesta r = enviar(m, "GET", "/", Map.of("Authorization", "Bearer " + jwt), null);
+                    if (r.estado() != 200) throw new Fallo("HTTP_" + r.estado());
+                    return leerRemoto(r);
+                });
+                if (raiz != null) versionMg = token(raiz.path("data").path("api_version").asString(""), "[0-9A-Za-z.+-]{1,40}");
+                JsonNode lista = paso(pasos, "MANAGER_AGENTES", () -> {
+                    Respuesta r = enviar(m, "GET", "/agents?select=id,name,os.name,os.version,status&limit=" + MAX_AGENTES_VISIBLES,
+                            Map.of("Authorization", "Bearer " + jwt), null);
+                    if (r.estado() != 200) throw new Fallo(r.estado() == 403 ? "SIN_PERMISO_LECTURA" : "HTTP_" + r.estado());
+                    return leerRemoto(r).path("data").path("affected_items");
+                });
+                if (lista != null && lista.isArray()) {
+                    for (JsonNode a : lista) {
+                        String id = token(a.path("id").asString(""), "[A-Za-z0-9._-]{1,100}");
+                        if (id == null || id.equals("000") || visibles.size() >= MAX_AGENTES_VISIBLES) continue; // 000 es el propio Manager
+                        String so = ((texto(a.path("os").path("name")) == null ? "" : texto(a.path("os").path("name"))) + " "
+                                + (texto(a.path("os").path("version")) == null ? "" : texto(a.path("os").path("version")))).strip();
+                        visibles.add(new AgenteVisible(id, texto(a.path("name")), so.isEmpty() ? null : so, texto(a.path("status"))));
+                    }
+                }
+            }
+        }
+        return new Inspeccion(List.copyOf(pasos), AsignacionesWazuh.instancia(f.endpointPublico()), cluster, versionIx, versionMg,
+                List.copyOf(visibles));
+    }
+
+    private static <T> T paso(List<Paso> pasos, String nombre, java.util.function.Supplier<T> accion) {
+        try {
+            T r = accion.get();
+            pasos.add(new Paso(nombre, "OK", null));
+            return r;
+        } catch (Fallo e) {
+            pasos.add(new Paso(nombre, "FALLO", e.codigo()));
+        } catch (ApiException e) {
+            pasos.add(new Paso(nombre, "FALLO", e.getCodigo()));
+        }
+        return null;
+    }
+
+    private static <T> T omitir(List<Paso> pasos, String nombre) {
+        pasos.add(new Paso(nombre, "OMITIDO", null));
+        return null;
+    }
+
+    private static String token(String v, String patron) {
+        return v != null && v.matches(patron) ? v : null;
+    }
+
+    /** Texto informativo remoto: sin caracteres de control ni de formato y con longitud acotada. */
+    private static String texto(JsonNode n) {
+        if (n == null || !n.isString()) return null;
+        String s = NO_IMPRIMIBLE.matcher(n.asString()).replaceAll(" ").strip();
+        return s.isEmpty() ? null : WazuhNormalizador.recortar(s, 200);
+    }
+
     public boolean habilitado() {
         return habilitado;
     }
@@ -147,13 +277,14 @@ public class WazuhPullService {
         }
         JsonNode cfg = leer(f.configuracion());
         String indice = cfg.path("indice").asString("wazuh-alerts-*");
-        if (!indice.matches("[a-z0-9][a-z0-9*_.-]{0,99}")) throw new ApiException(HttpStatus.CONFLICT, "FUENTE_NO_SONDEABLE", "Indice no valido.");
+        if (!indice.matches(OperacionesWazuh.INDICE)) throw new ApiException(HttpStatus.CONFLICT, "FUENTE_NO_SONDEABLE", "Indice no valido.");
         Validado indexer = destino(org, actor, f, f.endpointPublico());
         Credencial cred = credencial(org, actor, f, f.referenciaSecreto(), indexer);
         Map<String, UUID> aprobados = aprobados(org, f);
-        // A1: ademas de APROBADO en la organizacion, el operador debe haber asignado el agente de ESTA instancia a ESTA organizacion.
+        // A1: ademas de APROBADO en la organizacion, el agente de ESTA instancia debe estar asignado por el operador a ESTA organizacion,
+        // o la instancia ser DEDICADA y verificada por ella sin que otra organizacion haya demostrado acceso (VinculacionWazuh).
         int sinAsignar = aprobados.size();
-        aprobados.keySet().retainAll(asignaciones.asignados(org, AsignacionesWazuh.instancia(f.endpointPublico()), aprobados.keySet()));
+        aprobados.keySet().retainAll(vinculacion.autorizados(org, f, aprobados.keySet()));
         sinAsignar -= aprobados.size();
 
         // Un cursor ilegible se descarta (vuelve a la ventana inicial; la deduplicacion absorbe lo repetido).
@@ -308,7 +439,7 @@ public class WazuhPullService {
             int i = despues.indexOf('|');
             q.putArray("search_after").add(Long.parseLong(despues.substring(0, i))).add(despues.substring(i + 1));
         }
-        Respuesta r = http.enviar(indexer, "POST", base(indexer) + "/" + indice + "/_search", Map.of("Authorization", basic(cred)),
+        Respuesta r = enviar(indexer, "POST", "/" + indice + "/_search", Map.of("Authorization", basic(cred)),
                 JSON.writeValueAsBytes(q));
         if (r.estado() != 200) throw new Fallo("HTTP_" + r.estado());
         JsonNode hits = leerRemoto(r).path("hits").path("hits");
@@ -328,7 +459,7 @@ public class WazuhPullService {
     /** Wazuh Manager API: token con la credencial y estado de los agentes APROBADOS de la fuente (solo esos ids, en lotes). -1 = sin aprobados. */
     private int sincronizarAgentes(Validado m, Credencial cred, UUID org, Map<String, UUID> aprobados) {
         if (aprobados.isEmpty()) return -1;
-        Respuesta t = http.enviar(m, "POST", base(m) + "/security/user/authenticate", Map.of("Authorization", basic(cred)), null);
+        Respuesta t = enviar(m, "POST", "/security/user/authenticate", Map.of("Authorization", basic(cred)), null);
         if (t.estado() != 200) throw new Fallo("HTTP_" + t.estado());
         String token = leerRemoto(t).path("data").path("token").asString("");
         if (!token.matches("[A-Za-z0-9._-]{10,4096}")) throw new Fallo("RESPUESTA_INVALIDA");
@@ -336,7 +467,7 @@ public class WazuhPullService {
         int n = 0;
         for (int desde = 0; desde < ids.size(); desde += LOTE_AGENTES) {
             String lista = String.join(",", ids.subList(desde, Math.min(ids.size(), desde + LOTE_AGENTES)));
-            Respuesta r = http.enviar(m, "GET", base(m) + "/agents?select=id,status,lastKeepAlive&limit=" + LOTE_AGENTES + "&agents_list=" + lista,
+            Respuesta r = enviar(m, "GET", "/agents?select=id,status,lastKeepAlive&limit=" + LOTE_AGENTES + "&agents_list=" + lista,
                     Map.of("Authorization", "Bearer " + token), null);
             if (r.estado() != 200) throw new Fallo("HTTP_" + r.estado());
             n += registrarEstados(org, aprobados, r);
@@ -398,6 +529,12 @@ public class WazuhPullService {
             throw no;
         }
         return new Credencial(c.get("usuario").asString(), c.get("password").asString());
+    }
+
+    /** Toda llamada a Wazuh pasa por aqui: solo operaciones de la lista de solo lectura (OperacionesWazuh). */
+    private Respuesta enviar(Validado d, String metodo, String ruta, Map<String, String> cabeceras, byte[] cuerpo) {
+        OperacionesWazuh.exigir(metodo, ruta);
+        return http.enviar(d, metodo, base(d) + ruta, cabeceras, cuerpo);
     }
 
     private static String basic(Credencial c) {

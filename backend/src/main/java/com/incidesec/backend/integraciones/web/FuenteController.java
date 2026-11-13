@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.incidesec.backend.integraciones.servicio.FuenteService;
+import com.incidesec.backend.integraciones.servicio.VerificacionGatewayService;
+import com.incidesec.backend.integraciones.servicio.VerificacionWazuhService;
 import com.incidesec.backend.integraciones.servicio.WazuhPullService;
 import com.incidesec.backend.integraciones.web.dto.FuentesDtos.ActualizarFuenteRequest;
 import com.incidesec.backend.integraciones.web.dto.FuentesDtos.CapacidadesResponse;
@@ -34,10 +36,15 @@ public class FuenteController {
 
     private final FuenteService servicio;
     private final WazuhPullService wazuh;
+    private final VerificacionWazuhService verificacionWazuh;
+    private final VerificacionGatewayService verificacionGateway;
 
-    public FuenteController(FuenteService servicio, WazuhPullService wazuh) {
+    public FuenteController(FuenteService servicio, WazuhPullService wazuh, VerificacionWazuhService verificacionWazuh,
+            VerificacionGatewayService verificacionGateway) {
         this.servicio = servicio;
         this.wazuh = wazuh;
+        this.verificacionWazuh = verificacionWazuh;
+        this.verificacionGateway = verificacionGateway;
     }
 
     @GetMapping
@@ -94,5 +101,22 @@ public class FuenteController {
         var r = wazuh.sondear(actor, id, recuperarHoras);
         return new SondeoResponse(r.paginas(), r.recibidas(), r.registradas(), r.duplicadas(), r.rechazadas(), r.hayMas(), r.agentes(),
                 r.agentesActualizados(), r.recuperadas());
+    }
+
+    /**
+     * Asistente Wazuh: verificacion de SOLO LECTURA (TLS, autenticacion, permisos, identidad de la instalacion y agentes visibles) y
+     * registro de la prueba de acceso. No descarga alertas ni modifica Wazuh.
+     */
+    @PostMapping("/{id}/wazuh/verificar")
+    @PreAuthorize("hasAuthority('PERM_FUENTES_GESTIONAR')")
+    public VerificacionWazuhService.Resultado verificarWazuh(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id) {
+        return verificacionWazuh.verificar(actor, id);
+    }
+
+    /** Asistente del gateway de correo: DNS/MX (consulta), credencial del colector, fuente activa y eventos recibidos. Solo lectura. */
+    @PostMapping("/{id}/correo/verificar")
+    @PreAuthorize("hasAuthority('PERM_FUENTES_GESTIONAR')")
+    public VerificacionGatewayService.Resultado verificarGateway(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id) {
+        return verificacionGateway.verificar(actor, id);
     }
 }

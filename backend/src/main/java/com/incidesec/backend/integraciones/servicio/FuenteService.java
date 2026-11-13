@@ -114,6 +114,12 @@ public class FuenteService {
     }
 
     private static String configuracion(String tipo, JsonNode n) {
+        // verificacion la escribe solo el servidor (VerificacionWazuhService): lo que mande el cliente se descarta, y editar la fuente
+        // borra la prueba anterior (hay que volver a verificar).
+        if (n instanceof tools.jackson.databind.node.ObjectNode o) {
+            n = o.deepCopy();
+            ((tools.jackson.databind.node.ObjectNode) n).remove("verificacion");
+        }
         String s = n == null || n.isNull() ? "{}" : JSON.writeValueAsString(n);
         FuenteValidador.configuracion(tipo, n, s);
         return s;

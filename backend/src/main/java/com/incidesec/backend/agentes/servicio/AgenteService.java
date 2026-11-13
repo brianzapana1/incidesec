@@ -35,11 +35,11 @@ public class AgenteService {
     private final FuenteRepositorio fuentes;
     private final AuditoriaService auditoria;
     private final PoliticaAutenticacionService politicas;
-    private final com.incidesec.backend.integraciones.servicio.AsignacionesWazuh asignaciones;
+    private final com.incidesec.backend.integraciones.servicio.VinculacionWazuh vinculacion;
 
     public AgenteService(AgenteRepositorio repo, FuenteRepositorio fuentes, AuditoriaService auditoria, PoliticaAutenticacionService politicas,
-            com.incidesec.backend.integraciones.servicio.AsignacionesWazuh asignaciones) {
-        this.asignaciones = asignaciones;
+            com.incidesec.backend.integraciones.servicio.VinculacionWazuh vinculacion) {
+        this.vinculacion = vinculacion;
         this.repo = repo;
         this.fuentes = fuentes;
         this.auditoria = auditoria;
@@ -47,7 +47,8 @@ public class AgenteService {
     }
 
     /**
-     * A1: solo se solicita o aprueba un agente que el OPERADOR asigno a esta organizacion en la instancia Wazuh de la fuente, y una
+     * A1: solo se solicita o aprueba un agente que el OPERADOR asigno a esta organizacion en la instancia Wazuh de la fuente (o de una
+     * instancia DEDICADA verificada de la organizacion, ver VinculacionWazuh), y una
      * misma identidad (instancia + agente) no queda vigente en dos fuentes. Sin endpoint no hay instancia: se permite registrar, pero el
      * sondeo no importara nada hasta que la asignacion coincida (la comprobacion definitiva esta en WazuhPullService). El error es
      * generico: no revela si el agente existe ni a quien esta asignado.
@@ -58,9 +59,10 @@ public class AgenteService {
         String inst = com.incidesec.backend.integraciones.servicio.AsignacionesWazuh.instancia(f.endpointPublico());
         if (inst == null) return;
         repo.bloquearIdentidad(inst, agenteId);
+        fuentes.bloquearInstancia(inst); // una verificacion concurrente (que puede volver CONFLICTO la instancia) espera o se espera (auditoria M-5)
         boolean duplicado = repo.endpointsVigentes(org, agenteId, agenteRegistro).stream()
                 .anyMatch(e -> inst.equals(com.incidesec.backend.integraciones.servicio.AsignacionesWazuh.instancia(e)));
-        if (!asignaciones.asignado(org, inst, agenteId) || duplicado) {
+        if (!vinculacion.autorizado(org, f, agenteId) || duplicado) {
             // transaccion propia: el rechazo queda auditado aunque la operacion se revierta
             auditoria.registrar(org, actor.usuarioId(), "AGENTE_NO_ASIGNADO_RECHAZADO", ENTIDAD, agenteRegistro, duplicado ? "DUPLICADO_EN_INSTANCIA" : "SIN_ASIGNACION");
             throw new ApiException(HttpStatus.CONFLICT, "AGENTE_NO_ASIGNADO",
