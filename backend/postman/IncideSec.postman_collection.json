@@ -124,6 +124,10 @@
     {
       "key": "agenteId",
       "value": ""
+    },
+    {
+      "key": "fuenteCorreoId",
+      "value": ""
     }
   ],
   "item": [
@@ -10686,6 +10690,107 @@
                   "  if (pm.response.code === 400) pm.expect(pm.response.json().codigo).to.eql('PARAMETRO_INVALIDO');",
                   "  else pm.expect(pm.response.json().codigo).to.eql('WAZUH_PULL_DESHABILITADO');",
                   "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8o. Asistente de verificacion de fuentes (Wazuh y gateway de correo; solo lectura; requiere FUENTES_GESTIONAR; fuenteId de 8h y fuenteCorreoId a mano; preparada, NO ejecutada con Newman)",
+      "item": [
+        {
+          "name": "Verificar conexion Wazuh (200 con pasos y agentes incorporables; 503 WAZUH_PULL_DESHABILITADO con la configuracion por defecto)",
+          "request": {
+            "method": "POST",
+            "description": "Solo lectura: comprueba Indexer y Manager (pasos, versiones, modalidad, vinculacion y agentes que la organizacion puede incorporar). No descarga alertas ni escribe en Wazuh. Requiere FUENTES_GESTIONAR (403 sin el permiso). fuenteId de una fuente WAZUH (carpeta 8h). Con INCIDESEC_WAZUH_PULL_HABILITADO=false responde 503. Preparada, NO ejecutada con Newman.",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteId}}/wazuh/verificar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteId}}",
+                "wazuh",
+                "verificar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con pasos o 503 apagado', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 503]);",
+                  "  if (pm.response.code === 503) pm.expect(pm.response.json().codigo).to.eql('WAZUH_PULL_DESHABILITADO');",
+                  "  else pm.expect(pm.response.json()).to.include.keys('pasos', 'modalidad', 'vinculacion', 'agentes', 'agentesNoAutorizados');",
+                  "});",
+                  "pm.test('sin credenciales en la respuesta', () => pm.expect(pm.response.text()).to.not.match(/password|token/i));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verificar conexion del gateway de correo (200 con estado derivado; 409 FUENTE_NO_VERIFICABLE si no es CORREO; 404 si fuenteCorreoId esta vacia)",
+          "request": {
+            "method": "POST",
+            "description": "Solo lectura: consulta el MX publico (nunca modifica DNS), la credencial del colector, que la fuente este activa y los eventos de las ultimas 24 h. El estado (PENDIENTE_CONFIGURACION, DNS_NO_VALIDO, ESPERANDO_EVENTOS, OPERATIVO, DEGRADADO) se deriva y no se guarda. Requiere FUENTES_GESTIONAR. fuenteCorreoId = una fuente CORREO de la organizacion (variable de coleccion a rellenar a mano). Preparada, NO ejecutada con Newman.",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteCorreoId}}/correo/verificar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteCorreoId}}",
+                "correo",
+                "verificar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con estado derivado, 409 si no es CORREO o 404', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 404, 409]);",
+                  "  if (pm.response.code === 200) pm.expect(pm.response.json().estado).to.be.oneOf(['PENDIENTE_CONFIGURACION', 'DNS_NO_VALIDO', 'ESPERANDO_EVENTOS', 'OPERATIVO', 'DEGRADADO']);",
+                  "  if (pm.response.code === 409) pm.expect(pm.response.json().codigo).to.eql('FUENTE_NO_VERIFICABLE');",
+                  "});",
+                  "pm.test('sin credenciales en la respuesta', () => pm.expect(pm.response.text()).to.not.match(/password|token/i));"
                 ]
               }
             }

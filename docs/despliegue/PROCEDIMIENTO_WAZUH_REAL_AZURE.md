@@ -258,3 +258,33 @@ El usuario ve un único error genérico (`WAZUH_NO_DISPONIBLE`). El detalle qued
 | Conectividad | Tailscale (VPN de malla del laboratorio) | LAN, VPN corporativa o sitio a sitio, subnet router, Wazuh local o administrado por el proveedor. No se exige Tailscale ni se comparten cuentas personales |
 | Seguridad | CA propia de Wazuh, usuarios de solo lectura, IP fijada | Certificados con nombre corporativo, rotación de credenciales del servicio, actualización de agentes, revocación de agentes dados de baja (`manage_agents -r`) y de su aprobación en IncideSec |
 | Integración con IncideSec | Solo agentes APROBADOS de la fuente de la organización | Igual. Un grupo de Wazuh **no** es una frontera entre organizaciones: el aislamiento lo garantiza IncideSec en el servidor (organización de la sesión, fuente, credencial ligada y registro de agentes) |
+
+## F. Piloto real del asistente «Conectar servidor» (consolidación, 2026-11-13; PREPARADO, NO EJECUTADO)
+
+Sustituye el orden de B5. B5 es anterior a A1: hoy aprobar `001` y `002` en una sola organización exige la asignación del operador o una fuente DEDICADA verificada. Diseño en `docs/arquitectura/CONSOLIDACION_FINAL_ARQUITECTURA_Y_ESQUEMA.md` §4.
+
+Cada paso marcado **[AUT]** requiere la autorización expresa del estudiante en ese momento. La autorización de un paso no cubre el siguiente.
+
+| # | Paso | Dónde | Detalle |
+|---|---|---|---|
+| 1 | **[AUT]** Encender la VM | Portal de Azure (manual, el estudiante) | Anotar la hora: el costo corre desde aquí |
+| 2 | **[AUT]** Leer el NSG | A.4 | Solo lectura. Esperado: ninguna regla de entrada a 9200 ni a 55000 desde Internet |
+| 3 | **[AUT]** Respaldo de configuraciones | Servidor | `opensearch.yml`, `ossec.conf`, `internal_users.yml`, `roles*.yml` y certificados, en un directorio con fecha (B1) |
+| 4 | Verificar certificados | A.2 | SAN del nombre de conexión (`wazuh.incidesec.internal`) |
+| 5 | **[AUT]** Proxy privado o alternativa | B2 / `MULTIEMPRESA_WAZUH.md` §3 | Nginx con verificación hacia el Indexer, o `http.host` + `transport.host`. Nunca `network.host: 0.0.0.0` ni puertos públicos |
+| 6 | **[AUT]** Identidades de servicio de solo lectura | B3 | Una para el Indexer y otra para el Manager. Piloto 2: una por organización, con DLS (`agent.id` 001 para A y 002 para B) |
+| 7 | TLS verificable | B4 | Almacén con solo la CA de Wazuh; `INCIDESEC_WAZUH_TRUSTSTORE` |
+| 8 | **[AUT]** Registrar la fuente desde la interfaz | Integraciones › Fuentes | **Piloto 1:** organización de prueba con modalidad DEDICADA; tras el paso 11, el operador confirma la instancia con `INCIDESEC_WAZUH_ASIGNACIONES=<uuid-org>@wazuh.incidesec.internal:9200=*` y reinicia el backend. **Piloto 2:** Laboratorio A y B con modalidad COMPARTIDA y `INCIDESEC_WAZUH_ASIGNACIONES` (A=`001`, B=`002`). Escribe en `Incidesec_test` |
+| 9 | Prueba real de conexión | Fuentes › **Verificar conexión** | Todos los pasos OK. Si falla, usar el código (§D y la guía de Nexo) |
+| 10 | Consulta del Manager | Ídem | `MANAGER_AUTENTICACION` e `MANAGER_INFO` OK; versión 4.14.x |
+| 11 | Consulta del Indexer | Ídem | `INDEXER_LECTURA` OK; anotar el `cluster_uuid` real |
+| 12 | Identificar agentes | Ídem | Piloto 1, antes de la confirmación: `DEDICADA_SIN_CONFIRMAR` y ningún equipo listado; después, `001` BRIANPC y `002` BRIAN incorporables. Piloto 2: cada organización ve solo su agente asignado. Un mismo valor de `INCIDESEC_WAZUH_ASIGNACIONES` no puede confirmar la instancia para el Piloto 1 y asignar agentes al 2 (el arranque falla): ejecutar los pilotos por separado |
+| 13 | **[AUT]** Sondeo autorizado | Fuentes › Consultar ahora | Importa alertas reales como señales PENDIENTES |
+| 14 | Registro de señales en `Incidesec_test` | Señales | Revisar 3 alertas reales contra el Dashboard (id, regla, agente y fecha) |
+| 15 | Deduplicación | Consultar ahora otra vez | 0 nuevas |
+| 16 | Permisos y aislamiento | Sesión de B (y viceversa) | 404 en la fuente y las señales de A. En el Piloto 2, con DLS, `_count` del usuario de A = 0 documentos de `002`. Si se ejecutan los dos pilotos sobre la misma VM, la fuente dedicada del Piloto 1 debe pasar a `CONFLICTO` (comportamiento esperado) |
+| 17 | **[AUT]** Apagar y desasignar la VM | Portal de Azure (el estudiante) | Comprobar el estado «Desasignada» |
+
+Orden sugerido: Piloto 1 completo, y luego Piloto 2. Si se desea conservar el Piloto 1 limpio, desactivar su fuente antes de iniciar el 2.
+
+No se declara el aislamiento completo en el origen sin el paso 16 con DLS.

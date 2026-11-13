@@ -372,3 +372,13 @@ Estado (2026-11-12): **IMPLEMENTADO y PROBADO** con proveedor doble (`StubLlm`) 
 - **Pruebas:** `ChatIT` 16/16 y `ChatUnitariasTest` 5/5 (backend), `chat.test.tsx` 5/5 (frontend); 2026-11-11, comunicado (ver `docs/pruebas/2026-11-12/INFORME_HITO_CHAT_LLM_RAG.md`).
 - **Postman:** carpeta `8l. Asistente conversacional LLM + RAG`, 10 peticiones (colección de 266). Con el LLM apagado, «Preguntar» responde 503 `LLM_DESHABILITADO`. **NO EJECUTADA.** Ver `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` §4.16.
 - **Pendientes:** evaluación de fidelidad con dos revisores y 30 casos de inyección (Q3 de `docs/estado/PLAN_TRABAJO_PENDIENTE.md` §0.Q y R5 de §0.R), E2E del panel flotante (R6), retención física (Q6). El modelo real ya no está pendiente (Q1 y Q2 cerrados el 2026-11-12).
+
+## 18. Guías de integraciones para Nexo (D-IA-42; 2026-11-13; SIN COMMIT)
+
+- **Qué es:** Nexo responde sobre Wazuh, el gateway de correo y el DNS con 10 guías aprobadas (`backend/src/main/resources/ia/guias-integraciones.json`, cargadas por `ia/servicio/GuiasIntegracion`). Son un recurso versionado, no una tabla ni datos de ninguna organización.
+- **Entrada al modelo:** bloque confiable del mensaje de sistema, solo si la pregunta trata el tema (máximo 3 guías) o si la pantalla es Fuentes.
+- **Salida:** `ChatService.enlaces`, en vivo y al final, sustituye cualquier URL que no sea de las guías por «(enlace no verificado)». Ignora mayúsculas y minúsculas e incluye `//host`.
+- **Dominios aprobados:** `documentation.wazuh.com`, `docs.rspamd.com` y `www.rfc-editor.org`. El cargador rechaza cualquier otro. `postfix.org` respondió 402 a la verificación automática y quedó fuera.
+- **Seguridad:** las guías dicen que IncideSec y Nexo no instalan ni cambian Wazuh, el gateway ni el DNS, y que Nexo nunca pide secretos. Siguen vigentes la redacción de secretos, las defensas contra inyección y IA-01 (`D-IA-41`). Nexo no tiene herramientas de escritura.
+- **Pruebas:** `GuiasIntegracionTest` 4/4 (enlaces oficiales, selección por tema con máximo 3, ninguna guía pide secretos, la salida solo conserva enlaces aprobados). Regresión 2026-11-13: unitarias 357/357.
+- **Estado:** IMPLEMENTADO y PROBADO con pruebas unitarias. **POR VERIFICAR:** comportamiento del modelo real con las guías (no hay ejecución de `ChatEnVivoRealIT` que las cubra).

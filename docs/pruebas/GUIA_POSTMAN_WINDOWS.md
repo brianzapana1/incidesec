@@ -405,6 +405,17 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Reimportación:** la colección importada antes de este cambio no contiene las peticiones 3 a 5. Vuelva a importar `backend/postman/IncideSec.postman_collection.json` (Import, reemplazar la colección anterior). Recuento: **286 peticiones antes y 289 después** (Node, `JSON.parse` correcto). Las cifras de «256» y «242» de secciones anteriores son históricas. Las peticiones usan `{{accessToken}}` como las demás carpetas, obtenido por el login con cabecera `X-Incidesec-Token-Mode: body`.
 - **Estado:** preparada, **no ejecutada** con Postman ni con Newman. Detalle: `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md` §23 y §24.8.
 
+### 4.19 Asistente de verificación de fuentes (carpeta `8o`, 2 peticiones; 2026-11-13; NO ejecutada)
+
+- **Requisito:** `FUENTES_GESTIONAR` en el ADMIN (403 sin él). Solo lectura: no escribe en Wazuh, en el DNS ni en el gateway.
+- **Variables:** `fuenteId` = una fuente WAZUH (carpeta `8h`); `fuenteCorreoId` = una fuente CORREO de la organización. Es una variable de la colección con valor vacío: hay que rellenarla a mano y no exportar la colección con su valor.
+- **Peticiones:**
+  1. **«Verificar conexion Wazuh»:** `POST {{baseUrl}}/api/integraciones/fuentes/{{fuenteId}}/wazuh/verificar`. Por defecto (`INCIDESEC_WAZUH_PULL_HABILITADO=false`): **503** `WAZUH_PULL_DESHABILITADO`. Con el PULL activo: 200 con `pasos`, `modalidad`, `vinculacion`, `agentes` (solo los que la organización puede incorporar) y `agentesNoAutorizados` (número).
+  2. **«Verificar conexion del gateway de correo»:** `POST {{baseUrl}}/api/integraciones/fuentes/{{fuenteCorreoId}}/correo/verificar`. 200 con `estado` (PENDIENTE_CONFIGURACION, DNS_NO_VALIDO, ESPERANDO_EVENTOS, OPERATIVO o DEGRADADO), `pasos` y `registrosMx`; 409 `FUENTE_NO_VERIFICABLE` si la fuente no es CORREO; 404 si la variable está vacía o la fuente es de otra organización.
+- **Resultado esperado:** ninguna respuesta contiene contraseñas ni tokens (la prueba lo comprueba). El estado del gateway no se guarda.
+- **Reimportación:** la colección importada antes de este cambio no contiene las peticiones de `8o`. Vuelva a importar `backend/postman/IncideSec.postman_collection.json`.
+- **Estado:** preparada, **NO ejecutada** con Postman ni con Newman. Con Wazuh real y con el gateway real no se ha probado nada (ver `docs/estado/ESTADO_ACTUAL.md` §0.CONS).
+
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 
 1. Cree la carpeta `docs\pruebas\<fecha>\postman\`.
@@ -437,7 +448,8 @@ Mientras no se registren resultados, el módulo de incidentes sigue en **PROBADO
 | _pendiente_ | | 8e (política, cambio de contraseña y rotación) | 24 | | | |
 | _pendiente_ | | 8f (MFA), 8g (exigir cambio y restablecer MFA) y sesión por cookie | 25 | | | |
 | _pendiente_ | | 8h (fuentes de integración, C1) | 17 | | | |
-| _pendiente_ | | colección completa | 183 (con Organizacion, Evidencias, 8e, 8f, 8g, sesión por cookie y 8h) | | | |
+| _pendiente_ | | 8o (asistente de verificación de fuentes) | 2 | | | |
+| _pendiente_ | | colección completa | 292 (conteo de `backend/postman/IncideSec.postman_collection.json` el 2026-11-13; esta tabla no lista todas las carpetas) | | | |
 
 Cobertura de permisos en la colección: `8b` usa el ADMIN con `INCIDENTES_LEER/CREAR/EDITAR/CAMBIAR_ESTADO/ASIGNAR/SEGUIMIENTO`; `8c` prueba 403 sin permisos (usuario sin rol), 404 entre organizaciones A/B y 404 de id inexistente. Los JSON de ejemplo se contrastaron el 2026-11-08 con los DTO de `IncidenteDtos` (campos `titulo`, `descripcion`, `estado`, `detalle`, `responsableId`, `tipo`).
 

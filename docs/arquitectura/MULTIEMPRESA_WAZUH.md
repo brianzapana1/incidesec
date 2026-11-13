@@ -11,6 +11,8 @@ Escenario del laboratorio: un Wazuh 4.14.10 compartido (Azure, `100.90.235.64`),
 
 Ambos agentes están en el grupo `incidesec-lab-windows`. Un grupo de Wazuh es **configuración de recolección**, no una frontera entre empresas.
 
+> **Nota (2026-11-13, consolidación final):** la modalidad DEDICADA exige además la **confirmación del operador** (`uuid-org@host:puerto=*` en `INCIDESEC_WAZUH_ASIGNACIONES`); la verificación sola no basta (auditoría A-1 y A-3; D-WZ-11). Los estados, los endpoints `…/wazuh/verificar` y la lista cerrada de operaciones (D-WZ-10) están en `docs/arquitectura/CONSOLIDACION_FINAL_ARQUITECTURA_Y_ESQUEMA.md` §4 y en `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md` §26. Este documento conserva el análisis de A1 y la conectividad.
+
 ## 1. Hallazgo A1 y corrección
 
 **Antes:** la pertenencia de un agente era «un registro APROBADO en `agentes_wazuh` de la organización». El único índice único era `(fuente_id, wazuh_agent_id)`, y el id lo escribía el ADMIN de la organización. Si dos organizaciones apuntaban sus fuentes al mismo Wazuh, el ADMIN de B podía solicitar y aprobar el `001` de A. Con una credencial de Indexer propia, B recibía las alertas de BRIANPC.

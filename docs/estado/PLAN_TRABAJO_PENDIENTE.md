@@ -13,6 +13,37 @@ Regla de lectura: "VALIDADO" solo cuando hay ejecución real citada y criterio a
 
 ## 0. Orden vigente (2026-11-12; prevalece sobre la tabla siguiente)
 
+### 0.CONS Pendientes tras la consolidación final (2026-11-13; sin commit; `docs/estado/ESTADO_ACTUAL.md` §0.CONS; prevalece sobre §0.MO en estos temas)
+
+Ninguna acción de esta tabla se ha ejecutado. «[AUT]» = requiere autorización expresa del estudiante en ese momento; la autorización de un paso no cubre el siguiente. La VM de Azure sigue apagada.
+
+| # | Acción | Autorización | Bloquea |
+|---|---|---|---|
+| 1 | Aprobar o rechazar V6+V7 (47 tablas) o una alternativa (D-DB-50; `docs/arquitectura/CONSOLIDACION_FINAL_ARQUITECTURA_Y_ESQUEMA.md` §8) | **[AUT]** Decisión del estudiante | Ensayo, aplicación, código V7 y congelación del modelo |
+| 2 | Respaldo verificable de `Incidesec_test` justo antes del cambio: `pg_dump -Fc`, `pg_restore --list` y SHA-256 | **[AUT]** | Aplicación (paso 5) |
+| 3 | Ensayo en base temporal (`backend/scripts/ensayo-plataforma.ps1`, patrón): 41 → V6 → V7 → ROLLBACK V7 → ROLLBACK V6 → V6+V7 → eliminar la base temporal. Incluye `PlataformaBdTemporalIT` y una prueba temporal de V7 (POR CREAR) | **[AUT]** (crea y borra una base temporal) | Aplicación; `PlataformaBdTemporalIT` hoy NO EJECUTADA (0 casos) |
+| 4 | Implementar el código de V7: `CifradoCredenciales` (AES-256-GCM de la JCA con datos asociados), `CredencialSalienteRepositorio`, `POST/DELETE /api/integraciones/fuentes/{id}/credenciales-salientes` con reautenticación; `WazuhPullService.credencial()` prefiere la credencial ACTIVA de V7 y deja `env:` como compatibilidad | Tras la aprobación del paso 1 | Carga de credenciales desde la interfaz |
+| 5 | Aplicar V6 y V7 en `Incidesec_test` con estrategia C (`aplicar-sql.ps1`) y registrar conteos del catálogo (tablas, columnas, FK, índices, triggers) | **[AUT]** y respaldo del paso 2 | Congelación del modelo (criterios de §10 de la consolidación) |
+| 6 | Regresión completa y `probar-arranque.ps1` tras la aplicación | Ninguna (sin datos nuevos); ejecutar tras el paso 5 | Congelación |
+| 7 | Azure: encender la VM (anotar la hora, el costo corre desde aquí) | **[AUT]** Manual, en el portal | Todo lo de Wazuh real |
+| 8 | Leer el NSG (esperado: ninguna regla de entrada a 9200 ni a 55000 desde Internet) | **[AUT]** Solo lectura | Proxy y pasos 9 a 12 |
+| 9 | Respaldo de configuraciones de Wazuh (`opensearch.yml`, `ossec.conf`, `internal_users.yml`, `roles*.yml`, certificados) | **[AUT]** | Cambios en Wazuh |
+| 10 | Proxy privado con verificación del upstream (D-WZ-09) o alternativa, y Indexer solo por red privada (B2) | **[AUT]** Cambia la VM | Conectividad hacia el Indexer |
+| 11 | Identidad TLS verificable `wazuh.incidesec.internal` firmada por la CA de Wazuh (D-WZ-05, B1); almacén solo con la CA (`INCIDESEC_WAZUH_TRUSTSTORE`, B4) | **[AUT]** Toca certificados | Verificación TLS sin excepciones |
+| 12 | Usuarios de servicio de solo lectura en Indexer y Manager, con DLS por organización cuando haya más de una (B3) | **[AUT]** Toca usuarios de Wazuh | Aislamiento en el origen (Piloto 2) |
+| 13 | Piloto 1 (Azure como instalación dedicada de una organización de prueba): registrar la fuente DEDICADA desde la interfaz; verificar con **Verificar conexión**; confirmar la instancia con `uuid-org@host:puerto=*` en `INCIDESEC_WAZUH_ASIGNACIONES` | **[AUT]** (la confirmación es una decisión de confianza) | Sondeo del Piloto 1 |
+| 14 | Piloto 2 (Laboratorio A = `001`, B = `002`, instalación compartida): asignaciones del operador; cualquier dedicada sobre esa instancia queda en `CONFLICTO` (es lo correcto) | **[AUT]** | Demostración multiorganización sobre Wazuh real |
+| 15 | Sondeo real autorizado: importa alertas como señales PENDIENTES en `Incidesec_test` (escribe datos) y luego deduplicación | **[AUT]** (B5) | Verificación de señales reales |
+| 16 | Newman o Postman contra el servidor: reimportar `backend/postman/IncideSec.postman_collection.json` (292 peticiones) y ejecutar la carpeta `8o` | **[AUT]** si escribe datos; la carpeta 8o es solo lectura | Evidencia de Postman |
+| 17 | E2E Playwright de Fuentes (verificación de Wazuh y del gateway) y de la plataforma (`plataforma.spec.ts`) | Sin cambio en datos si se usa el laboratorio | Validación de interfaz |
+| 18 | Hito de correo real: VPS, Postfix, Rspamd, TLS, MX, HOLD y colector con búfer persistente (§5.3 de la consolidación) | **[AUT]** | Gateway OPERATIVO real y habilitación operativa |
+| 19 | Investigar la intermitencia de `ChatEnVivoRealIT.asistenteEmpresarialEnVivoConModeloReal` (línea 185) con el modelo real | Sin datos nuevos | Regresión limpia |
+| 20 | Commit local del hito tras revisión (código, pruebas, auditoría y documentación). No hay push | **Decisión del estudiante** | Cierre formal del hito |
+| 21 | Evaluar H-DB-4 (tabla de asignaciones del operador en lugar de `INCIDESEC_WAZUH_ASIGNACIONES`): candidata a excepción justificada si el Piloto 2 lo exige | **[AUT]** y registro en DECISIONES | Alta de instalaciones dedicadas sin editar variables |
+| 22 | Diccionario de datos del esquema de 47 tablas, generado desde el catálogo real tras el paso 5 (no antes) | Tras el paso 5 | Documento académico |
+
+Veredicto vigente: producción NO-GO (`docs/despliegue/MATRIZ_GO_NOGO_PRODUCCION.md`). El modelo de datos está en NO-GO hasta cumplir los criterios de §10 de la consolidación.
+
 ### 0.MO Multiorganización A1, AuthIT/SenalesIT, IA-01 y Go/No-Go (2026-11-13; commits locales sin push `39ff396`, `9120e93`, `7791907` y `7083a4e`; prevalece sobre §0.WZ en A1 y AuthIT; `docs/estado/ESTADO_ACTUAL.md` §0.MO)
 Orden de las acciones. Ninguna se ha ejecutado. La VM de Azure está apagada a propósito. Las acciones 1 a 3 cambian la VM o sus servicios, la 4 cambia la configuración de la plataforma, y las acciones 5 y 6 escriben datos en `Incidesec_test` (cada una requiere autorización expresa del estudiante).
 1. **Encender la VM y leer el NSG (con autorización):** reglas de entrada para 22, 443, 9200 y 55000, y comprobaciones previas de solo lectura de `docs/arquitectura/MULTIEMPRESA_WAZUH.md` §3 (`ss -tlnp`, `opensearch.yml`, SAN y CA de `indexer.pem` y `root-ca.pem`, `filebeat test output`, `systemctl status wazuh-dashboard`, `agent_control -l`, `tailscale status`). Procedimiento: `docs/despliegue/PROCEDIMIENTO_WAZUH_REAL_AZURE.md` §A. Respaldo previo de `opensearch.yml`, `api.yaml` y certificados.

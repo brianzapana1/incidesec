@@ -745,3 +745,75 @@ Los dos últimos códigos sí llegan al usuario, porque son errores de configura
 - La asignación es configuración de plataforma. Se reemplazará por una tabla del SUPERADMIN con auditoría de alta, cambio y baja cuando se autorice V6 (`MULTIEMPRESA_WAZUH.md` §5).
 - El bloqueo es de BD y sirve con varias réplicas. La configuración de asignaciones debe ser idéntica en cada réplica (POR VERIFICAR: no hay prueba con varias réplicas).
 - El `MarcaTiempo` del orden de auditoría (`39ff396`) es monótono solo dentro de una JVM; no es parte de A1.
+
+## 26. Asistentes de verificación: Wazuh y gateway de correo (consolidación, 2026-11-13; SIN COMMIT)
+
+- **Estado:** IMPLEMENTADO y PROBADO con simulador de Wazuh y DNS simulado. **Wazuh real y gateway real: NO EJECUTADOS.** Diseño y decisiones: `docs/arquitectura/CONSOLIDACION_FINAL_ARQUITECTURA_Y_ESQUEMA.md` (D-WZ-10, D-WZ-11, D-GW-01, D-PROD-02). Informe: `docs/pruebas/2026-11-13/INFORME_HITO_CONSOLIDACION.md`.
+
+### 26.1 Endpoints
+
+| Método y ruta | Permiso | Respuesta | Notas |
+|---|---|---|---|
+| `POST /api/integraciones/fuentes/{id}/wazuh/verificar` | `FUENTES_GESTIONAR` | 200 con `pasos`, `instancia`, `versionIndexer`, `versionManager`, `modalidad`, `vinculacion`, `agentes` (solo incorporables), `agentesNoAutorizados` (número) | 503 `WAZUH_PULL_DESHABILITADO` con el PULL apagado; 404 fuente ajena; 403 sin permiso |
+| `POST /api/integraciones/fuentes/{id}/correo/verificar` | `FUENTES_GESTIONAR` | 200 con `dominio`, `gatewayHost`, `registrosMx`, `pasos`, `ultimoEvento`, `eventosRecientes`, `horasVentana` (24), `estado` | 409 `FUENTE_NO_VERIFICABLE` si la fuente no es CORREO; 404 fuente ajena; 403 sin permiso |
+
+Ambos son de solo lectura respecto de Wazuh, del DNS y del gateway. Escriben solo en `eventos_auditoria` (`WAZUH_VERIFICACION` y `GATEWAY_VERIFICACION`) y, en el caso de Wazuh, en `configuracion.verificacion` de la propia fuente.
+
+### 26.2 Clases
+
+| Clase | Pieza | Función |
+|---|---|---|
+| `integraciones/web/FuenteController` | `verificarWazuh`, `verificarGateway` | Delegan en los servicios; `@PreAuthorize` `FUENTES_GESTIONAR` |
+| `integraciones/servicio/VerificacionWazuhService` | `verificar`, `registrar` | Inspección (`WazuhPullService.inspeccionar`), registro de la prueba bajo bloqueo por instancia, estado de vinculación y filtro de agentes |
+| `integraciones/servicio/VinculacionWazuh` | `estado`, `autorizado`, `modalidad` | Estados `SIN_ENDPOINT`, `COMPARTIDA`, `DEDICADA_SIN_VERIFICAR`, `CONFLICTO`, `DEDICADA_SIN_CONFIRMAR`, `DEDICADA_VERIFICADA` |
+| `integraciones/servicio/AsignacionesWazuh` | `dedicada`, `asignadaAOtra`, `asignado` | Lee `uuid-org@host:puerto=*` (confirmación) y `=001,002` (asignación por agente) |
+| `integraciones/servicio/OperacionesWazuh` | `permitida`, `exigir` | Lista cerrada de 4 operaciones; el resto falla con `OPERACION_NO_PERMITIDA` |
+| `integraciones/servicio/ClienteHttpsFijado` | `enviar` | Solo GET y POST; rechaza rutas con `..` y prohibidas |
+| `integraciones/servicio/VerificacionGatewayService` | `verificar` | MX por JNDI DNS (`destinoMx`), credencial vigente del colector, fuente activa y eventos de 24 h; deriva el estado |
+| `integraciones/servicio/FuenteRepositorio` | `organizacionesVerificadas`, `fijarConfiguracion`, `bloquearInstancia` | Solo ids de otras organizaciones; actualiza la prueba; serializa por instancia |
+| `ia/servicio/GuiasIntegracion` | `cargar`, `pertinentes` | Carga `resources/ia/guias-integraciones.json`; máximo 3 guías por pregunta o en la pantalla Fuentes |
+| `ia/servicio/ChatService` | `enlaces` | Sustituye cualquier URL no aprobada por «(enlace no verificado)» (D-IA-42) |
+
+### 26.3 Flujo extremo a extremo (Wazuh)
+
+1. El ADMIN (con `FUENTES_GESTIONAR`) pulsa **Verificar conexión** en Fuentes; el frontend hace `POST …/wazuh/verificar`.
+2. Con el PULL apagado, responde 503. Con el PULL activo, `WazuhPullService.inspeccionar` ejecuta 9 pasos: `INDEXER_DESTINO`, `INDEXER_CREDENCIAL`, `INDEXER_AUTENTICACION`, `INDEXER_LECTURA` (`_search` con `size:0`), `MANAGER_DESTINO`, `MANAGER_CREDENCIAL`, `MANAGER_AUTENTICACION`, `MANAGER_INFO`, `MANAGER_AGENTES` (hasta 500, sin el `000`). Sin `managerUrl`, el Manager figura como `OMITIDO`.
+3. Si el Indexer autenticó, `INDEXER_LECTURA` salió OK, hay `cluster_uuid` y la instancia coincide con el endpoint, la prueba se guarda en `configuracion.verificacion` bajo `pg_advisory_xact_lock`. El cliente nunca puede escribir esa clave; editar la fuente la borra.
+4. `VinculacionWazuh.estado` calcula la modalidad. Un `CONFLICTO` se audita como tal, pero el cliente recibe `DEDICADA_SIN_CONFIRMAR` (M-2).
+5. La respuesta lista solo los agentes que la organización puede incorporar. La solicitud y la aprobación siguen en Agentes, con reautenticación.
+
+### 26.4 Flujo (gateway)
+
+Pasos en orden: `CONFIGURACION` (dominio y `gatewayHost` válidos), `DNS_MX` (consulta pública; si no hay MX o no apunta al gateway, `SIN_MX` o `MX_NO_APUNTA_AL_GATEWAY`; si el DNS no responde, `DNS_NO_DISPONIBLE`), `CREDENCIAL_COLECTOR`, `FUENTE_ACTIVA` y `EVENTOS` (eventos en las últimas 24 h). El estado se deriva en cada consulta: `PENDIENTE_CONFIGURACION` si falta algo, `DNS_NO_VALIDO`, `ESPERANDO_EVENTOS`, `OPERATIVO` o `DEGRADADO`. **No se guarda** y no hay acciones remotas (D-GW-01).
+
+### 26.5 Seguridad
+
+- Permiso `FUENTES_GESTIONAR` en el servidor; la organización sale de la sesión; una fuente ajena responde 404.
+- `OperacionesWazuh`: lista cerrada. `/agents` solo admite `select`, `limit` y hasta 100 ids; el índice solo puede ser `wazuh-alerts-*` (también al guardar la fuente).
+- Ningún secreto en respuestas, auditoría ni logs. El texto remoto se limpia de caracteres de control y de formato.
+- Códigos de diagnóstico TLS y de conexión solo en auditoría (D-WZ-04).
+- Nexo: guías aprobadas, sin herramientas de escritura, sin peticiones de secretos; enlaces solo de dominios aprobados.
+
+### 26.6 Pruebas (2026-11-13)
+
+| Prueba | Resultado |
+|---|---|
+| `ConsolidacionIntegracionesTest` | 4 (operaciones de solo lectura, modalidad dedicada, configuración del asistente, asignación contradictoria) |
+| `VerificacionWazuhIT` | 7/7 |
+| `VerificacionGatewayIT` | 2/2 |
+| `VerificacionGatewayServiceTest` | 3 |
+| `GuiasIntegracionTest` | 4 |
+| `fuentes.test.tsx` | +3 (Vitest total 318/318) |
+
+Regresión: unitarias 357/357; integración 400/401 (un fallo intermitente de `ChatEnVivoRealIT`, no relacionado con este módulo, causa no explicada; ver `docs/estado/ESTADO_ACTUAL.md` §0.CONS).
+
+### 26.7 Postman
+
+Carpeta `8o. Asistente de verificacion de fuentes` (2 peticiones) en `backend/postman/IncideSec.postman_collection.json`, con la variable `fuenteCorreoId` (vacía, a rellenar a mano). Preparada, NO EJECUTADA con Newman. Guía: `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` §4.19.
+
+### 26.8 Límites
+
+- Quien tiene una credencial válida prueba acceso, no propiedad; la confirmación del operador es la barrera (D-WZ-11).
+- Un Wazuh compartido sin DLS en el Indexer no aísla a las organizaciones en el origen.
+- Con V7 pendiente, la credencial sigue viniendo de una variable de entorno del operador (`env:INCIDESEC_WAZUH_CRED_*`).
+- `MarcaTiempo` no garantiza orden con varias réplicas.
