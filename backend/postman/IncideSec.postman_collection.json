@@ -7325,6 +7325,61 @@
           ]
         },
         {
+          "name": "Aprobar agente no asignado por el operador (409 AGENTE_NO_ASIGNADO)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/agentes-wazuh/{{agenteId}}/aprobar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "agentes-wazuh",
+                "{{agenteId}}",
+                "aprobar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passwordActual\":\"{{passwordActual}}\",\"wazuhAgentId\":\"002\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 AGENTE_NO_ASIGNADO', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().codigo).to.eql('AGENTE_NO_ASIGNADO'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Aprobar de nuevo (409 ESTADO_INVALIDO)",
           "request": {
             "method": "POST",

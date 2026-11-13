@@ -674,20 +674,74 @@ Los dos últimos códigos sí llegan al usuario, porque son errores de configura
 | `ClienteHttpsFijadoTest` | 6 | Códigos TLS y de conexión; hoja firmada por CA propia, como Wazuh |
 | `WazuhPullIT` (`Incidesec_test` y simulador HTTPS) | 8/8 | Paginación, incremental, deduplicación, solape, recuperación, filtro por agentes, Indexer que ignora el filtro, presupuesto, 1 050 alertas pendientes, aislamiento, 409, 502, 503 y `GET /capacidades` |
 | `FuentesIT` / `AgentesIT` | 7/7 / 6/6 | Regresión |
-| `mvn -B -ntp verify -Pintegracion` | 387 ejecutadas, 384 aprobadas, **3 fallos** | Fallos intermitentes ajenos al hito: `AuthIT` (2) y `SenalesIT` (1). Ver `ESTADO_ACTUAL.md` §0.WZ |
+| `mvn -B -ntp verify -Pintegracion` | 387 ejecutadas, 384 aprobadas, **3 fallos** | Fallos intermitentes ajenos al hito: `AuthIT` (2) y `SenalesIT` (1). Ver `ESTADO_ACTUAL.md` §0.WZ. **Superado el 2026-11-13:** 392/392 y causa en la prueba (`39ff396`; §25 y `ESTADO_ACTUAL.md` §0.MO) |
 | `probar-arranque.ps1 -Puerto 18080` | ARRANQUE VERIFICADO | Código 0; 401 en endpoints protegidos |
 | Vitest `features/fuentes` / total | 10/10 / 315/315 | `tsc -b`, `lint` y `build` sin errores |
 | Wazuh real (R1 a R11) | R1 y R2 FALLIDAS; R3 a R11 NO EJECUTADAS | Ver el informe §4 |
 
 ### 24.7 Limitaciones y pendientes
 
-- **Abiertos:** A1 (dos organizaciones con el mismo Wazuh; ALTO, condicionado); A2 parcial (matiz del timestamp POR VERIFICAR); B1, B2, B3, B6 y B7 del informe §6; M7/B15 (permiso de sondeo, decisión del estudiante).
-- **Resueltos:** B10 solo con IP fijada; B12; B13 con documentos sintéticos (sin capturas reales).
+- **Abiertos:** A1 **RESUELTO en IncideSec** (2026-11-13, §25; no en Wazuh: la DLS por organización sigue DISEÑADA y pendiente de autorización); A2 parcial (matiz del timestamp POR VERIFICAR); B1, B2, B3, B6 y B7 del informe §6; M7/B15 (permiso de sondeo, decisión del estudiante).
+- **Resueltos:** A1 en IncideSec (§25); B10 solo con IP fijada; B12; B13 con documentos sintéticos (sin capturas reales).
 - **Contrato real POR VERIFICAR:** `sort` del Indexer como `[long, string]` (procedimiento A.3); `agents_list`, `select` y valores de `status` del Manager; duración del token (900 s por defecto según la documentación).
 - **Identidad TLS:** el certificado actual no verifica el nombre del laboratorio. La propuesta `wazuh.incidesec.internal` es D-WZ-05 y requiere autorización.
 - **Lo que NO debe afirmarse:** que IncideSec ya lee alertas del Wazuh real; que el Indexer del laboratorio es accesible (9200 rechazado); que los agentes generan señales en IncideSec; que la API real coincide con el simulador.
 
 ### 24.8 Postman y permisos
 
-- Carpeta `8n. Wazuh PULL a pedido`: 2 peticiones previas más 3 nuevas (capacidades, sondeo con `recuperarHoras=24`, `recuperarHoras=73`). Total de la colección: 286 antes y 289 después (recuento de `request` con Node). **NO ejecutada** con Postman ni Newman. Hay que reimportar la colección. Detalle en `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` §4.18.
+- Carpeta `8n. Wazuh PULL a pedido`: 2 peticiones previas más 3 nuevas (capacidades, sondeo con `recuperarHoras=24`, `recuperarHoras=73`). Total de la colección: 286 antes y 289 después (recuento de `request` con Node); 290 tras la petición de agente no asignado (§25.5, 2026-11-13). **NO ejecutada** con Postman ni Newman. Hay que reimportar la colección. Detalle en `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` §4.18.
 - Permisos: los ADMIN de Laboratorio A y B ya tienen `FUENTES_*`, `AGENTES_*`, `SENALES_*` e `IA_*` según la consulta de solo lectura del 2026-11-13. El origen no está determinado. No hace falta ejecutar `conceder_permisos_integraciones_lab.sql` para este hito.
+
+---
+
+## 25. Multiempresa: asignación de agentes Wazuh (A1; 2026-11-13; commits locales `9120e93` y `7791907`)
+
+- **Qué es:** un Wazuh compartido puede servir a varias organizaciones de IncideSec. Antes, el ADMIN de una organización podía solicitar y aprobar el id de un agente de otra. Ahora la pertenencia la asigna el operador de la plataforma y se exige en tres puntos: solicitar, aprobar y sondear. Sin DDL ni migración.
+- **Estado:** IMPLEMENTADO y PROBADO con simulador HTTPS. **Wazuh real: NO EJECUTADO.** La DLS por organización en Wazuh es DISEÑADA. Diseño completo: `docs/arquitectura/MULTIEMPRESA_WAZUH.md` (fuente de verdad del diseño). Informe: `docs/pruebas/2026-11-13/INFORME_HITO_MULTIEMPRESA.md`. Decisiones: D-WZ-06 y D-WZ-07 en `docs/estado/DECISIONES_TECNICAS.md`.
+
+### 25.1 Archivos y piezas
+
+| Clase o archivo | Pieza | Función |
+|---|---|---|
+| `integraciones/servicio/AsignacionesWazuh` | constructor; `instancia(url)`; `asignado`; `asignados` | Parsea `uuid-org@host:puerto=001,002`; normaliza la instancia (minúsculas, sin punto final, 443 por defecto); decide si un agente está asignado a una organización |
+| `integraciones/config/WazuhPullConfig` | `asignacionesWazuh(...)` | Crea el bean desde `incidesec.integraciones.wazuh.asignaciones` |
+| `agentes/servicio/AgenteService` | `exigirAsignado`, llamado desde `solicitar` y `aprobar` | 409 `AGENTE_NO_ASIGNADO` y auditoría `AGENTE_NO_ASIGNADO_RECHAZADO` |
+| `agentes/repositorio/AgenteRepositorio` | `bloquearIdentidad`; `endpointsVigentes` | `pg_advisory_xact_lock` por identidad hasta el commit; detección de duplicados en la misma instancia |
+| `integraciones/servicio/WazuhPullService` | `sondear` (filtro por asignación) | Importa solo lo APROBADO y asignado para la instancia; cuenta `SIN_ASIGNAR:n` en la auditoría `WAZUH_SONDEO` |
+| `application.properties` | `incidesec.integraciones.wazuh.asignaciones=${INCIDESEC_WAZUH_ASIGNACIONES:}` | Variable de entorno; vacía = ningún agente asignado |
+
+### 25.2 Reglas y respuestas
+
+- **Solicitar con `wazuhAgentId` y aprobar** (`POST /api/integraciones/agentes-wazuh` y `POST .../{id}/aprobar`): 409 `AGENTE_NO_ASIGNADO` si la identidad (instancia + id) no está asignada a la organización. El mensaje es genérico: no revela si el agente existe ni a quién pertenece. Si la identidad ya está vigente en otra fuente de la misma organización, el motivo auditado es `DUPLICADO_EN_INSTANCIA`.
+- **Aprobar exige reautenticación antes** de la comprobación de asignación: con `passwordActual` incorrecto responde 403 y no llega a `exigirAsignado`.
+- **Solicitar sin `wazuhAgentId`** se permite (no hay identidad que comprobar). La asignación se exige al aprobar, cuando se indica el id.
+- **Fuente sin endpoint:** no tiene instancia, así que no hay asignación que comprobar. Se puede registrar, pero el sondeo no importa nada de ella.
+- **Sondeo:** solo se consulta e importa lo APROBADO y asignado para esa instancia. Un registro APROBADO heredado o insertado por SQL, sin asignación, no importa nada. Un agente revocado deja de importarse en el sondeo siguiente.
+- **Auditoría:** `AGENTE_NO_ASIGNADO_RECHAZADO` se registra en una transacción propia, con el actor, para que el rechazo quede aunque la operación se revierta.
+
+### 25.3 Configuración
+
+- `INCIDESEC_WAZUH_ASIGNACIONES`: vacía por defecto. Entradas separadas por coma, con el formato `uuid-org@host:puerto=001,002`. La instancia es el `host:puerto` del endpoint de la fuente.
+- Si una identidad de una instancia aparece en dos organizaciones, o una entrada está mal formada, el arranque aborta (`IllegalStateException`).
+- Tras cambiarla, reiniciar el backend. No contiene secretos.
+
+### 25.4 Pruebas
+
+| Prueba | Resultado | Nota |
+|---|---|---|
+| `MultiempresaWazuhIT` | 5/5 | Simulador HTTPS de un Wazuh compartido; A = BRIANPC (`001`), B = BRIAN (`002`) |
+| `AsignacionesWazuhTest` | 2/2 | Normalización, mismo id en dos instancias, otro puerto, configuración contradictoria o mal formada, configuración vacía |
+| Prueba de mutación | falla 3/3 sin `pg_advisory_xact_lock` | Se restauró el código |
+| `mvn -B -ntp verify -Pintegracion` (HEAD `7791907`) | 392/392 | Incluye `MultiempresaWazuhIT`; ver `docs/estado/ESTADO_ACTUAL.md` §0.MO |
+| Wazuh real | NO EJECUTADO | Ver `PLAN_TRABAJO_PENDIENTE.md` §0.MO |
+
+### 25.5 Postman
+
+- Carpeta «Agentes Wazuh»: nueva petición «Aprobar agente no asignado por el operador (409 AGENTE_NO_ASIGNADO)», que aprueba el `002` desde la organización A. La colección pasa de 289 a 290 peticiones. No ejecutada con Newman. Precondiciones y discrepancias en `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` §4.12.
+
+### 25.6 Límites
+
+- Quien tiene una credencial de Indexer que lee todo el índice puede consultar Wazuh fuera de IncideSec. La defensa en Wazuh es la DLS por organización (diseñada, no aplicada).
+- La asignación es configuración de plataforma. Se reemplazará por una tabla del SUPERADMIN con auditoría de alta, cambio y baja cuando se autorice V6 (`MULTIEMPRESA_WAZUH.md` §5).
+- El bloqueo es de BD y sirve con varias réplicas. La configuración de asignaciones debe ser idéntica en cada réplica (POR VERIFICAR: no hay prueba con varias réplicas).
+- El `MarcaTiempo` del orden de auditoría (`39ff396`) es monótono solo dentro de una JVM; no es parte de A1.
