@@ -1,0 +1,310 @@
+@startuml IncideSec_DER_1_Identidad_acceso_y_MFA
+!theme plain
+hide circle
+hide empty methods
+skinparam linetype ortho
+skinparam shadowing false
+' Generado del catalogo del Esquema Academico 1.0 (PostgreSQL 18.3). * = NOT NULL. Editar regenerando, no a mano.
+title IncideSec 1.0 - Identidad, acceso y MFA (12 tablas; en gris, tablas de otros dominios)
+entity "organizaciones" as organizaciones {
+  * id : uuid <<PK>>
+  --
+  * nombre : character varying(160)
+  dominio : character varying(255)
+  * activa : boolean
+  * created_at : timestamp with time zone
+  * updated_at : timestamp with time zone
+  deleted_at : timestamp with time zone
+}
+entity "usuarios" as usuarios {
+  * id : uuid <<PK>>
+  --
+  * organizacion_id : uuid <<FK>>
+  * correo : character varying(320)
+  * nombre : character varying(160)
+  * password_hash : character varying(255)
+  password_cambiada_at : timestamp with time zone
+  * cambio_password_obligatorio : boolean
+  * activo : boolean
+  * version : integer
+  * created_at : timestamp with time zone
+  * updated_at : timestamp with time zone
+  deleted_at : timestamp with time zone
+  deleted_by : uuid <<FK>>
+}
+entity "roles" as roles {
+  * id : uuid <<PK>>
+  --
+  * organizacion_id : uuid <<FK>>
+  * codigo : character varying(60)
+  * nombre : character varying(100)
+  * created_at : timestamp with time zone
+  * updated_at : timestamp with time zone
+  deleted_at : timestamp with time zone
+}
+entity "permisos" as permisos {
+  * id : uuid <<PK>>
+  --
+  * codigo : character varying(100)
+  descripcion : character varying(300)
+}
+entity "usuario_roles" as usuario_roles {
+  * organizacion_id : uuid <<PK>> <<FK>>
+  * usuario_id : uuid <<PK>> <<FK>>
+  * rol_id : uuid <<PK>> <<FK>>
+  --
+  * asignado_at : timestamp with time zone
+}
+entity "rol_permisos" as rol_permisos {
+  * organizacion_id : uuid <<PK>> <<FK>>
+  * rol_id : uuid <<PK>> <<FK>>
+  * permiso_id : uuid <<PK>> <<FK>>
+  --
+}
+entity "sesiones" as sesiones {
+  * id : uuid <<PK>>
+  --
+  * organizacion_id : uuid <<FK>>
+  * usuario_id : uuid <<FK>>
+  * token_hash : character varying(128)
+  * creada_at : timestamp with time zone
+  * expira_at : timestamp with time zone
+  revocada_at : timestamp with time zone
+}
+entity "politicas_autenticacion" as politicas_autenticacion {
+  * organizacion_id : uuid <<PK>> <<FK>>
+  --
+  * rotacion_habilitada : boolean
+  * rotacion_intervalo_valor : smallint
+  * rotacion_intervalo_unidad : character varying(6)
+  rotacion_activada_at : timestamp with time zone
+  * longitud_minima : smallint
+  * exigir_mayusculas : boolean
+  * exigir_minusculas : boolean
+  * exigir_numeros : boolean
+  * exigir_simbolos : boolean
+  * bloquear_reutilizacion : boolean
+  * historial_cantidad : smallint
+  * mfa_obligatorio : boolean
+  * totp_permitido : boolean
+  * correo_otp_permitido : boolean
+  * created_at : timestamp with time zone
+  * updated_at : timestamp with time zone
+  actualizada_por : uuid <<FK>>
+}
+entity "historial_contrasenas" as historial_contrasenas {
+  * id : uuid <<PK>>
+  --
+  * organizacion_id : uuid <<FK>>
+  * usuario_id : uuid <<FK>>
+  * password_hash : character varying(255)
+  * reemplazada_at : timestamp with time zone
+}
+entity "factores_mfa" as factores_mfa {
+  * id : uuid <<PK>>
+  --
+  * organizacion_id : uuid <<FK>>
+  * usuario_id : uuid <<FK>>
+  * tipo : character varying(12)
+  secreto_cifrado : bytea
+  clave_cifrado_version : character varying(80)
+  * estado : character varying(12)
+  * creado_at : timestamp with time zone
+  confirmado_at : timestamp with time zone
+  revocado_at : timestamp with time zone
+  ultimo_uso_at : timestamp with time zone
+  * version : integer
+}
+entity "desafios_verificacion" as desafios_verificacion {
+  * id : uuid <<PK>>
+  --
+  * organizacion_id : uuid <<FK>>
+  * usuario_id : uuid <<FK>>
+  factor_id : uuid <<FK>>
+  * finalidad : character varying(24)
+  * codigo_hash : character varying(255)
+  * expira_at : timestamp with time zone
+  * intentos : smallint
+  * max_intentos : smallint
+  * reenvios : smallint
+  * max_reenvios : smallint
+  consumido_at : timestamp with time zone
+  invalidado_at : timestamp with time zone
+  * creado_at : timestamp with time zone
+}
+entity "codigos_recuperacion_mfa" as codigos_recuperacion_mfa {
+  * id : uuid <<PK>>
+  --
+  * organizacion_id : uuid <<FK>>
+  * usuario_id : uuid <<FK>>
+  * factor_id : uuid <<FK>>
+  * codigo_hash : character varying(255)
+  * creado_at : timestamp with time zone
+  usado_at : timestamp with time zone
+  revocado_at : timestamp with time zone
+}
+entity "acciones_seguimiento" as acciones_seguimiento #EEEEEE {
+  .. otro dominio ..
+}
+entity "activos" as activos #EEEEEE {
+  .. otro dominio ..
+}
+entity "agentes_wazuh" as agentes_wazuh #EEEEEE {
+  .. otro dominio ..
+}
+entity "categorias_incidente" as categorias_incidente #EEEEEE {
+  .. otro dominio ..
+}
+entity "configuracion_organizacion" as configuracion_organizacion #EEEEEE {
+  .. otro dominio ..
+}
+entity "conjuntos_datos_ia" as conjuntos_datos_ia #EEEEEE {
+  .. otro dominio ..
+}
+entity "conversaciones_ia" as conversaciones_ia #EEEEEE {
+  .. otro dominio ..
+}
+entity "credenciales_fuente" as credenciales_fuente #EEEEEE {
+  .. otro dominio ..
+}
+entity "credenciales_salientes_fuente" as credenciales_salientes_fuente #EEEEEE {
+  .. otro dominio ..
+}
+entity "despliegues_politica_correo" as despliegues_politica_correo #EEEEEE {
+  .. otro dominio ..
+}
+entity "ejecuciones_ingesta" as ejecuciones_ingesta #EEEEEE {
+  .. otro dominio ..
+}
+entity "evaluaciones_ia" as evaluaciones_ia #EEEEEE {
+  .. otro dominio ..
+}
+entity "evaluaciones_riesgo" as evaluaciones_riesgo #EEEEEE {
+  .. otro dominio ..
+}
+entity "eventos_auditoria" as eventos_auditoria #EEEEEE {
+  .. otro dominio ..
+}
+entity "eventos_plataforma" as eventos_plataforma #EEEEEE {
+  .. otro dominio ..
+}
+entity "evidencias" as evidencias #EEEEEE {
+  .. otro dominio ..
+}
+entity "fuentes_integracion" as fuentes_integracion #EEEEEE {
+  .. otro dominio ..
+}
+entity "incidente_senal" as incidente_senal #EEEEEE {
+  .. otro dominio ..
+}
+entity "incidentes" as incidentes #EEEEEE {
+  .. otro dominio ..
+}
+entity "invitaciones_admin" as invitaciones_admin #EEEEEE {
+  .. otro dominio ..
+}
+entity "mensajes_ia" as mensajes_ia #EEEEEE {
+  .. otro dominio ..
+}
+entity "modelos_ia" as modelos_ia #EEEEEE {
+  .. otro dominio ..
+}
+entity "modelos_riesgo" as modelos_riesgo #EEEEEE {
+  .. otro dominio ..
+}
+entity "notificaciones" as notificaciones #EEEEEE {
+  .. otro dominio ..
+}
+entity "politicas_correo" as politicas_correo #EEEEEE {
+  .. otro dominio ..
+}
+entity "politicas_retencion" as politicas_retencion #EEEEEE {
+  .. otro dominio ..
+}
+entity "resultados_ia" as resultados_ia #EEEEEE {
+  .. otro dominio ..
+}
+entity "senales" as senales #EEEEEE {
+  .. otro dominio ..
+}
+entity "verificaciones_dominio" as verificaciones_dominio #EEEEEE {
+  .. otro dominio ..
+}
+factores_mfa ||--o{ codigos_recuperacion_mfa : organizacion_id,usuario_id,factor_id
+factores_mfa |o--o{ desafios_verificacion : organizacion_id,usuario_id,factor_id
+organizaciones ||--o{ acciones_seguimiento : organizacion_id
+organizaciones ||--o{ activos : organizacion_id
+organizaciones ||--o{ agentes_wazuh : organizacion_id
+organizaciones ||--o{ categorias_incidente : organizacion_id
+organizaciones ||--o{ codigos_recuperacion_mfa : organizacion_id
+organizaciones ||--o{ conjuntos_datos_ia : organizacion_id
+organizaciones ||--o{ conversaciones_ia : organizacion_id
+organizaciones ||--o{ credenciales_fuente : organizacion_id
+organizaciones ||--o{ credenciales_salientes_fuente : organizacion_id
+organizaciones ||--o{ desafios_verificacion : organizacion_id
+organizaciones ||--o{ despliegues_politica_correo : organizacion_id
+organizaciones ||--o{ ejecuciones_ingesta : organizacion_id
+organizaciones ||--o{ evaluaciones_ia : organizacion_id
+organizaciones ||--o{ evaluaciones_riesgo : organizacion_id
+organizaciones ||--o{ eventos_auditoria : organizacion_id
+organizaciones ||--o{ evidencias : organizacion_id
+organizaciones ||--o{ factores_mfa : organizacion_id
+organizaciones ||--o{ fuentes_integracion : organizacion_id
+organizaciones ||--o{ historial_contrasenas : organizacion_id
+organizaciones ||--o{ incidente_senal : organizacion_id
+organizaciones ||--o{ incidentes : organizacion_id
+organizaciones ||--o{ invitaciones_admin : organizacion_id
+organizaciones ||--o{ mensajes_ia : organizacion_id
+organizaciones ||--o{ modelos_ia : organizacion_id
+organizaciones ||--o{ modelos_riesgo : organizacion_id
+organizaciones ||--o{ notificaciones : organizacion_id
+organizaciones ||--o{ politicas_correo : organizacion_id
+organizaciones ||--o{ politicas_retencion : organizacion_id
+organizaciones ||--o{ resultados_ia : organizacion_id
+organizaciones ||--o{ rol_permisos : organizacion_id
+organizaciones ||--o{ roles : organizacion_id
+organizaciones ||--o{ senales : organizacion_id
+organizaciones ||--o{ sesiones : organizacion_id
+organizaciones ||--o{ usuario_roles : organizacion_id
+organizaciones ||--o{ usuarios : organizacion_id
+organizaciones ||--o{ verificaciones_dominio : organizacion_id
+organizaciones ||--o| configuracion_organizacion : organizacion_id
+organizaciones ||--o| politicas_autenticacion : organizacion_id
+organizaciones |o--o{ eventos_plataforma : organizacion_id
+permisos ||--o{ rol_permisos : permiso_id
+roles ||--o{ rol_permisos : organizacion_id,rol_id
+roles ||--o{ usuario_roles : organizacion_id,rol_id
+usuarios ||--o{ acciones_seguimiento : organizacion_id,actor_id
+usuarios ||--o{ agentes_wazuh : organizacion_id,solicitado_por
+usuarios ||--o{ codigos_recuperacion_mfa : organizacion_id,usuario_id
+usuarios ||--o{ conversaciones_ia : organizacion_id,usuario_id
+usuarios ||--o{ credenciales_fuente : organizacion_id,creada_por
+usuarios ||--o{ credenciales_salientes_fuente : organizacion_id,creada_por
+usuarios ||--o{ desafios_verificacion : organizacion_id,usuario_id
+usuarios ||--o{ despliegues_politica_correo : organizacion_id,solicitado_por
+usuarios ||--o{ evaluaciones_riesgo : organizacion_id,evaluador_id
+usuarios ||--o{ evidencias : organizacion_id,subida_por
+usuarios ||--o{ factores_mfa : organizacion_id,usuario_id
+usuarios ||--o{ historial_contrasenas : organizacion_id,usuario_id
+usuarios ||--o{ incidente_senal : organizacion_id,vinculada_por
+usuarios ||--o{ incidentes : organizacion_id,creado_por
+usuarios ||--o{ invitaciones_admin : organizacion_id,usuario_id
+usuarios ||--o{ politicas_correo : organizacion_id,creada_por
+usuarios ||--o{ sesiones : organizacion_id,usuario_id
+usuarios ||--o{ usuario_roles : organizacion_id,usuario_id
+usuarios |o--o{ agentes_wazuh : organizacion_id,aprobado_por
+usuarios |o--o{ agentes_wazuh : organizacion_id,revocado_por
+usuarios |o--o{ configuracion_organizacion : organizacion_id,actualizada_por
+usuarios |o--o{ credenciales_fuente : organizacion_id,revocada_por
+usuarios |o--o{ credenciales_salientes_fuente : organizacion_id,revocada_por
+usuarios |o--o{ evaluaciones_ia : organizacion_id,evaluador_id
+usuarios |o--o{ eventos_auditoria : organizacion_id,actor_id
+usuarios |o--o{ incidentes : organizacion_id,deleted_by
+usuarios |o--o{ incidentes : organizacion_id,responsable_id
+usuarios |o--o{ notificaciones : organizacion_id,usuario_destino_id
+usuarios |o--o{ politicas_autenticacion : organizacion_id,actualizada_por
+usuarios |o--o{ politicas_retencion : organizacion_id,creada_por
+usuarios |o--o{ resultados_ia : organizacion_id,decision_por
+usuarios |o--o{ resultados_ia : organizacion_id,solicitado_por
+usuarios |o--o{ usuarios : organizacion_id,deleted_by
+@enduml

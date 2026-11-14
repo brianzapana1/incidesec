@@ -9603,7 +9603,7 @@
       ]
     },
     {
-      "name": "8m. Plataforma SUPERADMIN e invitaciones (V6 PROPUESTA, NO aplicada en Incidesec_test: solo responde con incidesec.plataforma.habilitada=true sobre una base con V6; sin ella, 404; cookie HttpOnly propia (estas solicitudes reactivan las cookies de Postman) + Origin permitido + cabecera X-Incidesec-Plataforma: 1; codigoTotp distinto en cada login; invitacionToken = el valor tras #t= del enlace del correo (Mailpit), a mano; sin secretos en la coleccion; preparada, NO ejecutada con Newman)",
+      "name": "8m. Plataforma SUPERADMIN e invitaciones (V6 APLICADA en Incidesec_test el 2026-11-13 con aplicar-v6-v7.ps1, sin SUPERADMIN creado: el login no puede completarse hasta un bootstrap autorizado; solo responde con incidesec.plataforma.habilitada=true sobre una base con V6; sin ella, 404; cookie HttpOnly propia (estas solicitudes reactivan las cookies de Postman) + Origin permitido + cabecera X-Incidesec-Plataforma: 1; codigoTotp distinto en cada login; invitacionToken = el valor tras #t= del enlace del correo (Mailpit), a mano; sin secretos en la coleccion; preparada, NO ejecutada con Newman)",
       "item": [
         {
           "name": "Sesion sin cookie de plataforma (401; 404 = plataforma no habilitada)",
@@ -10815,7 +10815,7 @@
       ]
     },
     {
-      "name": "8p. Credenciales de servicio (V7) y confirmacion de Wazuh dedicadas (SUPERADMIN, V6); V6 y V7 PROPUESTAS, NO aplicadas en Incidesec_test; credenciales: FUENTES_LEER y FUENTES_GESTIONAR, fuenteId de una fuente WAZUH (8h), credUsuario, credSecreto y passwordActual a mano (variables vacias; nunca exporte la coleccion con valores); plataforma: sesion de plataforma (login en 8m), cabecera X-Incidesec-Plataforma y Origin, wazuhInstancia y wazuhClusterUuid a mano; preparada, NO ejecutada con Newman",
+      "name": "8p. Credenciales de servicio (V7) y confirmacion de Wazuh dedicadas (SUPERADMIN, V6); V6 y V7 APLICADAS en Incidesec_test el 2026-11-13 (aplicar-v6-v7.ps1); sin SUPERADMIN creado; credenciales: FUENTES_LEER y FUENTES_GESTIONAR, fuenteId de una fuente WAZUH (8h), credUsuario, credSecreto y passwordActual a mano (variables vacias; nunca exporte la coleccion con valores); plataforma: sesion de plataforma (login en 8m), cabecera X-Incidesec-Plataforma y Origin, wazuhInstancia y wazuhClusterUuid a mano; preparada, NO ejecutada con Newman",
       "item": [
         {
           "name": "Listar credenciales de servicio de la fuente (solo metadatos; 200)",

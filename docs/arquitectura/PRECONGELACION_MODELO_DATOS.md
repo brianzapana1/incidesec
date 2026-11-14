@@ -2,7 +2,9 @@
 
 Fecha: 2026-11-13. Base: commits `d38d8f0` y `e8323aa`. Antecedente: `CONSOLIDACION_FINAL_ARQUITECTURA_Y_ESQUEMA.md`.
 
-**Estado:** V6 y V7 están **propuestas, implementadas en código y ensayadas** en una base temporal desechable. **No están aplicadas** en `Incidesec_test`, `incidesec_dev`, staging ni producción.
+> **Nota de actualización (2026-11-13, cierre de BD):** V6 y V7 están **APLICADAS en `Incidesec_test`** desde el 2026-11-13 (47 tablas). El estado de este documento es histórico. Vigente: `docs/arquitectura/ESQUEMA_ACADEMICO_1_0.md`.
+
+**Estado (histórico):** V6 y V7 estaban **propuestas, implementadas en código y ensayadas** en una base temporal desechable. **No están aplicadas** en `Incidesec_test`, `incidesec_dev`, staging ni producción.
 
 **El esquema no está congelado: requiere la aprobación expresa del estudiante (§10).**
 

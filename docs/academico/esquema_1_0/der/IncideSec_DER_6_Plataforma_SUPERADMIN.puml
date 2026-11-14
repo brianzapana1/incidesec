@@ -1,0 +1,89 @@
+@startuml IncideSec_DER_6_Plataforma_SUPERADMIN
+!theme plain
+hide circle
+hide empty methods
+skinparam linetype ortho
+skinparam shadowing false
+' Generado del catalogo del Esquema Academico 1.0 (PostgreSQL 18.3). * = NOT NULL. Editar regenerando, no a mano.
+title IncideSec 1.0 - Plataforma (SUPERADMIN) (5 tablas; en gris, tablas de otros dominios)
+entity "administradores_plataforma" as administradores_plataforma {
+  * id : uuid <<PK>>
+  --
+  * correo : character varying(320)
+  * nombre : character varying(160)
+  * password_hash : character varying(255)
+  totp_secreto_cifrado : text
+  totp_confirmado_at : timestamp with time zone
+  * totp_ultimo_paso : bigint
+  * estado : character varying(15)
+  * cambio_password_requerido : boolean
+  creado_por : uuid <<FK>>
+  * created_at : timestamp with time zone
+  * updated_at : timestamp with time zone
+  * version : integer
+}
+entity "sesiones_plataforma" as sesiones_plataforma {
+  * id : uuid <<PK>>
+  --
+  * administrador_id : uuid <<FK>>
+  * token_hash : character varying(128)
+  * mfa_verificado_at : timestamp with time zone
+  * creada_at : timestamp with time zone
+  * ultimo_uso_at : timestamp with time zone
+  * expira_at : timestamp with time zone
+  revocada_at : timestamp with time zone
+  ip_origen : inet
+}
+entity "eventos_plataforma" as eventos_plataforma {
+  * id : uuid <<PK>>
+  --
+  administrador_id : uuid <<FK>>
+  * accion : character varying(80)
+  organizacion_id : uuid <<FK>>
+  * detalle : jsonb
+  * creado_at : timestamp with time zone
+  correlacion_id : uuid
+}
+entity "verificaciones_dominio" as verificaciones_dominio {
+  * id : uuid <<PK>>
+  --
+  * organizacion_id : uuid <<FK>>
+  * dominio : character varying(255)
+  * token_hash : character(64)
+  * estado : character varying(12)
+  solicitado_por : uuid <<FK>>
+  * creado_at : timestamp with time zone
+  * expira_at : timestamp with time zone
+  verificado_at : timestamp with time zone
+  ultima_comprobacion_at : timestamp with time zone
+}
+entity "invitaciones_admin" as invitaciones_admin {
+  * id : uuid <<PK>>
+  --
+  * organizacion_id : uuid <<FK>>
+  * usuario_id : uuid <<FK>>
+  * correo : character varying(320)
+  * token_hash : character(64)
+  * estado : character varying(10)
+  * envio_estado : character varying(10)
+  creada_por : uuid <<FK>>
+  * creada_at : timestamp with time zone
+  * expira_at : timestamp with time zone
+  usada_at : timestamp with time zone
+}
+entity "organizaciones" as organizaciones #EEEEEE {
+  .. otro dominio ..
+}
+entity "usuarios" as usuarios #EEEEEE {
+  .. otro dominio ..
+}
+administradores_plataforma ||--o{ sesiones_plataforma : administrador_id
+administradores_plataforma |o--o{ administradores_plataforma : creado_por
+administradores_plataforma |o--o{ eventos_plataforma : administrador_id
+administradores_plataforma |o--o{ invitaciones_admin : creada_por
+administradores_plataforma |o--o{ verificaciones_dominio : solicitado_por
+organizaciones ||--o{ invitaciones_admin : organizacion_id
+organizaciones ||--o{ verificaciones_dominio : organizacion_id
+organizaciones |o--o{ eventos_plataforma : organizacion_id
+usuarios ||--o{ invitaciones_admin : organizacion_id,usuario_id
+@enduml

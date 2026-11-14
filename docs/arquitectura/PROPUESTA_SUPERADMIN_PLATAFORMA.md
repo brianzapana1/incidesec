@@ -4,6 +4,7 @@ Fecha: 2026-11-11; actualizada 2026-11-12. Estado: **IMPLEMENTADO detrás de V6 
 - **SQL de propuesta:** `backend/sql/propuestas/V6__plataforma_superadmin_PROPUESTA.sql` (revisado el 2026-11-12) y su reversión `V6__plataforma_superadmin_ROLLBACK.sql`. Se comprobó **solo** en una base temporal propia (`incidesec_plataforma_tmp`, creada y eliminada con `backend/scripts/ensayo-plataforma.ps1`).
 - **Impacto en el esquema:** con V6 el esquema pasaría de **41 a 46 tablas** (se añadió `invitaciones_admin`). El SQL de instalación de 41 tablas no cambia.
 - **Requisitos previos para usarlo en una base real:** revisión del estudiante, respaldo verificable y autorización específica para aplicar V6. Ver §8.
+- **Nota de actualización (2026-11-13, cierre de BD):** V6 está **APLICADA en `Incidesec_test`** (`backend/scripts/aplicar-v6-v7.ps1`; tablas vacías; no hay SUPERADMIN creado). Las menciones «NO aplicada» de este documento son históricas. Vigente: `docs/arquitectura/ESQUEMA_ACADEMICO_1_0.md`. El E2E de plataforma sigue NO EJECUTADO.
 
 ## 1. Decisión de identidad
 | Opción | Evaluación |

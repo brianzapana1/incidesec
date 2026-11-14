@@ -11,7 +11,7 @@ seguridad para MYPES y PYMES bolivianas.
 - Decisiones confirmadas: `docs/estado/DECISIONES_TECNICAS.md`.
 - Guía del módulo de seguridad: `docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md`.
 - Plantilla de guías de módulo: `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`.
-- Último informe de pruebas: `docs/pruebas/2026-11-10/INFORME_HITO_IA_INTEGRAL.md`.
+- Último informe de pruebas: `docs/pruebas/2026-11-13/INFORME_HITO_CIERRE_BD.md`.
 - Al terminar cada hito o módulo importante, actualizar ESTADO_ACTUAL.md con hechos comprobados, último commit, pruebas, pendientes y siguiente paso. Actualizar DECISIONES_TECNICAS.md únicamente cuando exista una decisión nueva. Modificar CLAUDE.md solo cuando cambien reglas permanentes. No reescribir estos archivos desde cero ni duplicar información.
 
 - Después de implementar y verificar cada hito funcional o cambio significativo, Claude principal debe invocar explícitamente al subagente documentador-incidesec, entregándole los archivos modificados, el resumen de cambios y los resultados reales de pruebas. La documentación es parte de los criterios de finalización del hito. No presentar el hito como cerrado hasta verificar que los Markdown afectados estén actualizados.
@@ -51,7 +51,7 @@ Monolito modular en capas, API REST stateless. Paquete raíz
 Un módulo nuevo repite esta estructura dentro de su propio paquete.
 
 ## Base de datos
-- Esquema de **41 tablas** en `Incidesec_test`: V1 consolidado (39 tablas, incluye la forma final de V36; `backend/src/main/resources/db/migration/V1__esquema_integrado_39_tablas.sql`) más V4 `credenciales_fuente` y V5 `agentes_wazuh`, aplicadas el 2026-11-10 con estrategia C. `Incidesec_test` tiene 41 tablas / 484 columnas / 102 FK / 127 índices / 24 triggers (verificado el 2026-11-10); `incidesec_dev` sigue en 34 (ver D-DB-02 y D-DB-41). SQL de instalación nueva de 41 tablas: `docs/sql/IncideSec_Esquema_Integrado_41_Tablas_DESDE_CERO.sql`.
+- **Esquema Académico 1.0 (47 tablas)**, línea base congelada el 2026-11-13 (`docs/arquitectura/ESQUEMA_ACADEMICO_1_0.md`): V1 consolidado (39 tablas, incluye la forma final de V36; `backend/src/main/resources/db/migration/V1__esquema_integrado_39_tablas.sql`), V4 `credenciales_fuente` y V5 `agentes_wazuh` (2026-11-10, estrategia C), y V6 plataforma (5 tablas) + V7 `credenciales_salientes_fuente` (2026-11-13, una transacción con `backend/scripts/aplicar-v6-v7.ps1`). `Incidesec_test` tiene 47 tablas / 547 columnas / 115 FK / 144 índices / 29 triggers (verificado el 2026-11-13); `incidesec_dev` sigue en 34 (ver D-DB-02 y D-DB-41). SQL de instalación nueva: `docs/sql/IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql`. Diccionario y DER: `docs/academico/esquema_1_0/`. Cambios al esquema solo por vulnerabilidad crítica, defecto de integridad, error de diseño comprobado o requisito académico aprobado (§7 de la línea base).
 - No recrear ni eliminar el esquema.
 - No inventar columnas ni relaciones.
 - Revisar el SQL definitivo (`docs/IncideSec_Esquema_Completo_34_Tablas.sql`, versión original de 34 tablas; el estado actual es el de V1) antes de implementar entidades JPA.

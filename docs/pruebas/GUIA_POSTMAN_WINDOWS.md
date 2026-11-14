@@ -2,7 +2,7 @@
 
 Todo se ejecuta contra **`Incidesec_test`**. Nunca contra `incidesec_dev`: el script lo comprueba y el bootstrap aborta si la base efectiva no es exactamente `Incidesec_test`.
 
-Requisitos: JDK 21, Maven, PostgreSQL con `Incidesec_test` ya creada (41 tablas: V1 consolidado + V4 y V5 por estrategia C; `incidesec_dev` sigue en 34), Postman, PowerShell. Directorio de trabajo: `InsideSec\backend`.
+Requisitos: JDK 21, Maven, PostgreSQL con `Incidesec_test` ya creada (47 tablas desde el 2026-11-13: V1 consolidado + V4, V5, V6 y V7 aplicadas; V3 no aplicada; `incidesec_dev` sigue en 34; antes del 2026-11-13 eran 41 tablas), Postman, PowerShell. Directorio de trabajo: `InsideSec\backend`.
 
 **Estado y verificación (2026-11-08).** Esta guía se contrastó con el código y la colección del repositorio, sin ejecutar nada: los endpoints coinciden con `AuthController`/`AdminController`/`MfaController`; el puerto es 8080 (valor por defecto de Spring Boot, `server.port` no se fija; el script usa `-Puerto 8080`); la colección tiene 99 peticiones en 12 carpetas (incluye `8b` y `8c` de incidentes, con la precondición de la sección 4.4, y `8d` de riesgos, con sus precondiciones en la misma sección); el bootstrap lo hace `iniciar-laboratorio.ps1 -Bootstrap`. La colección **sigue sin haberse ejecutado en Postman** (ver `docs/estado/ESTADO_ACTUAL.md` §8): hasta que lo haga y guarde evidencias, su estado es "implementada, no validada". Explicación de cada paso interno: `docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md` (secciones H, I y M).
 
@@ -381,9 +381,9 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_IA.md` §17.
 - **Reimportar:** la colección del repositorio tiene **286 peticiones en 26 carpetas** (recontado con `node` y `JSON.parse` el 2026-11-13, que validó la sintaxis). `8l` tiene 12 peticiones: la de contexto de pantalla (2026-11-13) y «Preguntar en vivo» (2026-11-12) se suman a las 10 anteriores. Antes de la de pantalla eran 285; el texto del 2026-11-12 decía 284 y era un error de recuento. Reemplace la colección importada antes: Postman no se sincroniza sola, y una colección ya importada sin «Preguntar en vivo» no tiene esa petición hasta reimportarla.
 
-### 4.17 Plataforma SUPERADMIN e invitaciones (carpeta `8m`, 16 peticiones; 2026-11-12; NO ejecutada; V6 PROPUESTA, NO aplicada)
+### 4.17 Plataforma SUPERADMIN e invitaciones (carpeta `8m`, 16 peticiones; 2026-11-12; NO ejecutada; V6 APLICADA en `Incidesec_test` el 2026-11-13, sin SUPERADMIN creado)
 
-- **Requisito:** `INCIDESEC_PLATAFORMA_HABILITADA=true` (`incidesec.plataforma.habilitada=true`) sobre una base con la V6 aplicada. Sin ellos, todas las peticiones de la carpeta responden **404**. En `Incidesec_test` la V6 **no** está aplicada, así que hoy no deben ejecutarse contra esa base.
+- **Requisito:** `INCIDESEC_PLATAFORMA_HABILITADA=true` (`incidesec.plataforma.habilitada=true`) sobre una base con la V6 aplicada. Sin ellos, todas las peticiones de la carpeta responden **404**. En `Incidesec_test` la V6 **sí** está aplicada desde el 2026-11-13, pero no existe ningún SUPERADMIN: el login no puede completarse hasta un bootstrap autorizado. No ejecutar contra esa base sin autorización, porque crea datos de plataforma.
 - **Sesión:** la plataforma tiene su propia cookie HttpOnly, distinta de la de las organizaciones. Estas peticiones reactivan las cookies de Postman (la colección las desactiva a nivel de carpeta). Usan `Origin` permitido y la cabecera `X-Incidesec-Plataforma: 1`.
 - **Variables nuevas, vacías en la colección:** `platCorreo`, `platPassword`, `platDominio`, `platCorreoAdmin`, `platOrgId`, `invitacionToken`. El `invitacionToken` es el valor que aparece tras `#t=` en el enlace de la invitación (Mailpit), copiado a mano. No se guarda en la colección.
 - **Código TOTP:** el del SUPERADMIN es distinto en cada login; un código ya usado se rechaza.
@@ -422,8 +422,8 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Plataforma Wazuh (4):** `GET /api/plataforma/wazuh/dedicadas`, `POST .../confirmar`, `POST .../descartar-acceso` y `POST .../retirar`. Requieren una sesión de plataforma (login de la carpeta `8m`), V6 aplicada, `incidesec.plataforma.habilitada=true`, la cabecera `X-Incidesec-Plataforma: 1` y `Origin`. `wazuhInstancia` (`host:puerto`) y `wazuhClusterUuid` se rellenan a mano.
 - **Respuestas esperadas:** registrar devuelve 200 con metadatos, o 503 `CREDENCIALES_SALIENTES_NO_DISPONIBLE` sin clave maestra. Confirmar devuelve 204, o 409 `PRUEBA_CAMBIADA` o `INSTANCIA_COMPARTIDA`. Descartar devuelve 204, o 409 `FUENTE_ACTIVA`. Retirar devuelve 204, o 404 si no hay confirmación. Las 404 y 409 de descartar y retirar son esperadas según el estado de la fuente.
 - **Variables:** `credUsuario`, `credSecreto`, `wazuhInstancia` y `wazuhClusterUuid` están vacías en la colección. No exporte la colección con valores.
-- **Importación:** una colección importada antes no tiene estas 7 peticiones; reimpórtela. Pasa de 292 a 299 peticiones.
-- **Estado:** preparada, NO ejecutada con Newman. Sin V6 y V7 aplicadas no hay evidencia de respuesta real.
+- **Importación:** una colección importada antes no tiene estas 7 peticiones; reimpórtela. Pasa de 292 a 299 peticiones. La colección del 2026-11-13 (299 peticiones) requiere reimportación: sus descripciones de `8m` y `8p` ya no dicen que V6 y V7 no están aplicadas.
+- **Estado:** preparada, NO ejecutada con Newman. V6 y V7 están aplicadas en `Incidesec_test` desde el 2026-11-13, pero sin SUPERADMIN creado no hay evidencia de respuesta real de `8m` ni de `8p`.
 
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 
@@ -432,7 +432,7 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 3. **Antes de capturar o exportar, oculte los tokens**: la respuesta del login contiene `accessToken`. El *Export Results* de Postman **incluye cuerpos con tokens**: guárdelo solo en `docs\pruebas\<fecha>\raw\` (está en `.gitignore`) o no lo versione.
 4. Evidencia de base de datos (solo lectura), sin valores secretos:
    ```powershell
-   java -cp $pg tools\VerificarEsquema.java test | Select-Object -First 6      # base; Incidesec_test: 39/453/92 desde V36 (2026-11-09), incidesec_dev: 34/394/80
+   java -cp $pg tools\VerificarEsquema.java test | Select-Object -First 6      # base; Incidesec_test: 47/547/115 desde el 2026-11-13 (V6 y V7; antes 39/453/92 desde V36), incidesec_dev: 34/394/80
    ```
 5. Anote fecha, commit (`git rev-parse --short HEAD`), resultado de cada carpeta y las desviaciones.
 

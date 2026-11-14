@@ -1,0 +1,158 @@
+@startuml IncideSec_DER_2_Incidentes_riesgo_y_evidencias
+!theme plain
+hide circle
+hide empty methods
+skinparam linetype ortho
+skinparam shadowing false
+' Generado del catalogo del Esquema Academico 1.0 (PostgreSQL 18.3). * = NOT NULL. Editar regenerando, no a mano.
+title IncideSec 1.0 - Incidentes, riesgo y evidencias (8 tablas; en gris, tablas de otros dominios)
+entity "activos" as activos {
+  * id : uuid <<PK>>
+  --
+  * organizacion_id : uuid <<FK>>
+  * nombre : character varying(160)
+  * tipo : character varying(60)
+  ip : inet
+  wazuh_agent_id : character varying(100)
+  * created_at : timestamp with time zone
+  * updated_at : timestamp with time zone
+  deleted_at : timestamp with time zone
+}
+entity "categorias_incidente" as categorias_incidente {
+  * id : uuid <<PK>>
+  --
+  * organizacion_id : uuid <<FK>>
+  * codigo : character varying(60)
+  * nombre : character varying(120)
+  deleted_at : timestamp with time zone
+}
+entity "incidentes" as incidentes {
+  * id : uuid <<PK>>
+  --
+  * organizacion_id : uuid <<FK>>
+  * codigo : character varying(45)
+  * titulo : character varying(250)
+  * descripcion : text
+  categoria_id : uuid <<FK>>
+  activo_principal_id : uuid <<FK>>
+  responsable_id : uuid <<FK>>
+  * creado_por : uuid <<FK>>
+  * estado : character varying(30)
+  * abierto_at : timestamp with time zone
+  cerrado_at : timestamp with time zone
+  * updated_at : timestamp with time zone
+  * version : integer
+  deleted_at : timestamp with time zone
+  deleted_by : uuid <<FK>>
+  motivo_eliminacion : text
+}
+entity "modelos_riesgo" as modelos_riesgo {
+  * id : uuid <<PK>>
+  --
+  * organizacion_id : uuid <<FK>>
+  * codigo : character varying(60)
+  * version_modelo : integer
+  descripcion : text
+  * criterios_probabilidad : jsonb
+  * criterios_impacto : jsonb
+  * vigente : boolean
+  * vigente_desde : timestamp with time zone
+}
+entity "matriz_riesgo_celdas" as matriz_riesgo_celdas {
+  * modelo_id : uuid <<PK>> <<FK>>
+  * probabilidad : smallint <<PK>>
+  * impacto : smallint <<PK>>
+  --
+  * valor : smallint
+  * nivel : character varying(12)
+  * prioridad : smallint
+}
+entity "evaluaciones_riesgo" as evaluaciones_riesgo {
+  * id : uuid <<PK>>
+  --
+  * organizacion_id : uuid <<FK>>
+  * incidente_id : uuid <<FK>>
+  * modelo_id : uuid <<FK>>
+  * evaluador_id : uuid <<FK>>
+  * probabilidad : smallint <<FK>>
+  * impacto : smallint <<FK>>
+  * valor : smallint <<FK>>
+  * nivel : character varying(12) <<FK>>
+  * justificacion : text
+  * evaluada_at : timestamp with time zone
+}
+entity "acciones_seguimiento" as acciones_seguimiento {
+  * id : uuid <<PK>>
+  --
+  * organizacion_id : uuid <<FK>>
+  * incidente_id : uuid <<FK>>
+  * actor_id : uuid <<FK>>
+  * accion : character varying(80)
+  detalle : text
+  estado_anterior : character varying(30)
+  estado_nuevo : character varying(30)
+  * creada_at : timestamp with time zone
+}
+entity "evidencias" as evidencias {
+  * id : uuid <<PK>>
+  --
+  * organizacion_id : uuid <<FK>>
+  * incidente_id : uuid <<FK>>
+  * subida_por : uuid <<FK>>
+  * nombre_original : character varying(255)
+  * ruta_privada : text
+  mime : character varying(120)
+  * tamano_bytes : bigint
+  * sha256 : character(64)
+  * estado : character varying(30)
+  * creada_at : timestamp with time zone
+  retencion_hasta : timestamp with time zone
+}
+entity "agentes_wazuh" as agentes_wazuh #EEEEEE {
+  .. otro dominio ..
+}
+entity "configuracion_organizacion" as configuracion_organizacion #EEEEEE {
+  .. otro dominio ..
+}
+entity "incidente_senal" as incidente_senal #EEEEEE {
+  .. otro dominio ..
+}
+entity "notificaciones" as notificaciones #EEEEEE {
+  .. otro dominio ..
+}
+entity "organizaciones" as organizaciones #EEEEEE {
+  .. otro dominio ..
+}
+entity "resultados_ia" as resultados_ia #EEEEEE {
+  .. otro dominio ..
+}
+entity "usuarios" as usuarios #EEEEEE {
+  .. otro dominio ..
+}
+activos |o--o{ agentes_wazuh : organizacion_id,activo_id
+activos |o--o{ incidentes : organizacion_id,activo_principal_id
+categorias_incidente |o--o{ incidentes : organizacion_id,categoria_id
+incidentes ||--o{ acciones_seguimiento : organizacion_id,incidente_id
+incidentes ||--o{ evaluaciones_riesgo : organizacion_id,incidente_id
+incidentes ||--o{ evidencias : organizacion_id,incidente_id
+incidentes ||--o{ incidente_senal : organizacion_id,incidente_id
+incidentes |o--o{ notificaciones : organizacion_id,incidente_id
+incidentes |o--o{ resultados_ia : organizacion_id,incidente_id
+matriz_riesgo_celdas ||--o{ evaluaciones_riesgo : modelo_id,probabilidad,impacto,valor,nivel
+modelos_riesgo ||--o{ evaluaciones_riesgo : organizacion_id,modelo_id
+modelos_riesgo ||--o{ matriz_riesgo_celdas : modelo_id
+modelos_riesgo |o--o{ configuracion_organizacion : organizacion_id,modelo_riesgo_predeterminado_id
+organizaciones ||--o{ acciones_seguimiento : organizacion_id
+organizaciones ||--o{ activos : organizacion_id
+organizaciones ||--o{ categorias_incidente : organizacion_id
+organizaciones ||--o{ evaluaciones_riesgo : organizacion_id
+organizaciones ||--o{ evidencias : organizacion_id
+organizaciones ||--o{ incidentes : organizacion_id
+organizaciones ||--o{ modelos_riesgo : organizacion_id
+usuarios ||--o{ acciones_seguimiento : organizacion_id,actor_id
+usuarios ||--o{ evaluaciones_riesgo : organizacion_id,evaluador_id
+usuarios ||--o{ evidencias : organizacion_id,subida_por
+usuarios ||--o{ incidentes : organizacion_id,creado_por
+usuarios |o--o{ incidentes : organizacion_id,deleted_by
+usuarios |o--o{ incidentes : organizacion_id,responsable_id
+@enduml

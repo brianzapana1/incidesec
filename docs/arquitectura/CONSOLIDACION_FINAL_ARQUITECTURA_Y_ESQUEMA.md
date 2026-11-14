@@ -3,6 +3,8 @@
 Fecha: 2026-11-13.
 
 > **Nota (2026-11-13):** la precongelación del modelo (V6, V7 y ensayo) está en `docs/arquitectura/PRECONGELACION_MODELO_DATOS.md`. V7 y la confirmación del SUPERADMIN están IMPLEMENTADAS y ensayadas, pero NO aplicadas; el esquema no está congelado.
+>
+> **Nota de actualización (2026-11-13, cierre de BD):** V6 y V7 están **APLICADAS en `Incidesec_test`** (47 tablas). Las menciones «no aplicada» de este documento son históricas. Vigente: `docs/arquitectura/ESQUEMA_ACADEMICO_1_0.md`.
 
 Alcance: hito «Consolidación final de arquitectura, integraciones y base de datos». Cubre las Fases A, B, C, D y F, y prepara la E.
 

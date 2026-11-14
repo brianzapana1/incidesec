@@ -13,9 +13,47 @@ Regla de lectura: "VALIDADO" solo cuando hay ejecución real citada y criterio a
 
 ## 0. Orden vigente (2026-11-12; prevalece sobre la tabla siguiente)
 
-### 0.PREC Pendientes tras la precongelación del modelo (2026-11-13; sin commit de docs; `docs/estado/ESTADO_ACTUAL.md` §0.PREC)
+### 0.BD Pendientes tras el cierre de BD y el Esquema Académico 1.0 (2026-11-13; último commit de código `da4e85e`; `docs/estado/ESTADO_ACTUAL.md` §0.BD; prevalece sobre §0.PREC y §0.CONS)
 
-Ninguna acción de esta tabla se ha ejecutado. «[AUT]» = requiere autorización expresa del estudiante en ese momento; la autorización de un paso no cubre el siguiente. `incidesec_dev` no se toca. Flyway sigue apagado.
+Línea base: `docs/arquitectura/ESQUEMA_ACADEMICO_1_0.md`. Informe: `docs/pruebas/2026-11-13/INFORME_HITO_CIERRE_BD.md`.
+
+**Estado de los pasos previos (§0.PREC y §0.CONS):**
+
+| Paso previo | Estado |
+|---|---|
+| PREC 1, 2, 3 y 10; CONS 1, 2, 3 y 5 (aprobar, respaldar, ensayar y aplicar V6+V7) | **CERRADO** el 2026-11-13: respaldo verificado, ensayo, aplicación en una transacción con `backend/scripts/aplicar-v6-v7.ps1`; catálogo 47/547/115/144/29 |
+| PREC 5 (carga de `INCIDESEC_CREDENCIALES_CLAVE` desde DPAPI en `iniciar.ps1`) | **CERRADO** (`da4e85e`) |
+| PREC 6 y CONS 4 y 6 (regresión integral, arranque; código V7) | **CERRADO**: integración 406/406, unitarias 363/363, arranque verificado (código V7 en `5eced53` y `a47d9e2`) |
+| PREC 4 (clave maestra V7 del laboratorio) | **PENDIENTE**: paso manual del estudiante (P-BD-1) |
+| PREC 7 (E2E de plataforma) | **PENDIENTE**: decisión (P-BD-3) |
+| PREC 8 (Postman) | **PARCIAL**: colección de 299 peticiones actualizada; reimportación y ejecución de `8m` y `8p` pendientes (P-BD-5) |
+| PREC 9 y CONS 7 a 14 (Azure y Wazuh real) | **PENDIENTE** (P-BD-2) |
+
+**Pendientes vigentes.** Los M2 a M5 son IDs de la auditoría de BD del 2026-11-13; no confundirlos con M4, M6 y M7 de la auditoría de plataforma del 2026-11-12, cuyo estado queda sin verificar.
+
+| # | Pendiente | Autorización | Bloquea |
+|---|---|---|---|
+| P-BD-1 | Clave maestra V7 del laboratorio: creación manual con DPAPI en `%LOCALAPPDATA%\IncideSec\credenciales-salientes.key` (`ESQUEMA_ACADEMICO_1_0.md` §6); respaldo fuera de línea. Sin ella, el registro de credenciales responde 503 | **[AUT]** manual del estudiante | Registrar credenciales en `lab`; piloto Azure |
+| P-BD-2 | Piloto Azure y Wazuh real: encender la VM, NSG y proxy sin exponer 9200 ni 55000, usuarios de servicio de solo lectura, escenarios 1 y 2, sondeos reales, apagar la VM (`docs/despliegue/PROCEDIMIENTO_WAZUH_REAL_AZURE.md` §F) | **[AUT]** (VM, costo) | Validación de Wazuh real y de la confirmación dedicada |
+| P-BD-3 | E2E `frontend/e2e/plataforma.spec.ts`: requiere un SUPERADMIN persistente e imborrable en `Incidesec_test`. Decidir si se crea | **[AUT]** decisión (crea datos) | Validación de 6A y 6B en navegador |
+| P-BD-4 | E2E `asistente.spec.ts` y `mfa-totp.spec.ts`: NO EJECUTADOS (configuración específica: LLM de laboratorio y cuenta sin MFA) | **[AUT]** | Cierre del E2E completo |
+| P-BD-5 | Postman: reimportar `backend/postman/IncideSec.postman_collection.json` (299 peticiones). Newman no está instalado; ejecutar `8m` y `8p` solo con autorización | **[AUT]** si escribe datos | Evidencia Postman de V6 y V7 |
+| P-BD-6 | Auditoría M2: una organización suspendida con fuente activa deja a otra dedicada en CONFLICTO sin salida de plataforma | Pendiente (plataforma apagada) | Activación de la plataforma |
+| P-BD-7 | Auditoría M3: colisión de `cluster_uuid` entre organizaciones (fallo cerrado; trade-off con el caso proxy A-1) | Decisión de diseño | Activación de la plataforma |
+| P-BD-8 | Auditoría M4: el cupo global de 50 intentos por correo puede bloquear al SUPERADMIN. Documentar la recuperación o quitar el cupo global | Decisión | Activación de la plataforma |
+| P-BD-9 | Auditoría M5: intentos fallidos de SUPERADMIN sin evento | Pendiente | Activación de la plataforma |
+| P-BD-10 | B7: la rotación de clave (`CredencialSalienteService.recifrarPendientes()`) no tiene punto de entrada operativo | Pendiente | Rotación de la clave maestra |
+| P-BD-11 | B9: `TRUNCATE` no bloqueado por triggers; rol único `postgres` propietario y usado por la aplicación en laboratorio (R-3) | Pendiente (privilegios mínimos sin aplicar) | Mínimo privilegio |
+| P-BD-12 | B10: `verificaciones_dominio` reservada y sin uso en código | Pendiente | — |
+| P-BD-13 | Q9 / V3: `longitud_minima` 15 sin aplicar en `Incidesec_test` (ver Q9; no altera tablas ni conteos) | **[AUT]** con respaldo verificable justo antes | Coincidencia del catálogo con el SQL de instalación nueva (hoy 6 líneas de diferencia, todas de V3) |
+| P-BD-14 | Riesgos residuales: sesión de plataforma sin inactividad, respaldos en disco sin cifrar (B3) y el resto de B1 a B15 | Pendiente | — |
+| P-BD-15 | Documentación: DER sin renderizar (PlantUML no instalado); esquema 1.0 no incorporado al documento académico Word (no tocado en este hito); `CLAUDE.md` modificado sin commit por el agente principal: revisar y commitear con el hito | Pendiente | Entrega académica |
+
+**Siguiente paso:** P-BD-1 (clave manual del estudiante) y después P-BD-2 (piloto Azure), ambos con autorización expresa.
+
+### 0.PREC Pendientes tras la precongelación del modelo (2026-11-13; sin commit de docs; `docs/estado/ESTADO_ACTUAL.md` §0.PREC) [HISTÓRICO: los pasos 1, 2, 3, 5, 6 y 10 quedaron cerrados por §0.BD]
+
+Ninguna acción de esta tabla se había ejecutado en ese momento. «[AUT]» = requiere autorización expresa del estudiante en ese momento; la autorización de un paso no cubre el siguiente. `incidesec_dev` no se toca. Flyway sigue apagado.
 
 | # | Acción | Autorización | Bloquea |
 |---|---|---|---|
@@ -30,7 +68,7 @@ Ninguna acción de esta tabla se ha ejecutado. «[AUT]» = requiere autorizació
 | 9 | Azure y Wazuh real: encender la VM, NSG, respaldos, proxy, TLS, pilotos 1 y 2 | **[AUT]**; ver §0.CONS, pasos 7 a 14 | Validación de V7 con Wazuh real y de la confirmación dedicada |
 | 10 | Rollback si el paso 3 falla: restaurar el respaldo del paso 2. Los `_ROLLBACK` solo valen si las tablas nuevas siguen vacías | **[AUT]** | Recuperación de `Incidesec_test` |
 
-### 0.CONS Pendientes tras la consolidación final (2026-11-13; sin commit; `docs/estado/ESTADO_ACTUAL.md` §0.CONS; prevalece sobre §0.MO en estos temas)
+### 0.CONS Pendientes tras la consolidación final (2026-11-13; sin commit; `docs/estado/ESTADO_ACTUAL.md` §0.CONS; prevalece sobre §0.MO en estos temas) [HISTÓRICO en V6, V7 y el esquema: superado por §0.BD; los pasos 1 a 6 están cerrados; 7 a 14 pendientes, ver §0.BD]
 
 Ninguna acción de esta tabla se ha ejecutado. «[AUT]» = requiere autorización expresa del estudiante en ese momento; la autorización de un paso no cubre el siguiente. La VM de Azure sigue apagada.
 
