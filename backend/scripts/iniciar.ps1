@@ -54,7 +54,7 @@ $archivoJwt = Join-Path $dirSecretos 'jwt.key'
 
 function Paso($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
 # Claves MFA, SMTP y LLM solo viven mientras corre el servidor: se retiran de la consola al terminar, al fallar o con -SoloVerificar.
-function Limpiar-Entorno { Remove-Item Env:INCIDESEC_LLM_HABILITADO, Env:INCIDESEC_LLM_MODELO, Env:INCIDESEC_LLM_URL, Env:INCIDESEC_LLM_PROTOCOLO, Env:INCIDESEC_LLM_PERMITIR_REMOTO, Env:INCIDESEC_LLM_API_KEY, Env:INCIDESEC_MFA_SECRET, Env:INCIDESEC_MFA_TOTP_KEY, Env:INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE, Env:INCIDESEC_SEGURIDAD_MFA_DOMINIOS_CONTINUIDAD, Env:INCIDESEC_SEGURIDAD_MFA_CORREO_DISPONIBLE, Env:SPRING_MAIL_HOST, Env:SPRING_MAIL_PORT, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_TRUST, Env:SPRING_MAIL_USERNAME, Env:SPRING_MAIL_PASSWORD, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_ENABLE, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED, Env:INCIDESEC_MFA_REMITENTE, Env:INCIDESEC_MFA_CAPTURA_LOCAL -ErrorAction SilentlyContinue }
+function Limpiar-Entorno { Remove-Item Env:INCIDESEC_LLM_HABILITADO, Env:INCIDESEC_LLM_MODELO, Env:INCIDESEC_LLM_URL, Env:INCIDESEC_LLM_PROTOCOLO, Env:INCIDESEC_LLM_PERMITIR_REMOTO, Env:INCIDESEC_LLM_API_KEY, Env:INCIDESEC_MFA_SECRET, Env:INCIDESEC_MFA_TOTP_KEY, Env:INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE, Env:INCIDESEC_SEGURIDAD_MFA_DOMINIOS_CONTINUIDAD, Env:INCIDESEC_SEGURIDAD_MFA_CORREO_DISPONIBLE, Env:SPRING_MAIL_HOST, Env:SPRING_MAIL_PORT, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_TRUST, Env:SPRING_MAIL_USERNAME, Env:SPRING_MAIL_PASSWORD, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_ENABLE, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED, Env:INCIDESEC_MFA_REMITENTE, Env:INCIDESEC_MFA_CAPTURA_LOCAL, Env:INCIDESEC_CREDENCIALES_CLAVE -ErrorAction SilentlyContinue }
 trap { Limpiar-Entorno; break }
 . (Join-Path $PSScriptRoot 'jar.ps1')
 
@@ -138,6 +138,16 @@ Remove-Item Env:INCIDESEC_JWT_SECRET -ErrorAction SilentlyContinue
 if (-not $env:INCIDESEC_SESION_COOKIE_SECURE) { $env:INCIDESEC_SESION_COOKIE_SECURE = 'false'; $env:INCIDESEC_SESION_MODO_LOCAL = 'true' }
 Write-Host "   cookie de sesion: secure=$($env:INCIDESEC_SESION_COOKIE_SECURE) modo-local=$($env:INCIDESEC_SESION_MODO_LOCAL) (sin clave JWT)"
 $env:INCIDESEC_BOOTSTRAP_ENABLED = 'false'
+# Clave maestra de credenciales salientes (V7): solo si el estudiante la creo con el PASO MANUAL de docs/arquitectura/ESQUEMA_ACADEMICO_1_0.md
+# (seccion 6). Nunca se genera sola ni la borra -OlvidarSecretos: perderla deja ilegibles las credenciales registradas. Sin ella: 503.
+$archivoCred = Join-Path $dirSecretos 'credenciales-salientes.key'
+if ($Modo -eq 'lab' -and (Test-Path $archivoCred)) {
+    $env:INCIDESEC_CREDENCIALES_CLAVE = Cargar-Secreto $archivoCred { throw 'inalcanzable: el archivo existe' }
+    Write-Host '   clave maestra de credenciales salientes (V7): cargada (DPAPI)'
+} else {
+    Remove-Item Env:INCIDESEC_CREDENCIALES_CLAVE -ErrorAction SilentlyContinue
+    if ($Modo -eq 'lab') { Write-Host '   clave maestra de credenciales salientes (V7): NO configurada (registro desde la interfaz: 503)' }
+}
 Write-Host '   valores cargados SOLO en este proceso; nada se imprime'
 
 # ---------- 2a. MFA de laboratorio (solo lab) ----------
