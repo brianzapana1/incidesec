@@ -134,7 +134,9 @@ Se incluyen `localhost` y `127.0.0.1` para que Dashboard y Filebeat, que hablan 
 
 ### B2. Indexer alcanzable solo por la red privada (servidor y cortafuegos)
 
-En `opensearch.yml`, `network.host: "0.0.0.0"` (escuchar también fuera de loopback) **y** limitar el puerto con el cortafuegos del sistema a la interfaz de Tailscale:
+> **Corregido el 2026-11-13 (revisión previa al piloto):** la versión anterior de este paso indicaba `network.host: "0.0.0.0"`. Eso **no** se hace: cambia también la capa de transporte y deja el Indexer escuchando en todas las interfaces, incluida la de Azure. Para el Indexer se usa la alternativa 1a (proxy Nginx, el Indexer sigue en loopback) o la 2 (`http.host` con la IP de Tailscale y `transport.host: 127.0.0.1`) de `docs/arquitectura/MULTIEMPRESA_WAZUH.md` §3 (paso 5 de §F). Las reglas UFW de abajo siguen siendo válidas para limitar los puertos a `tailscale0`.
+
+Limitar los puertos con el cortafuegos del sistema a la interfaz de Tailscale:
 
 ```bash
 sudo ufw allow in on tailscale0 to any port 9200 proto tcp
@@ -152,7 +154,7 @@ Antes de `ufw enable`, comprobar que existe la regla del SSH en uso para no perd
 ```bash
 CA=/etc/wazuh-indexer/certs/root-ca.pem
 curl --cacert "$CA" -u admin -X PUT "https://127.0.0.1:9200/_plugins/_security/api/roles/incidesec_lector_alertas" -H 'Content-Type: application/json' \
-  -d '{"cluster_permissions": [], "index_permissions": [{"index_patterns": ["wazuh-alerts-4.x-*"], "allowed_actions": ["read"]}]}'
+  -d '{"cluster_permissions": ["cluster:monitor/main"], "index_permissions": [{"index_patterns": ["wazuh-alerts-4.x-*"], "allowed_actions": ["read"]}]}'
 read -rs -p 'Contrasena para incidesec_lector: ' P; echo
 curl --cacert "$CA" -u admin -X PUT "https://127.0.0.1:9200/_plugins/_security/api/internalusers/incidesec_lector" -H 'Content-Type: application/json' \
   --data-binary @- <<< "{\"password\": \"$P\", \"backend_roles\": []}"; unset P
@@ -160,7 +162,9 @@ curl --cacert "$CA" -u admin -X PUT "https://127.0.0.1:9200/_plugins/_security/a
   -d '{"users": ["incidesec_lector"]}'
 ```
 
-Comprobación: con `incidesec_lector`, `_search` sobre `wazuh-alerts-4.x-*` responde 200; sobre `wazuh-archives-*` o `.opendistro_security` responde 403. Nota: volver a ejecutar `securityadmin.sh` con los YAML del instalador puede sobrescribir usuarios creados por la API; documente el usuario en esos YAML si se usa ese flujo.
+`cluster:monitor/main` (solo lectura de `GET /`) es necesario porque la verificación de conexión lee ahí `cluster_uuid` y versión (`WazuhPullService`, `OperacionesWazuh`); con `cluster_permissions: []` ese paso respondería 403 y la instalación dedicada no podría confirmarse. **POR VERIFICAR** en la sesión real con `GET /` del usuario de servicio (200 esperado).
+
+Comprobación: con `incidesec_lector`, `GET /` responde 200 y `_search` sobre `wazuh-alerts-4.x-*` responde 200; sobre `wazuh-archives-*` o `.opendistro_security` responde 403. Nota: volver a ejecutar `securityadmin.sh` con los YAML del instalador puede sobrescribir usuarios creados por la API; documente el usuario en esos YAML si se usa ese flujo.
 
 **Manager API** (solo `agent:read` de los agentes del laboratorio). Mientras el certificado siga siendo el autofirmado de SAN `localhost`, en el propio servidor se verifica contra él mismo (`--cacert server.crt`, sin `-k`):
 
@@ -199,7 +203,9 @@ $env:INCIDESEC_SALIENTES_CONFIABLES = 'wazuh.incidesec.internal:9200=100.90.235.
 $env:INCIDESEC_WAZUH_PULL_HABILITADO = 'true'
 ```
 
-Credenciales ligadas a la organización y al destino (el UUID es el de «Laboratorio A», visible en la sesión del ADMIN o con la consulta de solo lectura del informe). La contraseña se pide oculta y nunca se imprime:
+**Vía preferida desde V7 (2026-11-13):** con la clave maestra cargada (`ESQUEMA_ACADEMICO_1_0.md` §6), las dos identidades de servicio se registran desde la interfaz (Integraciones › Fuentes › credenciales salientes, con reautenticación) y quedan cifradas en `credenciales_salientes_fuente`, ligadas a organización, fuente, propósito y destino. Así no hace falta ninguna variable `INCIDESEC_WAZUH_CRED_*`. Sin clave maestra, el registro responde 503 y queda la vía siguiente, solo para el laboratorio.
+
+Alternativa sin V7 — credenciales ligadas a la organización y al destino (el UUID es el de «Laboratorio A», visible en la sesión del ADMIN o con la consulta de solo lectura del informe). La contraseña se pide oculta y nunca se imprime:
 
 ```powershell
 function Set-CredWazuh([string]$var, [string]$org, [string]$destino, [string]$usuario) {
@@ -267,6 +273,7 @@ Cada paso marcado **[AUT]** requiere la autorización expresa del estudiante en 
 
 | # | Paso | Dónde | Detalle |
 |---|---|---|---|
+| 0 | Prerrequisitos locales (VM apagada) | BRIANPC | Clave maestra V7 creada por el estudiante (`ESQUEMA_ACADEMICO_1_0.md` §6) y `iniciar.cmd lab -SoloVerificar` muestra «cargada (DPAPI)»; registro de una credencial de prueba desde la interfaz sin 503. El truststore (B4) requiere `root-ca.pem` del servidor, por eso se prepara después del paso 1 |
 | 1 | **[AUT]** Encender la VM | Portal de Azure (manual, el estudiante) | Anotar la hora: el costo corre desde aquí |
 | 2 | **[AUT]** Leer el NSG | A.4 | Solo lectura. Esperado: ninguna regla de entrada a 9200 ni a 55000 desde Internet |
 | 3 | **[AUT]** Respaldo de configuraciones | Servidor | `opensearch.yml`, `ossec.conf`, `internal_users.yml`, `roles*.yml` y certificados, en un directorio con fecha (B1) |
