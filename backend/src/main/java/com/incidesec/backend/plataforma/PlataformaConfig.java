@@ -111,11 +111,20 @@ public class PlataformaConfig {
             @Value("${incidesec.plataforma.bootstrap.nombre:Operador IncideSec}") String nombre,
             @Value("${incidesec.plataforma.bootstrap.password:}") String password) {
         return args -> {
+            if (correo.isBlank() || !correo.contains("@")) throw new IllegalStateException("Bootstrap de plataforma: falta un correo valido.");
             if (repo.contarAdmins() > 0) {
+                // Alta vencida (A1): la cuenta no se puede borrar (V6); el operador la renueva con una contrasena temporal nueva.
+                if (!password.isBlank()) {
+                    PoliticaPassword.validar(password, correo);
+                    if (repo.renovarAltaVencida(correo.trim(), encoder.encode(password), com.incidesec.backend.plataforma.servicio.PlataformaService.VENTANA_ALTA)) {
+                        repo.evento(null, "SUPERADMIN_BOOTSTRAP_RENOVADO", null, "{}");
+                        log.info("Plataforma: alta vencida del SUPERADMIN inicial renovada; complete TOTP y contrasena dentro de la ventana.");
+                        return;
+                    }
+                }
                 log.info("Plataforma: ya existe un administrador de plataforma; el bootstrap no hace nada.");
                 return;
             }
-            if (correo.isBlank() || !correo.contains("@")) throw new IllegalStateException("Bootstrap de plataforma: falta un correo valido.");
             PoliticaPassword.validar(password, correo);
             var id = repo.crearAdmin(correo.trim().toLowerCase(), nombre.trim(), encoder.encode(password), null);
             repo.evento(null, "SUPERADMIN_BOOTSTRAP", null, "{}");

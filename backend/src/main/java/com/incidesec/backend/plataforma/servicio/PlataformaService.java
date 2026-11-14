@@ -43,6 +43,8 @@ public class PlataformaService {
     static final Pattern DOMINIO = Pattern.compile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$");
     static final Pattern CORREO = Pattern.compile("^[^@\\s]{1,64}@[^@\\s]{1,255}$");
     static final int MAX_INTENTOS = 5;
+    /** Ventana para completar el alta (inscribir TOTP y cambiar la contrasena temporal) desde created_at (auditoria 2026-11-13, A1). */
+    public static final Duration VENTANA_ALTA = Duration.ofMinutes(60);
 
     private final PlataformaRepositorio repo;
     private final PasswordEncoder encoder;
@@ -96,12 +98,21 @@ public class PlataformaService {
         return a.get();
     }
 
+    /** Una contrasena temporal filtrada no basta pasada la ventana: el alta vencida se renueva solo con un nuevo bootstrap del operador. */
+    private void exigirAltaVigente(Admin a) {
+        if (a.creadoAt() == null || a.creadoAt().plus(VENTANA_ALTA).isBefore(Instant.now())) {
+            repo.evento(a.id(), "SUPERADMIN_ALTA_VENCIDA", null, "{}");
+            throw credenciales();
+        }
+    }
+
     public Inscripcion inscribir(String correo, String password, String ip) {
         limitar(correo, ip);
         Admin a = verificarPassword(correo, password);
         if (!"PENDIENTE_MFA".equals(a.estado())) {
             throw new ApiException(HttpStatus.CONFLICT, "PLATAFORMA_MFA_YA_ACTIVO", "La cuenta ya tiene el segundo factor activo.");
         }
+        exigirAltaVigente(a);
         byte[] secreto = Totp.nuevoSecreto();
         repo.guardarTotpPendiente(a.id(), Base64.getEncoder().encodeToString(cripto.cifrar(secreto, a.id(), a.id())));
         repo.evento(a.id(), "SUPERADMIN_MFA_INSCRIPCION_INICIADA", null, "{}");
@@ -112,6 +123,7 @@ public class PlataformaService {
         limitar(correo, ip);
         Admin a = verificarPassword(correo, password);
         if (!"PENDIENTE_MFA".equals(a.estado()) || a.totpCifrado() == null) throw credenciales();
+        exigirAltaVigente(a);
         try {
             PoliticaPassword.validar(nuevaPassword, a.correo());
         } catch (IllegalArgumentException e) {

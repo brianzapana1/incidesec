@@ -63,7 +63,7 @@ class PlataformaUnitariasTest {
 
     @Test
     void cookieValidaAutenticaSoloComoPlataformaYNoAplicaFueraDeSusRutas() throws Exception {
-        Admin a = new Admin(UUID.randomUUID(), "op@incidesec.invalid", "Op", "h", "s", true, "ACTIVO", 1);
+        Admin a = new Admin(UUID.randomUUID(), "op@incidesec.invalid", "Op", "h", "s", true, "ACTIVO", 1, java.time.Instant.now());
         when(servicio.sesion("tok")).thenReturn(Optional.of(a));
         var req = new MockHttpServletRequest("GET", "/api/plataforma/organizaciones");
         req.setCookies(new Cookie("__Host-incidesec_plat", "tok"));

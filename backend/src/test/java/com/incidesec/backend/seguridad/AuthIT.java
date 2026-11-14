@@ -357,7 +357,7 @@ class AuthIT extends IntegracionBase {
 
     @Test
     void conLaPlataformaApagadaSusRutasNoExistenNiSiquieraConSesionDeOrganizacion() throws Exception {
-        // Configuracion por defecto (incidesec.plataforma.habilitada=false, V6 no aplicada): 404, nunca 401/200; la UI lo muestra como "no habilitada".
+        // Configuracion por defecto (incidesec.plataforma.habilitada=false; con o sin V6): 404, nunca 401/200; la UI lo muestra como "no habilitada".
         OrgPrueba org = crearOrg();
         UsuarioPrueba u = crearUsuario(org);
         String token = JSON.readTree(login(u.dominio(), u.correo(), u.password(), ipAleatoria()).andExpect(status().isOk())

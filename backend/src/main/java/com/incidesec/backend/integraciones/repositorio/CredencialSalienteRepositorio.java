@@ -10,7 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
- * credenciales_salientes_fuente (V7, PROPUESTA): identidades de servicio con las que IncideSec consulta Wazuh. Solo guarda el secreto
+ * credenciales_salientes_fuente (V7, aplicada en Incidesec_test el 2026-11-13): identidades de servicio con las que IncideSec consulta Wazuh. Solo guarda el secreto
  * CIFRADO (CifradoCredenciales); las lecturas de metadatos nunca devuelven el cifrado. Si la tabla no existe (V7 sin aplicar),
  * disponible() = false y el servicio responde 503.
  */

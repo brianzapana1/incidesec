@@ -107,6 +107,37 @@ class PlataformaBdTemporalIT {
     }
 
     @Test
+    void elAltaVencidaNoSeCompletaConLaTemporalYSoloLaRenuevaElBootstrap() {
+        superadmin(); // garantiza un ACTIVO en la base temporal
+        String correo = "op-" + UUID.randomUUID().toString().substring(0, 8) + "@incidesec.invalid";
+        repo.crearAdmin(correo, "Operador", ENCODER.encode("Temporal-Bootstrap-2026"), null);
+        var ins = plataforma.inscribir(correo, "Temporal-Bootstrap-2026", "127.0.0.1");
+        jdbc.update("UPDATE administradores_plataforma SET created_at = now() - interval '61 minutes' WHERE correo = ?", correo);
+        // auditoria A1: pasada la ventana, la contrasena temporal ya no permite inscribir ni confirmar (401 generico, evento auditado)
+        assertEquals("PLATAFORMA_CREDENCIALES_INVALIDAS", codigoError(() -> plataforma.inscribir(correo, "Temporal-Bootstrap-2026", "127.0.0.1")));
+        assertEquals("PLATAFORMA_CREDENCIALES_INVALIDAS", codigoError(() -> plataforma.confirmar(correo, "Temporal-Bootstrap-2026", "Nueva-Clave-Segura-2026!",
+                codigo(ins.secretoBase32(), 0), "127.0.0.1")));
+        assertEquals("PENDIENTE_MFA", repo.adminPorCorreo(correo).orElseThrow().estado());
+        assertTrue(jdbc.queryForObject("SELECT count(*) FROM eventos_plataforma e JOIN administradores_plataforma a ON a.id = e.administrador_id "
+                + "WHERE a.correo = ? AND e.accion = 'SUPERADMIN_ALTA_VENCIDA'", Integer.class, correo) >= 2);
+        // con un administrador ACTIVO el bootstrap no renueva nada
+        assertFalse(repo.renovarAltaVencida(correo, ENCODER.encode("Otra-Temporal-2026-x"), PlataformaService.VENTANA_ALTA));
+        // sin ningun ACTIVO (simulado en una transaccion que se revierte) renueva: contrasena nueva, semilla descartada y ventana reiniciada
+        TransactionTemplate tx = new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
+        tx.executeWithoutResult(st -> {
+            jdbc.execute("SET LOCAL session_replication_role = replica"); // solo aqui: permite suspender a todos dentro de la transaccion revertida
+            jdbc.update("UPDATE administradores_plataforma SET estado = 'SUSPENDIDO' WHERE estado = 'ACTIVO'");
+            assertTrue(repo.renovarAltaVencida(correo, ENCODER.encode("Otra-Temporal-2026-x"), PlataformaService.VENTANA_ALTA));
+            PlataformaRepositorio.Admin a = repo.adminPorCorreo(correo).orElseThrow();
+            assertTrue(a.totpCifrado() == null && a.creadoAt().isAfter(Instant.now().minusSeconds(60)));
+            assertTrue(ENCODER.matches("Otra-Temporal-2026-x", a.passwordHash()));
+            assertFalse(a.toString().contains(a.passwordHash()), "toString sin el hash");
+            assertFalse(repo.renovarAltaVencida(correo, ENCODER.encode("Tercera-Temporal-2026"), PlataformaService.VENTANA_ALTA), "vigente: no se renueva");
+            st.setRollbackOnly();
+        });
+    }
+
+    @Test
     void superadminExigeTotpNoReutilizaCodigosYLaTemporalDejaDeServir() {
         String correo = "op-" + UUID.randomUUID().toString().substring(0, 8) + "@incidesec.invalid";
         repo.crearAdmin(correo, "Operador", ENCODER.encode("Temporal-Bootstrap-2026"), null);

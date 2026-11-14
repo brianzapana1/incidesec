@@ -12,7 +12,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Acceso JDBC al plano de PLATAFORMA (tablas de la V6 propuesta: administradores_plataforma, sesiones_plataforma, eventos_plataforma,
+ * Acceso JDBC al plano de PLATAFORMA (tablas de la V6, aplicada en Incidesec_test el 2026-11-13: administradores_plataforma, sesiones_plataforma, eventos_plataforma,
  * invitaciones_admin) y a la creacion de una organizacion PENDIENTE con su ADMIN inicial. SQL fijo y parametrizado.
  * Nunca lee contenido empresarial (incidentes, evidencias, senales, correos, IA): solo organizaciones, usuarios y conteos.
  * No es un @Repository: lo crea PlataformaConfig solo si incidesec.plataforma.habilitada=true (y la V6 existe).
@@ -20,7 +20,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public class PlataformaRepositorio {
 
     public record Admin(UUID id, String correo, String nombre, String passwordHash, String totpCifrado, boolean totpConfirmado, String estado,
-            long ultimoPaso) {
+            long ultimoPaso, Instant creadoAt) {
+        @Override
+        public String toString() { // nunca el hash ni la semilla cifrada en registros (auditoria 2026-11-13, B4)
+            return "Admin[id=" + id + ", estado=" + estado + "]";
+        }
     }
 
     public record Invitacion(UUID id, UUID organizacionId, UUID usuarioId, String correo, String estado, Instant expiraAt, String organizacion,
@@ -54,13 +58,14 @@ public class PlataformaRepositorio {
     // ------------------------------------------------------------------------------------------------ administradores
 
     private static final String SELECT_ADMIN = """
-            SELECT id, correo, nombre, password_hash, totp_secreto_cifrado, totp_confirmado_at IS NOT NULL AS confirmado, estado, totp_ultimo_paso
+            SELECT id, correo, nombre, password_hash, totp_secreto_cifrado, totp_confirmado_at IS NOT NULL AS confirmado, estado, totp_ultimo_paso, created_at
               FROM administradores_plataforma
             """;
 
     private static Admin admin(ResultSet rs, int n) throws SQLException {
         return new Admin(rs.getObject("id", UUID.class), rs.getString("correo"), rs.getString("nombre"), rs.getString("password_hash"),
-                rs.getString("totp_secreto_cifrado"), rs.getBoolean("confirmado"), rs.getString("estado"), rs.getLong("totp_ultimo_paso"));
+                rs.getString("totp_secreto_cifrado"), rs.getBoolean("confirmado"), rs.getString("estado"), rs.getLong("totp_ultimo_paso"),
+                t(rs, "created_at"));
     }
 
     public int contarAdmins() {
@@ -79,6 +84,18 @@ public class PlataformaRepositorio {
         return jdbc.queryForObject("""
                 INSERT INTO administradores_plataforma (correo, nombre, password_hash, creado_por) VALUES (?, ?, ?, ?) RETURNING id
                 """, UUID.class, correo, nombre, passwordHash, creadoPor);
+    }
+
+    /**
+     * Renueva el alta VENCIDA de la cuenta del bootstrap (PENDIENTE_MFA, creada antes de la ventana): contrasena temporal nueva, semilla
+     * pendiente descartada y ventana reiniciada (created_at). Solo si no hay ningun administrador ACTIVO. Devuelve true si renovo.
+     */
+    public boolean renovarAltaVencida(String correo, String passwordHash, java.time.Duration ventana) {
+        return jdbc.update("""
+                UPDATE administradores_plataforma SET password_hash = ?, totp_secreto_cifrado = NULL, created_at = now()
+                 WHERE lower(correo) = lower(?) AND estado = 'PENDIENTE_MFA' AND created_at < now() - make_interval(secs => ?)
+                   AND NOT EXISTS (SELECT 1 FROM administradores_plataforma WHERE estado = 'ACTIVO')
+                """, passwordHash, correo, (double) ventana.toSeconds()) == 1;
     }
 
     /** Guarda la semilla TOTP cifrada mientras la inscripcion esta pendiente (no cambia el estado). */
@@ -113,7 +130,7 @@ public class PlataformaRepositorio {
     public Optional<Admin> adminDeSesion(String tokenHash) {
         return jdbc.query("""
                 SELECT a.id, a.correo, a.nombre, a.password_hash, a.totp_secreto_cifrado, a.totp_confirmado_at IS NOT NULL AS confirmado, a.estado,
-                       a.totp_ultimo_paso
+                       a.totp_ultimo_paso, a.created_at
                   FROM administradores_plataforma a JOIN sesiones_plataforma s ON s.administrador_id = a.id
                  WHERE s.token_hash = ? AND s.revocada_at IS NULL AND s.expira_at > now() AND a.estado = 'ACTIVO'
                 """, PlataformaRepositorio::admin, tokenHash).stream().findFirst();

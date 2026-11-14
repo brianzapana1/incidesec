@@ -158,7 +158,8 @@ public class CredencialSalienteService implements WazuhPullService.AlmacenCreden
 
     @Override
     public boolean gestiona(UUID org, Fila f, String proposito) {
-        return disponible() && repo.existe(org, f.id(), proposito);
+        // Solo la tabla, no la clave: con filas V7 y SIN clave maestra no se recae en la referencia del operador (auditoria 2026-11-13, M1).
+        return repo.disponible() && repo.existe(org, f.id(), proposito);
     }
 
     /**

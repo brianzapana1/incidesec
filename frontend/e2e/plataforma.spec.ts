@@ -5,7 +5,7 @@ import { paso, totp } from './totp'
 /**
  * Plataforma SUPERADMIN -> organizacion -> invitacion por correo -> activacion -> login de la empresa, en Chromium REAL.
  * PREPARADO, NO EJECUTADO: la plataforma exige TOTP y GuardiaTotpLaboratorio solo lo permite con el perfil 'test', que PerfilTestGuard limita a
- * Incidesec_test, donde V6 NO esta aplicada (requiere aprobacion y respaldo). Con V6 aprobada: iniciar.cmd lab -Correo con
+ * Incidesec_test (V6 aplicada el 2026-11-13). NO EJECUTADO: el bootstrap crea un SUPERADMIN persistente e imborrable (V6); requiere decision expresa. Entonces: iniciar.cmd lab -Correo con
  * INCIDESEC_PLATAFORMA_HABILITADA=true, INCIDESEC_PLATAFORMA_URL_PUBLICA=http://localhost:5173 y un SUPERADMIN de arranque
  * (INCIDESEC_PLATAFORMA_BOOTSTRAP=true + _CORREO + _PASSWORD). Este spec se activa con INCIDESEC_E2E_PLATAFORMA=1 y lee del entorno
  * INCIDESEC_E2E_PLAT_CORREO e INCIDESEC_E2E_PLAT_PASSWORD (la contrasena temporal de arranque) y INCIDESEC_E2E_MAILPIT (def. http://127.0.0.1:8025).
