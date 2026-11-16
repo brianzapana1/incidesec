@@ -225,6 +225,34 @@ class CorreoIngestaIT extends IntegracionBase {
     }
 
     @Test
+    void laPropuestaDeRspamdYLaAccionEfectivaDelMismoSegundoSonDosEventosEnCualquierOrden() {
+        Fuente f = fuente(crearOrg(), "CORREO");
+        Instant t = Instant.now().minusSeconds(400);
+        for (boolean propuestaPrimero : new boolean[] {true, false}) {
+            String cola = "SINT" + aleatorio();
+            // SMTP-04 del laboratorio: Rspamd propuso "no action" y Postfix retuvo (HOLD) en el mismo segundo
+            EventoCorreo propuesta = new EventoCorreo(cola, null, null, null, "d@lab.invalid", null, "FILTRADO", t, null, null, null,
+                    new BigDecimal("2.05"), null, "no action", null, null, null, null, null, null, null);
+            EventoCorreo efectiva = filtrado(cola, "d@lab.invalid", t, "RETENER", null);
+            IngestaResponse r = correo.ingerir(f.ctx(), propuestaPrimero ? lote(null, propuesta, efectiva) : lote(null, efectiva, propuesta));
+            assertEquals(2, r.registrados());
+            assertEquals(2, correo.ingerir(f.ctx(), lote(null, propuesta, efectiva)).duplicados()); // reintento: ninguno se duplica
+            assertEquals(List.of("DESCONOCIDA", "RETENER"), jdbc.queryForList(
+                    "SELECT accion_smtp FROM senales_correo WHERE organizacion_id = ? AND smtp_queue_id = ? ORDER BY accion_smtp", String.class, f.org().id(), cola));
+        }
+    }
+
+    @Test
+    void unaColaReutilizadaNoHeredaElRechazoDeUnMensajeAntiguo() {
+        Fuente f = fuente(crearOrg(), "CORREO");
+        String cola = "SINT" + aleatorio();
+        Instant t = Instant.now().minusSeconds(600);
+        correo.ingerir(f.ctx(), lote(null, filtrado(cola, "d@lab.invalid", t.minusSeconds(10 * 86400), "RECHAZAR", 550)));
+        correo.ingerir(f.ctx(), lote(null, filtrado(cola, "d@lab.invalid", t, "ADVERTIR", 250)));
+        assertEquals(1, correo.ingerir(f.ctx(), lote(null, entrega(cola, "d@lab.invalid", t.plusSeconds(30)))).registrados());
+    }
+
+    @Test
     void soloAceptaFuentesDeTipoCorreoActivasDeLaOrganizacion() {
         OrgPrueba o = crearOrg();
         Fuente api = fuente(o, "API");

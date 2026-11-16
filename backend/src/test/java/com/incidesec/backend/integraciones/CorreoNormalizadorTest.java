@@ -112,6 +112,9 @@ class CorreoNormalizadorTest {
         assertEquals(id, norm(b -> con(b, "f", T.plusMillis(400))).identificadorExterno()); // resolucion de segundos
         assertTrue(norm(b -> con(con(b, "cola", null), "sesion", "SES-1")).identificadorExterno().startsWith("s:SES-1|"));
         assertTrue(norm(b -> con(b, "dest", null)).identificadorExterno().contains("|*|"));
+        // H-12: la propuesta de Rspamd (sin accion efectiva) no colisiona con la accion efectiva de Postfix del mismo segundo
+        assertEquals(id + "|P", norm(b -> con(con(b, "accSmtp", null), "cod", null)).identificadorExterno());
+        assertEquals(id, norm(b -> con(con(b, "accSmtp", "RETENER"), "cod", null)).identificadorExterno()); // dos efectivas: misma identidad (conflicto)
     }
 
     @Test
