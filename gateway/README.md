@@ -14,10 +14,32 @@ Componente que corre **dentro del gateway** (Postfix + Rspamd), no en el servido
 
 Reglas que cumple: solo metadatos; la acción SMTP nunca se deduce de la propuesta de Rspamd; no inventa códigos SMTP; la clave llega por variable de entorno; solo acepta `https://`.
 
+## Políticas administradas desde IncideSec (parte 2, D-GW-05, 2026-11-16)
+
+| Orden | Qué hace |
+|---|---|
+| `politicas` | `GET {INCIDESEC_URL}/politicas` con la clave de la fuente CORREO; por cada despliegue comprueba la huella SHA-256 y el esquema cerrado, escribe `--politicas` (por defecto `/var/lib/incidesec-adaptador/politicas.json`) de forma atómica, ejecuta `rspamadm configtest` y `sudo -n systemctl reload rspamd`, y confirma `CONFIRMADO` o `FALLIDO` en `POST {INCIDESEC_URL}/politicas/{id}/resultado`. Si algo falla restaura el archivo anterior |
+
+- Las dos órdenes están fijas en `ORDENES_APLICAR`: nada que llegue de la API se ejecuta. El servicio no corre como root; la recarga necesita una regla de sudoers limitada a `systemctl reload rspamd`.
+- `rspamd/incidesec_politicas.lua` lee el archivo y, al final del análisis, aplica la primera política que coincide (orden de prioridad): ENTREGAR `no action`, ADVERTIR `add header`, RETENER `quarantine`, RECHAZAR `reject`, DIFERIR `soft reject`. Deja el símbolo `INCIDESEC_POLITICA` con `codigo:version`. **NO PROBADO**: sin Lua ni Rspamd en el equipo de desarrollo; los puntos `[VERIFICAR]` están en la cabecera del archivo (en especial, que `quarantine` llegue a Postfix como cola hold).
+- Si IncideSec no responde, Rspamd sigue con las políticas instaladas. Las políticas no tocan `smtpd_relay_restrictions`: no pueden abrir un relay.
+- La huella protege la integridad del texto; la autenticidad la dan TLS y la clave del colector (no hay firma propia).
+
+Auditoría del 2026-11-16 (`auditor-incidesec`, solo lectura): 0 CRÍTICO, 5 ALTO, 8 MEDIO, 5 BAJO. Corregidos con prueba: confirmar sin recargar tras una caída (ALTO-3), lista blanca ENTREGAR por remitente del sobre sin DMARC PASS (ALTO-4), política que abarca todo el correo con solo `puntuacionMinima <= 0` (ALTO-5), decimales en la forma canónica, tope de 100 políticas activas, tipos en `validar_despliegue`, archivo local no objeto, texto libre en el error del gateway, caracteres invisibles en remitentes, Lua silencioso ante un archivo ilegible y orden no determinista de símbolos. **Abiertos (decisión del usuario):**
+
+| Límite | Consecuencia | Qué hacer |
+|---|---|---|
+| ALTO-1: la clave del colector que envía eventos también confirma políticas | Una clave robada puede marcar APLICADA sin instalar, o FALLIDO | Credencial o ámbito propio para el canal de políticas (decisión H-14) |
+| ALTO-2: varios gateways en la misma fuente | El primer resultado gana; el otro recibe 409 (el adaptador lo informa como `DESPLIEGUE_CERRADO`) | Un solo gateway (una clave ACTIVA) por fuente CORREO |
+| MEDIO-6: despliegue atascado | Si el gateway no confirma nunca, la política queda PENDIENTE y no se puede editar | Cancelación o expiración (pendiente de diseño: cancelar sin saber si el gateway ya instaló crea divergencia) |
+| MEDIO-7: `hashConfiguracion` es la huella **deseada** | En ERROR muestra una huella que el gateway no aplica | La versión aplicada es `versionVigente` |
+| MEDIO-13: publicar usa FUENTES_GESTIONAR | Quien gestiona fuentes puede abrir o bloquear todo el correo | Permiso propio, p. ej. `CORREO_POLITICAS` (decisión del usuario) |
+| BAJO-17: la confirmación se audita sin la credencial que la hizo | Menos trazabilidad del gateway | Pasar `credencialId` al servicio |
+
 ## Qué no hace
 
 - No decide sobre el correo ni participa en la sesión SMTP: la decisión es de Rspamd (milter) y Postfix.
-- No libera ni borra retenidos y no publica políticas (parte 2, pendiente de aprobar D-GW-02).
+- No libera ni borra retenidos: falta la estructura de órdenes (propuesta de tabla sin aprobar).
 - No informa los rechazos previos a la cola (`NOQUEUE`), que no tienen identificador.
 
 ## Límites conocidos (auditoría del 2026-11-15)
@@ -48,4 +70,4 @@ Cada campo se sanea antes de encolar (sin caracteres de control ni de formato, c
 cd gateway/adaptador && python -m unittest -v test_adaptador
 ```
 
-21 pruebas, sin dependencias (Python 3.11 o superior); la red se limita a `127.0.0.1`. Usa dominios `.invalid` y `.test` y direcciones IP de documentación.
+27 pruebas (21 de la parte 1 y 6 de políticas), sin dependencias (Python 3.11 o superior); la red se limita a `127.0.0.1`. Usa dominios `.invalid` y `.test` y direcciones IP de documentación.

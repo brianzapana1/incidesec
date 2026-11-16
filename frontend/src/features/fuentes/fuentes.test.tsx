@@ -225,4 +225,48 @@ describe('fuentes de integración', () => {
     expect(within(d).getByLabelText('Contraseña del usuario de servicio')).toHaveValue('')
     expect(within(d).getByLabelText('Contraseña del usuario de servicio')).toHaveAttribute('autocomplete', 'new-password')
   })
+
+  const politica = (extra = {}) => ({
+    id: 'p-1', fuenteId: 'g-1', codigo: 'retener-gtube', nombre: 'Retener GTUBE', descripcion: null, prioridad: 10, condiciones: { simbolos: ['GTUBE'] },
+    accion: 'RETENER', activaDeseada: true, estado: 'PENDIENTE', version: 2, hashConfiguracion: 'a'.repeat(64), aplicadaConfirmadaAt: null, versionVigente: 1,
+    updatedAt: '2026-11-16T15:00:00Z', ...extra,
+  })
+  const correo = fuente({ id: 'g-1', tipo: 'CORREO', clave: 'gw', nombre: 'Gateway', modo: 'PUSH', endpointPublico: null, configuracion: {} })
+
+  it('las politicas pendientes no se presentan como aplicadas y muestran la version que aplica el gateway', async () => {
+    const { usuario } = await entrar(['FUENTES_LEER'], {
+      'GET /api/integraciones/fuentes': () => respuesta(200, [correo]),
+      'GET /api/integraciones/fuentes/g-1/politicas-correo': () => respuesta(200, [politica()]),
+    })
+    await usuario.click(await screen.findByRole('button', { name: 'Políticas de correo: gw' }))
+    const d = await screen.findByRole('dialog')
+    expect(await within(d).findByText(/Pendiente de confirmar por el gateway/)).toBeInTheDocument()
+    expect(within(d).getByText(/en el gateway: versión 1/)).toBeInTheDocument()
+    expect(within(d).queryByText(/Aplicada \(confirmada\)/)).not.toBeInTheDocument()
+    expect(within(d).queryByRole('button', { name: 'Publicar' })).not.toBeInTheDocument() // sin FUENTES_GESTIONAR
+    expect(within(d).queryByRole('button', { name: 'Crear política' })).not.toBeInTheDocument()
+  })
+
+  it('crear una politica envia solo las condiciones rellenadas y queda en borrador', async () => {
+    let lista: unknown[] = []
+    const { api, usuario } = await entrar(['FUENTES_LEER', 'FUENTES_GESTIONAR'], {
+      'GET /api/integraciones/fuentes': () => respuesta(200, [correo]),
+      'GET /api/integraciones/fuentes/capacidades': () => respuesta(200, { wazuhPullHabilitado: false }),
+      'GET /api/integraciones/fuentes/g-1/politicas-correo': () => respuesta(200, lista),
+      'POST /api/integraciones/fuentes/g-1/politicas-correo': () => {
+        lista = [politica({ estado: 'BORRADOR', version: 1, versionVigente: null })]
+        return respuesta(201, lista[0])
+      },
+    })
+    await usuario.click(await screen.findByRole('button', { name: 'Políticas de correo: gw' }))
+    const d = await screen.findByRole('dialog')
+    await usuario.type(within(d).getByLabelText('Código'), 'retener-gtube')
+    await usuario.type(within(d).getByLabelText('Nombre'), 'Retener GTUBE')
+    await usuario.type(within(d).getByLabelText('Símbolos de Rspamd'), 'GTUBE, ')
+    await usuario.click(within(d).getByRole('button', { name: 'Crear política' }))
+    expect(await within(d).findByText(/Política guardada como borrador/)).toBeInTheDocument()
+    const cuerpo = JSON.parse(String(api.llamadas.find((l) => l.clave === 'POST /api/integraciones/fuentes/g-1/politicas-correo')!.init.body))
+    expect(cuerpo).toEqual({ codigo: 'retener-gtube', nombre: 'Retener GTUBE', prioridad: 100, accion: 'RETENER', condiciones: { simbolos: ['GTUBE'] } })
+    expect(await within(d).findByText(/no aplicada en el gateway/)).toBeInTheDocument()
+  })
 })

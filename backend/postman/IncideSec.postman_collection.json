@@ -131,6 +131,18 @@
       "value": ""
     },
     {
+      "key": "politicaCorreoId",
+      "value": ""
+    },
+    {
+      "key": "despliegueId",
+      "value": ""
+    },
+    {
+      "key": "despliegueHash",
+      "value": ""
+    },
+    {
       "key": "credUsuario",
       "value": ""
     },
@@ -11624,6 +11636,280 @@
                 "exec": [
                   "pm.test('200', () => pm.response.to.have.status(200));",
                   "pm.test('no quedan sin leer', () => pm.expect(pm.response.json().noLeidas).to.eql(0));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8r. Politicas de correo del gateway (D-GW-05, 2026-11-16; FUENTES_LEER/FUENTES_GESTIONAR; fuenteCorreoId = fuente CORREO activa; el canal del gateway usa claveApiColector de ESA fuente (8j); sin gateway real nada pasa a APLICADA; preparada, NO ejecutada con Newman)",
+      "item": [
+        {
+          "name": "Crear politica (201 BORRADOR version 1; 409 POLITICA_DUPLICADA; 400 POLITICA_INVALIDA)",
+          "request": {
+            "method": "POST",
+            "description": "Condiciones de esquema cerrado (Y entre claves, O dentro de cada lista): dominiosDestino, remitentes, simbolos, spf, dkim, dmarc, adjuntosSha256, puntuacionMinima. Accion: ENTREGAR, ADVERTIR, RETENER, RECHAZAR o DIFERIR. Almacenar NO equivale a aplicar.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"retener-gtube\",\n  \"nombre\": \"Retener GTUBE de prueba\",\n  \"prioridad\": 10,\n  \"accion\": \"RETENER\",\n  \"condiciones\": { \"simbolos\": [\"GTUBE\"], \"dominiosDestino\": [\"incidesec.mayecy.com\"] }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteCorreoId}}/politicas-correo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteCorreoId}}",
+                "politicas-correo"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 BORRADOR o 409 duplicada', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));",
+                  "if (pm.response.code === 201) { pm.expect(pm.response.json().estado).to.eql('BORRADOR'); pm.collectionVariables.set('politicaCorreoId', pm.response.json().id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar politicas de la fuente (200; versionVigente = la que confirmo el gateway)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteCorreoId}}/politicas-correo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteCorreoId}}",
+                "politicas-correo"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 lista', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Publicar politica (200 PENDIENTE; 409 DESPLIEGUE_EN_CURSO)",
+          "request": {
+            "method": "POST",
+            "description": "Crea un despliegue PUBLICAR con la configuracion y su huella SHA-256. Queda PENDIENTE hasta que el gateway confirme.",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteCorreoId}}/politicas-correo/{{politicaCorreoId}}/publicar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteCorreoId}}",
+                "politicas-correo",
+                "{{politicaCorreoId}}",
+                "publicar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 PENDIENTE o 409 en curso', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Historial de despliegues (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteCorreoId}}/politicas-correo/{{politicaCorreoId}}/despliegues",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteCorreoId}}",
+                "politicas-correo",
+                "{{politicaCorreoId}}",
+                "despliegues"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 lista', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway: tirar despliegues pendientes (clave del colector; 200; 401 sin clave)",
+          "request": {
+            "method": "GET",
+            "description": "Lo que hace el adaptador (incidesec_adaptador.py politicas). Simulacion manual: NO instala nada; confirmar despues equivale a afirmar que el gateway lo aplico, solo en laboratorio.",
+            "header": [
+              {
+                "key": "X-Incidesec-Api-Key",
+                "value": "{{claveApiColector}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/correo/politicas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "correo",
+                "politicas"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con despliegues', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.have.property('despliegues'); });",
+                  "const d = (pm.response.json().despliegues || [])[0];",
+                  "if (d) { pm.collectionVariables.set('despliegueId', d.id); pm.collectionVariables.set('despliegueHash', d.hash); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway: confirmar resultado (200; FALLIDO si la huella no coincide; 409 si ya tenia otro resultado)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Incidesec-Api-Key",
+                "value": "{{claveApiColector}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estado\": \"CONFIRMADO\",\n  \"hashAplicado\": \"{{despliegueHash}}\",\n  \"referencia\": \"manual postman\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/correo/politicas/{{despliegueId}}/resultado",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "correo",
+                "politicas",
+                "{{despliegueId}}",
+                "resultado"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 o 409', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
                 ]
               }
             }

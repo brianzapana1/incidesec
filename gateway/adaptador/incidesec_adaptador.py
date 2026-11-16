@@ -12,6 +12,8 @@ Solo biblioteca estandar (Python 3.11+; Ubuntu 24.04 trae 3.12). Subcomandos:
   postfix    lee lineas del registro de Postfix por la entrada estandar y encola eventos
   escuchar   recibe en 127.0.0.1 el JSON de metadata_exporter de Rspamd y encola eventos
   enviar     entrega la cola a IncideSec (temporizador de systemd, cada minuto; una sola instancia a la vez)
+  politicas  tira de IncideSec las politicas publicadas, comprueba su huella, las instala para Rspamd y confirma el resultado real
+             (parte 2, D-GW-05). Solo ejecuta las ordenes fijas de ORDENES_APLICAR; nunca una orden recibida de la API.
 
 Estado: PROBADO con muestras sinteticas (test_adaptador.py). NO VALIDADO con Postfix ni Rspamd reales:
 los formatos de registro y de metadata_exporter deben comprobarse en el laboratorio.
@@ -22,6 +24,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import unicodedata
@@ -372,13 +375,142 @@ def crear_receptor(spool: Path, puerto: int) -> HTTPServer:
     return HTTPServer(("127.0.0.1", puerto), Receptor)
 
 
+# ---------------------------------------------------------------- politicas (parte 2: tirar, comprobar, instalar y confirmar)
+
+_ACCIONES_POLITICA = {"ENTREGAR", "ADVERTIR", "RETENER", "RECHAZAR", "DIFERIR"}
+_CLAVES_CONFIG = {"accion", "activa", "codigo", "condiciones", "politicaId", "prioridad", "version"}
+_CLAVES_CONDICION = {"dominiosDestino", "remitentes", "simbolos", "spf", "dkim", "dmarc", "adjuntosSha256", "puntuacionMinima"}
+# Unicas ordenes que el adaptador ejecuta, fijas en el codigo: nunca llegan de IncideSec. La recarga necesita una regla de sudoers
+# limitada a esta orden exacta (el servicio no corre como root).
+ORDENES_APLICAR = [["rspamadm", "configtest"], ["sudo", "-n", "systemctl", "reload", "rspamd"]]
+
+
+def validar_despliegue(d: dict) -> dict:
+    """La configuracion solo se instala si su huella coincide y respeta el esquema cerrado; cualquier otra cosa es FALLIDO."""
+    if not isinstance(d, dict) or not all(isinstance(d.get(k), str) for k in ("id", "tipo", "politicaId", "config", "hash")):
+        raise ValueError("DESPLIEGUE_MALFORMADO")
+    if hashlib.sha256(d["config"].encode("utf-8")).hexdigest() != d["hash"]:
+        raise ValueError("HASH_NO_COINCIDE")
+    cfg = json.loads(d["config"])
+    if not isinstance(cfg, dict) or set(cfg) != _CLAVES_CONFIG or cfg["politicaId"] != d["politicaId"]:
+        raise ValueError("CONFIG_INVALIDA")
+    if cfg["accion"] not in _ACCIONES_POLITICA or cfg["activa"] is not (d["tipo"] == "PUBLICAR") or d["tipo"] not in ("PUBLICAR", "DESACTIVAR"):
+        raise ValueError("CONFIG_INVALIDA")
+    cond = cfg["condiciones"]
+    if not isinstance(cond, dict) or not cond or not set(cond) <= _CLAVES_CONDICION:
+        raise ValueError("CONFIG_INVALIDA")
+    # tipos: es el ultimo filtro antes de Rspamd; un valor de otro tipo romperia la carga del modulo Lua
+    enteros = all(isinstance(cfg[k], int) and not isinstance(cfg[k], bool) for k in ("prioridad", "version"))
+    listas = all(isinstance(v, list) and v and all(isinstance(x, str) and x for x in v) for k, v in cond.items() if k != "puntuacionMinima")
+    punt = cond.get("puntuacionMinima", 0)
+    if not (enteros and listas and isinstance(cfg["codigo"], str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", cfg["codigo"])
+            and isinstance(punt, (int, float)) and not isinstance(punt, bool)):
+        raise ValueError("CONFIG_INVALIDA")
+    return cfg
+
+
+def _ejecutar_ordenes(ordenes, ejecutar) -> str | None:
+    """None si todas terminaron bien; si no, el nombre de la orden que fallo (sin su salida: puede contener datos)."""
+    for orden in ordenes:
+        try:
+            if ejecutar(orden, capture_output=True, timeout=60).returncode != 0:
+                return "FALLO:" + " ".join(orden[:2])
+        except (OSError, subprocess.SubprocessError):
+            return "NO_EJECUTABLE:" + orden[0]
+    return None
+
+
+def sincronizar(archivo: Path, url: str, clave: str, ordenes=None, timeout: float = 15, abrir=_ABRIR, ejecutar=None) -> dict:
+    """Tira los despliegues pendientes de esta fuente, los instala uno a uno en `archivo` (lo lee el modulo Lua de Rspamd) y confirma.
+
+    Instalar = escribir el archivo, comprobar la configuracion de Rspamd y recargarlo. Si algo falla se restaura el archivo anterior y se
+    confirma FALLIDO: una politica nunca figura como aplicada sin haberlo sido. Si IncideSec no responde, Rspamd sigue con las politicas
+    instaladas. Un despliegue ya instalado (confirmacion perdida) solo se vuelve a confirmar.
+    """
+    ordenes = ORDENES_APLICAR if ordenes is None else ordenes
+    ejecutar = ejecutar or subprocess.run
+    base = url.rstrip("/") + "/politicas"
+    res = {"confirmados": 0, "fallidos": 0, "error": None}
+    cabeceras = {"X-Incidesec-Api-Key": clave}
+
+    def pedir(ruta, cuerpo=None):
+        datos = None if cuerpo is None else json.dumps(cuerpo).encode()
+        h = cabeceras | ({"Content-Type": "application/json"} if datos else {})
+        with abrir(urllib.request.Request(ruta, data=datos, method="POST" if datos else "GET", headers=h), timeout=timeout) as r:
+            return json.loads(r.read() or b"{}")
+
+    def confirmar(d, estado, error=None):
+        cuerpo = {"estado": estado} | ({"hashAplicado": d["hash"]} if estado == "CONFIRMADO" else {}) | ({"error": error} if error else {})
+        try:
+            pedir(f"{base}/{d['id']}/resultado", cuerpo)
+        except urllib.error.HTTPError as e:
+            # 409: IncideSec ya registro OTRO resultado (p. ej. otro gateway de la misma fuente): no se reintenta, pero se avisa
+            res["error"] = "DESPLIEGUE_CERRADO" if e.code == 409 else f"HTTP_{e.code}"
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            res["error"] = type(e).__name__  # el despliegue sigue EN_PROCESO: en la proxima vuelta solo se reconfirma
+        res["confirmados" if estado == "CONFIRMADO" else "fallidos"] += 1
+
+    try:
+        despliegues = pedir(base).get("despliegues") or []
+    except urllib.error.HTTPError as e:
+        res["error"] = f"HTTP_{e.code}"
+        return res
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        res["error"] = type(e).__name__
+        return res
+    try:
+        vigentes = json.loads(archivo.read_text("utf-8"))
+        if not isinstance(vigentes, dict) or not isinstance(vigentes.get("politicas"), dict):
+            raise ValueError
+    except FileNotFoundError:
+        vigentes = {"politicas": {}}
+    except (OSError, ValueError):
+        res["error"] = "ARCHIVO_LOCAL_ILEGIBLE"  # no se sobrescribe lo que Rspamd aplica hoy
+        return res
+    for d in despliegues:
+        try:
+            cfg = validar_despliegue(d)
+        except (ValueError, KeyError, TypeError) as e:
+            if isinstance(d, dict) and isinstance(d.get("id"), str):
+                confirmar(d | {"hash": ""}, "FALLIDO", str(e) if isinstance(e, ValueError) else "CONFIG_INVALIDA")
+            continue
+        pid, actual = d["politicaId"], vigentes["politicas"].get(d["politicaId"])
+        if (d["tipo"] == "PUBLICAR" and actual and actual.get("hash") == d["hash"]) or (d["tipo"] == "DESACTIVAR" and actual is None):
+            # ya esta en el archivo (confirmacion perdida o caida antes de recargar): se recarga igualmente para no confirmar algo que
+            # Rspamd quiza aun no aplica (auditoria 2026-11-16, ALTO-3)
+            fallo = _ejecutar_ordenes(ordenes, ejecutar)
+            confirmar(d, "FALLIDO", fallo) if fallo else confirmar(d, "CONFIRMADO")
+            continue
+        nuevo = {"politicas": dict(vigentes["politicas"])}
+        if d["tipo"] == "PUBLICAR":
+            nuevo["politicas"][pid] = {"hash": d["hash"], "config": cfg}
+        else:
+            nuevo["politicas"].pop(pid, None)
+        anterior = archivo.read_text("utf-8") if archivo.exists() else None
+        archivo.parent.mkdir(parents=True, exist_ok=True)
+        _escribir(archivo, json.dumps(nuevo, ensure_ascii=False, sort_keys=True))
+        fallo = _ejecutar_ordenes(ordenes, ejecutar)
+        if fallo:
+            if anterior is None:
+                archivo.unlink(missing_ok=True)
+            else:
+                _escribir(archivo, anterior)
+            _ejecutar_ordenes(ordenes, ejecutar)  # mejor esfuerzo: Rspamd vuelve a la configuracion anterior
+            confirmar(d, "FALLIDO", fallo)
+        else:
+            vigentes = nuevo
+            confirmar(d, "CONFIRMADO")
+    return res
+
+
 # ---------------------------------------------------------------- linea de ordenes
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Adaptador IncideSec del gateway de correo")
-    p.add_argument("orden", choices=["postfix", "escuchar", "enviar"])
+    p.add_argument("orden", choices=["postfix", "escuchar", "enviar", "politicas"])
     p.add_argument("--spool", default="/var/spool/incidesec-adaptador")
     p.add_argument("--puerto", type=int, default=8765)
+    p.add_argument("--politicas", default="/var/lib/incidesec-adaptador/politicas.json", help="archivo que lee el modulo Lua de Rspamd")
     a = p.parse_args(argv)
     spool = Path(a.spool)
     if a.orden == "postfix":
@@ -394,7 +526,7 @@ def main(argv=None) -> int:
     if not url or not clave or not url.startswith("https://"):
         print("Faltan INCIDESEC_URL (https://.../api/ingesta/correo) o INCIDESEC_CLAVE_COLECTOR", file=sys.stderr)
         return 2
-    res = enviar(spool, url, clave)
+    res = sincronizar(Path(a.politicas), url, clave) if a.orden == "politicas" else enviar(spool, url, clave)
     print(json.dumps(res))
     return 1 if res["error"] not in (None, "EN_ESPERA") else 0
 

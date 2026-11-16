@@ -326,5 +326,117 @@ class RspamdTest(ConSpool):
         self.assertEqual(len(self.pendientes()), 2)  # uno por destinatario
 
 
+def despliegue(tipo="PUBLICAR", accion="RETENER", pid="p-1", version=1, alterar=None):
+    """Como lo entrega IncideSec: config es el texto exacto de la huella (claves ordenadas, sin espacios)."""
+    cfg = {"accion": accion, "activa": tipo == "PUBLICAR", "codigo": "retener-gtube", "condiciones": {"simbolos": ["GTUBE"]},
+           "politicaId": pid, "prioridad": 10, "version": version}
+    texto = json.dumps(cfg, sort_keys=True, separators=(",", ":"))
+    d = {"id": f"d-{tipo}-{pid}-{version}", "tipo": tipo, "politicaId": pid, "config": texto,
+         "hash": __import__("hashlib").sha256(texto.encode()).hexdigest()}
+    return d | (alterar or {})
+
+
+class IncideSecPoliticas:
+    """Doble de IncideSec para el canal de politicas: GET devuelve los pendientes; POST guarda las confirmaciones."""
+
+    def __init__(self, *despliegues, fallar_confirmacion=False):
+        self.despliegues, self.confirmaciones, self.fallar = list(despliegues), [], fallar_confirmacion
+
+    def __call__(self, peticion, timeout):
+        assert peticion.get_header("X-incidesec-api-key") == "clave"
+        if peticion.get_method() == "GET":
+            return io.BytesIO(json.dumps({"despliegues": self.despliegues}).encode())
+        if self.fallar:
+            raise urllib.error.URLError("caido")
+        self.confirmaciones.append((peticion.full_url.rsplit("/", 2)[-2], json.loads(peticion.data)))
+        return io.BytesIO(b"{}")
+
+
+class Ordenes:
+    def __init__(self, *codigos):
+        self.codigos, self.llamadas = list(codigos), []
+
+    def __call__(self, orden, **_):
+        self.llamadas.append(orden)
+        return type("R", (), {"returncode": self.codigos.pop(0) if self.codigos else 0})()
+
+
+class PoliticasTest(ConSpool):
+    URL = "https://incidesec.invalid/api/ingesta/correo"
+
+    def setUp(self):
+        super().setUp()
+        self.archivo = self.spool / "politicas.json"
+
+    def sync(self, servidor, ordenes=None):
+        return ad.sincronizar(self.archivo, self.URL, "clave", abrir=servidor, ejecutar=ordenes or Ordenes(),
+                              ordenes=[["rspamadm", "configtest"], ["sudo", "-n", "systemctl", "reload", "rspamd"]])
+
+    def instaladas(self):
+        return json.loads(self.archivo.read_text())["politicas"]
+
+    def test_instala_comprueba_recarga_y_confirma_con_la_huella(self):
+        s, o = IncideSecPoliticas(despliegue()), Ordenes()
+        self.assertEqual(self.sync(s, o)["confirmados"], 1)
+        self.assertEqual(self.instaladas()["p-1"]["config"]["accion"], "RETENER")
+        self.assertEqual(o.llamadas, [["rspamadm", "configtest"], ["sudo", "-n", "systemctl", "reload", "rspamd"]])
+        self.assertEqual(s.confirmaciones, [("d-PUBLICAR-p-1-1", {"estado": "CONFIRMADO", "hashAplicado": despliegue()["hash"]})])
+
+    def test_si_rspamd_rechaza_la_configuracion_se_restaura_la_anterior_y_se_informa_fallido(self):
+        self.sync(IncideSecPoliticas(despliegue()))
+        antes = self.archivo.read_text()
+        s = IncideSecPoliticas(despliegue(accion="RECHAZAR", version=2))
+        self.assertEqual(self.sync(s, Ordenes(1))["fallidos"], 1)  # configtest falla
+        self.assertEqual(self.archivo.read_text(), antes)  # Rspamd sigue con la version 1
+        self.assertEqual(s.confirmaciones[0][1], {"estado": "FALLIDO", "error": "FALLO:rspamadm configtest"})
+
+    def test_una_huella_alterada_o_un_esquema_ajeno_no_se_instalan(self):
+        malos = [despliegue(alterar={"hash": "0" * 64}), despliegue(pid="p-2", alterar={"politicaId": "otra"})]
+        cfg = json.loads(despliegue(pid="p-3")["config"]) | {"comando": "postsuper -H ALL"}
+        texto = json.dumps(cfg, sort_keys=True, separators=(",", ":"))
+        malos.append(despliegue(pid="p-3", alterar={"config": texto, "hash": __import__("hashlib").sha256(texto.encode()).hexdigest()}))
+        s, o = IncideSecPoliticas(*malos), Ordenes()
+        self.assertEqual(self.sync(s, o)["fallidos"], 3)
+        self.assertFalse(self.archivo.exists())
+        self.assertEqual(o.llamadas, [])  # nada se ejecuto
+        self.assertEqual([c[1]["error"] for c in s.confirmaciones], ["HASH_NO_COINCIDE", "CONFIG_INVALIDA", "CONFIG_INVALIDA"])
+
+    def test_confirmacion_perdida_o_caida_antes_de_recargar_recarga_y_reconfirma(self):
+        self.assertEqual(self.sync(IncideSecPoliticas(despliegue(), fallar_confirmacion=True))["error"], "URLError")
+        antes = self.archivo.read_text()
+        s, o = IncideSecPoliticas(despliegue()), Ordenes()  # IncideSec lo vuelve a entregar (sigue EN_PROCESO)
+        self.sync(s, o)
+        self.assertEqual(self.archivo.read_text(), antes)  # no se reescribe
+        self.assertEqual(len(o.llamadas), 2)  # pero se comprueba y recarga: el proceso pudo morir antes de recargar
+        self.assertEqual(s.confirmaciones[0][1]["estado"], "CONFIRMADO")
+        s = IncideSecPoliticas(despliegue())
+        self.sync(s, Ordenes(0, 1))  # la recarga falla: no se confirma algo que Rspamd no aplica
+        self.assertEqual(s.confirmaciones[0][1], {"estado": "FALLIDO", "error": "FALLO:sudo -n"})
+
+    def test_tipos_invalidos_y_archivo_local_no_objeto(self):
+        cfg = json.loads(despliegue()["config"]) | {"prioridad": "10"}
+        texto = json.dumps(cfg, sort_keys=True, separators=(",", ":"))
+        s = IncideSecPoliticas(despliegue(alterar={"config": texto, "hash": __import__("hashlib").sha256(texto.encode()).hexdigest()}))
+        self.sync(s)
+        self.assertEqual(s.confirmaciones[0][1]["error"], "CONFIG_INVALIDA")
+        self.archivo.write_text("[]")
+        self.assertEqual(self.sync(IncideSecPoliticas(despliegue()))["error"], "ARCHIVO_LOCAL_ILEGIBLE")
+        self.assertEqual(self.archivo.read_text(), "[]")  # no se sobrescribe
+
+    def test_desactivar_retira_la_politica(self):
+        self.sync(IncideSecPoliticas(despliegue(), despliegue(pid="p-2")))
+        self.sync(IncideSecPoliticas(despliegue(tipo="DESACTIVAR")))
+        self.assertEqual(list(self.instaladas()), ["p-2"])
+
+    def test_incidesec_caido_no_toca_lo_instalado(self):
+        self.sync(IncideSecPoliticas(despliegue()))
+        antes = self.archivo.read_text()
+
+        def caido(*_, **__):
+            raise urllib.error.URLError("sin red")
+        self.assertEqual(self.sync(caido)["error"], "URLError")
+        self.assertEqual(self.archivo.read_text(), antes)
+
+
 if __name__ == "__main__":
     unittest.main()

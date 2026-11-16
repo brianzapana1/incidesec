@@ -17,6 +17,53 @@ export const CONFIG_POR_TIPO: Record<TipoFuenteConfig, { clave: string; booleano
   API: [{ clave: 'version' }, { clave: 'etiqueta' }],
 }
 
+/** Contratos de PoliticasCorreoDtos.java. Una politica solo esta APLICADA si el gateway lo confirmo. */
+export type AccionPolitica = 'ENTREGAR' | 'ADVERTIR' | 'RETENER' | 'RECHAZAR' | 'DIFERIR'
+export const ACCIONES_POLITICA: AccionPolitica[] = ['ENTREGAR', 'ADVERTIR', 'RETENER', 'RECHAZAR', 'DIFERIR']
+export type EstadoPolitica = 'BORRADOR' | 'PENDIENTE' | 'APLICADA' | 'ERROR' | 'INACTIVA'
+export interface CondicionesPolitica {
+  dominiosDestino?: string[]
+  remitentes?: string[]
+  simbolos?: string[]
+  spf?: string[]
+  dkim?: string[]
+  dmarc?: string[]
+  adjuntosSha256?: string[]
+  puntuacionMinima?: number
+}
+export interface PoliticaCorreo {
+  id: string
+  fuenteId: string
+  codigo: string
+  nombre: string
+  descripcion: string | null
+  prioridad: number
+  condiciones: CondicionesPolitica
+  accion: AccionPolitica
+  activaDeseada: boolean
+  estado: EstadoPolitica
+  version: number
+  hashConfiguracion: string | null
+  aplicadaConfirmadaAt: string | null
+  versionVigente: number | null
+  updatedAt: string
+}
+export interface DatosPolitica {
+  nombre: string
+  prioridad: number
+  accion: AccionPolitica
+  condiciones: CondicionesPolitica
+}
+export interface DesplieguePolitica {
+  id: string
+  tipo: 'PUBLICAR' | 'DESACTIVAR'
+  estado: 'SOLICITADO' | 'EN_PROCESO' | 'CONFIRMADO' | 'FALLIDO' | 'CANCELADO'
+  version: number
+  solicitadaAt: string
+  finalizadaAt: string | null
+  error: string | null
+}
+
 export interface Fuente {
   id: string
   tipo: TipoFuenteConfig
