@@ -25,9 +25,15 @@ class EmpaquetadoIT {
     private static final String LANZADOR = "org.springframework.boot.loader.launch.JarLauncher";
     private static final String CLASE_INICIAL = "com.incidesec.backend.BackendApplication";
 
+    /** El JAR de este build: target/ o el directorio aislado (-Dincidesec.build.dir), que failsafe pasa en incidesec.jar. */
+    private static Path jar() {
+        String p = System.getProperty("incidesec.jar");
+        return p == null || p.isBlank() ? Path.of(System.getProperty("user.dir"), "target", "backend-0.0.1-SNAPSHOT.jar") : Path.of(p);
+    }
+
     @Test
     void elJarDeTargetEsUnJarEjecutableDeSpringBoot() throws IOException {
-        Path jar = Path.of(System.getProperty("user.dir"), "target", "backend-0.0.1-SNAPSHOT.jar");
+        Path jar = jar();
         assertTrue(Files.isRegularFile(jar), "falta " + jar + ": ejecute `mvn package` (o `mvn verify`) antes");
         try (JarFile f = new JarFile(jar.toFile())) {
             Attributes a = f.getManifest().getMainAttributes();
@@ -44,7 +50,7 @@ class EmpaquetadoIT {
 
     @Test
     void elJarOrdinarioOriginalNoEsElArtefactoDeArranque() throws IOException {
-        Path jar = Path.of(System.getProperty("user.dir"), "target", "backend-0.0.1-SNAPSHOT.jar");
+        Path jar = jar();
         Path original = Path.of(jar + ".original");
         // spring-boot:repackage deja el JAR ordinario con sufijo .original y reescribe el "normal" como ejecutable (mucho mayor).
         // Sin .original no hubo repackage en este target/: el JAR podria ser un residuo de otra corrida.
@@ -55,7 +61,7 @@ class EmpaquetadoIT {
     @Test
     void elJarNoEsAnteriorALosFuentesActuales() throws IOException {
         Path base = Path.of(System.getProperty("user.dir"));
-        Path jar = base.resolve("target").resolve("backend-0.0.1-SNAPSHOT.jar");
+        Path jar = jar();
         long ultimaFuente = Files.getLastModifiedTime(base.resolve("pom.xml")).toMillis();
         try (var fuentes = Files.walk(base.resolve("src").resolve("main"))) {
             ultimaFuente = Math.max(ultimaFuente, fuentes.filter(Files::isRegularFile).mapToLong(p -> {

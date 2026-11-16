@@ -60,6 +60,24 @@ function Asegurar-Jar([string]$Backend, [string]$Jar, [switch]$Reconstruir) {
     Write-Host "   JAR ejecutable verificado (Main-Class $script:MainClassBoot, Start-Class $script:StartClass)"
 }
 
+<# Copia de EJECUCION del JAR, fuera de target\ (%LOCALAPPDATA%\IncideSec\ejecucion\backend-<huella>.jar). Un servidor nunca corre desde
+   target\: asi `mvn package/verify` puede reconstruir el JAR aunque haya servidores en marcha (incidente del 2026-11-16: Maven reescribio
+   el JAR abierto por dos backends y EmpaquetadoIT fallo). La huella (SHA-256) evita reutilizar una copia de otra version. #>
+function Copiar-JarDeEjecucion([string]$Jar) {
+    $dir = Join-Path $env:LOCALAPPDATA 'IncideSec\ejecucion'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $huella = (Get-FileHash -LiteralPath $Jar -Algorithm SHA256).Hash.Substring(0, 16).ToLowerInvariant()
+    $copia = Join-Path $dir "backend-$huella.jar"
+    if (-not (Test-Path -LiteralPath $copia)) {
+        $tmp = "$copia.tmp"
+        Copy-Item -LiteralPath $Jar -Destination $tmp -Force
+        Move-Item -LiteralPath $tmp -Destination $copia -Force
+    }
+    $motivo = Test-JarEjecutable $copia
+    if ($motivo) { throw "La copia de ejecucion no es ejecutable: $motivo" }
+    return $copia
+}
+
 <# En Windows el java del PATH suele ser un lanzador (Common Files\Oracle\Java\javapath) que crea el proceso Java real como HIJO: matar solo el PID del
    lanzador deja el servidor huerfano escuchando el puerto. Se prefiere JAVA_HOME y se detiene siempre el ARBOL de procesos. #>
 function Obtener-Java {
