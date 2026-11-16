@@ -1,6 +1,8 @@
 # Reconstrucción de IncideSec desde cero
 
-Estado: **PREPARADO, NO EJECUTADO** (revisado el 2026-11-15). Cada paso que escribe en PostgreSQL requiere autorización del responsable. No se ejecuta nada sobre `Incidesec_test` ni `incidesec_dev`.
+> **Vigente desde el 2026-11-16:** `docs/arquitectura/GUIA_BASE_DATOS_RECONSTRUCCION.md` y `backend/scripts/reconstruir-bd.ps1` (VERIFICADO en base desechable). El orden es: SQL de 47 tablas → `backend/sql/propuestas/V8__control_gateway_correo.sql` (48 tablas) → `01_DATOS_MAESTROS.sql` (36 permisos) → bootstrap. Lo que sigue queda como historial; las cifras de 47 tablas corresponden a antes de V8.
+
+Estado: **PREPARADO, NO EJECUTADO** (revisado el 2026-11-15). [HISTÓRICO] Cada paso que escribe en PostgreSQL requiere autorización del responsable. No se ejecuta nada sobre `Incidesec_test` ni `incidesec_dev`.
 
 Las cuatro capas se mantienen separadas:
 

@@ -28,23 +28,35 @@ Lectura del registro de Postfix: el usuario del servicio debe poder leer el jour
 ## 2. Configurar sin exponer secretos
 
 1. En IncideSec (navegador, `lab`): Integraciones › Fuentes › nueva fuente **CORREO** (modo PUSH), con `dominio = incidesec.mayecy.com` y `gatewayHost = mx1.incidesec.mayecy.com`. Activarla.
-2. Crear la clave del colector de **esa** fuente (Postman 8j o API). La clave se muestra una sola vez.
+2. Crear las **tres** claves de **esa** fuente (H-14, `POST /api/integraciones/fuentes/{id}/credenciales` con `ambito`; Postman 8j). Cada una se muestra una sola vez:
+   - `INGESTA` (eventos), con `FUENTES_GESTIONAR`;
+   - `POLITICAS` (tirar y confirmar políticas), además con `CORREO_POLITICAS_PUBLICAR`;
+   - `ORDENES` (tirar y confirmar órdenes de retener o liberar), además con `CORREO_LIBERAR_APROBAR`.
+   Una fuente CORREO admite **un solo gateway**: una segunda clave vigente de la misma función responde `409 GATEWAY_YA_REGISTRADO` (para cambiarla, rotar).
 3. En la VM, archivo de entorno solo para el servicio:
 
 ```bash
 sudo install -o root -g incidesec-adaptador -m 0640 /dev/null /etc/incidesec-adaptador.env
 sudo nano /etc/incidesec-adaptador.env
 #   INCIDESEC_URL=https://<host-publico>/api/ingesta/correo
-#   INCIDESEC_CLAVE_COLECTOR=<pegar aqui; nunca en el historial ni en capturas>
+#   INCIDESEC_CLAVE_COLECTOR=<clave INGESTA>
+#   INCIDESEC_CLAVE_POLITICAS=<clave POLITICAS>
+#   INCIDESEC_CLAVE_ORDENES=<clave ORDENES>
+# (pegar a mano; nunca en el historial, capturas ni documentos)
 ```
 
 No escribir la clave con `echo` (queda en el historial). No copiarla en el repositorio ni en documentos.
 
-4. Recarga de Rspamd sin root completo (una sola línea exacta, sin comodines):
+4. Privilegios mínimos: la recarga de Rspamd y el envoltorio de `postsuper` (`gateway/scripts/incidesec-postsuper`, que solo acepta `liberar|retener <cola>` y rechaza `ALL`). Nunca autorizar `postsuper` directamente.
 
 ```bash
-echo 'incidesec-adaptador ALL=(root) NOPASSWD: /usr/bin/systemctl reload rspamd' | sudo tee /etc/sudoers.d/incidesec-adaptador
+sudo install -o root -g root -m 0755 incidesec-postsuper /usr/local/sbin/incidesec-postsuper
+sudo tee /etc/sudoers.d/incidesec-adaptador >/dev/null <<'EOF'
+incidesec-adaptador ALL=(root) NOPASSWD: /usr/bin/systemctl reload rspamd
+incidesec-adaptador ALL=(root) NOPASSWD: /usr/local/sbin/incidesec-postsuper
+EOF
 sudo chmod 0440 /etc/sudoers.d/incidesec-adaptador && sudo visudo -cf /etc/sudoers.d/incidesec-adaptador
+sudo -u incidesec-adaptador sudo -n /usr/local/sbin/incidesec-postsuper liberar ALL; echo $?   # debe ser 65
 ```
 
 5. Unidades systemd (plantilla; ajustar rutas):
@@ -55,6 +67,7 @@ sudo chmod 0440 /etc/sudoers.d/incidesec-adaptador && sudo visudo -cf /etc/sudoe
 | `incidesec-escuchar.service` | `python3 /opt/incidesec/incidesec_adaptador.py escuchar --puerto 8765` | continuo |
 | `incidesec-enviar.timer` | `... incidesec_adaptador.py enviar` cada minuto, `EnvironmentFile=/etc/incidesec-adaptador.env` | temporizador |
 | `incidesec-politicas.timer` | `... incidesec_adaptador.py politicas` cada minuto, mismo `EnvironmentFile` | temporizador |
+| `incidesec-ordenes.timer` | `... incidesec_adaptador.py ordenes` cada minuto, mismo `EnvironmentFile` (usa `postqueue -j` y el envoltorio) | temporizador |
 
 Todas con `User=incidesec-adaptador`, `ProtectSystem=strict`, `ReadWritePaths=/var/spool/incidesec-adaptador /var/lib/incidesec-adaptador` y `NoNewPrivileges=yes`, salvo la de políticas, que no puede llevar `NoNewPrivileges` porque usa `sudo` para la recarga.
 
@@ -95,9 +108,24 @@ El usuario de Rspamd (`_rspamd`) debe poder leer `/var/lib/incidesec-adaptador/p
 | GW-12 | Romper a propósito el módulo (permiso de lectura retirado) y publicar otra versión | El adaptador informa FALLIDO, la política queda «Error en el gateway» y Rspamd conserva la versión anterior |
 | GW-13 | Desactivar la política | Despliegue DESACTIVAR confirmado; GTUBE vuelve a rechazarse por la regla propia de Rspamd |
 
-## 6. Retención y liberación desde la interfaz
+## 6. Retención y liberación desde la interfaz (H-13, V8) — prueba de extremo a extremo
 
-**NO DISPONIBLE.** La liberación necesita una estructura de órdenes que el esquema de 47 tablas no tiene (`docs/estado/DECISIONES_TECNICAS.md`, pendiente H-13). Mientras tanto, la liberación sigue siendo manual en la VM, con el procedimiento de SMTP-05 (`postsuper -H <queue_id>` de **un** identificador; nunca `ALL`). El evento ENTREGA posterior sí llega a IncideSec como prueba de que se entregó.
+Implementado y probado con dobles (`OrdenesCorreoIT`, adaptador). **NO VALIDADO** con Postfix real: estas pruebas lo validan. No cambiar `milter_default_action = tempfail` (solo gobierna el fallo del milter).
+
+Comprobar primero que Rspamd cargó el módulo: `journalctl -u rspamd | grep 'incidesec: .* politicas cargadas'`. Si no aparece, el directorio `lua.local.d` no se carga en esta versión: añadir `dofile("/etc/rspamd/lua.local.d/incidesec_politicas.lua")` en `/etc/rspamd/rspamd.local.lua`, `rspamadm configtest` y recargar.
+
+| Id | Paso | Resultado esperado (los tres hechos se anotan por separado) |
+|---|---|---|
+| GW-14 | En IncideSec, política «RETENER si símbolo GTUBE» (CORREO_POLITICAS_GESTIONAR) y publicarla (CORREO_POLITICAS_PUBLICAR) | «Pendiente de confirmar por el gateway» |
+| GW-15 | `systemctl start incidesec-politicas.service` | IncideSec: «Aplicada (confirmada)», versión 1 en el gateway |
+| GW-16 | Enviar GTUBE con Swaks desde localhost | **Propuesta Rspamd**: símbolo `INCIDESEC_POLITICA` `codigo:1` en el registro. **Política**: RETENER v1. **Acción efectiva**: Postfix registra `milter-hold`, `postqueue -j` muestra `"queue_name": "hold"`. Si Postfix no retiene, anotar FALLO: `quarantine` por milter no produce HOLD en esta configuración |
+| GW-17 | `incidesec-enviar.service` | En Correo retenido aparece el mensaje con su cola |
+| GW-18 | Usuario A (CORREO_LIBERAR_SOLICITAR) pide liberar; usuario B (CORREO_LIBERAR_APROBAR) aprueba; A no puede aprobar su propia solicitud | Orden «Aprobada (espera al gateway)» |
+| GW-19 | `incidesec-ordenes.service` | Registro de Postfix `released from hold`; IncideSec «Ejecutada en Postfix» con resultado `LIBERADA`; **todavía no** «entrega confirmada» |
+| GW-20 | Esperar la entrega y `incidesec-enviar.service` | Postfix `status=sent`; IncideSec «Entrega confirmada por el gateway» |
+| GW-21 | Repetir la liberación | `409 YA_LIBERADO`; el adaptador no vuelve a llamar a `postsuper` (`ordenes-resueltas.json`) |
+
+Fuera de IncideSec, la liberación manual sigue siendo `postsuper -H <cola>` de **un** identificador (SMTP-05); nunca `ALL`.
 
 ## 7. Preparar Cloudflare (sin crear el MX todavía)
 

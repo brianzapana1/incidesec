@@ -8,11 +8,16 @@ metadata_exporter envia a IncideSec (politica aplicada y su version).
 
 Semantica: todas las condiciones presentes deben cumplirse (Y); dentro de una lista basta un valor (O).
 
-ESTADO: NO PROBADO. No habia Lua ni Rspamd en el equipo de desarrollo. [VERIFICAR] en el laboratorio, con rspamd 4.3:
-  - que este archivo se cargue desde /etc/rspamd/lua.local.d/ (si no, `dofile` desde /etc/rspamd/rspamd.local.lua);
-  - que `task:set_pre_result` en un postfiltro fije la accion (mismo mecanismo que el modulo force_actions);
-  - que la accion "quarantine" llegue a Postfix por milter como cuarentena (cola hold, registro "milter-hold");
-  - los nombres de los simbolos de SPF/DKIM/DMARC (son los mismos que traduce el adaptador).
+ESTADO: NO PROBADO en Rspamd (sin Lua ni Rspamd en el equipo de desarrollo). Contrastado el 2026-11-16 con docs.rspamd.com:
+  CONFIRMADO: register_symbol con type='postfilter'; insert_result; has_symbol; get_recipients('smtp'); get_parts; is_attachment;
+    rspamd_cryptobox_hash.create_specific('sha256', ...):hex(); ucl.parser():parse_string/get_object; acciones "no action", "add header",
+    "soft reject", "reject" y "quarantine" ("depending on the MTA, it can be done via HOLD. Note: the message parameter must be nil").
+  NO DOCUMENTADO, [VERIFICAR] en la VM con rspamd 4.3.0:
+  - carga automatica de /etc/rspamd/lua.local.d/ (la documentacion no la afirma): al cargar se escribe "incidesec: N politicas cargadas" en el
+    registro de Rspamd; si no aparece, incluir el archivo con dofile desde /etc/rspamd/rspamd.local.lua;
+  - que set_pre_result fije la accion desde un postfiltro (la documentacion lo describe para prefiltros);
+  - que "quarantine" llegue a Postfix por milter como HOLD (registro "milter-hold" y `postqueue -j` con "queue_name": "hold");
+  - get_from('smtp'): la referencia dice tabla unica y los ejemplos indexan [1] (se aceptan ambas formas).
 ]]
 
 local rspamd_logger = require "rspamd_logger"
@@ -53,6 +58,7 @@ local function cargar()
 end
 
 local POLITICAS = cargar()
+rspamd_logger.infox(rspamd_config, "incidesec: %s politicas cargadas", #POLITICAS)
 
 local function contiene(lista, valor)
   if valor == nil then return false end
@@ -66,7 +72,11 @@ local function resultado(task, tabla)
 end
 
 local function cumple(task, c)
-  if c.puntuacionMinima and (task:get_metric_score("default") or { 0 })[1] < tonumber(c.puntuacionMinima) then return false end
+  if c.puntuacionMinima then
+    local s = task:get_metric_score("default") -- documentado como {score, requerido}: se acepta tabla o numero
+    if type(s) == "table" then s = s[1] end
+    if (tonumber(s) or 0) < tonumber(c.puntuacionMinima) then return false end
+  end
   if c.spf and not contiene(c.spf, resultado(task, SPF)) then return false end
   if c.dkim and not contiene(c.dkim, resultado(task, DKIM)) then return false end
   if c.dmarc and not contiene(c.dmarc, resultado(task, DMARC)) then return false end
@@ -83,7 +93,8 @@ local function cumple(task, c)
     if not alguno then return false end
   end
   if c.remitentes then
-    local from = (task:get_from("smtp") or {})[1]
+    local from = task:get_from("smtp")
+    if from and from[1] then from = from[1] end
     local addr = from and from.addr and string.lower(from.addr) or nil
     local dominio = from and from.domain and ("@" .. string.lower(from.domain)) or nil
     if not (contiene(c.remitentes, addr) or contiene(c.remitentes, dominio)) then return false end
@@ -92,7 +103,7 @@ local function cumple(task, c)
     local alguno = false
     for _, part in ipairs(task:get_parts() or {}) do
       if part:is_attachment() then
-        local h = cryptobox_hash.create_specific("sha256", part:get_content()):hex()
+        local h = cryptobox_hash.create_specific("sha256", tostring(part:get_content())):hex() -- get_content devuelve rspamd_text
         if contiene(c.adjuntosSha256, h) then alguno = true break end
       end
     end
@@ -109,7 +120,10 @@ rspamd_config:register_symbol({
     for _, p in ipairs(POLITICAS) do
       if cumple(task, p.condiciones or {}) then
         task:insert_result("INCIDESEC_POLITICA", 0.0, p.codigo .. ":" .. tostring(p.version))
-        task:set_pre_result(ACCION[p.accion], "IncideSec: politica " .. p.codigo, "incidesec")
+        -- "quarantine" exige message = nil (docs.rspamd.com, set_pre_result)
+        local mensaje = "IncideSec: politica " .. p.codigo
+        if p.accion == "RETENER" then mensaje = nil end -- (en Lua `c and nil or x` siempre da x)
+        task:set_pre_result(ACCION[p.accion], mensaje, "incidesec")
         return
       end
     end

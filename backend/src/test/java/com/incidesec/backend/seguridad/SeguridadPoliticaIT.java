@@ -247,7 +247,7 @@ class SeguridadPoliticaIT extends IntegracionBase {
         UsuarioPrueba u = crearUsuario(org, crearRol(org, "ADMIN", todosMenosSeguridad));
         String t = token(u);
         List<String> permisos = lista(JSON.readTree(con(t, get("/api/auth/me"), null).andReturn().getResponse().getContentAsString()).get("permisos"));
-        assertEquals(29, permisos.size());
+        assertEquals(34, permisos.size()); // 36 del catalogo menos los 2 SEGURIDAD_*
         assertFalse(permisos.contains(Permisos.SEGURIDAD_LEER) || permisos.contains(Permisos.SEGURIDAD_CONFIGURAR));
         con(t, get("/api/seguridad/politica"), null).andExpect(status().isForbidden());
         con(t, get("/api/admin/permisos"), null).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(36));

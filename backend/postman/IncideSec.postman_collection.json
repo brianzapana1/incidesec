@@ -143,6 +143,22 @@
       "value": ""
     },
     {
+      "key": "claveApiPoliticas",
+      "value": ""
+    },
+    {
+      "key": "claveApiOrdenes",
+      "value": ""
+    },
+    {
+      "key": "senalCorreoId",
+      "value": ""
+    },
+    {
+      "key": "ordenCorreoId",
+      "value": ""
+    },
+    {
       "key": "credUsuario",
       "value": ""
     },
@@ -11644,7 +11660,7 @@
       ]
     },
     {
-      "name": "8r. Politicas de correo del gateway (D-GW-05, 2026-11-16; FUENTES_LEER/FUENTES_GESTIONAR; fuenteCorreoId = fuente CORREO activa; el canal del gateway usa claveApiColector de ESA fuente (8j); sin gateway real nada pasa a APLICADA; preparada, NO ejecutada con Newman)",
+      "name": "8r. Politicas de correo del gateway (D-GW-05, 2026-11-16; FUENTES_LEER/FUENTES_GESTIONAR; fuenteCorreoId = fuente CORREO activa; el canal del gateway usa claveApiPoliticas: clave de ambito POLITICAS de ESA fuente (H-14); publicar exige CORREO_POLITICAS_PUBLICAR; sin gateway real nada pasa a APLICADA; preparada, NO ejecutada con Newman)",
       "item": [
         {
           "name": "Crear politica (201 BORRADOR version 1; 409 POLITICA_DUPLICADA; 400 POLITICA_INVALIDA)",
@@ -11834,7 +11850,7 @@
             "header": [
               {
                 "key": "X-Incidesec-Api-Key",
-                "value": "{{claveApiColector}}"
+                "value": "{{claveApiPoliticas}}"
               }
             ],
             "url": {
@@ -11874,7 +11890,7 @@
             "header": [
               {
                 "key": "X-Incidesec-Api-Key",
-                "value": "{{claveApiColector}}"
+                "value": "{{claveApiPoliticas}}"
               },
               {
                 "key": "Content-Type",
@@ -11896,6 +11912,269 @@
                 "correo",
                 "politicas",
                 "{{despliegueId}}",
+                "resultado"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 o 409', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8s. Correo retenido y ordenes de liberacion (H-13, V8; SENALES_LEER para ver; CORREO_LIBERAR_SOLICITAR para pedir; CORREO_LIBERAR_APROBAR para aprobar, OTRA persona; el gateway usa claveApiOrdenes: clave de ambito ORDENES; EJECUTADA no es entrega; preparada, NO ejecutada con Newman)",
+      "item": [
+        {
+          "name": "Correos retenidos (200; remitente y asunto solo con SENALES_LEER_CONTENIDO)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/correo/retenidos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "correo",
+                "retenidos"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 lista', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json()[0]; if (r) pm.collectionVariables.set('senalCorreoId', r.senalId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Solicitar liberacion (201 SOLICITADA; 409 ORDEN_EN_CURSO, YA_LIBERADO, MENSAJE_NO_RETENIDO)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"motivo\": \"Falso positivo revisado\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/correo/senales/{{senalCorreoId}}/liberar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "correo",
+                "senales",
+                "{{senalCorreoId}}",
+                "liberar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 o 409', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('ordenCorreoId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aprobar liberacion con OTRA sesion (200 APROBADA; 409 MISMO_SOLICITANTE; accessTokenB = otra persona de la misma organizacion)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/correo/ordenes/{{ordenCorreoId}}/aprobar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "correo",
+                "ordenes",
+                "{{ordenCorreoId}}",
+                "aprobar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessTokenB}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 403 o 409', () => pm.expect(pm.response.code).to.be.oneOf([200, 403, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ordenes de la organizacion (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/correo/ordenes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "correo",
+                "ordenes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 lista', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway: tirar ordenes aprobadas (clave ORDENES; 403 con otra clave)",
+          "request": {
+            "method": "GET",
+            "description": "Lo hace incidesec_adaptador.py ordenes. Simulacion manual: NO ejecuta postsuper; confirmar despues equivale a afirmar que Postfix la acepto, solo en laboratorio.",
+            "header": [
+              {
+                "key": "X-Incidesec-Api-Key",
+                "value": "{{claveApiOrdenes}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/correo/ordenes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "correo",
+                "ordenes"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con ordenes', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.have.property('ordenes'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway: informar resultado (200; 409 GATEWAY_DISTINTO u ORDEN_CERRADA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Incidesec-Api-Key",
+                "value": "{{claveApiOrdenes}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estado\": \"EJECUTADA\",\n  \"codigo\": \"LIBERADA\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/correo/ordenes/{{ordenCorreoId}}/resultado",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "correo",
+                "ordenes",
+                "{{ordenCorreoId}}",
                 "resultado"
               ]
             },
