@@ -1,8 +1,8 @@
 # HANDOFF — sesiones Fable 5.2 (esfuerzo HIGH) — IncideSec
 
-Documento único de relevo entre conversaciones. Última actualización: 2026-11-15 (sesión 2). La sesión 1 (2026-11-14) queda resumida en §8.
+Documento único de relevo entre conversaciones. Última actualización: 2026-11-15 (sesión 3, §9). **§9 manda sobre §5, §6.0, §6.1 y §6.4**, que quedan como historial. La sesión 1 (2026-11-14) queda resumida en §8.
 
-Estados: IMPLEMENTADO (código en el repositorio), PROBADO (pruebas automáticas ejecutadas con cifras), VALIDADO (entorno real). **Nada de las dos sesiones está VALIDADO**: no hubo prueba manual en navegador. **Nada está commiteado ni enviado**: último commit `0414eb5`, rama `main`.
+Estados: IMPLEMENTADO (código en el repositorio), PROBADO (pruebas automáticas ejecutadas con cifras), VALIDADO (entorno real). **Nada de las dos sesiones está VALIDADO**: no hubo prueba manual en navegador. **Desde la sesión 3 todo el trabajo está en commits locales** (§9.1), rama `main`, sin remoto y sin push.
 
 Detalle: `docs/pruebas/2026-11-15/INFORME_SESION_2_CORREO_PLANIFICADOR.md`, `docs/pruebas/2026-11-14/INFORME_HITO_NEXO_NOTIFICACIONES.md` y el bloque vigente de `docs/estado/ESTADO_ACTUAL.md`.
 
@@ -100,7 +100,7 @@ Detalle: `docs/pruebas/2026-11-15/INFORME_SESION_2_CORREO_PLANIFICADOR.md`, `doc
 | Nueva | Preferencias de correo por usuario (requiere columna nueva) |
 | Nueva | Autorizar una prueba de correo con Mailpit (captura local) |
 
-## 5. Estado de Git y commits propuestos
+## 5. Estado de Git y commits propuestos [HISTÓRICO: ejecutado en la sesión 3, ver §9.1]
 
 Sin commits nuevos, sin push. Orden propuesto, que evita `git add -p` (cada commit incluye lo que necesitan los siguientes). No se compiló cada commit intermedio por separado.
 
@@ -115,7 +115,7 @@ No añadir `.postman/`, `postman/` ni `INCIDESEC_SEGURIDAD_MIGRACION_Y_DICCIONAR
 
 ## 6. Próximas tareas
 
-### 6.0 Punto de cierre de la sesión 2 (2026-11-15)
+### 6.0 Punto de cierre de la sesión 2 (2026-11-15) [HISTÓRICO: el estado de Git vigente está en §9.1]
 
 - La sesión se cerró por proximidad al límite de uso. **No hay ninguna tarea a medias**: el último hito (planificador, correo de avisos, cierre de Nexo, intervalo de Wazuh, reconstrucción y documentación) quedó implementado, probado y documentado.
 - Estado de Git al cerrar: 70 entradas en `git status --short`, nada preparado (`staged`), ningún `stash`, `git diff --check` limpio, último commit `0414eb5`. **Todo el trabajo vive solo en el árbol de trabajo**: no ejecutar `git checkout --`, `git restore`, `git stash`, `git reset` ni `git clean`.
@@ -128,7 +128,7 @@ No añadir `.postman/`, `postman/` ni `INCIDESEC_SEGURIDAD_MIGRACION_Y_DICCIONAR
 - Marcado POR VERIFICAR en la documentación: qué variables fija `iniciar.cmd lab -Correo` para el aviso por correo; la opción «Replace» al reimportar en Postman (`GUIA_POSTMAN_WINDOWS.md` §4.23); el texto de Nexo cuando no hay modelo.
 - Discrepancias registradas sin corregir: `GUIA_ETIQUETADO.md` usa `DESCONOCIDA` y la taxonomía v2 usa `EVIDENCIA_INSUFICIENTE`; D-NOT-02 cita las líneas 161 a 165 de `application.properties` (hoy 161 a 174); comentario «V6 NO aplicada» en `PlataformaConfig`.
 
-### 6.1 Tarea 1 — Commits del trabajo acumulado
+### 6.1 Tarea 1 — Commits del trabajo acumulado [HECHA en la sesión 3, §9.1]
 
 - **Depende de:** aprobación del usuario. Nada técnico la bloquea.
 - **Qué hacer:** los seis commits de §5, en ese orden, añadiendo archivos por nombre (sin `git add .`). Antes: `git status`, `git diff --check`, `git diff --staged`.
@@ -161,7 +161,7 @@ No añadir `.postman/`, `postman/` ni `INCIDESEC_SEGURIDAD_MIGRACION_Y_DICCIONAR
   - Pruebas `*IT` de lo anterior, botón en el detalle de señal con textos en `es.ts` y `en.ts`, petición en Postman, guía actualizada.
   - Regresión completa, arranque real y frontend sin fallos.
 
-### 6.4 Instrucción para continuar en una conversación nueva
+### 6.4 Instrucción para continuar en una conversación nueva [HISTÓRICA: usar §9.8]
 
 ```text
 Continúa IncideSec desde el handoff. No reanudes conversaciones anteriores ni repitas auditorías.
@@ -200,3 +200,127 @@ mvn -B -ntp -f backend/pom.xml verify -Pintegracion "-Dit.test=ChatIT,Notificaci
 - **Pruebas de entonces:** unitarias 367/367, integración 417/417 (con Mailpit activo), frontend 324/324, arranque verificado. Postman 299 → 310 peticiones.
 - **Auditoría de entonces:** 0 CRÍTICO, 0 ALTO, 2 MEDIO, 8 BAJO. Siguen pendientes B8 (`IaService.recortar` corta por unidades UTF-16) y B9 (N+1 al listar fuentes Wazuh). B4 y B10 se cerraron en la sesión 2.
 - **Decisiones adoptadas entonces, pendientes de confirmar:** D-IA-45, D-NOT-01, D-NOT-02 (`docs/estado/DECISIONES_TECNICAS.md`).
+
+## 9. Sesión 3 (2026-11-15): Git permanente, preparación de producción y gateway SMTP
+
+Manda sobre §5, §6.0, §6.1 y §6.4. Nada de esta sesión está VALIDADO en un entorno real: no hubo navegador, servidor, Docker, Postfix, Rspamd ni correo.
+
+### 9.1 Git
+
+- **Regla permanente (decisión del usuario):** cada hito terminado, revisado y probado se cierra con un commit local, sin pedir permiso para cada uno. Reglas: `docs/desarrollo/CONVENCIONES_GIT.md` y `.claude/rules/git-workflow.md` (referidas desde `CLAUDE.md`). Push, reescritura de historial y órdenes destructivas siguen exigiendo autorización.
+- Estado al cerrar: rama `main`, **sin remoto**, sin push, árbol limpio salvo `INCIDESEC_SEGURIDAD_MIGRACION_Y_DICCIONARIO/` (propuesta del 2026-11-09, sin seguimiento: decidir si se archiva, se versiona o se borra). `/.postman/` y `/postman/` de la raíz quedaron en `.gitignore`.
+- Respaldo previo a los commits, fuera de OneDrive y del repositorio: `%LOCALAPPDATA%\IncideSec\respaldos\2026-11-15_pre-commits\` (`historial-0414eb5.bundle` verificado, `cambios-sobre-0414eb5.patch` con 45 archivos, `sin-seguimiento.tar.gz` con 131). No incluye archivos ignorados. Puede borrarse cuando exista un remoto o una copia del repositorio.
+- Antes de confirmar el trabajo heredado se compiló cada estado intermedio (backend `test-compile`, frontend `tsc -b`) en una copia temporal: los cuatro commits de código compilan por separado.
+
+| Commit | Finalidad |
+|---|---|
+| `ee3b3b8` | `feat(frontend)`: refresco manual de vistas de incidentes y señales |
+| `d0e23c3` | `feat(wazuh)`: sondeo automático por intervalo y planificador de tareas |
+| `1cb4e33` | `feat(notificaciones)`: avisos internos y aviso urgente por correo |
+| `dc496b9` | `feat(ia)`: Nexo con contexto de pantalla, señales y avisos propios |
+| `d9c5949` | `fix(db)`: `BEGIN` real del SQL de 47 tablas y procedimiento de reconstrucción |
+| `00bf92a` | `chore(db)`: script preparado de limpieza de credenciales salientes de pruebas (no ejecutado) |
+| `7ec6ad9` | `docs(pruebas)`: capítulo de pruebas de Etapa 3 y estructura de evidencias |
+| `5dd4a71` | `docs(postman)`: colección de 311 peticiones |
+| `2baaaa4` | `docs(arquitectura)`: alternativas de gateway SMTP y plan maestro |
+| `c1cf506` | `docs`: estado, decisiones, guías e informes del 14 y 15 de noviembre |
+| `8654c81` | `chore(git)`: convenciones permanentes de commits |
+| `84e6d5d` | `fix(despliegue)`: staging con el esquema de 47 tablas y clave V7 por archivo |
+| `1152f58` | `ci`: flujo de GitHub Actions (sin ejecutar) |
+| `f0265f4` | `feat(gateway)`: adaptador de eventos de correo (opción A, parte 1) |
+| `584e299` | `docs(integraciones)`: procedimiento del gateway SMTP de laboratorio en Azure |
+| `7be0c33` | `chore(git)`: LF para `gateway/` |
+| `52263ba` | `docs(despliegue)`: matriz GO/NO-GO y preparación de producción |
+| `b2f90e8` | `fix(gateway)`: correcciones de la auditoría del adaptador |
+| `d830ee4` | `fix(despliegue)`: correcciones de la auditoría del despliegue |
+
+Los commits posteriores (este handoff y la documentación de estado) se ven con `git log --oneline 0414eb5..HEAD`.
+
+### 9.2 Preparación para producción
+
+- **Veredicto: NO-GO**, 6 bloqueantes: `docs/despliegue/MATRIZ_GO_NOGO_PRODUCCION.md` (25 áreas). Detalle de secretos, clave V7, PostgreSQL, alojamiento y operación: `docs/despliegue/PREPARACION_PRODUCCION.md` §4.
+- Defectos corregidos en `deploy/staging/` (**ninguno ejecutado**: no hay Docker en el portátil ni servidor):
+  - `preparar-bd.sh` creaba la base con el SQL de 41 tablas, anterior a V6 y V7. Ahora usa el de 47.
+  - El rol `incidesec_app` no tenía `INSERT` en `permisos` y el alta de organizaciones de la plataforma lo necesita.
+  - `.env.ejemplo` tenía un valor sin comillas que impedía a `bash` cargarlo: `preparar-bd.sh` y `respaldo.sh` abortaban.
+  - El compose no pasaba la clave maestra V7 ni las variables de avisos, sondeo y URL pública. El SMTP va en `.env.smtp` opcional porque definir `SPRING_MAIL_HOST`, aunque sea vacío, crea el emisor de correo.
+- `.github/workflows/ci.yml` y `.gitleaks.toml`: preparados, sin ejecutar (no hay remoto). Tres clases `*Test` citan rutas o herramientas de Windows y pueden requerir ajuste en Linux.
+- Pendientes de despliegue anotados en la matriz: si `BOOTSTRAP_DB_USER` queda en `.env`, el backend corre como propietario; contraseñas en argumentos de `docker` y `psql`; `recifrarPendientes()` (rotación de la clave V7) sin endpoint; base de producción con otro nombre exige cambiar la guarda de `BootstrapRunner`.
+
+### 9.3 Gateway SMTP (opción A)
+
+- `gateway/adaptador/incidesec_adaptador.py` (Python, solo biblioteca estándar): parte 1 del adaptador. Informa a `POST /api/ingesta/correo` lo que el gateway ya hizo. Compatible con D-GW-01: no ejecuta órdenes ni decide. **PROBADO con 21 pruebas sintéticas; NO VALIDADO** con Postfix ni Rspamd reales.
+- `docs/integraciones/PROCEDIMIENTO_GATEWAY_SMTP_AZURE.md`: VM, NSG, Postfix, Rspamd, Dovecot de laboratorio, systemd, 10 pruebas y tabla laboratorio frente a MYPE/PYME. **PREPARADO, NO EJECUTADO.** Los puntos `[VERIFICAR]` dependen de la versión instalada.
+- **Límite abierto (ALTO, sin confirmar en laboratorio):** la propuesta de Rspamd y la acción efectiva de Postfix son dos eventos FILTRADO del mismo mensaje; si caen en el mismo segundo, IncideSec rechaza el segundo con `CONFLICTO_IDENTIDAD` y la retención o el rechazo efectivo no queda registrado. Opciones en `gateway/README.md`. Hay que decidirlo antes de validar la integración.
+- Sin hacer, depende de D-GW-02: parte 2 del adaptador (tirar políticas y órdenes), API y pantalla de retenidos, permiso `CORREO_LIBERAR`.
+
+### 9.4 Nexo, notificaciones, IA y preincidentes
+
+Sin cambios de código en esta sesión.
+
+- **Nexo:** los 12 escenarios de navegador de `docs/ia/NEXO_CONTEXTO_VALIDACION_REAL.md` §5 siguen NO EJECUTADOS. `ChatIT` 41/41 en la regresión de hoy.
+- **Notificaciones:** sin cambios. Pendientes que requieren decisión: umbral (D-NOT-02), avisos por asignación de incidente, por riesgo y por error de fuente, preferencias por usuario (el esquema no tiene dónde guardarlas) y prueba con Mailpit.
+- **Clasificador IA:** bloqueado por lo mismo que en §2.7: no hay conjunto multiclase etiquetado ni taxonomía aprobada (H-07). No se entrenó nada ni se inventaron métricas.
+- **Preincidentes: no implementado; falta una decisión.** El encargo de esta sesión pide creación *automática* de casos de investigación; el diseño de §6.3 es confirmación *humana*. Hechos del esquema que condicionan la versión automática:
+  - `incidentes.creado_por` es obligatorio y referencia a `usuarios`: un caso creado por el sistema necesita una cuenta de sistema por organización (cuenta privilegiada nueva) o un cambio de esquema.
+  - El `CHECK` de `incidentes.estado` no admite un estado de preincidente: el caso nacería como `NUEVO`.
+  - La idempotencia sí cabe sin tocar el esquema: `codigo` es único por organización y puede derivarse de regla, agente y ventana.
+  - Recomendación: implementar primero §6.3 (confirmación humana de una señal o de un grupo, una transacción, sin cambio de esquema); la creación automática se apoya después en el mismo servicio. Es la decisión **H-08**.
+
+### 9.5 Pruebas de la sesión 3 (2026-11-15, sobre el código confirmado)
+
+| Prueba | Resultado |
+|---|---|
+| `mvn -B -ntp test` | 368/368 |
+| `mvn -B -ntp verify -Pintegracion` (`Incidesec_test`, Mailpit inactivo) | 416/416, 0 fallos |
+| `backend\scripts\probar-arranque.ps1 -Puerto 18080` | ARRANQUE VERIFICADO |
+| Frontend `tsc -b`, `lint`, `vitest` | 0 errores; 324/324 |
+| `gateway/adaptador`: `python -m unittest test_adaptador` | 21/21 |
+| `bash -n deploy/staging/preparar-bd.sh`; carga de `.env.ejemplo` en `bash` | Correctos |
+
+La regresión de integración y el arranque se ejecutaron sobre `584e299`; los commits posteriores no tocan `backend/` ni `frontend/`.
+
+**NO EJECUTADO:** navegador, Playwright, Newman, `pnpm build` (sí en la sesión 2), `ia/` `pytest` (sin cambios en `ia/`), Docker Compose, validación del YAML con un analizador, CI, SQL de 47 tablas, correo real, `MailpitRealIT`, cualquier cosa en Azure, DNS o Cloudflare.
+
+### 9.6 Auditoría de la sesión 3
+
+`auditor-incidesec`, solo lectura, sobre el adaptador y `deploy/staging/`.
+
+- Adaptador: 7 ALTO, 8 MEDIO, 2 BAJO. Corregidos en `b2f90e8` salvo: colisión de identidad (§9.3, abierto), receptor local sin autenticación, cola sin tope de tamaño ni depuración, y bloqueo entre instancias (se confía en systemd). Todos en `gateway/README.md`.
+- Despliegue: 3 ALTO, 4 MEDIO, 2 BAJO. Corregidos en `d830ee4`: `INSERT` en `permisos`, comillas de `.env.ejemplo`, guarda de marcadores y `REVOKE DELETE` en tres tablas de plataforma. Sin corregir: backend como propietario si no se limpia `.env`, contraseñas de bootstrap visibles en la configuración del contenedor, contraseñas en argumentos, `GRANT` que no cubre tablas futuras, proxies de confianza amplios.
+- Las correcciones no pasaron una segunda auditoría.
+
+### 9.7 Decisiones pendientes nuevas
+
+| Id | Decisión |
+|---|---|
+| H-08 | Preincidentes: confirmación humana (§6.3) o creación automática (exige cuenta de sistema o cambio de esquema) |
+| H-09 | Remoto Git privado (hoy el único respaldo del historial es el `bundle`) |
+| H-10 | `INCIDESEC_SEGURIDAD_MIGRACION_Y_DICCIONARIO/`: archivar, versionar o borrar |
+| H-11 | Servidor, dominio y nombre de la base de producción |
+| H-12 | Gateway: cómo resolver la colisión de identidad (adaptador o `CorreoNormalizador`) |
+| H-05 | D-GW-02 sigue pendiente; condiciona la liberación de retenidos |
+
+Siguen abiertas las de §4.
+
+### 9.8 Próximo paso
+
+En orden; cada uno es independiente de los demás salvo donde se indica:
+
+1. **Usuario, navegador:** `backend\scripts\iniciar.cmd lab` y `pnpm dev`; ejecutar el guion de `docs/ia/NEXO_CONTEXTO_VALIDACION_REAL.md` §5 y observar el primer sondeo automático de Wazuh (§6.2).
+2. **Usuario, Azure:** crear la VM del gateway con `docs/integraciones/PROCEDIMIENTO_GATEWAY_SMTP_AZURE.md` §4 y §5 y ejecutar las pruebas 1 a 8 (sin abrir el puerto 25). Anotar resultados reales y los `[VERIFICAR]`.
+3. **Claude, con H-08 decidida:** implementar §6.3 en una rama `feat/preincidentes`.
+4. **Claude, con H-12 decidida:** resolver la colisión de identidad del gateway.
+
+Instrucción para una conversación nueva:
+
+```text
+Continúa IncideSec desde el handoff. No reanudes conversaciones anteriores ni repitas auditorías.
+
+1. Lee docs/estado/HANDOFF_FABLE_52_INCIDESEC.md §9 (manda sobre §5 y §6.0, §6.1, §6.4) y .claude/rules/git-workflow.md.
+2. Ejecuta: git status --short, git log --oneline -5, git diff --check. El árbol debe estar limpio salvo INCIDESEC_SEGURIDAD_MIGRACION_Y_DICCIONARIO/.
+3. No repitas la regresión: unitarias 368/368, integración 416/416, arranque verificado, frontend 324/324 y adaptador 21/21 son del código confirmado.
+4. Sigue con §9.8 según lo que yo indique. Cada hito probado se cierra con un commit local (Conventional Commits). Sin push.
+
+Responde en español. Requieren mi autorización: push, crear bases, SQL que escriba, SUPERADMIN, agentes Wazuh reales, correo real, Azure, DNS.
+```
