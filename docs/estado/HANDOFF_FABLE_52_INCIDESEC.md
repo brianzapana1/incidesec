@@ -324,3 +324,11 @@ Continúa IncideSec desde el handoff. No reanudes conversaciones anteriores ni r
 
 Responde en español. Requieren mi autorización: push, crear bases, SQL que escriba, SUPERADMIN, agentes Wazuh reales, correo real, Azure, DNS.
 ```
+
+## 10. Guía técnica del código y reorganización de Markdown (2026-11-16, sesión documental)
+
+- **Hecho (solo documentación; sin cambios de código, BD ni pruebas ejecutadas):** guía en `docs/guia_tecnica/` con índice `00_INDICE.md` (arquitectura, backend en `02_backend/01–06`, frontend, seguridad, base de datos, Wazuh, gateway SMTP A/B/C, IA clasificadora, Nexo, riesgos/incidentes/notificaciones, despliegue, inventario de Markdown y cobertura). Registro de discrepancias código↔documentos: `docs/guia_tecnica/13_COBERTURA_Y_ACTUALIZACION.md` §2.
+- **Archivado:** 5 documentos de V4/V5 ya aplicados pasaron a `docs/md_desactualizados/arquitectura/` (índice en `docs/md_desactualizados/INDICE_ARCHIVOS_ARCHIVADOS.md`); 4 documentos quedan «REQUIERE REVISIÓN» (ver `12_INVENTARIO_MARKDOWN.md`).
+- **Confirmado en el código:** la colisión de identidad del gateway (H-12) sigue abierta; el clasificador multiclase no está entrenado; Nexo usa `qwen2.5:7b-instruct` por Ollama con RAG por SQL fijo y está apagado por defecto.
+- **Mantenimiento:** al cerrar un módulo, actualizar solo el documento afectado de la guía (tabla en `13_COBERTURA_Y_ACTUALIZACION.md` §3). No sustituye `ESTADO_ACTUAL.md`.
+- **No verificado en esta sesión:** ejecución de pruebas, BD y servicios reales; la guía cita las cifras registradas en documentos.

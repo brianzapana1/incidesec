@@ -13,6 +13,7 @@ seguridad para MYPES y PYMES bolivianas.
 - Plantilla de guías de módulo: `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`.
 - Último informe de pruebas: `docs/pruebas/2026-11-15/INFORME_SESION_2_CORREO_PLANIFICADOR.md`.
 - Relevo entre sesiones: `docs/estado/HANDOFF_FABLE_52_INCIDESEC.md`.
+- Guía técnica del código (índice `docs/guia_tecnica/00_INDICE.md`): al terminar un módulo, actualizar SOLO el documento afectado de `docs/guia_tecnica/` (ver tabla en `13_COBERTURA_Y_ACTUALIZACION.md`); no regenerarla ni reescribirla por cambios triviales. Documentos archivados: `docs/md_desactualizados/INDICE_ARCHIVOS_ARCHIVADOS.md`; inventario de Markdown: `docs/guia_tecnica/12_INVENTARIO_MARKDOWN.md`.
 - Al terminar cada hito o módulo importante, actualizar ESTADO_ACTUAL.md con hechos comprobados, último commit, pruebas, pendientes y siguiente paso. Actualizar DECISIONES_TECNICAS.md únicamente cuando exista una decisión nueva. Modificar CLAUDE.md solo cuando cambien reglas permanentes. No reescribir estos archivos desde cero ni duplicar información.
 
 - Después de implementar y verificar cada hito funcional o cambio significativo, Claude principal debe invocar explícitamente al subagente documentador-incidesec, entregándole los archivos modificados, el resumen de cambios y los resultados reales de pruebas. La documentación es parte de los criterios de finalización del hito. No presentar el hito como cerrado hasta verificar que los Markdown afectados estén actualizados.
