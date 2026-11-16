@@ -128,6 +128,32 @@ public class OrdenCorreoRepositorio {
                 estado, codigo, org, id);
     }
 
+    public record Expirada(UUID id, UUID senalId, String tipo) {
+    }
+
+    /**
+     * Cancela (CANCELADA, codigo EXPIRADA) las ordenes abiertas que nadie cerro, para que no bloqueen ux_ordenes_correo_abierta ni se ejecute
+     * una aprobacion vieja: SOLICITADA tras {@code horas}; APROBADA (aun no tomada por el gateway) tras {@code minutosAprobada}. EN_PROCESO
+     * nunca expira: el gateway puede haber ejecutado postsuper y su resultado debe poder registrarse.
+     * {@code fuenteId} y {@code senalId} son filtros opcionales.
+     */
+    public List<Expirada> expirar(UUID org, UUID fuenteId, UUID senalId, int horas, int minutosAprobada) {
+        return jdbc.query("""
+                UPDATE ordenes_correo SET estado = 'CANCELADA', resultado_codigo = 'EXPIRADA', finalizada_at = now()
+                 WHERE organizacion_id = ? AND (?::uuid IS NULL OR fuente_id = ?::uuid) AND (?::uuid IS NULL OR senal_id = ?::uuid)
+                   AND ((estado = 'SOLICITADA' AND solicitada_at < now() - ? * interval '1 hour')
+                     OR (estado = 'APROBADA' AND COALESCE(decidida_at, solicitada_at) < now() - ? * interval '1 minute'))
+                RETURNING id, senal_id, tipo
+                """, (rs, n) -> new Expirada(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3)),
+                org, fuenteId, fuenteId, senalId, senalId, horas, minutosAprobada);
+    }
+
+    /** Cancelacion manual de una orden que aun no tomo el gateway (SOLICITADA o APROBADA); no toca decidida_por (cuatro ojos). */
+    public void cancelar(UUID org, UUID id) { // el motivo queda solo en la auditoria (motivo_decision es de la aprobacion o rechazo)
+        jdbc.update("UPDATE ordenes_correo SET estado = 'CANCELADA', resultado_codigo = 'CANCELADA', finalizada_at = now() "
+                + "WHERE organizacion_id = ? AND id = ?", org, id);
+    }
+
     public List<Orden> deSenal(UUID org, UUID senalId) {
         return jdbc.query(SELECT + " WHERE organizacion_id = ? AND senal_id = ? ORDER BY solicitada_at DESC, id LIMIT 50", MAPA, org, senalId);
     }

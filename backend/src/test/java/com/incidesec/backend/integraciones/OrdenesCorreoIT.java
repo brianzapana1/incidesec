@@ -180,6 +180,65 @@ class OrdenesCorreoIT extends IntegracionBase {
     }
 
     @Test
+    void ordenesVencidasSeCancelanYLasPendientesSePuedenCancelar() throws Exception {
+        OrgPrueba org = crearOrg();
+        Usuario solicita = usuario(org, Permisos.SENALES_LEER, Permisos.CORREO_LIBERAR_SOLICITAR, Permisos.CORREO_RETENER);
+        Usuario lector = usuario(org, Permisos.SENALES_LEER);
+        Usuario aprueba = usuario(org, Permisos.SENALES_LEER, Permisos.CORREO_LIBERAR_APROBAR, Permisos.FUENTES_GESTIONAR);
+        UUID f = fuente(org);
+        String clave = clave(aprueba, f);
+        Instant t = Instant.now().minusSeconds(300);
+
+        // SOLICITADA sin decision > 24 h: la nueva solicitud la cancela (EXPIRADA) en lugar de chocar con ORDEN_EN_CURSO
+        UUID retenido = mensaje(org, f, cola(), "RETENER", t);
+        String vieja = cuerpo(web(post("/api/correo/senales/" + retenido + "/liberar"), solicita, Map.of("motivo", "primera"))).get("id").asString();
+        jdbc.update("UPDATE ordenes_correo SET solicitada_at = now() - interval '25 hours' WHERE id = ?::uuid", vieja);
+        String nueva = cuerpo(web(post("/api/correo/senales/" + retenido + "/liberar"), solicita, Map.of("motivo", "segunda")).andExpect(status().isCreated())).get("id").asString();
+        assertEquals("CANCELADA", jdbc.queryForObject("SELECT estado FROM ordenes_correo WHERE id = ?::uuid", String.class, vieja));
+        assertEquals("EXPIRADA", jdbc.queryForObject("SELECT resultado_codigo FROM ordenes_correo WHERE id = ?::uuid", String.class, vieja));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND entidad_id = ? AND accion = 'CORREO_ORDEN_EXPIRADA'",
+                Integer.class, org.id(), retenido));
+
+        // cancelar: exige permiso de correo; solo SOLICITADA o APROBADA; queda auditado
+        web(post("/api/correo/ordenes/" + nueva + "/cancelar"), lector, Map.of("motivo", "x")).andExpect(status().isForbidden());
+        web(post("/api/correo/ordenes/" + nueva + "/cancelar"), solicita, Map.of("motivo", "ya no hace falta")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("CANCELADA"));
+        web(post("/api/correo/ordenes/" + nueva + "/cancelar"), solicita, Map.of("motivo", "otra vez")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ORDEN_NO_CANCELABLE"));
+        web(post("/api/correo/ordenes/" + nueva + "/aprobar"), aprueba, null).andExpect(status().isConflict()); // cancelada: no se aprueba
+
+        // APROBADA sin tomar > 60 min: el gateway no la recibe y queda CANCELADA
+        UUID aceptado = mensaje(org, f, cola(), "ADVERTIR", t);
+        String r = cuerpo(web(post("/api/correo/senales/" + aceptado + "/retener"), solicita, Map.of("motivo", "sospechoso"))).get("id").asString();
+        jdbc.update("UPDATE ordenes_correo SET solicitada_at = now() - interval '2 hours' WHERE id = ?::uuid", r);
+        gw(get("/api/ingesta/correo/ordenes"), clave, null).andExpect(jsonPath("$.ordenes.length()").value(0));
+        assertEquals("CANCELADA", jdbc.queryForObject("SELECT estado FROM ordenes_correo WHERE id = ?::uuid", String.class, r));
+
+        // EN_PROCESO nunca expira ni se cancela: el gateway puede haber ejecutado postsuper y su resultado debe aceptarse
+        UUID otro = mensaje(org, f, cola(), "ADVERTIR", t);
+        String p = cuerpo(web(post("/api/correo/senales/" + otro + "/retener"), solicita, Map.of("motivo", "otra"))).get("id").asString();
+        gw(get("/api/ingesta/correo/ordenes"), clave, null).andExpect(jsonPath("$.ordenes.length()").value(1)); // la toma: EN_PROCESO
+        jdbc.update("UPDATE ordenes_correo SET tomada_at = now() - interval '25 hours' WHERE id = ?::uuid", p);
+        gw(get("/api/ingesta/correo/ordenes"), clave, null).andExpect(jsonPath("$.ordenes.length()").value(1));
+        web(post("/api/correo/ordenes/" + p + "/cancelar"), solicita, Map.of("motivo", "tarde")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ORDEN_NO_CANCELABLE"));
+        gw(post("/api/ingesta/correo/ordenes/" + p + "/resultado"), clave, Map.of("estado", "EJECUTADA", "codigo", "RETENIDA")).andExpect(status().isOk());
+
+        // separacion de funciones: quien solo puede pedir liberaciones no cancela una retencion (CORREO_RETENER)
+        Usuario soloLiberar = usuario(org, Permisos.SENALES_LEER, Permisos.CORREO_LIBERAR_SOLICITAR);
+        UUID tercero = mensaje(org, f, cola(), "ADVERTIR", t);
+        String ret = cuerpo(web(post("/api/correo/senales/" + tercero + "/retener"), solicita, Map.of("motivo", "x"))).get("id").asString();
+        web(post("/api/correo/ordenes/" + ret + "/cancelar"), soloLiberar, Map.of("motivo", "x")).andExpect(status().isForbidden());
+
+        // aprobar una liberacion cuyo correo ya se entrego: 409 YA_ENTREGADO
+        String cq = cola();
+        UUID retenido2 = mensaje(org, f, cq, "RETENER", t);
+        String lib = cuerpo(web(post("/api/correo/senales/" + retenido2 + "/liberar"), solicita, Map.of("motivo", "revisar"))).get("id").asString();
+        entrega(org, f, cq, Instant.now());
+        web(post("/api/correo/ordenes/" + lib + "/aprobar"), aprueba, null).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("YA_ENTREGADO"));
+    }
+
+    @Test
     void permisosAislamientoYOtroGateway() throws Exception {
         OrgPrueba a = crearOrg();
         OrgPrueba b = crearOrg();

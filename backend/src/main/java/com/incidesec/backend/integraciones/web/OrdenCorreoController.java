@@ -73,6 +73,13 @@ public class OrdenCorreoController {
         return servicio.decidir(actor, id, true, req == null ? null : req.motivo());
     }
 
+    @PostMapping("/ordenes/{id}/cancelar")
+    @PreAuthorize("hasAnyAuthority('PERM_CORREO_RETENER', 'PERM_CORREO_LIBERAR_SOLICITAR', 'PERM_CORREO_LIBERAR_APROBAR')")
+    public OrdenResponse cancelar(@AuthenticationPrincipal UsuarioAutenticado actor, Authentication auth, @PathVariable UUID id,
+            @Valid @RequestBody MotivoOrdenRequest req) {
+        return servicio.cancelar(actor, auth.getAuthorities().stream().map(a -> a.getAuthority()).collect(java.util.stream.Collectors.toSet()), id, req.motivo());
+    }
+
     @PostMapping("/ordenes/{id}/rechazar")
     @PreAuthorize("hasAuthority('PERM_CORREO_LIBERAR_APROBAR')")
     public OrdenResponse rechazar(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id, @Valid @RequestBody DecisionRequest req) {

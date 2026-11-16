@@ -12028,6 +12028,56 @@
           ]
         },
         {
+          "name": "Cancelar orden aun no tomada por el gateway (manual, fuera del flujo del runner: fije ordenCorreoCancelarId; 200 CANCELADA; 409 ORDEN_NO_CANCELABLE; SOLICITADA y APROBADA vencidas se cancelan solas como EXPIRADA; EN_PROCESO no expira ni se cancela; RETENER exige CORREO_RETENER)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/correo/ordenes/{{ordenCorreoCancelarId}}/cancelar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "correo",
+                "ordenes",
+                "{{ordenCorreoCancelarId}}",
+                "cancelar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"motivo\": \"Ya no hace falta liberar este correo\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 403 o 409', () => pm.expect(pm.response.code).to.be.oneOf([200, 403, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Aprobar liberacion con OTRA sesion (200 APROBADA; 409 MISMO_SOLICITANTE; accessTokenB = otra persona de la misma organizacion)",
           "request": {
             "method": "POST",

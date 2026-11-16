@@ -61,10 +61,37 @@ public class OrdenCorreoService {
         return m;
     }
 
+    /** Ordenes sin cerrar que superan el plazo: SOLICITADA 24 h; APROBADA sin tomar, 60 min (no se ejecuta una aprobacion vieja). EN_PROCESO no expira. */
+    private static final int HORAS = 24;
+    private static final int MINUTOS_APROBADA = 60;
+
+    private void expirar(UUID org, UUID fuenteId, UUID senalId) {
+        for (var e : repo.expirar(org, fuenteId, senalId, HORAS, MINUTOS_APROBADA)) {
+            auditoria.registrarDetalle(org, null, "CORREO_ORDEN_EXPIRADA", ENTIDAD, e.senalId(), Map.of("orden", e.id().toString(), "tipo", e.tipo()));
+        }
+    }
+
+    /** Cancela una orden que aun no tomo el gateway. Solicitar, retener o aprobar basta; una EN_PROCESO ya puede estar ejecutandose. */
+    @Transactional
+    public OrdenResponse cancelar(UsuarioAutenticado actor, Set<String> permisos, UUID ordenId, String motivo) {
+        UUID org = actor.organizacionId();
+        Orden o = repo.bloquear(org, ordenId).orElseThrow(() -> ApiException.noEncontrado("Orden"));
+        // separacion de funciones: quien solo puede pedir una liberacion no deshace una retencion, y viceversa
+        boolean autorizado = o.tipo().equals("RETENER") ? permisos.contains("PERM_CORREO_RETENER")
+                : permisos.contains("PERM_CORREO_LIBERAR_SOLICITAR") || permisos.contains("PERM_CORREO_LIBERAR_APROBAR");
+        if (!autorizado) throw new ApiException(HttpStatus.FORBIDDEN, "ACCESO_DENEGADO", "Su rol no puede cancelar este tipo de orden.");
+        if (!Set.of("SOLICITADA", "APROBADA").contains(o.estado())) throw conflicto("ORDEN_NO_CANCELABLE", "La orden ya no se puede cancelar.");
+        repo.cancelar(org, ordenId);
+        auditoria.registrarDetalle(org, actor.usuarioId(), "CORREO_ORDEN_CANCELADA", ENTIDAD, o.senalId(),
+                Map.of("orden", ordenId.toString(), "tipo", o.tipo(), "motivo", motivo.strip()));
+        return respuesta(org, repo.bloquear(org, ordenId).orElseThrow());
+    }
+
     @Transactional
     public OrdenResponse solicitarLiberacion(UsuarioAutenticado actor, UUID senalId, String motivo) {
         UUID org = actor.organizacionId();
         Mensaje m = mensaje(org, senalId);
+        expirar(org, null, senalId);
         if (!"RETENER".equals(m.accionSmtp())) throw conflicto("MENSAJE_NO_RETENIDO", "Solo se libera un correo que el gateway informo como retenido.");
         if (repo.liberacionEjecutada(org, senalId)) throw conflicto("YA_LIBERADO", "Este correo ya fue liberado.");
         if (repo.entregado(org, m.fuenteId(), m.smtpQueueId(), m.destinatario(), m.fechaEvento())) throw conflicto("YA_ENTREGADO", "El gateway ya informo la entrega.");
@@ -75,6 +102,7 @@ public class OrdenCorreoService {
     public OrdenResponse retener(UsuarioAutenticado actor, UUID senalId, String motivo) {
         UUID org = actor.organizacionId();
         Mensaje m = mensaje(org, senalId);
+        expirar(org, null, senalId);
         if (Set.of("RECHAZAR", "DESCARTAR", "RETENER").contains(m.accionSmtp())) {
             throw conflicto("MENSAJE_NO_RETENIBLE", "El correo ya fue rechazado, descartado o retenido.");
         }
@@ -100,8 +128,13 @@ public class OrdenCorreoService {
     public OrdenResponse decidir(UsuarioAutenticado actor, UUID ordenId, boolean aprobar, String motivo) {
         UUID org = actor.organizacionId();
         Orden o = repo.bloquear(org, ordenId).orElseThrow(() -> ApiException.noEncontrado("Orden"));
+        expirar(org, null, o.senalId());
+        o = repo.bloquear(org, ordenId).orElseThrow();
         if (!o.tipo().equals("LIBERAR") || !o.estado().equals("SOLICITADA")) throw conflicto("ORDEN_NO_PENDIENTE", "La orden ya no espera aprobacion.");
         if (o.solicitadaPor().equals(actor.usuarioId())) throw conflicto("MISMO_SOLICITANTE", "La liberacion la aprueba una persona distinta de quien la pidio.");
+        if (aprobar && repo.entregado(org, o.fuenteId(), o.smtpQueueId(), o.destinatario(), o.solicitadaAt().minusSeconds(120))) {
+            throw conflicto("YA_ENTREGADO", "El gateway ya informo la entrega.");
+        }
         if (!aprobar && (motivo == null || motivo.isBlank())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "MOTIVO_REQUERIDO", "Indique el motivo del rechazo.");
         }
@@ -145,6 +178,7 @@ public class OrdenCorreoService {
     @Transactional
     public PendientesOrdenes pendientes(ContextoColector c) {
         fuenteGateway(c);
+        expirar(c.contexto().organizacionId(), c.contexto().fuenteId(), null);
         return new PendientesOrdenes(repo.tomar(c.contexto().organizacionId(), c.contexto().fuenteId(), c.credencialId()).stream()
                 .map(o -> new OrdenGateway(o.id(), o.tipo(), o.smtpQueueId(), o.destinatario())).toList());
     }

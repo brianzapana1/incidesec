@@ -458,14 +458,15 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. Cifra de la colección el 2026-11-16 (primera parte): 317 peticiones en 30 carpetas; con `8s` (segunda parte) son **323 peticiones en 31 carpetas**. Hay que reimportar la colección. El script `gateway/rspamd/incidesec_politicas.lua` no está probado y la pantalla de políticas no se ha visto en navegador. Detalle técnico: `docs/estado/ESTADO_ACTUAL.md` §0.S5 y §0.S6.
 - **Pendiente en la colección JSON (no corregido por este documento):** la descripción de `8r` todavía cita `FUENTES_LEER/FUENTES_GESTIONAR` y el código `POLITICA_INVALIDA`; la correcta es la de esta sección.
 
-### 4.25 Correo retenido y órdenes de liberación (carpeta `8s`, 6 peticiones; H-13 y D-GW-06, 2026-11-16; NO ejecutada)
+### 4.25 Correo retenido y órdenes de liberación (carpeta `8s`, 7 peticiones; H-13, D-GW-06 y D-GW-08, 2026-11-16; NO ejecutada)
 
 - **Precondición:** `SENALES_LEER` para ver la lista (`SENALES_LEER_CONTENIDO` para ver remitente y asunto); `CORREO_LIBERAR_SOLICITAR` para pedir; `CORREO_LIBERAR_APROBAR` en OTRA persona de la misma organización (`accessTokenB`) para aprobar; `senalCorreoId` de una señal de correo retenida y `ordenCorreoId` de la orden creada; `claveApiOrdenes` de la fuente CORREO (ámbito ORDENES, carpeta `8j`).
 - **Peticiones:** correos retenidos (200); solicitar liberación (201 SOLICITADA; 409 `ORDEN_EN_CURSO`, `YA_LIBERADO`, `MENSAJE_NO_RETENIDO`); aprobar con otra sesión (200 APROBADA; 409 `MISMO_SOLICITANTE` si la aprueba quien la pidió); órdenes de la organización (200); gateway tira órdenes aprobadas con `claveApiOrdenes` (200; 403 con otra clave); gateway informa resultado (200; 409 `GATEWAY_DISTINTO` u `ORDEN_CERRADA`).
 - **No cubierto por `8s`:** retener (`POST /api/correo/senales/{senalId}/retener`, `CORREO_RETENER`) y rechazar (`POST /api/correo/ordenes/{id}/rechazar`). Pendiente de añadir, con su precondición.
 - **Endpoints:** `/api/correo/retenidos`, `/api/correo/ordenes`, `/api/correo/senales/{senalId}/liberar`, `/api/correo/ordenes/{id}/aprobar` y `/api/ingesta/correo/ordenes` (GET) y `/api/ingesta/correo/ordenes/{id}/resultado` (POST).
 - **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. `EJECUTADA` no es entrega: la entrega se confirma con el evento ENTREGA posterior, no con esta petición.
-- **Pendiente en la colección JSON:** la descripción de `8s` no menciona `CORREO_RETENER`.
+- **Pendiente en la colección JSON:** la descripción de `8s` no menciona `CORREO_RETENER`. [POR VERIFICAR: el archivo actual sí cita `CORREO_RETENER` en la descripción de `8s`; comprobar la colección importada en Postman.]
+- **Cancelar (añadida 2026-11-16, D-GW-08; NO ejecutada con Postman ni Newman):** `POST /api/correo/ordenes/{id}/cancelar` con cuerpo `{"motivo": "..."}`. Precondición según el tipo de orden: RETENER con `CORREO_RETENER`; LIBERAR con `CORREO_LIBERAR_SOLICITAR` o `CORREO_LIBERAR_APROBAR`; fije `ordenCorreoCancelarId` a mano (fuera del flujo del runner). Respuestas: 200 CANCELADA; 409 `ORDEN_NO_CANCELABLE` si la orden ya es EN_PROCESO o está cerrada; 403 `ACCESO_DENEGADO` si el permiso no corresponde al tipo de orden. La petición tiene un script que acepta 200, 403 o 409. Las SOLICITADA y APROBADA vencidas se cancelan solas (EXPIRADA) al tocar la señal o cuando el gateway pide órdenes; una EN_PROCESO no expira y su cancelación da 409.
 
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 
