@@ -16,6 +16,10 @@ secrets/
 backend/config/local.psd1
 .claude/settings.local.json
 
+# Espacio de trabajo local de Postman (la coleccion versionada es backend/postman/)
+/.postman/
+/postman/
+
 # Generados
 target/
 node_modules/

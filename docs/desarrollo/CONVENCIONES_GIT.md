@@ -1,0 +1,101 @@
+# Convenciones de Git de IncideSec
+
+Vigentes desde el 2026-11-15. Se aplican a toda sesión de trabajo, humana o de Claude Code, con cualquier modelo. La versión operativa para Claude Code está en `.claude/rules/git-workflow.md`; si ambas difieren, manda este documento.
+
+## 1. Regla principal
+
+Cada hito terminado, revisado y probado se cierra con un commit local. No se acumulan cambios de varios hitos sin confirmar.
+
+Claude Code tiene autorización permanente del usuario para crear **commits locales** de sus propios hitos cuando el cambio está revisado, es seguro y superó las pruebas que le corresponden. No necesita pedir permiso para cada commit.
+
+Siguen exigiendo autorización expresa: `git push`, cualquier reescritura de historial y todo lo que salga de la máquina local.
+
+## 2. Mensajes: Conventional Commits
+
+Formato: `tipo(alcance): descripción breve`
+
+| Tipo | Uso |
+|---|---|
+| `feat` | Funcionalidad nueva |
+| `fix` | Corrección de un defecto |
+| `docs` | Solo documentación |
+| `refactor` | Reorganización sin cambio funcional previsto |
+| `test` | Solo pruebas |
+| `chore` | Mantenimiento (scripts, reglas, limpieza) |
+| `build` | Construcción, empaquetado y dependencias |
+| `ci` | Integración y despliegue continuo |
+| `perf` | Optimización de rendimiento |
+
+- `security` **no** se adopta como tipo. Una corrección de seguridad es `fix(seguridad): ...` o `fix(<módulo>): ...`, y el cuerpo explica el riesgo sin detallar cómo explotarlo.
+- Alcance: el módulo o área afectada (`ia`, `wazuh`, `notificaciones`, `senales`, `incidentes`, `riesgos`, `seguridad`, `plataforma`, `db`, `frontend`, `postman`, `despliegue`, `git`, `arquitectura`, `pruebas`).
+- Descripción: en español, en minúscula, sin punto final, y dice qué cambió. No se aceptan «arreglos», «update» ni «cambios varios».
+- Cuerpo (recomendado en commits de código): qué cambia y por qué, pruebas ejecutadas con cifras reales y lo que quedó **NO EJECUTADO**.
+- Incompatibilidad deliberada: `tipo(alcance)!: ...` y un pie `BREAKING CHANGE: <qué deja de funcionar y cómo migrar>`.
+- Los commits creados por Claude Code terminan con `Co-Authored-By: Claude <noreply@anthropic.com>`.
+
+Ejemplos:
+
+```text
+feat(notificaciones): registrar avisos internos por organización
+fix(wazuh): evitar consultas de organizaciones suspendidas
+test(seguridad): verificar aislamiento entre organizaciones
+fix(db): corregir transacción de reconstrucción
+docs(arquitectura): documentar alternativas de gateway SMTP
+chore(git): incorporar convenciones de commits
+```
+
+## 3. Procedimiento de cierre de un hito
+
+1. Delimitar un hito pequeño y coherente.
+2. Implementarlo.
+3. Ejecutar las pruebas pertinentes (`CLAUDE.md`, «Git y flujo de agentes»). Si una falla, el hito no se cierra ni se confirma.
+4. Revisar `git status`, `git diff` y `git diff --check`, incluidos archivos nuevos y eliminados.
+5. Comprobar que no hay secretos (§5).
+6. Preparar solo lo del hito: `git add <rutas concretas>` o `git add -p`. Nunca `git add .` ni `git add -A`.
+7. Revisar `git diff --cached` (o `--cached --stat` más las partes dudosas).
+8. Crear el commit.
+9. Verificar con `git show --stat --oneline HEAD`.
+10. Actualizar `docs/estado/HANDOFF_FABLE_52_INCIDESEC.md` si el hito cambia el estado del proyecto, e informar hash y finalidad.
+
+Un commit no debe dejar el proyecto sin compilar. Si un archivo mezcla dos hitos, se usa `git add -p`; si no se pueden separar sin riesgo, se confirman juntos y el cuerpo lo dice.
+
+Cuando varios commits salen de un mismo árbol de trabajo, cada estado intermedio se compila antes de confirmarlo en una copia temporal fuera del repositorio (`git archive HEAD` más los archivos del grupo), no cambiando de rama.
+
+## 4. Ramas
+
+- Estado actual: una sola rama, `main`, sin remoto configurado.
+- Hitos nuevos de más de un commit o con riesgo: una rama por funcionalidad o corrección, creada desde `main` **con el árbol limpio**: `feat/<tema>`, `fix/<tema>`, `chore/<tema>`, `docs/<tema>` (por ejemplo `feat/gateway-smtp`, `fix/nexo-contexto`, `chore/preparacion-produccion`).
+- Integración en `main` con `git merge --no-ff` cuando el hito pasó sus pruebas. Cambios de un solo commit pueden ir directo a `main`.
+- No se cambia de rama ni se crean *worktrees* con cambios sin confirmar: primero se confirma o se resuelve el árbol.
+- No se reescribe historial compartido. Un commit ya creado se corrige con otro commit, no con `--amend` ni `rebase`.
+
+## 5. Lo que nunca entra en un commit
+
+- `.env` y variantes, claves privadas (`*.pem`, `*.key`, `*.p12`, `*.jks`), credenciales V7, `INCIDESEC_MFA_SECRET`, contraseñas y tokens.
+- Respaldos o volcados de bases, datos reales de organizaciones, registros (`*.log`) y capturas con datos locales.
+- Artefactos generados: `target/`, `node_modules/`, `dist/`, informes de Playwright.
+- `/.postman/` y `/postman/` de la raíz (espacio de trabajo local de Postman). La colección versionada es `backend/postman/`.
+- Archivos personales y documentación sin revisar.
+
+Antes de preparar archivos nuevos se revisa su contenido. Los datos sintéticos de las pruebas (por ejemplo los que usa `Redactor`) son aceptables.
+
+## 6. Órdenes prohibidas sin autorización expresa del usuario
+
+`git push` (y `--force`), `git reset --hard`, `git clean`, `git restore` o `git checkout --` sobre cambios sin confirmar, `git stash` como sustituto de un commit, `git rebase` sobre commits existentes, `git commit --amend` de commits ya informados, `git pull` con el árbol sucio y `--no-verify`.
+
+Las guías genéricas de Git incluyen estas órdenes como ejemplo; aquí no se ejecutan de forma automática. La seguridad del repositorio prevalece.
+
+## 7. Respaldo
+
+El repositorio vive en una carpeta sincronizada con OneDrive y no tiene remoto. Antes de una reorganización grande:
+
+```bash
+B="$LOCALAPPDATA/IncideSec/respaldos/<fecha>_<motivo>"; mkdir -p "$B"
+git bundle create "$B/historial.bundle" --all && git bundle verify "$B/historial.bundle"
+git diff HEAD --binary --output="$B/cambios.patch"
+git ls-files -o --exclude-standard -z | tar --force-local --null -T - -czf "$B/sin-seguimiento.tar.gz"
+```
+
+El respaldo queda fuera de OneDrive y del repositorio, y no incluye archivos ignorados (ahí están los secretos). No se prueba con una restauración destructiva: se verifica con `git bundle verify`, el número de archivos del parche y el listado del `tar`.
+
+Pendiente de decisión del usuario: configurar un remoto privado. Hasta entonces el único respaldo del historial es el `bundle`.
