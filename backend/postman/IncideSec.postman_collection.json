@@ -22,6 +22,7 @@
     { "key": "platCorreoAdmin", "value": "" },
     { "key": "platOrgId", "value": "" },
     { "key": "invitacionToken", "value": "" },
+    { "key": "notificacionId", "value": "" },
     { "key": "sugerenciaId", "value": "" },
     { "key": "sugerenciaResumenId", "value": "" },
     { "key": "agenteIdRechazo", "value": "" },
@@ -6824,6 +6825,7 @@
         {"name":"Actualizar fuente inactiva (200; intervalo 600)","request":{"method":"PUT","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/integraciones/fuentes/{{fuenteId}}","host":["{{baseUrl}}"],"path":["api","integraciones","fuentes","{{fuenteId}}"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\"nombre\":\"Wazuh laboratorio (actualizada)\",\"modo\":\"PULL\",\"endpointPublico\":\"https://wazuh.example.test/api/alertas\",\"configuracion\":{\"grupo\":\"windows-defender\"},\"referenciaSecreto\":\"lab/wazuh/api\",\"intervaloSegundos\":600}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('200 con intervalo 600', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().intervaloSegundos).to.eql(600); });"]}}]},
         {"name":"Crear con clave ya existente (409 FUENTE_DUPLICADA)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/integraciones/fuentes","host":["{{baseUrl}}"],"path":["api","integraciones","fuentes"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\"tipo\":\"WAZUH\",\"clave\":\"{{fuenteClave}}\",\"nombre\":\"Duplicada\",\"modo\":\"PULL\",\"endpointPublico\":\"https://wazuh.example.test/api/alertas\",\"referenciaSecreto\":\"lab/wazuh/api\",\"intervaloSegundos\":300}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('409 FUENTE_DUPLICADA', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().codigo).to.eql('FUENTE_DUPLICADA'); });"]}}]},
         {"name":"Crear WAZUH sin referenciaSecreto (201, incompleta)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/integraciones/fuentes","host":["{{baseUrl}}"],"path":["api","integraciones","fuentes"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\"tipo\":\"WAZUH\",\"clave\":\"wazuh-incompleta-{{$timestamp}}\",\"nombre\":\"Wazuh sin referencia\",\"modo\":\"PULL\",\"endpointPublico\":\"https://wazuh.example.test/api/alertas\",\"intervaloSegundos\":300}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('201 y tieneReferenciaSecreto=false', () => { pm.response.to.have.status(201); pm.expect(pm.response.json().tieneReferenciaSecreto).to.eql(false); });","pm.collectionVariables.set('fuenteIncompletaId', pm.response.json().id);"]}}]},
+        {"name":"Crear WAZUH en modo PULL sin intervalo (201, nace con 3600 s)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/integraciones/fuentes","host":["{{baseUrl}}"],"path":["api","integraciones","fuentes"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\"tipo\":\"WAZUH\",\"clave\":\"wazuh-pull-sin-intervalo-{{$timestamp}}\",\"nombre\":\"Wazuh PULL sin intervalo\",\"modo\":\"PULL\",\"endpointPublico\":\"https://wazuh.example.test/api/alertas\"}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('201 y intervaloSegundos = 3600', () => { pm.response.to.have.status(201); pm.expect(pm.response.json().intervaloSegundos).to.eql(3600); });"]}}]},
         {"name":"Activar fuente incompleta (409 FUENTE_INCOMPLETA con motivos)","request":{"method":"POST","header":[],"url":{"raw":"{{baseUrl}}/api/integraciones/fuentes/{{fuenteIncompletaId}}/activar","host":["{{baseUrl}}"],"path":["api","integraciones","fuentes","{{fuenteIncompletaId}}","activar"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('409 FUENTE_INCOMPLETA y motivo referenciaSecreto', () => { pm.response.to.have.status(409); const j = pm.response.json(); pm.expect(j.codigo).to.eql('FUENTE_INCOMPLETA'); pm.expect(j.motivos).to.include('referenciaSecreto'); });"]}}]},
         {"name":"Activar fuente completa (200; activa=true)","request":{"method":"POST","header":[],"url":{"raw":"{{baseUrl}}/api/integraciones/fuentes/{{fuenteId}}/activar","host":["{{baseUrl}}"],"path":["api","integraciones","fuentes","{{fuenteId}}","activar"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('200 y activa=true', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().activa).to.eql(true); });"]}}]},
         {"name":"Modificar fuente activa (409 FUENTE_ACTIVA)","request":{"method":"PUT","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/integraciones/fuentes/{{fuenteId}}","host":["{{baseUrl}}"],"path":["api","integraciones","fuentes","{{fuenteId}}"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\"nombre\":\"Wazuh laboratorio (actualizada)\",\"modo\":\"PULL\",\"endpointPublico\":\"https://wazuh.example.test/api/alertas\",\"configuracion\":{\"grupo\":\"windows-defender\"},\"referenciaSecreto\":\"lab/wazuh/api\",\"intervaloSegundos\":600}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('409 FUENTE_ACTIVA', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().codigo).to.eql('FUENTE_ACTIVA'); });"]}}]},
@@ -9241,6 +9243,98 @@
           ]
         },
         {
+          "name": "Preguntar con la pantalla actual y sus filtros (201; la pantalla solo orienta, no autoriza)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ia/conversaciones/{{conversacionId}}/mensajes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ia",
+                "conversaciones",
+                "{{conversacionId}}",
+                "mensajes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"pregunta\":\"¿Qué señales tengo?\",\"idioma\":\"es\",\"pagina\":{\"tipo\":\"SENALES\",\"pagina\":0,\"filtros\":{\"estado\":\"PENDIENTE\",\"origen\":\"WAZUH\"}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 o 503 LLM_DESHABILITADO', () => pm.expect([201, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 201) pm.test('respuesta del asistente', () => pm.expect(pm.response.json().respuesta.rol).to.eql('ASISTENTE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preguntar en que pagina estoy (201; respuesta del servidor, generado=false)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ia/conversaciones/{{conversacionId}}/mensajes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ia",
+                "conversaciones",
+                "{{conversacionId}}",
+                "mensajes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"pregunta\":\"¿En qué página estoy?\",\"idioma\":\"es\",\"pagina\":{\"tipo\":\"INICIO\"}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 o 503 LLM_DESHABILITADO', () => pm.expect([201, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 201) { const j = pm.response.json(); pm.test('la ubicacion la responde el servidor, no el modelo', () => { pm.expect(j.generado).to.eql(false); pm.expect(j.respuesta.contenido).to.include('Inicio'); }); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Preguntar (201 con LLM habilitado; 503 LLM_DESHABILITADO si no)",
           "request": {
             "method": "POST",
@@ -11161,6 +11255,375 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('204 o 404 sin confirmacion', () => pm.expect(pm.response.code).to.be.oneOf([204, 404]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8q. Notificaciones internas (2026-11-14; sin permiso propio: cada usuario ve solo las suyas, de su organizacion; la regla generadora SENAL_RELEVANTE esta APAGADA por defecto (INCIDESEC_NOTIFICACIONES_SENALES=false): sin ella la lista esta vacia; notificacionId se guarda al listar; accessTokenB = sesion de otra organizacion; preparada, NO ejecutada con Newman)",
+      "item": [
+        {
+          "name": "Listar notificaciones sin token (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notificaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notificaciones"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar mis notificaciones (200; guarda notificacionId si hay alguna)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notificaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notificaciones"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('pagina de notificaciones propias', () => { pm.expect(j.contenido).to.be.an('array'); pm.expect(j.total).to.be.a('number'); });",
+                  "pm.test('sin organizacion ni destinatario en la respuesta', () => j.contenido.forEach(n => { pm.expect(n).to.not.have.property('organizacionId'); pm.expect(n).to.not.have.property('usuarioDestinoId'); }));",
+                  "pm.test('el enlace es una ruta interna', () => j.contenido.forEach(n => { if (n.enlace) pm.expect(n.enlace.startsWith('/') && !n.enlace.startsWith('//')).to.eql(true); }));",
+                  "if (j.contenido.length) pm.collectionVariables.set('notificacionId', j.contenido[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Solo no leidas (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notificaciones?soloNoLeidas=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notificaciones"
+              ],
+              "query": [
+                {
+                  "key": "soloNoLeidas",
+                  "value": "true"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('ninguna leida', () => pm.response.json().contenido.forEach(n => pm.expect(n.leida).to.eql(false)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conteo de no leidas (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notificaciones/conteo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notificaciones",
+                "conteo"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('noLeidas es un numero', () => pm.expect(pm.response.json().noLeidas).to.be.a('number'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tamano fuera de rango (400 FILTRO_INVALIDO)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notificaciones?tamano=500",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notificaciones"
+              ],
+              "query": [
+                {
+                  "key": "tamano",
+                  "value": "500"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "pm.test('codigo', () => pm.expect(pm.response.json().codigo).to.eql('FILTRO_INVALIDO'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Marcar como leida una inexistente (404)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notificaciones/00000000-0000-4000-8000-000000000000/leer",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notificaciones",
+                "00000000-0000-4000-8000-000000000000",
+                "leer"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Otra organizacion no puede marcar mi notificacion (404; requiere notificacionId y accessTokenB)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notificaciones/{{notificacionId}}/leer",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notificaciones",
+                "{{notificacionId}}",
+                "leer"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessTokenB}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: la notificacion de otra organizacion no existe para este usuario', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Marcar como leida (204; 404 si no hay notificacionId)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notificaciones/{{notificacionId}}/leer",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notificaciones",
+                "{{notificacionId}}",
+                "leer"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 (idempotente) o 404 sin notificacionId', () => pm.expect(pm.response.code).to.be.oneOf([204, 404]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Marcar todas como leidas (200; noLeidas = 0)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notificaciones/leer-todas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notificaciones",
+                "leer-todas"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('no quedan sin leer', () => pm.expect(pm.response.json().noLeidas).to.eql(0));"
                 ]
               }
             }

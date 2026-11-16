@@ -15,6 +15,8 @@ cd "C:\Users\zapan\OneDrive\Desktop\Taller de grado II\InsideSec\backend"
 ```
 Detalle del arranque, dónde se guardan los secretos y qué hace cada paso: `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`. Las secciones 1 y 2 siguientes describen el método manual anterior, que sigue siendo válido.
 
+**Aviso de sincronización (2026-11-14; Nexo y notificaciones):** la colección tiene **310 peticiones en 29 carpetas** (HEAD: 299 en 28). Recuento con `node` y `JSON.parse`, recorriendo `item` recursivamente: 310 hojas, todas con `request`. Un recuento de texto del marcador `"request": {` da menos porque omite las peticiones en formato compacto; no es válido. Cambios: carpeta `8q. Notificaciones internas` (9 peticiones) y 2 peticiones nuevas en `8l` (chat con `pagina.filtros` y ubicación respondida por el servidor); variable `notificacionId`. **NO EJECUTADA** con Postman ni Newman. Una colección importada antes no contiene estas peticiones: reimpórtela.
+
 **HITO D (2026-11-10): la colección tiene 242 peticiones** (recuento por búsqueda de `"request":`; `JSON.parse` POR VERIFICAR). Reemplazar la versión importada antes. Nueva carpeta `8j` (credenciales de colector e ingesta, §4.14) y carpeta `Agentes Wazuh` reescrita para V5 aplicada (§4.12). **Ninguna carpeta ejecutada.** Precondiciones: V4 y V5 ya están aplicadas en `Incidesec_test`; los permisos `FUENTES_*`, `SENALES_*` y `AGENTES_*` a los ADMIN de laboratorio dependen de `backend/sql/propuestas/conceder_permisos_integraciones_lab.sql` (**no ejecutado**).
 
 **Cambios de la colección y ejecución con Newman (Hito P, 2026-11-11).** La colección sigue con **256 peticiones** y sin endpoints nuevos. Cambios: `disableCookies` a nivel de colección (true; la carpeta de cookie lo desactiva); los 4 logins negativos de `1. Autenticacion` llevan la cabecera `X-Incidesec-Token-Mode: body` (sin ella el login exige `Origin` y responde 403 `ORIGEN_NO_PERMITIDO`); `Perfil (me)` usa `pm.variables` y comprueba claves exactas. **Newman 6.2.3 se ejecutó solo en subconjunto** (carpetas 1, 4, 5, 6, 8b, 8c, Evidencias y 9): primera corrida 61 peticiones y 96 aserciones con 20 fallidas (análisis en `docs/pruebas/2026-11-11/INFORME_HITO_P_STAGING_E2E.md` §2); tras corregir las carpetas 1 y 9, **17/17** aserciones. Carpetas 2, 3, 7, MFA, riesgos, integraciones e IA **no** se ejecutaron con Newman. El comando de Newman no consta en el repositorio (POR VERIFICAR). **Una colección importada antes de este hito debe reimportarse (reemplazar la anterior); Postman no se sincroniza solo.**
@@ -99,7 +101,7 @@ Nota: el perfil `test` solo selecciona las variables `INCIDESEC_TEST_DB_*` y usa
 
 ## 3. Importar en Postman
 
-1. *Import* → `backend\postman\IncideSec.postman_collection.json` y `IncideSec_local.postman_environment.json`.
+1. *Import* → `backend\postman\IncideSec.postman_collection.json` y `IncideSec_local.postman_environment.json`. Si ya tenía una versión de la colección, reemplácela (§4.23).
 2. Seleccione el entorno **IncideSec local** (arriba a la derecha) y complete:
 
 | Variable | Valor de ejemplo (no sensible) |
@@ -379,7 +381,9 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Respuesta esperada con el LLM apagado:** «Preguntar» responde **503 `LLM_DESHABILITADO`**. La carpeta acepta 201 o 503 `LLM_DESHABILITADO`, y 409 `CONVERSACION_CERRADA` o 503 en la pregunta posterior al cierre.
 - **Con un modelo real:** requiere Ollama y las variables de `docs/ia/CHAT_LLM_RAG.md` §6. No hay modelo instalado; la respuesta real no está probada.
 - **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_IA.md` §17.
-- **Reimportar:** la colección del repositorio tiene **286 peticiones en 26 carpetas** (recontado con `node` y `JSON.parse` el 2026-11-13, que validó la sintaxis). `8l` tiene 12 peticiones: la de contexto de pantalla (2026-11-13) y «Preguntar en vivo» (2026-11-12) se suman a las 10 anteriores. Antes de la de pantalla eran 285; el texto del 2026-11-12 decía 284 y era un error de recuento. Reemplace la colección importada antes: Postman no se sincroniza sola, y una colección ya importada sin «Preguntar en vivo» no tiene esa petición hasta reimportarla.
+- **Peticiones nuevas (2026-11-14; NO ejecutadas):** «Preguntar con la pantalla actual y sus filtros» (bandeja de señales con `pagina.filtros`; la pantalla solo orienta) y «Preguntar en que pagina estoy» (respuesta del servidor con `generado=false`, sin modelo). Guía técnica: `docs/ia/NEXO_CONTEXTO_VALIDACION_REAL.md`.
+
+- **Reimportar:** la colección tenía **286 peticiones en 26 carpetas** según la cifra de 2026-11-13 (recuento verificado de 2026-11-14 con `node` y `JSON.parse`: 310 peticiones en 29 carpetas) (recontado con `node` y `JSON.parse` el 2026-11-13, que validó la sintaxis). `8l` tiene 12 peticiones: la de contexto de pantalla (2026-11-13) y «Preguntar en vivo» (2026-11-12) se suman a las 10 anteriores. Antes de la de pantalla eran 285; el texto del 2026-11-12 decía 284 y era un error de recuento. Reemplace la colección importada antes: Postman no se sincroniza sola, y una colección ya importada sin «Preguntar en vivo» no tiene esa petición hasta reimportarla.
 
 ### 4.17 Plataforma SUPERADMIN e invitaciones (carpeta `8m`, 16 peticiones; 2026-11-12; NO ejecutada; V6 APLICADA en `Incidesec_test` el 2026-11-13, sin SUPERADMIN creado)
 
@@ -425,6 +429,27 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 - **Importación:** una colección importada antes no tiene estas 7 peticiones; reimpórtela. Pasa de 292 a 299 peticiones. La colección del 2026-11-13 (299 peticiones) requiere reimportación: sus descripciones de `8m` y `8p` ya no dicen que V6 y V7 no están aplicadas.
 - **Estado:** preparada, NO ejecutada con Newman. V6 y V7 están aplicadas en `Incidesec_test` desde el 2026-11-13, pero sin SUPERADMIN creado no hay evidencia de respuesta real de `8m` ni de `8p`.
 
+### 4.21 Notificaciones internas (carpeta `8q. Notificaciones internas`, 9 peticiones; 2026-11-14; NO ejecutada)
+
+- **Precondiciones:** `accessToken` de un usuario de la organización A y `accessTokenB` a mano (sesión de otra organización) para la prueba de aislamiento. La regla `SENAL_RELEVANTE` está apagada por defecto: sin `INCIDESEC_NOTIFICACIONES_SENALES=true` la lista puede estar vacía.
+- **Peticiones:** 401 sin token; listar (guarda `notificacionId` si hay alguna); solo no leídas; conteo; `tamano=500` (400 `FILTRO_INVALIDO`); marcar una inexistente (404); otra organización no puede marcar la notificación (404); marcar (204, idempotente, o 404 sin `notificacionId`); leer todas (`noLeidas` = 0).
+- **Variables:** `notificacionId` (de colección, vacía; la fija «Listar mis notificaciones»); `accessTokenB` (a mano; no exportar la colección con su valor).
+- **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. Guía técnica: `docs/arquitectura/GUIA_COMPLETA_MODULO_NOTIFICACIONES.md` §12.
+
+### 4.22 Fuentes: PULL sin intervalo (carpeta `8h`, petición nueva; 2026-11-15; NO ejecutada)
+
+- **Petición:** `Crear WAZUH en modo PULL sin intervalo (201, nace con 3600 s)`. `POST {{baseUrl}}/api/integraciones/fuentes` sin `intervaloSegundos`. Comprueba 201 y `intervaloSegundos = 3600`. La fuente nace inactiva y sin referencia de secreto.
+- **Precondición:** la misma que `8h` (`FUENTES_GESTIONAR` en el ADMIN y `accessToken`).
+- **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. Cifra de la colección el 2026-11-15: **311 peticiones en 29 carpetas**. Detalle técnico: `docs/estado/PLAN_TRABAJO_PENDIENTE.md` §0.S2.
+
+### 4.23 Cómo actualizar una colección ya importada sin perder entornos
+
+1. En Postman: *Import* → elija `backend\postman\IncideSec.postman_collection.json` → **Replace** la colección existente. Si Postman no ofrece reemplazar, importe la colección como copia y elimine la antigua cuando la nueva funcione.
+2. Los entornos (`IncideSec local`), sus variables de entorno, las credenciales y los ajustes personales viven en el *Environment* y en el *Vault*, no en la colección. Al reemplazar la colección no se tocan. Reimporte `IncideSec_local.postman_environment.json` solo si ese archivo del repositorio cambió.
+3. Las **variables de colección** que rellenó a mano sí se sobrescriben. Antes de reemplazar, anote sus valores (por ejemplo `accessTokenB`, `senalId` o `accessTokenSinContenido`) y escríbalos de nuevo después. No copie tokens a ningún archivo del repositorio.
+4. No añada `.postman/` ni `postman/` al repositorio: contienen exportaciones y datos personales.
+5. Esta actualización no ejecuta nada: la colección sigue **NO EJECUTADA** con Postman y con Newman.
+
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 
 1. Cree la carpeta `docs\pruebas\<fecha>\postman\`.
@@ -458,7 +483,8 @@ Mientras no se registren resultados, el módulo de incidentes sigue en **PROBADO
 | _pendiente_ | | 8f (MFA), 8g (exigir cambio y restablecer MFA) y sesión por cookie | 25 | | | |
 | _pendiente_ | | 8h (fuentes de integración, C1) | 17 | | | |
 | _pendiente_ | | 8o (asistente de verificación de fuentes) | 2 | | | |
-| _pendiente_ | | colección completa | 299 (conteo de `backend/postman/IncideSec.postman_collection.json` el 2026-11-13; esta tabla no lista todas las carpetas) | | | |
+| _pendiente_ | | colección completa (2026-11-15) | 311 (`node` con `JSON.parse`; 29 carpetas) | | | |
+| _pendiente_ | | colección completa (histórico, 2026-11-13) | 299 (conteo de `backend/postman/IncideSec.postman_collection.json` el 2026-11-13; esta tabla no lista todas las carpetas) | | | |
 
 Cobertura de permisos en la colección: `8b` usa el ADMIN con `INCIDENTES_LEER/CREAR/EDITAR/CAMBIAR_ESTADO/ASIGNAR/SEGUIMIENTO`; `8c` prueba 403 sin permisos (usuario sin rol), 404 entre organizaciones A/B y 404 de id inexistente. Los JSON de ejemplo se contrastaron el 2026-11-08 con los DTO de `IncidenteDtos` (campos `titulo`, `descripcion`, `estado`, `detalle`, `responsableId`, `tipo`).
 
