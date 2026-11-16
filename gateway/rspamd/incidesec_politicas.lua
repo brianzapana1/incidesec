@@ -15,7 +15,9 @@ ESTADO: NO PROBADO en Rspamd (sin Lua ni Rspamd en el equipo de desarrollo). Con
   NO DOCUMENTADO, [VERIFICAR] en la VM con rspamd 4.3.0:
   - carga automatica de /etc/rspamd/lua.local.d/ (la documentacion no la afirma): al cargar se escribe "incidesec: N politicas cargadas" en el
     registro de Rspamd; si no aparece, incluir el archivo con dofile desde /etc/rspamd/rspamd.local.lua;
-  - que set_pre_result fije la accion desde un postfiltro (la documentacion lo describe para prefiltros);
+  - que set_pre_result fije la accion desde un postfiltro: la documentacion lo describe "para prefiltros" y no lo prohibe en postfiltros; el
+    plugin oficial force_actions.lua (src/plugins/lua/force_actions.lua) lo llama con la forma de tabla desde simbolos postfilter (raction,
+    honor, composites). El cuerpo de lua_task_set_pre_result en C NO se pudo leer (2026-11-16): sigue [VERIFICAR] en la VM;
   - que "quarantine" llegue a Postfix por milter como HOLD (registro "milter-hold" y `postqueue -j` con "queue_name": "hold");
   - get_from('smtp'): la referencia dice tabla unica y los ejemplos indexan [1] (se aceptan ambas formas).
 ]]
@@ -123,7 +125,8 @@ rspamd_config:register_symbol({
         -- "quarantine" exige message = nil (docs.rspamd.com, set_pre_result)
         local mensaje = "IncideSec: politica " .. p.codigo
         if p.accion == "RETENER" then mensaje = nil end -- (en Lua `c and nil or x` siempre da x)
-        task:set_pre_result(ACCION[p.accion], mensaje, "incidesec")
+        -- forma de tabla (Rspamd >= 2.6), la misma que usa force_actions.lua desde simbolos postfilter: una clave nil se omite
+        task:set_pre_result({ action = ACCION[p.accion], message = mensaje, module = "incidesec" })
         return
       end
     end

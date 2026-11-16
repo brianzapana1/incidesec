@@ -529,5 +529,18 @@ class OrdenesTest(ConSpool):
         self.assertEqual(g.llamadas, [])
 
 
+
+@unittest.skipUnless(__import__("importlib").util.find_spec("fcntl"), "fcntl solo existe en POSIX: cerrojo NO PROBADO en Windows")
+class CerrojoTest(ConSpool):
+    def test_una_sola_instancia_de_ordenes(self):
+        archivo = self.spool / "ordenes.lock"
+        primero = ad.tomar_cerrojo(archivo)
+        self.assertIsNotNone(primero)
+        self.assertIsNone(ad.tomar_cerrojo(archivo))  # la segunda instancia no ejecuta nada
+        primero.close()
+        segundo = ad.tomar_cerrojo(archivo)
+        self.assertIsNotNone(segundo)  # liberado al terminar la primera
+        segundo.close()
+
 if __name__ == "__main__":
     unittest.main()

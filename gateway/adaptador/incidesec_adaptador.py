@@ -613,6 +613,26 @@ def _resolver_orden(o: dict, ejecutar) -> list:
     return ["EJECUTADA", "LIBERADA" if tipo == "LIBERAR" else "RETENIDA"]
 
 
+def tomar_cerrojo(archivo: Path):
+    """Una sola instancia de `ordenes` a la vez: dos procesos podrian ejecutar postsuper sobre la misma cola antes de guardar el resultado.
+
+    Devuelve el archivo abierto (el cerrojo vive mientras siga abierto) o None si otra instancia lo tiene. fcntl solo existe en POSIX (el
+    gateway es Ubuntu); en Windows no hay cerrojo y se devuelve True (laboratorio).
+    """
+    try:
+        import fcntl
+    except ImportError:
+        return True
+    archivo.parent.mkdir(parents=True, exist_ok=True)
+    f = open(archivo, "a")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
+
+
 # ---------------------------------------------------------------- linea de ordenes
 
 def main(argv=None) -> int:
@@ -641,6 +661,10 @@ def main(argv=None) -> int:
     if a.orden == "politicas":
         res = sincronizar(Path(a.politicas), url, clave)
     elif a.orden == "ordenes":
+        cerrojo = tomar_cerrojo(spool / "ordenes.lock")
+        if cerrojo is None:  # otra vuelta sigue en curso: no se ejecuta nada en paralelo
+            print(json.dumps({"ejecutadas": 0, "fallidas": 0, "error": None, "omitida": "YA_EN_EJECUCION"}))
+            return 0
         res = ejecutar_ordenes(spool, url, clave)
     else:
         res = enviar(spool, url, clave)
