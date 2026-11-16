@@ -143,6 +143,11 @@ export default function FuentesPage() {
                     {f.activa && f.tipo === 'WAZUH' && f.modo === 'PULL' && capacidades.data && !pullHabilitado && (
                       <span className="mt-0.5 block text-xs text-fg-muted">{t('sources.pollOff')}</span>
                     )}
+                    {f.ultimoSondeoAt && (
+                      <span className="mt-0.5 block text-xs text-fg-muted">
+                        {t(f.ultimoSondeoOk ? 'sources.lastPollOk' : 'sources.lastPollFailed', { fecha: fechaHora(f.ultimoSondeoAt) })}
+                      </span>
+                    )}
                     {f.tipo === 'WAZUH' && typeof (f.configuracion.verificacion as { verificadaAt?: string } | undefined)?.verificadaAt === 'string' && (
                       <span className="mt-0.5 block text-xs text-fg-muted">
                         {t('sources.verify.verifiedAt', { fecha: fechaHora((f.configuracion.verificacion as { verificadaAt: string }).verificadaAt) })}

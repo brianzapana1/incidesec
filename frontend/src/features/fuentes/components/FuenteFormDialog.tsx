@@ -24,7 +24,7 @@ export function FuenteFormDialog({ fuente, alCerrar, alGuardar }: { fuente?: Fue
   const [nombre, setNombre] = useState(fuente?.nombre ?? '')
   const [modo, setModo] = useState<ModoFuente>(fuente?.modo ?? MODOS_POR_TIPO[fuente?.tipo ?? 'API'][0])
   const [endpoint, setEndpoint] = useState(fuente?.endpointPublico ?? '')
-  const [intervalo, setIntervalo] = useState(fuente?.intervaloSegundos?.toString() ?? '')
+  const [intervalo, setIntervalo] = useState(fuente?.intervaloSegundos?.toString() ?? '3600')
   const [referencia, setReferencia] = useState('') // la API no devuelve la referencia: vacio = no cambiar tampoco aqui (se reenvia solo si se escribe)
   const [config, setConfig] = useState<Record<string, unknown>>(fuente?.configuracion ?? {})
   const [intento, setIntento] = useState(false)

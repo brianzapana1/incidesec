@@ -46,6 +46,49 @@ public class FuenteRepositorio {
                 """, MAPA, org, tipo, tipo, activa, activa);
     }
 
+    public record UltimoSondeo(Instant cuando, boolean ok) {
+    }
+
+    /** Ultimo intento de sondeo de la fuente (misma fuente de verdad que el planificador: eventos_auditoria); vacio si nunca se consulto. */
+    public Optional<UltimoSondeo> ultimoSondeo(UUID org, UUID fuenteId) {
+        return jdbc.query("""
+                SELECT creado_at, accion = 'WAZUH_SONDEO' FROM eventos_auditoria
+                 WHERE organizacion_id = ? AND entidad = 'fuente_integracion' AND entidad_id = ?
+                   AND accion IN ('WAZUH_SONDEO', 'WAZUH_SONDEO_FALLIDO', 'WAZUH_DESTINO_RECHAZADO', 'WAZUH_CREDENCIAL_RECHAZADA')
+                 ORDER BY creado_at DESC, id DESC LIMIT 1
+                """, (rs, n) -> new UltimoSondeo(rs.getObject(1, OffsetDateTime.class).toInstant(), rs.getBoolean(2)), org, fuenteId).stream().findFirst();
+    }
+
+    /** Fuente candidata al sondeo automatico: ultimo intento (exito o fallo auditado) y fallos seguidos desde el ultimo exito. */
+    public record Programable(UUID organizacionId, UUID fuenteId, int intervaloSegundos, Instant ultimoIntento, int fallosSeguidos) {
+    }
+
+    /**
+     * Fuentes WAZUH PULL activas, con intervalo y al menos un agente APROBADO. El historial sale de eventos_auditoria (persistente: sobrevive
+     * a reinicios, sin tabla nueva). Cuentan como intento fallido el sondeo fallido y el rechazo del destino o de la credencial.
+     */
+    public List<Programable> wazuhProgramables() {
+        return jdbc.query("""
+                SELECT f.organizacion_id, f.id, f.intervalo_segundos, u.ultimo, u.fallos
+                  FROM fuentes_integracion f
+                  -- una organizacion suspendida o borrada no se sondea (2026-11-14: antes seguia consultando su Wazuh)
+                  JOIN organizaciones o ON o.id = f.organizacion_id AND o.activa AND o.deleted_at IS NULL
+                  CROSS JOIN LATERAL (
+                    SELECT max(a.creado_at) AS ultimo,
+                           count(*) FILTER (WHERE a.accion <> 'WAZUH_SONDEO' AND a.creado_at > coalesce(
+                             (SELECT max(b.creado_at) FROM eventos_auditoria b WHERE b.organizacion_id = f.organizacion_id
+                                 AND b.entidad = 'fuente_integracion' AND b.entidad_id = f.id AND b.accion = 'WAZUH_SONDEO'), '-infinity')) AS fallos
+                      FROM eventos_auditoria a
+                     WHERE a.organizacion_id = f.organizacion_id AND a.entidad = 'fuente_integracion' AND a.entidad_id = f.id
+                       AND a.accion IN ('WAZUH_SONDEO', 'WAZUH_SONDEO_FALLIDO', 'WAZUH_DESTINO_RECHAZADO', 'WAZUH_CREDENCIAL_RECHAZADA')) u
+                 WHERE f.tipo = 'WAZUH' AND f.modo = 'PULL' AND f.activa AND f.deleted_at IS NULL AND f.endpoint_publico IS NOT NULL
+                   AND f.intervalo_segundos IS NOT NULL
+                   AND EXISTS (SELECT 1 FROM agentes_wazuh g WHERE g.organizacion_id = f.organizacion_id AND g.fuente_id = f.id
+                                  AND g.estado_vinculacion = 'APROBADO')
+                """, (rs, n) -> new Programable(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getInt(3),
+                rs.getObject(4) == null ? null : rs.getObject(4, OffsetDateTime.class).toInstant(), rs.getInt(5)));
+    }
+
     public Optional<Fila> porId(UUID org, UUID id) {
         return jdbc.query(SELECT + " WHERE organizacion_id = ? AND id = ? AND deleted_at IS NULL", MAPA, org, id).stream().findFirst();
     }

@@ -50,12 +50,12 @@ public class FuenteService {
     @Transactional(readOnly = true)
     public List<FuenteResponse> listar(UsuarioAutenticado actor, String tipo, Boolean activa) {
         String t = tipo == null || tipo.isBlank() ? null : FuenteValidador.tipo(tipo);
-        return repo.listar(actor.organizacionId(), t, activa).stream().map(FuenteService::aRespuesta).toList();
+        return repo.listar(actor.organizacionId(), t, activa).stream().map(f -> aRespuesta(actor.organizacionId(), f)).toList();
     }
 
     @Transactional(readOnly = true)
     public FuenteResponse obtener(UsuarioAutenticado actor, UUID id) {
-        return repo.porId(actor.organizacionId(), id).map(FuenteService::aRespuesta).orElseThrow(() -> ApiException.noEncontrado("Fuente"));
+        return repo.porId(actor.organizacionId(), id).map(f -> aRespuesta(actor.organizacionId(), f)).orElseThrow(() -> ApiException.noEncontrado("Fuente"));
     }
 
     @Transactional
@@ -68,7 +68,8 @@ public class FuenteService {
         String nombre = FuenteValidador.nombre(req.nombre());
         String endpoint = FuenteValidador.endpoint(req.endpointPublico());
         String referencia = FuenteValidador.referenciaSecreto(req.referenciaSecreto());
-        Integer intervalo = FuenteValidador.intervalo(modo, req.intervaloSegundos());
+        // Solo al crear: una fuente PULL sin intervalo nace con una hora. Al actualizar no se aplica (pisaria el valor explicito guardado).
+        Integer intervalo = FuenteValidador.intervalo(modo, req.intervaloSegundos() == null && modo.equals("PULL") ? Integer.valueOf(3600) : req.intervaloSegundos());
         UUID id;
         try {
             id = repo.insertar(org, tipo, clave, nombre, modo, endpoint, cfg, referencia, intervalo);
@@ -76,7 +77,7 @@ public class FuenteService {
             throw new ApiException(HttpStatus.CONFLICT, "FUENTE_DUPLICADA", "Ya existe una fuente de ese tipo con esa clave.");
         }
         auditoria.registrarAtomico(org, actor.usuarioId(), "FUENTE_CREADA", ENTIDAD, id, "TIPO:" + tipo + ",CLAVE:" + clave);
-        return aRespuesta(repo.porId(org, id).orElseThrow());
+        return aRespuesta(org, repo.porId(org, id).orElseThrow());
     }
 
     /** Una fuente activa no se edita: se desactiva primero (evita cambiar el origen de una ingesta en curso). */
@@ -92,7 +93,7 @@ public class FuenteService {
                 java.util.Optional.ofNullable(FuenteValidador.referenciaSecreto(req.referenciaSecreto())).orElse(f.referenciaSecreto()),
                 FuenteValidador.intervalo(modo, req.intervaloSegundos()));
         auditoria.registrarAtomico(org, actor.usuarioId(), "FUENTE_ACTUALIZADA", ENTIDAD, id, "TIPO:" + f.tipo() + ",CLAVE:" + f.clave());
-        return aRespuesta(repo.porId(org, id).orElseThrow());
+        return aRespuesta(org, repo.porId(org, id).orElseThrow());
     }
 
     @Transactional
@@ -111,7 +112,7 @@ public class FuenteService {
             repo.fijarActiva(org, id, true);
             auditoria.registrarAtomico(org, actor.usuarioId(), "FUENTE_ACTIVADA", ENTIDAD, id, "TIPO:" + f.tipo() + ",CLAVE:" + f.clave());
         }
-        return aRespuesta(repo.porId(org, id).orElseThrow());
+        return aRespuesta(org, repo.porId(org, id).orElseThrow());
     }
 
     @Transactional
@@ -125,7 +126,7 @@ public class FuenteService {
             // prueba solo la descarta el SUPERADMIN, de forma explicita y auditada (PlataformaWazuhService.descartarAcceso).
             auditoria.registrarAtomico(org, actor.usuarioId(), "FUENTE_DESACTIVADA", ENTIDAD, id, "TIPO:" + f.tipo() + ",CLAVE:" + f.clave());
         }
-        return aRespuesta(repo.porId(org, id).orElseThrow());
+        return aRespuesta(org, repo.porId(org, id).orElseThrow());
     }
 
     private static String configuracion(String tipo, JsonNode n) {
@@ -140,11 +141,14 @@ public class FuenteService {
         return s;
     }
 
-    private static FuenteResponse aRespuesta(Fila f) {
+    private FuenteResponse aRespuesta(UUID org, Fila f) {
         JsonNode cfg = JSON.readTree(f.configuracion());
         // la organizacion ve que su instalacion esta confirmada y cuando, pero no que administrador de plataforma lo hizo (auditoria A4)
         if (cfg.path("confirmacion") instanceof tools.jackson.databind.node.ObjectNode c) c.remove("confirmadaPor");
+        // shortcut: una consulta por fuente Wazuh (N+1); una organizacion tiene pocas fuentes. Unir en repo.listar si crecen.
+        var sondeo = f.tipo().equals("WAZUH") ? repo.ultimoSondeo(org, f.id()).orElse(null) : null;
         return new FuenteResponse(f.id(), f.tipo(), f.clave(), f.nombre(), f.modo(), f.endpointPublico(), cfg,
-                f.referenciaSecreto() != null, f.activa(), f.intervaloSegundos(), f.creadaAt(), f.updatedAt());
+                f.referenciaSecreto() != null, f.activa(), f.intervaloSegundos(), f.creadaAt(), f.updatedAt(),
+                sondeo == null ? null : sondeo.cuando(), sondeo == null ? null : sondeo.ok());
     }
 }

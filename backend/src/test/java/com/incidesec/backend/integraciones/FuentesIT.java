@@ -87,6 +87,11 @@ class FuentesIT extends IntegracionBase {
                 .andExpect(jsonPath("$.referenciaSecreto").doesNotExist()).andExpect(jsonPath("$.configuracion.indice").value("wazuh-alerts-*"));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'FUENTE_CREADA' AND entidad_id = ?",
                 Integer.class, g.org().id(), UUID.fromString(id)));
+        enviar(get("/api/integraciones/fuentes/" + id), g.token(), null).andExpect(jsonPath("$.intervaloSegundos").value(60)); // el valor explicito se respeta
+        // PULL sin intervalo: nace con una hora
+        Map<String, Object> sinIntervalo = wazuh("h-" + aleatorio());
+        sinIntervalo.remove("intervaloSegundos");
+        enviar(get("/api/integraciones/fuentes/" + crear(g, sinIntervalo)), g.token(), null).andExpect(jsonPath("$.intervaloSegundos").value(3600));
     }
 
     @Test

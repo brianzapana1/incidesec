@@ -40,7 +40,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Cliente PULL de Wazuh, ejecutado a pedido de un ADMIN con FUENTES_GESTIONAR (no hay sondeo automatico).
+ * Cliente PULL de Wazuh: a pedido de un ADMIN con FUENTES_GESTIONAR ("Consultar ahora") y, desde 2026-11-14, automatico segun el intervalo de la fuente (sondearProgramadas).
  * Alertas: Wazuh Indexer, POST {endpoint}/{indice}/_search filtrado por los agent.id APROBADOS de la fuente, orden (timestamp, id) y
  * search_after, incremental desde el cursor guardado en ejecuciones_ingesta; un barrido aparte relee el solape (alertas indexadas tarde). Agentes: Wazuh Manager API (opcional, configuracion "managerUrl"): solo actualiza el estado de conexion de
  * agentes YA APROBADOS en IncideSec. Reglas:
@@ -141,6 +141,37 @@ public class WazuhPullService {
         } finally {
             enCurso.remove(fuenteId);
         }
+    }
+
+    /**
+     * Sondeo AUTOMATICO (lo invoca SondeoWazuhProgramado): cada fuente vencida segun su intervalo se sondea con el mismo codigo que
+     * "Consultar ahora" (cursor, solape, deduplicacion, agentes aprobados y autorizados, auditoria) y como actor el sistema (actor_id NULL).
+     * Tras fallos seguidos la espera se duplica (tope 24 h o el intervalo si es mayor). Una fuente sin agentes autorizados no se toca: ni red
+     * ni auditoria. Una fuente que falla no detiene las demas. Devuelve cuantas se sondearon con exito.
+     */
+    public int sondearProgramadas() {
+        if (!habilitado) return 0;
+        Instant ahora = Instant.now(reloj);
+        int n = 0;
+        for (FuenteRepositorio.Programable p : fuentes.wazuhProgramables()) {
+            if (!vencida(p, ahora)) continue;
+            try {
+                Fila f = fuentes.porId(p.organizacionId(), p.fuenteId()).orElse(null);
+                if (f == null || vinculacion.autorizados(p.organizacionId(), f, aprobados(p.organizacionId(), f).keySet()).isEmpty()) continue;
+                sondear(new UsuarioAutenticado(null, p.organizacionId(), null, null, "SONDEO_PROGRAMADO"), p.fuenteId(), null);
+                n++;
+            } catch (RuntimeException e) { // el fallo de red/credencial ya quedo auditado; SONDEO_EN_CURSO = hay uno manual en marcha
+                org.slf4j.LoggerFactory.getLogger(WazuhPullService.class).warn("sondeo programado fuente={} omitido: {}", p.fuenteId(),
+                        e instanceof ApiException a ? a.getCodigo() : e.getClass().getSimpleName());
+            }
+        }
+        return n;
+    }
+
+    static boolean vencida(FuenteRepositorio.Programable p, Instant ahora) {
+        if (p.ultimoIntento() == null) return true;
+        long espera = Math.min((long) p.intervaloSegundos() << Math.min(p.fallosSeguidos(), 6), Math.max(p.intervaloSegundos(), 86_400L));
+        return !ahora.isBefore(p.ultimoIntento().plusSeconds(espera));
     }
 
     /** Un paso de la verificacion: OK, FALLO u OMITIDO, con un codigo cerrado (nunca el texto remoto). */

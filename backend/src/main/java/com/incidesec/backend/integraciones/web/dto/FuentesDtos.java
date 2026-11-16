@@ -35,9 +35,10 @@ public final class FuentesDtos {
             Integer intervaloSegundos) {
     }
 
+    /** ultimoSondeoAt / ultimoSondeoOk: ultimo intento de consulta a Wazuh (manual o automatico) y si termino bien; null si nunca se consulto. */
     public record FuenteResponse(UUID id, String tipo, String clave, String nombre, String modo, String endpointPublico,
             JsonNode configuracion, boolean tieneReferenciaSecreto, boolean activa, Integer intervaloSegundos,
-            Instant creadaAt, Instant updatedAt) {
+            Instant creadaAt, Instant updatedAt, Instant ultimoSondeoAt, Boolean ultimoSondeoOk) {
     }
 
     /** Resultado de un sondeo PULL de Wazuh: conteos, si quedan paginas y el estado de la sincronizacion de agentes. Sin cursores ni datos. */

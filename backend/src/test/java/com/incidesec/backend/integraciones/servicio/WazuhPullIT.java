@@ -248,6 +248,55 @@ class WazuhPullIT extends IntegracionBase {
     }
 
     @Test
+    void sondeoAutomaticoRespetaIntervaloNoDuplicaYEsperaTrasFallos() throws Exception {
+        // El historial es la auditoria (hora real de la BD); el reloj del servicio se adelanta para simular el paso del tiempo.
+        java.util.function.IntFunction<WazuhPullService> en = seg -> {
+            try {
+                return new WazuhPullService(true, fuentes, ingestaRepo, ingesta, agentes, auditoria, SimuladorWazuh.destinos(), sim.cliente(), entorno::get,
+                        Clock.offset(Clock.systemUTC(), java.time.Duration.ofSeconds(seg)),
+                        new VinculacionWazuh(fuentes, new AsignacionesWazuh(org.id() + "@" + SimuladorWazuh.HOST + ":9200=001|002")),
+                        WazuhPullService.AlmacenCredenciales.NINGUNO);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+        String exitos = "SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'WAZUH_SONDEO' AND actor_id IS NULL";
+        String fallos = "SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'WAZUH_SONDEO_FALLIDO' AND actor_id IS NULL";
+
+        en.apply(0).sondearProgramadas(); // nunca sondeada: vence de inmediato
+        assertEquals(123, contar("SELECT count(*) FROM senales WHERE organizacion_id = ? AND fuente_tipo = 'WAZUH'"));
+        assertEquals(1, contar(exitos), "auditado como sistema (actor NULL)");
+        en.apply(60).sondearProgramadas();
+        assertEquals(1, contar(exitos), "intervalo de 300 s no vencido: no se repite");
+        en.apply(301).sondearProgramadas();
+        assertEquals(2, contar(exitos));
+        assertEquals(123, contar("SELECT count(*) FROM senales WHERE organizacion_id = ? AND fuente_tipo = 'WAZUH'"), "sin duplicados");
+
+        estadoIndexer = 500;
+        en.apply(301).sondearProgramadas();
+        assertEquals(1, contar(fallos), "el fallo se audita y no lanza hacia el planificador");
+        assertFalse(fuentes.ultimoSondeo(org.id(), fuenteId).orElseThrow().ok(), "la ultima consulta visible en la interfaz es la fallida");
+        en.apply(301).sondearProgramadas();
+        assertEquals(1, contar(fallos), "tras 1 fallo la espera se duplica (600 s): no se reintenta aun");
+        estadoIndexer = 200;
+        agregar("a-auto", "001", Instant.now().minusSeconds(30));
+        en.apply(601).sondearProgramadas();
+        assertEquals(3, contar(exitos), "recuperado tras la espera");
+        assertTrue(fuentes.ultimoSondeo(org.id(), fuenteId).orElseThrow().ok());
+        assertEquals(124, contar("SELECT count(*) FROM senales WHERE organizacion_id = ? AND fuente_tipo = 'WAZUH'"));
+
+        jdbc.update("UPDATE organizaciones SET activa = false WHERE id = ?", org.id());
+        en.apply(3600).sondearProgramadas();
+        assertEquals(3, contar(exitos), "una organizacion suspendida no se sondea");
+        jdbc.update("UPDATE organizaciones SET activa = true WHERE id = ?", org.id());
+
+        jdbc.update("UPDATE fuentes_integracion SET activa = false WHERE id = ?", fuenteId);
+        en.apply(3600).sondearProgramadas();
+        assertEquals(3, contar(exitos), "una fuente inactiva no se sondea");
+        assertEquals(0, servicio(false).sondearProgramadas(), "cliente PULL apagado: nada");
+    }
+
+    @Test
     void dosSondeosSimultaneosDeLaMismaFuenteNoSeSolapan() throws Exception {
         WazuhPullService s = servicio(true);
         retener = new java.util.concurrent.CountDownLatch(1);

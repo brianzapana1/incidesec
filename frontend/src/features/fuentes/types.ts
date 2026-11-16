@@ -31,6 +31,9 @@ export interface Fuente {
   intervaloSegundos: number | null
   creadaAt: string
   updatedAt: string
+  /** Ultimo intento de consulta a Wazuh (manual o automatico); null si nunca se consulto. */
+  ultimoSondeoAt: string | null
+  ultimoSondeoOk: boolean | null
 }
 
 export interface CrearFuente {
