@@ -22,6 +22,7 @@ Reglas que cumple: solo metadatos; la acción SMTP nunca se deduce de la propues
 
 - Las dos órdenes están fijas en `ORDENES_APLICAR`: nada que llegue de la API se ejecuta. El servicio no corre como root; la recarga necesita una regla de sudoers limitada a `systemctl reload rspamd`.
 - `rspamd/incidesec_politicas.lua` lee el archivo y, al final del análisis, aplica la primera política que coincide (orden de prioridad): ENTREGAR `no action`, ADVERTIR `add header`, RETENER `quarantine`, RECHAZAR `reject`, DIFERIR `soft reject`. Deja el símbolo `INCIDESEC_POLITICA` con `codigo:version`. **NO PROBADO**: sin Lua ni Rspamd en el equipo de desarrollo; los puntos `[VERIFICAR]` están en la cabecera del archivo (en especial, que `quarantine` llegue a Postfix como cola hold).
+- `rspamd/local.d/actions.conf` registra la acción `quarantine` en Rspamd (`no_threshold`, sin umbral). **Es requisito**: sin ella `set_pre_result` falla con `unknown action quarantine` y el correo se entrega. Se despliega sin sobrescribir un `actions.conf` existente; el HOLD real se validó en Azure el 2026-11-16 (`8CB93406F8`) con una versión anterior del Lua. Detalle: `docs/pruebas/2026-11-16/INFORME_SMTP06A_HOLD_REAL.md`.
 - Si IncideSec no responde, Rspamd sigue con las políticas instaladas. Las políticas no tocan `smtpd_relay_restrictions`: no pueden abrir un relay.
 - La huella protege la integridad del texto; la autenticidad la dan TLS y la clave del colector (no hay firma propia).
 

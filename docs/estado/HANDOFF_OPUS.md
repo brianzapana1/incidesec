@@ -42,6 +42,10 @@ Fecha: 2026-11-16. Rama `feat/gateway-smtp-control`. Estado del código: commits
 
 **Estado.** NO EJECUTADO. No hay Rspamd, Postfix ni intérprete Lua en el equipo de desarrollo. La prueba de escritorio del Lua está escrita y NO EJECUTADA. La prueba manual de la VM no se ha hecho. Preparación completa: SMTP-06A.
 
+### Actualización SMTP-06A (2026-11-16): el HOLD funcionó
+
+`quarantine` llegó a Postfix como HOLD real (`8CB93406F8`) una vez registrada la acción en Rspamd; el fallo anterior (`EE6694054B`) fue acción no registrada, no una limitación de Milter/Postfix. La alternativa de retención por `header_checks` NO hace falta. Quedan para decisión: (1) opción A o B de `docs/pruebas/2026-11-16/INFORME_SMTP06A_HOLD_REAL.md` §5 (fallo en caliente de RETENER: seguir o diferir); (2) cómo trasladar la opción `ACCION_SOLICITADA`/`FALLO_APLICAR` del símbolo al backend sin tablas nuevas; (3) `reload` frente a `restart` para `ORDENES_APLICAR`; (4) el Lua en Azure era anterior al del repositorio.
+
 ## Tarea 3. EN_PROCESO atascada (credencial revocada o confirmación que no llega)
 
 **Objetivo.** Decidir si hace falta una salida para una EN_PROCESO que nunca se cierra (por ejemplo, la credencial que la tomó queda revocada, o el resultado no llega) y, en su caso, cuál.

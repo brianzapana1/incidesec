@@ -19,6 +19,8 @@ Preguntas abiertas que contesta (la documentación de Rspamd no las confirma; co
 3. ¿`quarantine` llega a Postfix por el Milter como HOLD? La documentación dice «depending on the MTA, it can be done via HOLD» y que `message` debe ser `nil`.
 4. ¿Una **recarga** (`reload`) vuelve a ejecutar el Lua o hace falta **reiniciar**? La documentación no lo confirma. La respuesta decide cómo debe aplicar políticas el adaptador (ver §13).
 
+> **Actualización 2026-11-16 (resultado real en Azure).** El primer ensayo falló (`EE6694054B`, entregado, `unknown action quarantine`) porque la acción `quarantine` no estaba registrada en Rspamd; el segundo, con `gateway/rspamd/local.d/actions.conf` desplegado, consiguió HOLD real (`8CB93406F8`). **Antes de §6 hay que comprobar `sudo rspamadm configdump actions`: debe listar `quarantine`** (despliegue sin sobrescribir: `docs/pruebas/2026-11-16/INFORME_SMTP06A_HOLD_REAL.md` §4). Caso negativo, restauración y cierre: §7 de ese informe. Esta guía sigue siendo el procedimiento de instalación; el resultado y los pendientes viven en el informe.
+
 ## 2. Reglas de seguridad (no negociables)
 
 - No se modifica `milter_default_action`, `inet_interfaces`, ni ningún `smtpd_*`. No se abre el puerto TCP 25 hacia fuera, no se toca Cloudflare ni Tailscale.
