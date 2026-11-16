@@ -464,6 +464,30 @@ class PoliticasTest(ConSpool):
         self.sync(s, registro=self.registro("incidesec: 0 politicas cargadas"))  # Rspamd no la cargo (p. ej. murio antes de recargar)
         self.assertEqual(s.confirmaciones[0][1], {"estado": "FALLIDO", "error": "CARGA_DISTINTA"})
 
+    def test_retener_exige_quarantine_registrada_en_rspamd(self):
+        """SMTP-06A: sin la accion quarantine, set_pre_result falla en Lua y el correo se entrega; por eso no se confirma RETENER."""
+        def con_acciones(texto):
+            class E(Ordenes):
+                def __call__(self, orden, **kw):
+                    r = super().__call__(orden, **kw)
+                    return type("R", (), {"returncode": r.returncode, "stdout": texto.encode()})() if orden[:2] == ["rspamadm", "configdump"] else r
+            return E()
+        cmd = ["rspamadm", "configdump", "actions"]
+        ordenes = [["rspamadm", "configtest"]]
+        falta = IncideSecPoliticas(despliegue())
+        r = ad.sincronizar(self.archivo, self.URL, "clave", abrir=falta, ejecutar=con_acciones("reject = 15;\nadd_header = 6;\n"),
+                           ordenes=ordenes, comando_acciones=cmd)
+        self.assertEqual((r["fallidos"], falta.confirmaciones[0][1]["error"]), (1, "ACCION_QUARANTINE_NO_REGISTRADA"))
+        self.assertFalse(self.archivo.exists())
+        ok = IncideSecPoliticas(despliegue())
+        r = ad.sincronizar(self.archivo, self.URL, "clave", abrir=ok, ejecutar=con_acciones('reject = 15;\nquarantine {\n  flags = ["no_threshold"];\n}\n'),
+                           ordenes=ordenes, comando_acciones=cmd)
+        self.assertEqual((r, ok.confirmaciones), ({"confirmados": 1, "fallidos": 0, "error": None}, ok.confirmaciones))
+        # una politica que no es RETENER no depende de quarantine
+        otra = IncideSecPoliticas(despliegue(accion="RECHAZAR", pid="p-2"))
+        r = ad.sincronizar(self.spool / "otro.json", self.URL, "clave", abrir=otra, ejecutar=con_acciones("reject = 15;"), ordenes=ordenes, comando_acciones=cmd)
+        self.assertEqual(r["confirmados"], 1)
+
     def test_lectura_del_registro_ultima_carga_gana_y_solo_el_final(self):
         r = self.registro("incidesec: 2 politicas cargadas: b:2,a:1", "ruido", "incidesec: 0 politicas cargadas")
         self.assertEqual(ad.cargadas_segun_registro(r), [])

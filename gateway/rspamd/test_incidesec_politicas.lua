@@ -66,7 +66,10 @@ local function tarea(o)
   function t:get_from() return o.from and { o.from } or nil end
   function t:get_parts() return o.partes or {} end
   function t:insert_result(nombre, puntos, opcion) self.resultados[#self.resultados + 1] = { nombre, puntos, opcion } end
-  function t:set_pre_result(tabla) self.pre = tabla end
+  function t:set_pre_result(tabla)
+    if o.falla_pre and (o.falla_pre == true or o.falla_pre == tabla.action) then error("unknown action " .. tabla.action) end
+    self.pre = tabla
+  end
   return t
 end
 
@@ -217,6 +220,48 @@ do
   local t = tarea({ simbolos = { GTUBE = true } })
   cb(t)
   esperar(t.pre == nil and #t.resultados == 0, "sin politicas: el correo sigue su curso")
+end
+
+-- 11. SMTP-06A: set_pre_result lanza "unknown action quarantine": el fallo no escapa, queda en registro y simbolo, no hay accion efectiva
+do
+  local cb = cargar_modulo({ a = pol("RET", 1, "RETENER", { remitentes = { "hold-test@lab.invalid" } }) })
+  local t = tarea({ falla_pre = true, from = { addr = "hold-test@lab.invalid", domain = "lab.invalid" } })
+  local ok = pcall(cb, t)
+  esperar(ok, "fallo de set_pre_result: el callback no lanza")
+  esperar(t.pre == nil, "fallo de set_pre_result: no hay accion efectiva")
+  esperar(hay_log("err: incidesec: no se pudo aplicar quarantine en RET:1: "), "fallo de set_pre_result: queda en el registro")
+  esperar(t.resultados[1] and t.resultados[1][3] == "RET:1" and t.resultados[1][4] == "FALLO_APLICAR", "fallo: el simbolo dice FALLO_APLICAR")
+  local bien = tarea({ from = { addr = "hold-test@lab.invalid", domain = "lab.invalid" } })
+  cb(bien)
+  esperar(bien.resultados[1][4] == "ACCION_SOLICITADA" and bien.pre.action == "quarantine", "exito: ACCION_SOLICITADA y quarantine")
+  local no = tarea({ from = { addr = "otro@lab.invalid", domain = "lab.invalid" } })
+  cb(no)
+  esperar(no.pre == nil and #no.resultados == 0, "remitente no coincidente: sin simbolo ni accion")
+end
+
+-- 12. alternativa de cierre seguro (apagada por defecto): RETENER fallido -> soft reject solo si se activa
+do
+  _G.INCIDESEC_FALLO_RETENER_DIFIERE = true
+  local cb = cargar_modulo({ a = pol("RET", 1, "RETENER"), })
+  _G.INCIDESEC_FALLO_RETENER_DIFIERE = nil
+  local t = tarea({ falla_pre = "quarantine", simbolos = { GTUBE = true } })
+  cb(t)
+  esperar(t.pre and t.pre.action == "soft reject" and t.resultados[1][4] == "FALLO_APLICAR_DIFERIDO", "cierre seguro activo: soft reject")
+  local t2 = tarea({ falla_pre = true, simbolos = { GTUBE = true } })
+  cb(t2)
+  esperar(t2.pre == nil and t2.resultados[1][4] == "FALLO_APLICAR", "cierre seguro activo pero tambien falla soft reject: FALLO_APLICAR")
+  local cb0 = cargar_modulo({ a = pol("RET", 1, "RETENER") })
+  local t3 = tarea({ falla_pre = "quarantine", simbolos = { GTUBE = true } })
+  cb0(t3)
+  esperar(t3.pre == nil, "por defecto el cierre seguro esta apagado")
+end
+
+-- 13. varios destinatarios: la accion es por MENSAJE (basta que uno coincida) y la primera politica por prioridad manda
+do
+  local cb = cargar_modulo({ a = pol("DEST", 1, "RETENER", { dominiosDestino = { "ventas.lab.invalid" } }) })
+  local t = tarea({ rcpt = { { domain = "rrhh.lab.invalid" }, { domain = "ventas.lab.invalid" } } })
+  cb(t)
+  esperar(t.pre and t.pre.action == "quarantine", "varios destinatarios: uno coincide, se retiene el mensaje completo")
 end
 
 print(string.format("%d comprobaciones, %d fallos", total, fallos))

@@ -8,19 +8,12 @@ metadata_exporter envia a IncideSec (politica aplicada y su version).
 
 Semantica: todas las condiciones presentes deben cumplirse (Y); dentro de una lista basta un valor (O).
 
-ESTADO: NO PROBADO en Rspamd (sin Lua ni Rspamd en el equipo de desarrollo). Contrastado el 2026-11-16 con docs.rspamd.com:
-  CONFIRMADO: register_symbol con type='postfilter'; insert_result; has_symbol; get_recipients('smtp'); get_parts; is_attachment;
-    rspamd_cryptobox_hash.create_specific('sha256', ...):hex(); ucl.parser():parse_string/get_object; acciones "no action", "add header",
-    "soft reject", "reject" y "quarantine" ("depending on the MTA, it can be done via HOLD. Note: the message parameter must be nil").
-  NO DOCUMENTADO, [VERIFICAR] en la VM con rspamd 4.3.0:
-  - carga automatica de /etc/rspamd/lua.local.d/ (la documentacion no la afirma): al cargar se escribe "incidesec: N politicas cargadas" en el
-    registro de Rspamd; si no aparece, incluir el archivo con dofile desde /etc/rspamd/rspamd.local.lua;
-  - que set_pre_result fije la accion desde un postfiltro: la documentacion lo describe "para prefiltros" y no lo prohibe en postfiltros; el
-    plugin oficial force_actions.lua (src/plugins/lua/force_actions.lua) lo llama con la forma de tabla desde simbolos postfilter (raction,
-    honor, composites). El cuerpo de lua_task_set_pre_result en C NO se pudo leer (2026-11-16): sigue [VERIFICAR] en la VM;
-  - que "quarantine" llegue a Postfix por milter como HOLD (registro "milter-hold" y `postqueue -j` con "queue_name": "hold");
-  - get_from('smtp'): la referencia dice tabla unica y los ejemplos indexan [1] (se aceptan ambas formas).
-]]
+ESTADO (2026-11-16): VALIDADO EN AZURE (Ubuntu 24.04.5, Postfix 3.8.6, Rspamd 4.3.0) en el caso positivo SMTP-06A: carga automatica desde
+  /etc/rspamd/lua.local.d/, simbolo postfilter INCIDESEC_POLITICA, set_pre_result{action="quarantine"} -> Postfix "milter-hold" -> cola hold
+  (mensaje 8CB93406F8). PRECONDICION: la accion "quarantine" debe estar registrada en Rspamd (gateway/rspamd/local.d/actions.conf); sin ella
+  set_pre_result lanza "unknown action quarantine" y el mensaje se entrego (mensaje EE6694054B). Sin validar aun: caso negativo, reload frente
+  a restart, el resto de acciones, varios destinatarios. get_from('smtp'): se aceptan tabla unica y lista.
+]]]
 
 local rspamd_logger = require "rspamd_logger"
 local ucl = require "ucl"
@@ -28,6 +21,9 @@ local cryptobox_hash = require "rspamd_cryptobox_hash"
 
 -- la variable global solo la fija la prueba de escritorio (test_incidesec_politicas.lua); en Rspamd no existe y rige la ruta fija
 local RUTA = rawget(_G, "INCIDESEC_RUTA_POLITICAS") or "/var/lib/incidesec-adaptador/politicas.json"
+-- false = comportamiento previo (el mensaje sigue su curso si no se puede aplicar RETENER, con el error en el registro y en el simbolo).
+-- true = si RETENER falla, "soft reject". Pendiente de aprobacion (D-GW-11).
+local FALLO_RETENER_DIFIERE = rawget(_G, "INCIDESEC_FALLO_RETENER_DIFIERE") == true
 local ACCION = { ENTREGAR = "no action", ADVERTIR = "add header", RETENER = "quarantine", RECHAZAR = "reject", DIFERIR = "soft reject" }
 -- listas ordenadas (no tablas hash): si hay varios simbolos del mismo tipo, el resultado es siempre el primero de la lista
 local SPF = { { "R_SPF_ALLOW", "PASS" }, { "R_SPF_FAIL", "FAIL" }, { "R_SPF_SOFTFAIL", "SOFTFAIL" }, { "R_SPF_NEUTRAL", "NEUTRAL" },
@@ -157,12 +153,26 @@ rspamd_config:register_symbol({
       if not ok then
         rspamd_logger.errx(task, "incidesec: error evaluando %s:%s: %s", p.codigo, ver(p), tostring(coincide))
       elseif coincide then
-        task:insert_result("INCIDESEC_POLITICA", 0.0, p.codigo .. ":" .. ver(p))
         -- "quarantine" exige message = nil (docs.rspamd.com, set_pre_result)
         local mensaje = "IncideSec: politica " .. p.codigo
         if p.accion == "RETENER" then mensaje = nil end -- (en Lua `c and nil or x` siempre da x)
-        -- forma de tabla (Rspamd >= 2.6), la misma que usa force_actions.lua desde simbolos postfilter: una clave nil se omite
-        task:set_pre_result({ action = ACCION[p.accion], message = mensaje, module = "incidesec" })
+        -- forma de tabla (Rspamd >= 2.6), la misma que usa force_actions.lua desde simbolos postfilter: una clave nil se omite.
+        -- pcall (SMTP-06A, 2026-11-16): con la accion "quarantine" NO registrada en Rspamd, set_pre_result lanzo "unknown action quarantine" y el
+        -- mensaje se entrego. Ahora el fallo no escapa: queda en el registro y en el simbolo (opcion FALLO_APLICAR), y no se presenta como aplicado.
+        local ok_pre, err_pre = pcall(task.set_pre_result, task, { action = ACCION[p.accion], message = mensaje, module = "incidesec" })
+        local estado = "ACCION_SOLICITADA"
+        if not ok_pre then
+          estado = "FALLO_APLICAR"
+          rspamd_logger.errx(task, "incidesec: no se pudo aplicar %s en %s:%s: %s", ACCION[p.accion], p.codigo, ver(p), tostring(err_pre))
+          -- Alternativa de cierre seguro, APAGADA por defecto hasta aprobacion (cambia la semantica): RETENER fallido -> soft reject
+          -- (el remitente reintenta; el mensaje no se entrega ni se pierde).
+          if FALLO_RETENER_DIFIERE and p.accion == "RETENER"
+              and pcall(task.set_pre_result, task, { action = "soft reject", message = "IncideSec: retencion no disponible", module = "incidesec" }) then
+            estado = "FALLO_APLICAR_DIFERIDO"
+          end
+        end
+        -- tercera opcion: lo que IncideSec pidio y si Rspamd lo acepto; la accion efectiva la confirma despues el registro de Postfix (milter-hold)
+        task:insert_result("INCIDESEC_POLITICA", 0.0, p.codigo .. ":" .. ver(p), estado)
         return
       end
     end

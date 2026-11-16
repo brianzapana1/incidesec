@@ -455,6 +455,23 @@ def comprobar_carga(registro: Path, politicas: dict, espera: float = 10.0, dormi
         dormir(1)
 
 
+# Acciones efectivas de Rspamd (SMTP-06A, 2026-11-16): sin "quarantine" registrada, set_pre_result lanza "unknown action quarantine" y el mensaje se entrega.
+COMANDO_ACCIONES = ["rspamadm", "configdump", "actions"]
+_ACCION_QUARANTINE = re.compile(r"(?m)^\s*quarantine\b")
+
+
+def accion_quarantine_registrada(ejecutar, comando=COMANDO_ACCIONES) -> str | None:
+    """None si `rspamadm configdump actions` lista `quarantine`; si no, un motivo corto (sin contenido de la salida)."""
+    try:
+        r = ejecutar(comando, capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return "NO_EJECUTABLE:" + comando[0]
+    salida = r.stdout.decode("utf-8", errors="replace") if isinstance(getattr(r, "stdout", None), bytes) else str(getattr(r, "stdout", "") or "")
+    if r.returncode != 0:
+        return "FALLO:" + " ".join(comando[:2])
+    return None if _ACCION_QUARANTINE.search(salida) else "ACCION_QUARANTINE_NO_REGISTRADA"
+
+
 def _ejecutar_ordenes(ordenes, ejecutar) -> str | None:
     """None si todas terminaron bien; si no, el nombre de la orden que fallo (sin su salida: puede contener datos)."""
     for orden in ordenes:
@@ -467,7 +484,8 @@ def _ejecutar_ordenes(ordenes, ejecutar) -> str | None:
 
 
 def sincronizar(archivo: Path, url: str, clave: str, ordenes=None, timeout: float = 15, abrir=_ABRIR, ejecutar=None,
-                registro_rspamd: Path | None = None, espera_carga: float = 10.0, dormir=time.sleep) -> dict:
+                registro_rspamd: Path | None = None, espera_carga: float = 10.0, dormir=time.sleep,
+                comando_acciones: list | None = None) -> dict:
     """Tira los despliegues pendientes de esta fuente, los instala uno a uno en `archivo` (lo lee el modulo Lua de Rspamd) y confirma.
 
     Instalar = escribir el archivo, comprobar la configuracion de Rspamd, recargarlo y (si se indica `registro_rspamd`) comprobar en su registro
@@ -488,6 +506,11 @@ def sincronizar(archivo: Path, url: str, clave: str, ordenes=None, timeout: floa
             return json.loads(r.read() or b"{}")
 
     def verificar(politicas):
+        # una politica RETENER activa solo es aplicable si Rspamd conoce la accion quarantine; si no, FALLIDO (no se confirma lo que no retendria)
+        if comando_acciones and any(p["config"]["accion"] == "RETENER" and p["config"]["activa"] for p in politicas.values()):
+            fallo = accion_quarantine_registrada(ejecutar, comando_acciones)
+            if fallo:
+                return fallo
         return comprobar_carga(registro_rspamd, politicas, espera_carga, dormir) if registro_rspamd else None
 
     def confirmar(d, estado, error=None):
@@ -722,7 +745,8 @@ def main(argv=None) -> int:
         print(f"Faltan INCIDESEC_URL (https://.../api/ingesta/correo) o {variable}", file=sys.stderr)
         return 2
     if a.orden == "politicas":
-        res = sincronizar(Path(a.politicas), url, clave, registro_rspamd=Path(a.registro_rspamd) if a.registro_rspamd else None)
+        res = sincronizar(Path(a.politicas), url, clave, registro_rspamd=Path(a.registro_rspamd) if a.registro_rspamd else None,
+                          comando_acciones=COMANDO_ACCIONES)
     elif a.orden == "ordenes":
         res = ejecutar_ordenes_exclusivo(spool, url, clave)
     else:
