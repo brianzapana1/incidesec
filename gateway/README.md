@@ -48,10 +48,24 @@ Auditoría del 2026-11-16 (`auditor-incidesec`, solo lectura): 0 CRÍTICO, 5 ALT
 - Las tres claves son distintas: `INCIDESEC_CLAVE_COLECTOR` (eventos), `INCIDESEC_CLAVE_POLITICAS` (políticas) e `INCIDESEC_CLAVE_ORDENES` (órdenes). Cada una solo sirve a su función (H-14, D-GW-07).
 - Estado: IMPLEMENTADO y PROBADO con datos sintéticos (`OrdenesTest` 5/5) y `OrdenesCorreoIT` 3/3 en backend. **NO VALIDADO**: sin `postsuper`, Postfix ni Rspamd reales; el envoltorio está probado con `sh`, no instalado en la VM.
 
+## Fase A (2026-11-16): plazos, barrido, reconciliación, cerrojo y simulación
+
+| Mecanismo | Qué hace | Estado |
+|---|---|---|
+| Plazos | SOLICITADA 24 h; APROBADA sin tomar 60 min; EN_PROCESO atascada a 30 min (solo alerta). Propiedades `incidesec.correo.ordenes.horas-solicitada`, `minutos-aprobada` y `minutos-atascada` | PROBADO en backend |
+| Barrido | Cada 60 s, IncideSec cancela las vencidas y alerta una vez cada EN_PROCESO atascada (`CORREO_ORDEN_ATASCADA`). Es de IncideSec, no del gateway | PROBADO en backend; NO observado en un servidor real |
+| Reconciliación | Una persona con `CORREO_LIBERAR_APROBAR` cierra una EN_PROCESO atascada con EJECUTADA o FALLIDA y un motivo (`POST /api/correo/ordenes/{id}/reconciliar`). No ejecuta nada en Postfix | PROBADO en backend; sin interfaz |
+| Cerrojo | `tomar_cerrojo` (`flock` en `spool/ordenes.lock`): una sola vuelta de `ordenes` a la vez | En Ubuntu NO PROBADO; en Windows no hay cerrojo |
+| Simulación | `gateway/simulacion/ciclo_simulado.py` ejecuta el adaptador real contra el backend, con Postfix y Rspamd simulados. No se instala en el gateway | PROBADO (`GatewayAdaptadorSimulacionIT` 1/1); NO VALIDADO |
+
+**Archivos que van a la VM de Ubuntu:** `gateway/rspamd/incidesec_politicas.lua`, `gateway/adaptador/incidesec_adaptador.py` y `gateway/scripts/incidesec-postsuper`. No se instalan `gateway/simulacion/` ni `gateway/adaptador/test_adaptador.py`.
+
+Procedimiento manual de Lua y HOLD, con su reversión: `docs/integraciones/PRUEBA_MANUAL_LUA_HOLD_UBUNTU.md` (NO EJECUTADO). Descripción de las funciones del adaptador y del módulo Lua: `docs/aprendizaje/gateway/ADAPTADOR_Y_MODULO_LUA.md`.
+
 ## Qué no hace
 
 - No decide sobre el correo ni participa en la sesión SMTP: la decisión es de Rspamd (milter) y Postfix.
-- No decide sobre el correo ni borra mensajes: solo ejecuta las órdenes APROBADAS de IncideSec, una por mensaje, tras comprobar el estado real de la cola. Las órdenes APROBADAS no tienen expiración todavía.
+- No decide sobre el correo ni borra mensajes: solo ejecuta las órdenes APROBADAS de IncideSec, una por mensaje, tras comprobar el estado real de la cola. Las órdenes vencidas las expira IncideSec (SOLICITADA 24 h; APROBADA sin tomar 60 min); las EN_PROCESO atascadas se alertan y se reconcilian a mano (sección siguiente).
 - No informa los rechazos previos a la cola (`NOQUEUE`), que no tienen identificador.
 
 ## Límites conocidos (auditoría del 2026-11-15)
@@ -74,8 +88,8 @@ Cada campo se sanea antes de encolar (sin caracteres de control ni de formato, c
 |---|---|
 | Cola, envío, reintentos, idempotencia | PROBADO con pruebas sintéticas |
 | Traducción del registro de Postfix y del JSON de Rspamd | PROBADO con muestras sintéticas; **NO VALIDADO** con Postfix ni Rspamd reales |
-| Órdenes de retención y liberación (parte 3) | IMPLEMENTADO y PROBADO con datos sintéticos (`OrdenesTest` 5/5; `OrdenesCorreoIT` 3/3; envoltorio con `sh`); **NO VALIDADO** con Postfix ni Rspamd reales |
-| Lua `rspamd/incidesec_politicas.lua` | **NO PROBADO** (sin Lua ni Rspamd en el equipo; `quarantine` a HOLD por verificar) |
+| Órdenes de retención y liberación (parte 3, fase A) | IMPLEMENTADO y PROBADO con datos sintéticos y simulación (`OrdenesTest` 5/5; `OrdenesCorreoIT` 6/6; `GatewayAdaptadorSimulacionIT` 1/1; envoltorio con `sh`); **NO VALIDADO** con Postfix ni Rspamd reales |
+| Lua `rspamd/incidesec_politicas.lua` | **NO PROBADO** en Rspamd real (sin Lua ni Rspamd en el equipo). `set_pre_result` en forma de tabla desde `3138f62`; `quarantine` a HOLD por verificar (SMTP-06) |
 | Instalación en una VM | NO EJECUTADA |
 
 ## Pruebas
@@ -84,4 +98,4 @@ Cada campo se sanea antes de encolar (sin caracteres de control ni de formato, c
 cd gateway/adaptador && python -m unittest -v test_adaptador
 ```
 
-33 pruebas (21 de la parte 1, 7 de políticas y 5 de órdenes; 33/33 en la segunda parte del 2026-11-16, cifra del agente principal), sin dependencias (Python 3.11 o superior); la red se limita a `127.0.0.1`. Usa dominios `.invalid` y `.test` y direcciones IP de documentación.
+34 pruebas, 1 omitida en Windows (cerrojo con `fcntl`; cifra de la fase A, agente principal; antes 33/33 en la segunda parte del 2026-11-16), sin dependencias (Python 3.11 o superior); la red se limita a `127.0.0.1`. Usa dominios `.invalid` y `.test` y direcciones IP de documentación.

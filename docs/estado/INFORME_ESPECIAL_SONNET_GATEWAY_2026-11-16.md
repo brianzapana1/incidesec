@@ -296,3 +296,75 @@ Origen: corrección pedida por el agente principal tras la auditoría `auditor-i
 **Estado tras la corrección:** IMPLEMENTADO y PROBADO por `OrdenesCorreoIT` 4/4 (cifra reportada). La cifra de unitarias 376/376 es previa a la corrección: POR VERIFICAR tras ella. NO VALIDADO con Postfix ni Rspamd reales. Frontend y Postman: sin cambios de la corrección en su estado (botón no implementado; petición de cancelar sin ejecutar).
 
 **Documentos actualizados por la corrección:** `docs/estado/HANDOFF_OPUS.md` (tareas 3 y 5), `docs/aprendizaje/gateway/ORDENES_DE_CORREO.md`, `docs/estado/ESTADO_ACTUAL.md` §0.S7, `docs/estado/DECISIONES_TECNICAS.md` D-GW-08, `docs/guia_tecnica/07_GATEWAY_SMTP.md` §16, `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` §4.25 y este informe.
+
+---
+
+## 16. Resultados de la Fase A del gateway (cierre local, 2026-11-16)
+
+**Commits locales** (sin push; los hace el agente principal): `fa96036` (auditoría: expiración y cancelación), `29a5a40` (backend: guardas, barrido, reconciliación), `3138f62` (simulación, cerrojo, Lua y procedimiento) y `0123aa3` (frontend: cancelar).
+
+**Estado:** PROBADO en local con `Incidesec_test` y build aislado. NO VALIDADO con Postfix, Rspamd ni Ubuntu. Detalle y comandos: `docs/pruebas/2026-11-16/INFORME_FASE_A_GATEWAY_LOCAL.md`.
+
+### 16.1 Hallazgos de la auditoría y estado definitivo
+
+| # | Severidad | Causa | Archivo o método | Riesgo | Solución | Prueba | Resultado |
+|---|---|---|---|---|---|---|---|
+| 1, 2, 3, 5 | — | Corregidos en `fa96036` | — | — | — | `OrdenesCorreoIT` | CORREGIDOS |
+| 4 | MEDIO-BAJO | `UPDATE` sin guarda de estado ni comprobación de filas | `OrdenCorreoRepositorio`; `OrdenCorreoService` (409 si `!= 1`) | Un cambio concurrente se pisaba en silencio | Guarda en la sentencia y comprobación en el servicio (`29a5a40`) | Indirecta (concurrencia); sin prueba que fuerce 0 filas | CORREGIDO |
+| 6 | BAJO | Expiración en la transacción de una petición que luego da 409 se revierte; listados con estado vencido | `OrdenCorreoService.expirar` | Orden vencida viva hasta la siguiente escritura | Barrido independiente cada 60 s (`OrdenesCorreoProgramado`) | `barridoCancelaVencidasAlertaAtascadasUnaVezYReconciliaSinEjecutar` | MITIGADO; el camino en línea sigue revirtiéndose; barrido NO observado en servidor real |
+| 7 | BAJO | Auditoría de expiración sin actor aunque la dispare una persona | `OrdenCorreoService.expirar(…, actorId)` | Trazabilidad incompleta | Actor registrado en expiraciones de usuario; nulo por diseño en barrido y sondeo | Sin prueba específica del actor | CORREGIDO para usuario |
+| 8 | BAJO | `cancelar` no expira antes de validar | `OrdenCorreoService.cancelar` | Resultado `CANCELADA` en vez de `EXPIRADA` en una vencida cancelada a mano | Aceptado (casi inalcanzable con el barrido) | No aplica | ACEPTADO |
+| 9 | BAJO | Orden de bloqueo no determinista entre `expirar` y `tomar` (interbloqueo 40P01 teórico) | `OrdenCorreoRepositorio.expirar` | Interbloqueo | `FOR UPDATE SKIP LOCKED` en `expirar` | Sin prueba específica | MITIGADO; orden entre `tomar` y `decidir` no analizado a fondo |
+
+### 16.2 Concurrencia, reconciliación y barrido
+
+- Concurrencia (`OrdenesCorreoIT.concurrenciaDosAprobadoresCancelarContraAprobarYDosSondeosDelGateway`): dos aprobadores a la vez dan `[200, 409]` y una sola auditoría; cancelar contra aprobar no da 5xx; dos sondeos del gateway dan 200 y la orden se toma una vez; resultados EJECUTADA y FALLIDA simultáneos dan uno 200 y otro 409.
+- Barrido y reconciliación (`OrdenesCorreoIT.barridoCancelaVencidasAlertaAtascadasUnaVezYReconciliaSinEjecutar`): vencida cancelada como EXPIRADA con actor nulo; atascada nunca cancelada; una sola alerta tras dos barridos; reconciliar da 403 sin permiso, 400 con resultado inválido, 409 si no está atascada o ya se reconcilió; el resultado tardío del gateway da 409.
+- Autoaprobación prohibida: probada (CHECK en la base y servicio).
+- NO probado: zonas horarias distintas (razonado, no probado); cancelar o reconciliar desde otra organización (404); la guarda de 0 filas forzada.
+
+### 16.3 Simulación adaptador-backend
+
+`gateway/simulacion/ciclo_simulado.py` importa el adaptador real; Postfix y Rspamd se simulan con un archivo JSON. `GatewayAdaptadorSimulacionIT` 1/1 con 8 escenarios: ingesta correlacionada por cola; claves separadas (403 con la equivocada y el evento queda en cola); política publicada y APLICADA con huella verificada; liberación con cuatro ojos y `postsuper` simulado una sola vez; EJECUTADA no equivale a entregada; backend caído y reintento; cancelada antes de tomar (0 ejecutadas); aprobación vencida no se ejecuta; cola reutilizada con otro destinatario da `MENSAJE_DISTINTO`. NO integra ni valida el gateway de Azure.
+
+### 16.4 Pruebas (cifras del agente principal; el documentador no las reejecutó)
+
+| Prueba | Resultado |
+|---|---|
+| Unitarias del backend | 376/376 |
+| Integración completa | 429/429 (`EmpaquetadoIT` 3/3; `OrdenesCorreoIT` 6/6; `GatewayAdaptadorSimulacionIT` 1/1) |
+| Arranque del JAR | ARRANQUE VERIFICADO (perfil `test`) |
+| Frontend | `tsc` 0 errores; `lint` 0; `vitest` 339/339 (+8); `build` correcto |
+| Adaptador Python | 34 pruebas, 1 omitida (cerrojo `fcntl`, no corre en Windows) |
+
+Incidencia: la primera corrida completa falló 2 pruebas de `SesionHttpRealIT` por `53300 too_many_connections`; se fijó `maximum-pool-size=4` en `application-test.properties` y la segunda corrida pasó. La causa exacta no se investigó a fondo.
+
+### 16.5 Qué no se probó (NO EJECUTADO o NO VALIDADO)
+
+- Postfix, Rspamd, Ubuntu y la VM de Azure.
+- Lua: `set_pre_result` en Rspamd real, la carga de `lua.local.d`, `quarantine` como HOLD. El cuerpo en C de `lua_task_set_pre_result` no se pudo leer (SMTP-06).
+- El cerrojo `fcntl` en Ubuntu.
+- El barrido programado en un servidor real.
+- Reconciliación desde la interfaz (no existe) y la petición de reconciliar en Postman.
+- Zonas horarias distintas; cancelar o reconciliar desde otra organización (404); la guarda de 0 filas forzada.
+
+### 16.6 Qué debe hacer el usuario
+
+1. Confirmar los plazos: SOLICITADA 24 h, APROBADA sin tomar 60 min, EN_PROCESO atascada 30 min para alerta (D-GW-08 y D-GW-09).
+2. Decidir cómo se expone la reconciliación en la interfaz (`docs/estado/HANDOFF_OPUS.md`, tarea 6).
+3. Reimportar la colección de Postman: incluye `ordenCorreoCancelarId` y `ordenCorreoReconciliarId`. Una colección importada antes no las tiene.
+4. Nada que decidir sobre el barrido en las pruebas de integración: resuelto por código (ver §16.8, punto 1).
+5. Ubuntu, cuando toque: seguir `docs/integraciones/PRUEBA_MANUAL_LUA_HOLD_UBUNTU.md`.
+
+### 16.7 Instalación y reversión (resumen)
+
+- Archivos para Ubuntu: `gateway/rspamd/incidesec_politicas.lua`, `gateway/adaptador/incidesec_adaptador.py` y `gateway/scripts/incidesec-postsuper`. No se instalan `gateway/simulacion/` ni `gateway/adaptador/test_adaptador.py`.
+- Reversión: el procedimiento completo está en `docs/integraciones/PRUEBA_MANUAL_LUA_HOLD_UBUNTU.md` §9 (copias de seguridad en §5). No se repite aquí.
+
+### 16.8 Discrepancias encontradas
+
+1. Discrepancia RESUELTA (verificada leyendo el código): `OrdenesCorreoProgramado` no se ejecuta en las pruebas de integración. El programador (`@EnableScheduling`) solo se activa con `Planificador` o con `LimpiezaSesionesJob`, y ninguna de sus condiciones se cumple en el perfil `test`. Las pruebas llaman a `barrer()` directamente. El barrido programado sigue NO OBSERVADO en un servidor real.
+2. `gateway/README.md` y `07_GATEWAY_SMTP.md` §16 decían «sin expiración» y «no hay tarea programada»; corregidos.
+3. `OrdenResponse.atascada` existe en la API y no en `frontend/src/features/correo/types.ts`.
+4. La petición de cancelar en Postman sigue diciendo «las vencidas se cancelan solas como EXPIRADA»: ahora solo SOLICITADA y APROBADA.
+5. El barrido hace una consulta `SELECT current_database()` también con `incidesec_dev`, aunque no barre allí.

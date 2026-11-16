@@ -13,16 +13,18 @@ Cada guía indica en su primera sección en qué estado está cada parte.
 
 ## Orden sugerido de lectura
 
-1. `gateway/ORDENES_DE_CORREO.md`: cómo IncideSec y el gateway coordinan la retención y liberación de un correo (H-13), con diagramas de estados y de secuencia.
-2. `docs/guia_tecnica/07_GATEWAY_SMTP.md` §16: la misma materia, en formato de referencia técnica.
-3. `docs/estado/DECISIONES_TECNICAS.md`: D-GW-06, D-GW-07 y D-GW-08 explican por qué se decidió así.
-4. `docs/estado/INFORME_ESPECIAL_SONNET_GATEWAY_2026-11-16.md`: qué se encontró, qué se cambió y qué falta.
+1. `docs/aprendizaje/gateway/ORDENES_DE_CORREO.md`: cómo IncideSec y el gateway coordinan la retención y liberación de un correo (H-13), con diagramas de estados, de secuencia, de punta a punta y del barrido.
+2. `docs/aprendizaje/gateway/ADAPTADOR_Y_MODULO_LUA.md`: el adaptador del gateway (funciones reales), el módulo Lua y la simulación, con lo probado y lo no probado.
+3. `docs/guia_tecnica/07_GATEWAY_SMTP.md` §16: la misma materia, en formato de referencia técnica.
+4. `docs/estado/DECISIONES_TECNICAS.md`: D-GW-06 a D-GW-09 explican por qué se decidió así.
+5. `docs/estado/INFORME_ESPECIAL_SONNET_GATEWAY_2026-11-16.md` y `docs/pruebas/2026-11-16/INFORME_FASE_A_GATEWAY_LOCAL.md`: qué se encontró, qué se cambió, qué se probó y qué falta.
 
 ## Contenido actual
 
 | Documento | Tema | Estado |
 |---|---|---|
-| `gateway/ORDENES_DE_CORREO.md` | Órdenes de retención y liberación de correo: estados, flujo, clases, tablas, errores, seguridad y pruebas. | IMPLEMENTADO y PROBADO en backend y con datos sintéticos; NO VALIDADO con Postfix ni Rspamd reales |
+| `gateway/ORDENES_DE_CORREO.md` | Órdenes de retención y liberación de correo: estados, flujo, clases, tablas, errores, seguridad, barrido, reconciliación y pruebas. | IMPLEMENTADO y PROBADO en backend, con simulación y botón de cancelar en el frontend; NO VALIDADO con Postfix ni Rspamd reales |
+| `gateway/ADAPTADOR_Y_MODULO_LUA.md` | Adaptador del gateway (`incidesec_adaptador.py`), módulo Lua, envoltorio y simulación. | Código IMPLEMENTADO; probado con muestras y simulación; Lua y cerrojo en Ubuntu NO PROBADOS |
 
 ## Convenciones de estos documentos
 

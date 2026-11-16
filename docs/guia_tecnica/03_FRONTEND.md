@@ -407,6 +407,7 @@ Scripts: `dev`, `build` (`tsc -b && vite build`), `lint`, `test` (`vitest run`),
 ## 16. Estado real
 
 - **Implementado** (código presente y con pruebas): autenticación con MFA TOTP/correo y códigos de recuperación, cambio de contraseña obligatorio, inscripción MFA obligatoria, incidentes (alta, lista, detalle, acciones, estado), señales (bandeja con filtros, detalle, revisión, asociación), riesgos (modelo, matriz, evaluación, historial), evidencias, fuentes (CRUD, sondeo, asistentes Wazuh/gateway, credenciales salientes), agentes Wazuh, Nexo (panel por incidente, chat con streaming, flotante), notificaciones, organización (identidad y logo), administración, política de seguridad, plano de plataforma, i18n es/en, tema claro/oscuro.
+- **Órdenes de correo (`features/correo`, commit `0123aa3`; IMPLEMENTADO y PROBADO con vitest 339/339, de ellas 8 de cancelar):** `RetenidosPage` muestra el botón «Cancelar orden» solo para SOLICITADA o APROBADA y según el permiso del tipo; `MotivoDialog` exige motivo y evita el doble envío; `correoApi.cancelar` hace `POST /api/correo/ordenes/{id}/cancelar`. NO IMPLEMENTADO: reconciliar desde la interfaz y la marca de atascada (`types.ts` no tiene `atascada`). NO VALIDADO en navegador.
 - **Validado**: lo que cubren las pruebas anteriores según sus informes; no se reverificó en esta guía.
 - **Diseñado, sin pantalla**: evidencias como módulo propio, alertas, reportes (aparecen solo como "en desarrollo" en el inicio vía `MODULOS_PENDIENTES`).
 
