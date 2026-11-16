@@ -20,6 +20,7 @@ import com.incidesec.backend.integraciones.servicio.OrdenCorreoService;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.DecisionRequest;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.MotivoOrdenRequest;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.OrdenResponse;
+import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.ReconciliarRequest;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.RetenidoResponse;
 import com.incidesec.backend.seguridad.seguridad.UsuarioAutenticado;
 
@@ -78,6 +79,12 @@ public class OrdenCorreoController {
     public OrdenResponse cancelar(@AuthenticationPrincipal UsuarioAutenticado actor, Authentication auth, @PathVariable UUID id,
             @Valid @RequestBody MotivoOrdenRequest req) {
         return servicio.cancelar(actor, auth.getAuthorities().stream().map(a -> a.getAuthority()).collect(java.util.stream.Collectors.toSet()), id, req.motivo());
+    }
+
+    @PostMapping("/ordenes/{id}/reconciliar")
+    @PreAuthorize("hasAuthority('PERM_CORREO_LIBERAR_APROBAR')")
+    public OrdenResponse reconciliar(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id, @Valid @RequestBody ReconciliarRequest req) {
+        return servicio.reconciliar(actor, id, req.resultado(), req.motivo());
     }
 
     @PostMapping("/ordenes/{id}/rechazar")

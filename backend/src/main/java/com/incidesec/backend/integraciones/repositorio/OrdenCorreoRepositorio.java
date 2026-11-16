@@ -99,11 +99,12 @@ public class OrdenCorreoRepositorio {
         return jdbc.query(SELECT + " WHERE organizacion_id = ? AND fuente_id = ? AND id = ? FOR UPDATE", MAPA, org, fuenteId, id).stream().findFirst();
     }
 
-    public void decidir(UUID org, UUID id, String estado, UUID usuario, String motivo) {
-        jdbc.update("""
+    /** Solo desde SOLICITADA (defensa en profundidad: el servicio ya bloqueo la fila). 0 = otro actor cambio el estado antes. */
+    public int decidir(UUID org, UUID id, String estado, UUID usuario, String motivo) {
+        return jdbc.update("""
                 UPDATE ordenes_correo SET estado = ?, decidida_por = ?, decidida_at = now(), motivo_decision = ?,
                        finalizada_at = CASE WHEN ? = 'RECHAZADA' THEN now() END
-                 WHERE organizacion_id = ? AND id = ?
+                 WHERE organizacion_id = ? AND id = ? AND estado = 'SOLICITADA'
                 """, estado, usuario, motivo, estado, org, id);
     }
 
@@ -118,40 +119,66 @@ public class OrdenCorreoRepositorio {
                  ORDER BY solicitada_at, id LIMIT 50 FOR UPDATE
                 """, MAPA, org, fuenteId, credencial);
         l.stream().filter(o -> o.estado().equals("APROBADA")).forEach(o -> jdbc.update(
-                "UPDATE ordenes_correo SET estado = 'EN_PROCESO', tomada_por_credencial = ?, tomada_at = now() WHERE organizacion_id = ? AND id = ?",
+                "UPDATE ordenes_correo SET estado = 'EN_PROCESO', tomada_por_credencial = ?, tomada_at = now() WHERE organizacion_id = ? AND id = ? AND estado = 'APROBADA'",
                 credencial, org, o.id()));
         return l;
     }
 
-    public void finalizar(UUID org, UUID id, String estado, String codigo) {
-        jdbc.update("UPDATE ordenes_correo SET estado = ?, resultado_codigo = ?, finalizada_at = now() WHERE organizacion_id = ? AND id = ?",
+    /** Solo desde EN_PROCESO. 0 = ya no lo estaba. */
+    public int finalizar(UUID org, UUID id, String estado, String codigo) {
+        return jdbc.update("UPDATE ordenes_correo SET estado = ?, resultado_codigo = ?, finalizada_at = now() WHERE organizacion_id = ? AND id = ? AND estado = 'EN_PROCESO'",
                 estado, codigo, org, id);
     }
 
-    public record Expirada(UUID id, UUID senalId, String tipo) {
+    public record Expirada(UUID organizacionId, UUID id, UUID senalId, String tipo) {
     }
 
     /**
      * Cancela (CANCELADA, codigo EXPIRADA) las ordenes abiertas que nadie cerro, para que no bloqueen ux_ordenes_correo_abierta ni se ejecute
      * una aprobacion vieja: SOLICITADA tras {@code horas}; APROBADA (aun no tomada por el gateway) tras {@code minutosAprobada}. EN_PROCESO
-     * nunca expira: el gateway puede haber ejecutado postsuper y su resultado debe poder registrarse.
-     * {@code fuenteId} y {@code senalId} son filtros opcionales.
+     * nunca expira: el gateway puede haber ejecutado postsuper y su resultado debe poder registrarse. {@code org}, {@code fuenteId} y
+     * {@code senalId} son filtros opcionales (null = barrido de todas las organizaciones). SKIP LOCKED: nunca espera una fila que otro
+     * esta tomando, cancelando o aprobando (sin riesgo de interbloqueo); esa fila se evalua en el siguiente barrido.
+     * No existe un estado EXPIRADA en SQL: es CANCELADA con resultado_codigo = 'EXPIRADA'.
      */
     public List<Expirada> expirar(UUID org, UUID fuenteId, UUID senalId, int horas, int minutosAprobada) {
         return jdbc.query("""
                 UPDATE ordenes_correo SET estado = 'CANCELADA', resultado_codigo = 'EXPIRADA', finalizada_at = now()
-                 WHERE organizacion_id = ? AND (?::uuid IS NULL OR fuente_id = ?::uuid) AND (?::uuid IS NULL OR senal_id = ?::uuid)
-                   AND ((estado = 'SOLICITADA' AND solicitada_at < now() - ? * interval '1 hour')
-                     OR (estado = 'APROBADA' AND COALESCE(decidida_at, solicitada_at) < now() - ? * interval '1 minute'))
-                RETURNING id, senal_id, tipo
-                """, (rs, n) -> new Expirada(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3)),
-                org, fuenteId, fuenteId, senalId, senalId, horas, minutosAprobada);
+                 WHERE id IN (SELECT id FROM ordenes_correo
+                               WHERE (?::uuid IS NULL OR organizacion_id = ?::uuid) AND (?::uuid IS NULL OR fuente_id = ?::uuid)
+                                 AND (?::uuid IS NULL OR senal_id = ?::uuid)
+                                 AND ((estado = 'SOLICITADA' AND solicitada_at < now() - ? * interval '1 hour')
+                                   OR (estado = 'APROBADA' AND COALESCE(decidida_at, solicitada_at) < now() - ? * interval '1 minute'))
+                               FOR UPDATE SKIP LOCKED)
+                RETURNING organizacion_id, id, senal_id, tipo
+                """, (rs, n) -> new Expirada(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getObject(3, UUID.class), rs.getString(4)),
+                org, org, fuenteId, fuenteId, senalId, senalId, horas, minutosAprobada);
+    }
+
+    /**
+     * EN_PROCESO que el gateway tomo hace mas de {@code minutos} y aun no confirmo, y que no se han señalado antes (una sola alerta por orden).
+     * No se cancelan ni se re-ejecutan: solo se detectan para alertar y para la reconciliacion manual.
+     */
+    public List<Expirada> atascadasSinAlerta(int minutos) {
+        return jdbc.query("""
+                SELECT o.organizacion_id, o.id, o.senal_id, o.tipo FROM ordenes_correo o
+                 WHERE o.estado = 'EN_PROCESO' AND o.tomada_at < now() - ? * interval '1 minute'
+                   AND NOT EXISTS (SELECT 1 FROM eventos_auditoria a WHERE a.organizacion_id = o.organizacion_id
+                                    AND a.accion = 'CORREO_ORDEN_ATASCADA' AND a.despues->>'orden' = o.id::text)
+                 ORDER BY o.tomada_at LIMIT 100
+                """, (rs, n) -> new Expirada(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getObject(3, UUID.class), rs.getString(4)), minutos);
+    }
+
+    /** Cierre manual de una EN_PROCESO atascada con lo que una persona comprobo en el gateway. No ejecuta nada. 0 = ya no estaba EN_PROCESO. */
+    public int reconciliar(UUID org, UUID id, String estado) {
+        return jdbc.update("UPDATE ordenes_correo SET estado = ?, resultado_codigo = 'RECONCILIADA_MANUAL', finalizada_at = now() "
+                + "WHERE organizacion_id = ? AND id = ? AND estado = 'EN_PROCESO'", estado, org, id);
     }
 
     /** Cancelacion manual de una orden que aun no tomo el gateway (SOLICITADA o APROBADA); no toca decidida_por (cuatro ojos). */
-    public void cancelar(UUID org, UUID id) { // el motivo queda solo en la auditoria (motivo_decision es de la aprobacion o rechazo)
-        jdbc.update("UPDATE ordenes_correo SET estado = 'CANCELADA', resultado_codigo = 'CANCELADA', finalizada_at = now() "
-                + "WHERE organizacion_id = ? AND id = ?", org, id);
+    public int cancelar(UUID org, UUID id) { // el motivo queda solo en la auditoria (motivo_decision es de la aprobacion o rechazo)
+        return jdbc.update("UPDATE ordenes_correo SET estado = 'CANCELADA', resultado_codigo = 'CANCELADA', finalizada_at = now() "
+                + "WHERE organizacion_id = ? AND id = ? AND estado IN ('SOLICITADA', 'APROBADA')", org, id);
     }
 
     public List<Orden> deSenal(UUID org, UUID senalId) {

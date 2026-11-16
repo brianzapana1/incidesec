@@ -20,16 +20,23 @@ public final class OrdenesCorreoDtos {
     public record MotivoOrdenRequest(@NotBlank @Size(max = 1000) @Pattern(regexp = SenalDtos.TEXTO) String motivo) {
     }
 
+    /** resultado: lo que la persona comprobo en el gateway; no ordena ninguna accion a Postfix. */
+    public record ReconciliarRequest(@NotBlank @Pattern(regexp = "EJECUTADA|FALLIDA") String resultado,
+            @NotBlank @Size(max = 1000) @Pattern(regexp = SenalDtos.TEXTO) String motivo) {
+    }
+
     public record DecisionRequest(@Size(max = 1000) @Pattern(regexp = SenalDtos.TEXTO) String motivo) {
     }
 
     /**
      * estado: SOLICITADA, APROBADA, EN_PROCESO (entregada al gateway), EJECUTADA (Postfix acepto la orden), FALLIDA, RECHAZADA.
      * entregaConfirmada: el gateway informo despues una entrega real (status=sent); EJECUTADA sola NO significa entregado.
+     * atascada: EN_PROCESO que el gateway tomo hace mas de 30 min y no confirma (se reconcilia a mano; nunca se cancela sola).
+     * Vencida = CANCELADA con resultadoCodigo EXPIRADA (no existe un estado EXPIRADA).
      */
     public record OrdenResponse(UUID id, UUID senalId, UUID fuenteId, String tipo, String smtpQueueId, String estado, String motivo, UUID solicitadaPor,
             Instant solicitadaAt, UUID decididaPor, Instant decididaAt, String motivoDecision, Instant tomadaAt, String resultadoCodigo,
-            Instant finalizadaAt, boolean entregaConfirmada) {
+            Instant finalizadaAt, boolean entregaConfirmada, boolean atascada) {
     }
 
     /** remitente, destinatario y asunto solo con SENALES_LEER_CONTENIDO. */

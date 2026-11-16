@@ -42,11 +42,22 @@ public class OrdenCorreoService {
     private final OrdenCorreoRepositorio repo;
     private final FuenteRepositorio fuentes;
     private final AuditoriaService auditoria;
+    private final int horasSolicitada;
+    private final int minutosAprobada;
+    private final int minutosAtascada;
 
-    public OrdenCorreoService(OrdenCorreoRepositorio repo, FuenteRepositorio fuentes, AuditoriaService auditoria) {
+    /** Plazos configurables (D-GW-08): SOLICITADA 24 h; APROBADA sin tomar 60 min; EN_PROCESO se considera atascada a los 30 min (solo alerta). */
+    public OrdenCorreoService(OrdenCorreoRepositorio repo, FuenteRepositorio fuentes, AuditoriaService auditoria,
+            @org.springframework.beans.factory.annotation.Value("${incidesec.correo.ordenes.horas-solicitada:24}") int horasSolicitada,
+            @org.springframework.beans.factory.annotation.Value("${incidesec.correo.ordenes.minutos-aprobada:60}") int minutosAprobada,
+            @org.springframework.beans.factory.annotation.Value("${incidesec.correo.ordenes.minutos-atascada:30}") int minutosAtascada) {
+        if (horasSolicitada < 1 || minutosAprobada < 1 || minutosAtascada < 1) throw new IllegalArgumentException("Plazos de ordenes de correo no validos");
         this.repo = repo;
         this.fuentes = fuentes;
         this.auditoria = auditoria;
+        this.horasSolicitada = horasSolicitada;
+        this.minutosAprobada = minutosAprobada;
+        this.minutosAtascada = minutosAtascada;
     }
 
     private static ApiException conflicto(String codigo, String mensaje) {
@@ -61,14 +72,47 @@ public class OrdenCorreoService {
         return m;
     }
 
-    /** Ordenes sin cerrar que superan el plazo: SOLICITADA 24 h; APROBADA sin tomar, 60 min (no se ejecuta una aprobacion vieja). EN_PROCESO no expira. */
-    private static final int HORAS = 24;
-    private static final int MINUTOS_APROBADA = 60;
-
-    private void expirar(UUID org, UUID fuenteId, UUID senalId) {
-        for (var e : repo.expirar(org, fuenteId, senalId, HORAS, MINUTOS_APROBADA)) {
-            auditoria.registrarDetalle(org, null, "CORREO_ORDEN_EXPIRADA", ENTIDAD, e.senalId(), Map.of("orden", e.id().toString(), "tipo", e.tipo()));
+    /** Cancela las ordenes vencidas (no se ejecuta una aprobacion vieja). EN_PROCESO no expira. {@code actorId} null = el sistema (barrido o gateway). */
+    private int expirar(UUID org, UUID fuenteId, UUID senalId, UUID actorId) {
+        var l = repo.expirar(org, fuenteId, senalId, horasSolicitada, minutosAprobada);
+        for (var e : l) {
+            auditoria.registrarDetalle(e.organizacionId(), actorId, "CORREO_ORDEN_EXPIRADA", ENTIDAD, e.senalId(), Map.of("orden", e.id().toString(), "tipo", e.tipo()));
         }
+        return l.size();
+    }
+
+    /**
+     * Barrido periodico (OrdenesCorreoProgramado): cancela las vencidas de TODAS las organizaciones y deja UNA alerta de auditoria
+     * (CORREO_ORDEN_ATASCADA) por cada EN_PROCESO que el gateway no confirma. Una atascada nunca se cancela ni se vuelve a ejecutar.
+     */
+    @Transactional
+    public int[] barrer() {
+        int vencidas = expirar(null, null, null, null);
+        var atascadas = repo.atascadasSinAlerta(minutosAtascada);
+        for (var e : atascadas) {
+            auditoria.registrarDetalle(e.organizacionId(), null, "CORREO_ORDEN_ATASCADA", ENTIDAD, e.senalId(),
+                    Map.of("orden", e.id().toString(), "tipo", e.tipo(), "minutos", String.valueOf(minutosAtascada)));
+        }
+        return new int[] { vencidas, atascadas.size() };
+    }
+
+    /**
+     * Reconciliacion manual de una EN_PROCESO atascada: la persona comprueba en el gateway (`postqueue -j`) que ocurrio con el mensaje y registra el
+     * resultado observado. NO ejecuta ni reintenta nada en Postfix. Exige CORREO_LIBERAR_APROBAR y que la orden lleve mas de minutos-atascada sin confirmar.
+     */
+    @Transactional
+    public OrdenResponse reconciliar(UsuarioAutenticado actor, UUID ordenId, String resultado, String motivo) {
+        UUID org = actor.organizacionId();
+        Orden o = repo.bloquear(org, ordenId).orElseThrow(() -> ApiException.noEncontrado("Orden"));
+        if (!atascada(o)) throw conflicto("ORDEN_NO_ATASCADA", "Solo se reconcilia una orden en proceso sin confirmar del gateway.");
+        if (repo.reconciliar(org, ordenId, resultado) != 1) throw conflicto("ORDEN_NO_ATASCADA", "La orden cambio de estado.");
+        auditoria.registrarDetalle(org, actor.usuarioId(), "CORREO_ORDEN_RECONCILIADA", ENTIDAD, o.senalId(),
+                Map.of("orden", ordenId.toString(), "tipo", o.tipo(), "resultado", resultado, "motivo", motivo.strip()));
+        return respuesta(org, repo.bloquear(org, ordenId).orElseThrow());
+    }
+
+    private boolean atascada(Orden o) {
+        return "EN_PROCESO".equals(o.estado()) && o.tomadaAt() != null && o.tomadaAt().isBefore(java.time.Instant.now().minusSeconds(minutosAtascada * 60L));
     }
 
     /** Cancela una orden que aun no tomo el gateway. Solicitar, retener o aprobar basta; una EN_PROCESO ya puede estar ejecutandose. */
@@ -81,7 +125,7 @@ public class OrdenCorreoService {
                 : permisos.contains("PERM_CORREO_LIBERAR_SOLICITAR") || permisos.contains("PERM_CORREO_LIBERAR_APROBAR");
         if (!autorizado) throw new ApiException(HttpStatus.FORBIDDEN, "ACCESO_DENEGADO", "Su rol no puede cancelar este tipo de orden.");
         if (!Set.of("SOLICITADA", "APROBADA").contains(o.estado())) throw conflicto("ORDEN_NO_CANCELABLE", "La orden ya no se puede cancelar.");
-        repo.cancelar(org, ordenId);
+        if (repo.cancelar(org, ordenId) != 1) throw conflicto("ORDEN_NO_CANCELABLE", "La orden ya no se puede cancelar.");
         auditoria.registrarDetalle(org, actor.usuarioId(), "CORREO_ORDEN_CANCELADA", ENTIDAD, o.senalId(),
                 Map.of("orden", ordenId.toString(), "tipo", o.tipo(), "motivo", motivo.strip()));
         return respuesta(org, repo.bloquear(org, ordenId).orElseThrow());
@@ -91,7 +135,7 @@ public class OrdenCorreoService {
     public OrdenResponse solicitarLiberacion(UsuarioAutenticado actor, UUID senalId, String motivo) {
         UUID org = actor.organizacionId();
         Mensaje m = mensaje(org, senalId);
-        expirar(org, null, senalId);
+        expirar(org, null, senalId, actor.usuarioId());
         if (!"RETENER".equals(m.accionSmtp())) throw conflicto("MENSAJE_NO_RETENIDO", "Solo se libera un correo que el gateway informo como retenido.");
         if (repo.liberacionEjecutada(org, senalId)) throw conflicto("YA_LIBERADO", "Este correo ya fue liberado.");
         if (repo.entregado(org, m.fuenteId(), m.smtpQueueId(), m.destinatario(), m.fechaEvento())) throw conflicto("YA_ENTREGADO", "El gateway ya informo la entrega.");
@@ -102,7 +146,7 @@ public class OrdenCorreoService {
     public OrdenResponse retener(UsuarioAutenticado actor, UUID senalId, String motivo) {
         UUID org = actor.organizacionId();
         Mensaje m = mensaje(org, senalId);
-        expirar(org, null, senalId);
+        expirar(org, null, senalId, actor.usuarioId());
         if (Set.of("RECHAZAR", "DESCARTAR", "RETENER").contains(m.accionSmtp())) {
             throw conflicto("MENSAJE_NO_RETENIBLE", "El correo ya fue rechazado, descartado o retenido.");
         }
@@ -128,7 +172,7 @@ public class OrdenCorreoService {
     public OrdenResponse decidir(UsuarioAutenticado actor, UUID ordenId, boolean aprobar, String motivo) {
         UUID org = actor.organizacionId();
         Orden o = repo.bloquear(org, ordenId).orElseThrow(() -> ApiException.noEncontrado("Orden"));
-        expirar(org, null, o.senalId());
+        expirar(org, null, o.senalId(), actor.usuarioId());
         o = repo.bloquear(org, ordenId).orElseThrow();
         if (!o.tipo().equals("LIBERAR") || !o.estado().equals("SOLICITADA")) throw conflicto("ORDEN_NO_PENDIENTE", "La orden ya no espera aprobacion.");
         if (o.solicitadaPor().equals(actor.usuarioId())) throw conflicto("MISMO_SOLICITANTE", "La liberacion la aprueba una persona distinta de quien la pidio.");
@@ -139,7 +183,7 @@ public class OrdenCorreoService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "MOTIVO_REQUERIDO", "Indique el motivo del rechazo.");
         }
         String m = motivo == null || motivo.isBlank() ? null : motivo.strip();
-        repo.decidir(org, ordenId, aprobar ? "APROBADA" : "RECHAZADA", actor.usuarioId(), m);
+        if (repo.decidir(org, ordenId, aprobar ? "APROBADA" : "RECHAZADA", actor.usuarioId(), m) != 1) throw conflicto("ORDEN_NO_PENDIENTE", "La orden ya no espera aprobacion.");
         auditoria.registrarDetalle(org, actor.usuarioId(), aprobar ? "CORREO_LIBERACION_APROBADA" : "CORREO_LIBERACION_RECHAZADA", ENTIDAD, o.senalId(),
                 m == null ? Map.of("orden", ordenId.toString()) : Map.of("orden", ordenId.toString(), "motivo", m));
         return respuesta(org, repo.bloquear(org, ordenId).orElseThrow());
@@ -178,7 +222,7 @@ public class OrdenCorreoService {
     @Transactional
     public PendientesOrdenes pendientes(ContextoColector c) {
         fuenteGateway(c);
-        expirar(c.contexto().organizacionId(), c.contexto().fuenteId(), null);
+        expirar(c.contexto().organizacionId(), c.contexto().fuenteId(), null, null);
         return new PendientesOrdenes(repo.tomar(c.contexto().organizacionId(), c.contexto().fuenteId(), c.credencialId()).stream()
                 .map(o -> new OrdenGateway(o.id(), o.tipo(), o.smtpQueueId(), o.destinatario())).toList());
     }
@@ -196,7 +240,7 @@ public class OrdenCorreoService {
             if (o.estado().equals(req.estado()) && req.codigo().equals(o.resultadoCodigo())) return respuesta(org, o);
             throw conflicto("ORDEN_CERRADA", "La orden ya tiene un resultado distinto.");
         }
-        repo.finalizar(org, ordenId, req.estado(), req.codigo());
+        if (repo.finalizar(org, ordenId, req.estado(), req.codigo()) != 1) throw conflicto("ORDEN_CERRADA", "La orden ya tiene un resultado distinto.");
         auditoria.registrarDetalle(org, null, req.estado().equals("EJECUTADA") ? "CORREO_ORDEN_EJECUTADA" : "CORREO_ORDEN_FALLIDA", ENTIDAD, o.senalId(),
                 Map.of("orden", ordenId.toString(), "tipo", o.tipo(), "codigo", req.codigo(), "credencial", c.credencialId().toString()));
         return respuesta(org, repo.bloquear(org, ordenId).orElseThrow());
@@ -206,6 +250,6 @@ public class OrdenCorreoService {
         boolean entregado = o.tipo().equals("LIBERAR") && o.estado().equals("EJECUTADA") && o.finalizadaAt() != null
                 && repo.entregado(org, o.fuenteId(), o.smtpQueueId(), o.destinatario(), o.finalizadaAt().minusSeconds(120));
         return new OrdenResponse(o.id(), o.senalId(), o.fuenteId(), o.tipo(), o.smtpQueueId(), o.estado(), o.motivo(), o.solicitadaPor(), o.solicitadaAt(),
-                o.decididaPor(), o.decididaAt(), o.motivoDecision(), o.tomadaAt(), o.resultadoCodigo(), o.finalizadaAt(), entregado);
+                o.decididaPor(), o.decididaAt(), o.motivoDecision(), o.tomadaAt(), o.resultadoCodigo(), o.finalizadaAt(), entregado, atascada(o));
     }
 }

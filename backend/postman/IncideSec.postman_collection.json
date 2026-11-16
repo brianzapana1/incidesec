@@ -12078,6 +12078,56 @@
           ]
         },
         {
+          "name": "Reconciliar orden EN_PROCESO atascada (manual, fuera del flujo del runner: fije ordenCorreoReconciliarId; 200 con resultadoCodigo RECONCILIADA_MANUAL; 409 ORDEN_NO_ATASCADA; no ejecuta nada en Postfix)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/correo/ordenes/{{ordenCorreoReconciliarId}}/reconciliar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "correo",
+                "ordenes",
+                "{{ordenCorreoReconciliarId}}",
+                "reconciliar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"resultado\": \"FALLIDA\", \"motivo\": \"postqueue -j en el gateway: el mensaje sigue en hold; la orden no se ejecuto\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 403, 404 o 409', () => pm.expect(pm.response.code).to.be.oneOf([200, 403, 404, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Aprobar liberacion con OTRA sesion (200 APROBADA; 409 MISMO_SOLICITANTE; accessTokenB = otra persona de la misma organizacion)",
           "request": {
             "method": "POST",
