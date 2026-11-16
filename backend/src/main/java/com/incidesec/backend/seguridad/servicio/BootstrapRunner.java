@@ -20,6 +20,11 @@ public class BootstrapRunner implements ApplicationRunner {
 
     /** Constantes (no configurables), como GuardiaBdPruebas y PerfilTestGuard. */
     static final java.util.Set<String> BD_PERMITIDAS = java.util.Set.of("Incidesec_test", "incidesec_staging");
+    /**
+     * Base DESECHABLE de la prueba de reconstruccion desde cero (backend/scripts/reconstruir-bd.ps1): nombre fijo con 8 caracteres aleatorios
+     * en minusculas, creada vacia por el script y borrada al terminar. Ninguna base de trabajo puede llamarse asi por casualidad.
+     */
+    static final java.util.regex.Pattern BD_RECONSTRUCCION = java.util.regex.Pattern.compile("incidesec_recon_[a-z0-9]{8}");
 
     private final BootstrapService servicio;
     private final SeguridadProperties props;
@@ -34,9 +39,9 @@ public class BootstrapRunner implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         String efectiva = jdbc.queryForObject("SELECT current_database()", String.class);
-        if (efectiva == null || !BD_PERMITIDAS.contains(efectiva)) {
+        if (efectiva == null || !(BD_PERMITIDAS.contains(efectiva) || BD_RECONSTRUCCION.matcher(efectiva).matches())) {
             throw new IllegalStateException("Bootstrap abortado: la base efectiva es '" + efectiva
-                    + "' y solo se permite Incidesec_test o incidesec_staging. No se escribio nada.");
+                    + "' y solo se permite Incidesec_test, incidesec_staging o una base de reconstruccion incidesec_recon_xxxxxxxx. No se escribio nada.");
         }
         servicio.ejecutar(props.bootstrap());
     }
