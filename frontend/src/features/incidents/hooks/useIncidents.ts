@@ -16,6 +16,7 @@ export function useIncidentList(estado: string, pagina: number) {
     queryKey: claves.lista(estado, pagina),
     queryFn: () => incidentsApi.listar({ estado: estado || undefined, pagina, tamano: TAMANO_PAGINA }),
     placeholderData: keepPreviousData,
+    refetchInterval: 60_000, // solo con la pestana visible
   })
 }
 

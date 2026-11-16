@@ -5,6 +5,7 @@ import { useAuth } from '@/features/auth/state/authContext'
 import { fechaHora } from '@/shared/lib/format'
 import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
+import { Actualizar } from '@/shared/ui/Actualizar'
 import { Button } from '@/shared/ui/Button'
 import { StateBadge } from '../components/StateBadge'
 import { TAMANO_PAGINA, useIncidentList } from '../hooks/useIncidents'
@@ -17,7 +18,7 @@ export default function IncidentListPage() {
   const [params, setParams] = useSearchParams()
   const estado = ESTADOS.includes(params.get('estado') as never) ? (params.get('estado') as string) : ''
   const pagina = Math.max(0, Math.trunc(Number(params.get('pagina'))) || 0)
-  const { data, isPending, isError, error, refetch, isFetching } = useIncidentList(estado, pagina)
+  const { data, isPending, isError, error, refetch, isFetching, dataUpdatedAt } = useIncidentList(estado, pagina)
 
   const cambiar = (nuevo: Record<string, string>) => setParams({ ...(estado ? { estado } : {}), ...nuevo })
   const paginas = data ? Math.max(1, Math.ceil(data.total / TAMANO_PAGINA)) : 1
@@ -29,12 +30,15 @@ export default function IncidentListPage() {
           <h1 className="text-2xl font-semibold tracking-tight">{t('incidents.title')}</h1>
           <p className="mt-1 text-fg-muted">{t('incidents.subtitle')}</p>
         </div>
+        <div className="flex flex-wrap items-center gap-3">
+        <Actualizar alPulsar={() => void refetch()} cargando={isFetching} actualizadoEn={dataUpdatedAt} />
         {tienePermiso('INCIDENTES_CREAR') && (
           <Link to="/incidentes/nuevo" className="inline-flex h-10 items-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg hover:brightness-110">
             <Plus className="size-4" aria-hidden />
             {t('incidents.new')}
           </Link>
         )}
+        </div>
       </div>
 
       <div className="flex items-center gap-3">

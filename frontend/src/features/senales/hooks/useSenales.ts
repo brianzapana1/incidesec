@@ -3,9 +3,11 @@ import { senalesApi } from '../api/senalesApi'
 import type { FiltroSenales } from '../types'
 
 export const TAMANO_SENALES = 20
+/** Relectura automatica del listado mientras la pestana esta visible (TanStack no sondea en segundo plano). */
+export const REFRESCO_MS = 60_000
 
 export const useSenales = (f: FiltroSenales) =>
-  useQuery({ queryKey: ['senales', 'lista', f], queryFn: () => senalesApi.listar(f), placeholderData: keepPreviousData })
+  useQuery({ queryKey: ['senales', 'lista', f], queryFn: () => senalesApi.listar(f), placeholderData: keepPreviousData, refetchInterval: REFRESCO_MS })
 
 export const useSenal = (id: string) => useQuery({ queryKey: ['senales', 'detalle', id], queryFn: () => senalesApi.detalle(id) })
 

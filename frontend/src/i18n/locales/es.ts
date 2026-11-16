@@ -3,6 +3,7 @@ const es = {
   common: {
     loading: 'Cargando…', retry: 'Reintentar', cancel: 'Cancelar', save: 'Guardar', close: 'Cerrar', back: 'Volver',
     none: '—', optional: 'opcional',
+    refresh: 'Actualizar', updatedAt: 'Actualizado: {{fecha}}',
   },
   prefs: {
     language: 'Idioma', theme: 'Tema', themeLight: 'Claro', themeDark: 'Oscuro',
@@ -409,6 +410,16 @@ const es = {
       NO_EVALUADO: 'El incidente aún no tiene evaluación de riesgo.',
     },
   },
+  notif: {
+    title: 'Notificaciones', subtitle: 'Avisos para ti sobre hechos que requieren revisión. Un aviso no es un incidente confirmado.',
+    bell: 'Notificaciones', bellUnread_one: 'Notificaciones: {{count}} sin leer', bellUnread_other: 'Notificaciones: {{count}} sin leer',
+    markAll: 'Marcar todas como leídas', markRead: 'Marcar como leída', read: 'Leída', untitled: 'Aviso sin título',
+    loadError: 'No se pudieron cargar las notificaciones.', emptyTitle: 'No tienes notificaciones',
+    emptyText: 'Aparecerán cuando una regla de aviso detecte algo que debas revisar. No se muestran datos de ejemplo.',
+    priority: 'Prioridad de revisión', host: 'Equipo', pagination: 'Paginación de notificaciones',
+    kinds: { SENAL_RELEVANTE: 'Señal técnica relevante', OTRA: 'Aviso' },
+    priorities: { MEDIA: 'Media', ALTA: 'Alta', CRITICA: 'Crítica' },
+  },
   senales: {
     title: 'Señales', subtitle: 'Hechos técnicos recibidos de las fuentes. Una señal no es un incidente: asociarla a uno es una decisión humana.',
     search: 'Buscar', searchHelp: 'Título o descripción (máx. 100 caracteres)', origin: 'Origen', allOrigins: 'Todos', state: 'Estado', allStates: 'Todos',
@@ -462,6 +473,7 @@ const es = {
     config: { modalidad: 'Modalidad de la instalación', dominio: 'Dominio corporativo', gatewayHost: 'Nombre del gateway (destino del MX)', etiqueta: 'Etiqueta', gateway: 'Gateway', indice: 'Índice', verificarTls: 'Verificar TLS', version: 'Versión', managerUrl: 'URL del Wazuh Manager API', managerReferencia: 'Referencia de la credencial del Manager' },
     poll: 'Consultar ahora', pollRecover: 'Recuperar 24 h', pollRecoverHelp: 'Vuelve a leer las últimas 24 h antes del cursor (alertas tardías o de un agente aprobado después). No duplica.',
     polling: 'Consultando Wazuh…', pollDisabled: 'La consulta a Wazuh no está habilitada en este servidor.', pollInactive: 'Active la fuente para consultarla.', pollOff: 'Consulta no disponible en este servidor',
+    lastPollOk: 'Última consulta: {{fecha}}', lastPollFailed: 'Última consulta (fallida): {{fecha}}',
     pollResult: 'Consulta a Wazuh terminada: {{registradas}} señales nuevas ({{recuperadas}} recuperadas del solape), {{duplicadas}} ya existentes y {{rechazadas}} rechazadas, en {{paginas}} página(s).',
     pollMore: 'Quedan alertas por leer: vuelva a consultar para continuar.',
     pollAgents: {

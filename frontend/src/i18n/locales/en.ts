@@ -6,6 +6,7 @@ const en: Recursos = {
   common: {
     loading: 'Loading…', retry: 'Retry', cancel: 'Cancel', save: 'Save', close: 'Close', back: 'Back',
     none: '—', optional: 'optional',
+    refresh: 'Refresh', updatedAt: 'Updated: {{fecha}}',
   },
   prefs: {
     language: 'Language', theme: 'Theme', themeLight: 'Light', themeDark: 'Dark',
@@ -412,6 +413,16 @@ const en: Recursos = {
       NO_EVALUADO: 'The incident has no risk assessment yet.',
     },
   },
+  notif: {
+    title: 'Notifications', subtitle: 'Notices for you about facts that need review. A notice is not a confirmed incident.',
+    bell: 'Notifications', bellUnread_one: 'Notifications: {{count}} unread', bellUnread_other: 'Notifications: {{count}} unread',
+    markAll: 'Mark all as read', markRead: 'Mark as read', read: 'Read', untitled: 'Untitled notice',
+    loadError: 'Notifications could not be loaded.', emptyTitle: 'You have no notifications',
+    emptyText: 'They will appear when a notice rule detects something you should review. No sample data is shown.',
+    priority: 'Review priority', host: 'Host', pagination: 'Notification pagination',
+    kinds: { SENAL_RELEVANTE: 'Relevant technical signal', OTRA: 'Notice' },
+    priorities: { MEDIA: 'Medium', ALTA: 'High', CRITICA: 'Critical' },
+  },
   senales: {
     title: 'Signals', subtitle: 'Technical facts received from the sources. A signal is not an incident: linking it to one is a human decision.',
     search: 'Search', searchHelp: 'Title or description (max. 100 characters)', origin: 'Origin', allOrigins: 'All', state: 'State', allStates: 'All',
@@ -465,6 +476,7 @@ const en: Recursos = {
     config: { modalidad: 'Installation mode', dominio: 'Corporate domain', gatewayHost: 'Gateway name (MX target)', etiqueta: 'Label', gateway: 'Gateway', indice: 'Index', verificarTls: 'Verify TLS', version: 'Version', managerUrl: 'Wazuh Manager API URL', managerReferencia: 'Manager credential reference' },
     poll: 'Query now', pollRecover: 'Recover 24 h', pollRecoverHelp: 'Re-reads the last 24 h before the cursor (late alerts or from an agent approved later). Does not duplicate.',
     polling: 'Querying Wazuh…', pollDisabled: 'Querying Wazuh is not enabled on this server.', pollInactive: 'Activate the source to query it.', pollOff: 'Querying not available on this server',
+    lastPollOk: 'Last query: {{fecha}}', lastPollFailed: 'Last query (failed): {{fecha}}',
     pollResult: 'Wazuh query finished: {{registradas}} new signals ({{recuperadas}} recovered from the overlap), {{duplicadas}} already existing and {{rechazadas}} rejected, in {{paginas}} page(s).',
     pollMore: 'Alerts remain to be read: query again to continue.',
     pollAgents: {

@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { fechaHora } from '@/shared/lib/format'
 import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
+import { Actualizar } from '@/shared/ui/Actualizar'
 import { Button } from '@/shared/ui/Button'
 import { EstadoSenalBadge } from '../components/EstadoSenalBadge'
 import { TAMANO_SENALES, useSenales } from '../hooks/useSenales'
@@ -31,7 +32,7 @@ export default function SenalesPage() {
     desde: desde ? `${desde}T00:00:00Z` : undefined, hasta: hasta ? `${hasta}T23:59:59Z` : undefined,
     severidadMin: sevMin, severidadMax: sevMax, pagina, tamano: TAMANO_SENALES,
   }
-  const { data, isPending, isError, error, refetch, isFetching } = useSenales(filtro)
+  const { data, isPending, isError, error, refetch, isFetching, dataUpdatedAt } = useSenales(filtro)
 
   // Borrador del formulario: solo se aplica al enviar (no consulta en cada tecla).
   const [b, setB] = useState({ q, origen, estado, desde, hasta, sevMin: sevMin?.toString() ?? '', sevMax: sevMax?.toString() ?? '' })
@@ -54,9 +55,12 @@ export default function SenalesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{t('senales.title')}</h1>
-        <p className="mt-1 text-fg-muted">{t('senales.subtitle')}</p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('senales.title')}</h1>
+          <p className="mt-1 text-fg-muted">{t('senales.subtitle')}</p>
+        </div>
+        <Actualizar alPulsar={() => void refetch()} cargando={isFetching} actualizadoEn={dataUpdatedAt} />
       </div>
 
       <form onSubmit={aplicar} className="grid gap-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-4">
