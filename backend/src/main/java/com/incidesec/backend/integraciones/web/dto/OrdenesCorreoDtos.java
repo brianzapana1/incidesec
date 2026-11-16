@@ -1,0 +1,51 @@
+package com.incidesec.backend.integraciones.web.dto;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import com.incidesec.backend.senales.web.dto.SenalDtos;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
+/** Ordenes de retencion y liberacion de correo (H-13). Ningun DTO lleva organizacion ni ordenes de shell: solo el tipo y el mensaje. */
+public final class OrdenesCorreoDtos {
+
+    private OrdenesCorreoDtos() {
+    }
+
+    public record MotivoOrdenRequest(@NotBlank @Size(max = 1000) @Pattern(regexp = SenalDtos.TEXTO) String motivo) {
+    }
+
+    public record DecisionRequest(@Size(max = 1000) @Pattern(regexp = SenalDtos.TEXTO) String motivo) {
+    }
+
+    /**
+     * estado: SOLICITADA, APROBADA, EN_PROCESO (entregada al gateway), EJECUTADA (Postfix acepto la orden), FALLIDA, RECHAZADA.
+     * entregaConfirmada: el gateway informo despues una entrega real (status=sent); EJECUTADA sola NO significa entregado.
+     */
+    public record OrdenResponse(UUID id, UUID senalId, UUID fuenteId, String tipo, String smtpQueueId, String estado, String motivo, UUID solicitadaPor,
+            Instant solicitadaAt, UUID decididaPor, Instant decididaAt, String motivoDecision, Instant tomadaAt, String resultadoCodigo,
+            Instant finalizadaAt, boolean entregaConfirmada) {
+    }
+
+    /** remitente, destinatario y asunto solo con SENALES_LEER_CONTENIDO. */
+    public record RetenidoResponse(UUID senalId, UUID fuenteId, String smtpQueueId, Instant fechaEvento, BigDecimal puntuacionRspamd, String accionRspamd,
+            String remitente, String destinatario, String asunto, UUID ordenId, String ordenTipo, String ordenEstado, boolean entregaConfirmada) {
+    }
+
+    /** Lo que recibe el gateway: solo tipo, cola y destinatario esperado. El adaptador comprueba la cola real antes de ejecutar. */
+    public record OrdenGateway(UUID id, String tipo, String smtpQueueId, String destinatario) {
+    }
+
+    public record PendientesOrdenes(List<OrdenGateway> ordenes) {
+    }
+
+    /** codigo: motivo fijo del adaptador (p. ej. LIBERADA, NO_EN_HOLD, MENSAJE_DISTINTO, FALLO_POSTSUPER). */
+    public record ResultadoOrdenRequest(@NotBlank @Pattern(regexp = "EJECUTADA|FALLIDA") String estado,
+            @NotBlank @Size(max = 60) @Pattern(regexp = "[A-Za-z0-9_.:/ -]+") String codigo) {
+    }
+}

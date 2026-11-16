@@ -438,5 +438,96 @@ class PoliticasTest(ConSpool):
         self.assertEqual(self.archivo.read_text(), antes)
 
 
+class Gateway:
+    """Doble de subprocess.run: `postqueue -j` devuelve la cola programada; el envoltorio de postsuper registra la llamada."""
+
+    def __init__(self, cola=None, postsuper=0):
+        self.cola, self.postsuper, self.llamadas = cola or [], postsuper, []
+
+    def __call__(self, orden, **_):
+        self.llamadas.append(orden)
+        if orden[:2] == ["postqueue", "-j"]:
+            return type("R", (), {"returncode": 0, "stdout": "\n".join(json.dumps(m) for m in self.cola).encode()})()
+        return type("R", (), {"returncode": self.postsuper, "stdout": b""})()
+
+
+class IncideSecOrdenes:
+    def __init__(self, *ordenes, fallar=False):
+        self.ordenes, self.resultados, self.fallar = list(ordenes), [], fallar
+
+    def __call__(self, peticion, timeout):
+        assert peticion.get_header("X-incidesec-api-key") == "clave"
+        if peticion.get_method() == "GET":
+            return io.BytesIO(json.dumps({"ordenes": self.ordenes}).encode())
+        if self.fallar:
+            raise urllib.error.URLError("caido")
+        self.resultados.append((peticion.full_url.rsplit("/", 2)[-2], json.loads(peticion.data)))
+        return io.BytesIO(b"{}")
+
+
+OID = "0f2b6a3e-1c4d-4e5f-8a9b-0c1d2e3f4a5b"
+
+
+def orden(tipo="LIBERAR", cola="497B4405AE", dest="d@lab.invalid", oid=OID):
+    return {"id": oid, "tipo": tipo, "smtpQueueId": cola, "destinatario": dest}
+
+
+def en_cola(cola="497B4405AE", nombre="hold", dest="d@lab.invalid"):
+    return {"queue_name": nombre, "queue_id": cola, "sender": "r@lab.invalid", "recipients": [{"address": dest}]}
+
+
+class OrdenesTest(ConSpool):
+    URL = "https://incidesec.invalid/api/ingesta/correo"
+
+    def run_(self, servidor, gateway):
+        return ad.ejecutar_ordenes(self.spool, self.URL, "clave", abrir=servidor, ejecutar=gateway)
+
+    def test_libera_solo_ese_mensaje_si_esta_en_hold_y_confirma(self):
+        s, g = IncideSecOrdenes(orden()), Gateway([en_cola()])
+        self.assertEqual(self.run_(s, g)["ejecutadas"], 1)
+        self.assertEqual(g.llamadas[-1], ["sudo", "-n", "/usr/local/sbin/incidesec-postsuper", "liberar", "497B4405AE"])
+        self.assertEqual(s.resultados, [(OID, {"estado": "EJECUTADA", "codigo": "LIBERADA"})])
+
+    def test_no_ejecuta_si_el_estado_real_no_corresponde(self):
+        casos = [(orden(), [], "NO_EN_COLA"), (orden(), [en_cola(nombre="deferred")], "NO_EN_HOLD"),
+                 (orden(), [en_cola(dest="otro@lab.invalid")], "MENSAJE_DISTINTO"),  # cola reutilizada: es otro mensaje
+                 (orden(tipo="RETENER"), [en_cola()], "YA_EN_HOLD"), (orden(cola="ALL"), [en_cola(cola="ALL")], "ORDEN_INVALIDA"),
+                 (orden(cola="497B4405AE -H ALL"), [], "ORDEN_INVALIDA"), (orden(tipo="BORRAR"), [en_cola()], "ORDEN_INVALIDA")]
+        for o, cola, codigo in casos:
+            with self.subTest(codigo=codigo, o=o):
+                (self.spool / "ordenes-resueltas.json").unlink(missing_ok=True)
+                s, g = IncideSecOrdenes(o), Gateway(cola)
+                self.run_(s, g)
+                self.assertEqual(s.resultados[0][1], {"estado": "FALLIDA", "codigo": codigo})
+                self.assertFalse(any("incidesec-postsuper" in " ".join(c) for c in g.llamadas))
+
+    def test_retener_un_mensaje_en_cola_y_fallo_de_postsuper(self):
+        s, g = IncideSecOrdenes(orden(tipo="RETENER")), Gateway([en_cola(nombre="deferred")])
+        self.run_(s, g)
+        self.assertEqual(g.llamadas[-1][-2:], ["retener", "497B4405AE"])
+        self.assertEqual(s.resultados[0][1]["codigo"], "RETENIDA")
+        (self.spool / "ordenes-resueltas.json").unlink()
+        s, g = IncideSecOrdenes(orden()), Gateway([en_cola()], postsuper=1)
+        self.run_(s, g)
+        self.assertEqual(s.resultados[0][1], {"estado": "FALLIDA", "codigo": "FALLO_POSTSUPER"})
+
+    def test_confirmacion_perdida_no_repite_postsuper(self):
+        g = Gateway([en_cola()])
+        self.assertEqual(self.run_(IncideSecOrdenes(orden(), fallar=True), g)["error"], "URLError")
+        s, g2 = IncideSecOrdenes(orden()), Gateway([])  # IncideSec la vuelve a entregar; el mensaje ya salio del hold
+        self.run_(s, g2)
+        self.assertEqual(g2.llamadas, [])  # no se consulta ni se ejecuta otra vez
+        self.assertEqual(s.resultados[0][1], {"estado": "EJECUTADA", "codigo": "LIBERADA"})
+
+    def test_id_invalido_se_ignora_y_registro_local_ilegible_no_ejecuta(self):
+        s, g = IncideSecOrdenes(orden(oid="../../etc")), Gateway([en_cola()])
+        self.run_(s, g)
+        self.assertEqual((s.resultados, g.llamadas), ([], []))
+        (self.spool / "ordenes-resueltas.json").write_text("[]")
+        s, g = IncideSecOrdenes(orden()), Gateway([en_cola()])
+        self.assertEqual(self.run_(s, g)["error"], "ARCHIVO_LOCAL_ILEGIBLE")
+        self.assertEqual(g.llamadas, [])
+
+
 if __name__ == "__main__":
     unittest.main()

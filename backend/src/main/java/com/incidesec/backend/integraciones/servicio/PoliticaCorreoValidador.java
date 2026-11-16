@@ -48,7 +48,7 @@ public final class PoliticaCorreoValidador {
     }
 
     static ApiException invalida(String mensaje) {
-        return new ApiException(HttpStatus.BAD_REQUEST, "POLITICA_INVALIDA", mensaje);
+        return new ApiException(HttpStatus.BAD_REQUEST, "POLITICA_CORREO_INVALIDA", mensaje);
     }
 
     private static String valida(String v, Pattern p, int tope) {

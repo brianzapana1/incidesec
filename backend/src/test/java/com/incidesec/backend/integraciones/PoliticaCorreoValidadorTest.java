@@ -35,28 +35,28 @@ class PoliticaCorreoValidadorTest {
 
     @Test
     void elEsquemaEsCerrado() {
-        assertEquals("POLITICA_INVALIDA", error("{}")); // sin condiciones afectaria a todo el correo
-        assertEquals("POLITICA_INVALIDA", error("{\"comando\":[\"postsuper -H ALL\"]}"));
-        assertEquals("POLITICA_INVALIDA", error("{\"dominiosDestino\":[]}"));
-        assertEquals("POLITICA_INVALIDA", error("{\"dominiosDestino\":\"lab.invalid\"}"));
-        assertEquals("POLITICA_INVALIDA", error("{\"dominiosDestino\":[\"lab invalid\"]}"));
-        assertEquals("POLITICA_INVALIDA", error("{\"spf\":[\"OK\"]}"));
-        assertEquals("POLITICA_INVALIDA", error("{\"puntuacionMinima\":\"5\"}"));
-        assertEquals("POLITICA_INVALIDA", error("{\"puntuacionMinima\":5000}"));
-        assertEquals("POLITICA_INVALIDA", error("{\"adjuntosSha256\":[\"abc\"]}"));
-        assertEquals("POLITICA_INVALIDA", error("{\"simbolos\":[\"A;os.execute()\"]}"));
-        assertEquals("POLITICA_INVALIDA", assertThrows(ApiException.class, () -> PoliticaCorreoValidador.accion("BORRAR")).getCodigo());
+        assertEquals("POLITICA_CORREO_INVALIDA", error("{}")); // sin condiciones afectaria a todo el correo
+        assertEquals("POLITICA_CORREO_INVALIDA", error("{\"comando\":[\"postsuper -H ALL\"]}"));
+        assertEquals("POLITICA_CORREO_INVALIDA", error("{\"dominiosDestino\":[]}"));
+        assertEquals("POLITICA_CORREO_INVALIDA", error("{\"dominiosDestino\":\"lab.invalid\"}"));
+        assertEquals("POLITICA_CORREO_INVALIDA", error("{\"dominiosDestino\":[\"lab invalid\"]}"));
+        assertEquals("POLITICA_CORREO_INVALIDA", error("{\"spf\":[\"OK\"]}"));
+        assertEquals("POLITICA_CORREO_INVALIDA", error("{\"puntuacionMinima\":\"5\"}"));
+        assertEquals("POLITICA_CORREO_INVALIDA", error("{\"puntuacionMinima\":5000}"));
+        assertEquals("POLITICA_CORREO_INVALIDA", error("{\"adjuntosSha256\":[\"abc\"]}"));
+        assertEquals("POLITICA_CORREO_INVALIDA", error("{\"simbolos\":[\"A;os.execute()\"]}"));
+        assertEquals("POLITICA_CORREO_INVALIDA", assertThrows(ApiException.class, () -> PoliticaCorreoValidador.accion("BORRAR")).getCodigo());
     }
 
     @Test
     void niTodoElCorreoNiUnaListaBlancaPorRemitenteSinDmarc() {
-        assertEquals("POLITICA_INVALIDA", error("{\"puntuacionMinima\":-1000}")); // abarcaria todo el correo
+        assertEquals("POLITICA_CORREO_INVALIDA", error("{\"puntuacionMinima\":-1000}")); // abarcaria todo el correo
         cond("{\"puntuacionMinima\":-1000,\"dominiosDestino\":[\"lab.invalid\"]}"); // acotada por destinatario: valida
         var remitente = PoliticaCorreoValidador.condiciones(JSON.readTree("{\"remitentes\":[\"@socio.test\"]}"));
-        assertEquals("POLITICA_INVALIDA", assertThrows(ApiException.class, () -> PoliticaCorreoValidador.coherente("ENTREGAR", remitente)).getCodigo());
+        assertEquals("POLITICA_CORREO_INVALIDA", assertThrows(ApiException.class, () -> PoliticaCorreoValidador.coherente("ENTREGAR", remitente)).getCodigo());
         PoliticaCorreoValidador.coherente("RETENER", remitente);
         PoliticaCorreoValidador.coherente("ENTREGAR", PoliticaCorreoValidador.condiciones(JSON.readTree("{\"remitentes\":[\"@socio.test\"],\"dmarc\":[\"PASS\"]}")));
-        assertEquals("POLITICA_INVALIDA", error("{\"remitentes\":[\"a​@lab.invalid\"]}")); // caracter invisible
+        assertEquals("POLITICA_CORREO_INVALIDA", error("{\"remitentes\":[\"a​@lab.invalid\"]}")); // caracter invisible
         // ida y vuelta por JSONB conserva el decimal
         assertEquals("{\"puntuacionMinima\":5.000}", PoliticaCorreoValidador.leer(cond("{\"puntuacionMinima\":5,\"simbolos\":[\"X\"]}")).toString()
                 .replace(",\"simbolos\":[\"X\"]", ""));

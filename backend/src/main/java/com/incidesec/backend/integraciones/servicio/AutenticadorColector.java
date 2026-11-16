@@ -27,7 +27,8 @@ import com.incidesec.backend.seguridad.web.ApiException;
 public class AutenticadorColector {
 
     /** Principal de una peticion ya autenticada. */
-    public record ContextoColector(ContextoFuente contexto, UUID credencialId) {
+    /** ambito (H-14): INGESTA, POLITICAS u ORDENES; la cadena de seguridad lo convierte en la unica autoridad de la peticion. */
+    public record ContextoColector(ContextoFuente contexto, UUID credencialId, String ambito) {
     }
 
     private static final Logger LOG = LoggerFactory.getLogger(AutenticadorColector.class);
@@ -66,7 +67,7 @@ public class AutenticadorColector {
         } catch (RuntimeException e) {
             LOG.warn("No se pudo registrar el ultimo uso de una credencial de colector");
         }
-        return new ContextoColector(new ContextoFuente(vigente.organizacionId(), vigente.fuenteId()), vigente.id());
+        return new ContextoColector(new ContextoFuente(vigente.organizacionId(), vigente.fuenteId()), vigente.id(), vigente.ambito());
     }
 
     private ApiException fallo(String ip) {

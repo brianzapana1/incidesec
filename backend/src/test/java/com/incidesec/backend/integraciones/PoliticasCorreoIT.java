@@ -43,7 +43,7 @@ class PoliticasCorreoIT extends IntegracionBase {
     }
 
     private Admin admin(OrgPrueba org) throws Exception {
-        return admin(org, Permisos.FUENTES_LEER, Permisos.FUENTES_GESTIONAR);
+        return admin(org, Permisos.FUENTES_LEER, Permisos.FUENTES_GESTIONAR, Permisos.CORREO_POLITICAS_GESTIONAR, Permisos.CORREO_POLITICAS_PUBLICAR);
     }
 
     private UUID fuente(OrgPrueba org, String tipo) {
@@ -66,9 +66,57 @@ class PoliticasCorreoIT extends IntegracionBase {
         return mvc.perform(r);
     }
 
+    /** Clave del canal de politicas (H-14: la de ingesta no sirve aqui). */
     private String clave(Admin a, UUID fuente) throws Exception {
-        return JSON.readTree(web(post("/api/integraciones/fuentes/" + fuente + "/credenciales"), a, Map.of("passwordActual", a.u().password()))
+        return clave(a, fuente, "POLITICAS");
+    }
+
+    private String clave(Admin a, UUID fuente, String ambito) throws Exception {
+        return JSON.readTree(web(post("/api/integraciones/fuentes/" + fuente + "/credenciales"), a, Map.of("passwordActual", a.u().password(), "ambito", ambito))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("claveApi").asString();
+    }
+
+    @Test
+    void cadaClaveSirveSoloParaSuFuncionYLaFuenteDeCorreoAdmiteUnSoloGateway() throws Exception {
+        OrgPrueba org = crearOrg();
+        Admin a = admin(org);
+        UUID f = fuente(org, "CORREO");
+        String ingesta = clave(a, f, "INGESTA");
+        String politicas = clave(a, f, "POLITICAS");
+        gw(get("/api/ingesta/correo/politicas"), ingesta, null).andExpect(status().isForbidden()); // la de ingesta no tira politicas
+        gw(get("/api/ingesta/correo/ordenes"), politicas, null).andExpect(status().isForbidden()); // la de politicas no tira ordenes
+        gw(post("/api/ingesta/correo"), politicas, Map.of("eventos", java.util.List.of(Map.of("fase", "FILTRADO", "smtpQueueId", "ABCDEF1234",
+                "fechaEvento", java.time.Instant.now().minusSeconds(5).toString())))).andExpect(status().isForbidden()); // ni envia eventos
+        gw(get("/api/ingesta/correo/politicas"), politicas, null).andExpect(status().isOk());
+        // un segundo gateway con otra clave de la misma funcion: error explicito (para cambiarla se rota)
+        web(post("/api/integraciones/fuentes/" + f + "/credenciales"), a, Map.of("passwordActual", a.u().password(), "ambito", "POLITICAS"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("GATEWAY_YA_REGISTRADO"));
+        String id = jdbc.queryForObject("SELECT id::text FROM credenciales_fuente WHERE organizacion_id = ? AND fuente_id = ? AND ambito = 'POLITICAS'",
+                String.class, org.id(), f);
+        web(post("/api/integraciones/fuentes/" + f + "/credenciales/" + id + "/rotar"), a, Map.of("passwordActual", a.u().password(), "solapamientoHoras", 0))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.ambito").value("POLITICAS"));
+        gw(get("/api/ingesta/correo/politicas"), politicas, null).andExpect(status().isUnauthorized()); // la rotada sin solapamiento ya no vale
+        // FUENTES_GESTIONAR solo: ni claves de politicas u ordenes, ni crear ni publicar politicas
+        Admin fuentesSolo = admin(org, Permisos.FUENTES_LEER, Permisos.FUENTES_GESTIONAR);
+        UUID g = fuente(org, "CORREO");
+        web(post("/api/integraciones/fuentes/" + g + "/credenciales"), fuentesSolo, Map.of("passwordActual", fuentesSolo.u().password(), "ambito", "POLITICAS"))
+                .andExpect(status().isForbidden());
+        web(post("/api/integraciones/fuentes/" + g + "/credenciales"), fuentesSolo, Map.of("passwordActual", fuentesSolo.u().password(), "ambito", "ORDENES"))
+                .andExpect(status().isForbidden());
+        web(post("/api/integraciones/fuentes/" + g + "/politicas-correo"), fuentesSolo, politica("x1", "RETENER")).andExpect(status().isForbidden());
+        String nueva = jdbc.queryForObject("SELECT id::text FROM credenciales_fuente WHERE organizacion_id = ? AND fuente_id = ? AND ambito = 'POLITICAS' AND estado = 'ACTIVA'",
+                String.class, org.id(), f);
+        web(post("/api/integraciones/fuentes/" + f + "/credenciales/" + nueva + "/rotar"), fuentesSolo, Map.of("passwordActual", fuentesSolo.u().password()))
+                .andExpect(status().isForbidden()); // rotar tambien entregaria la clave: mismo permiso que crearla
+        // gestionar sin publicar: crea el borrador pero no lo publica
+        Admin redactor = admin(org, Permisos.FUENTES_LEER, Permisos.CORREO_POLITICAS_GESTIONAR);
+        String pid = cuerpo(web(post("/api/integraciones/fuentes/" + g + "/politicas-correo"), redactor, politica("x2", "RETENER"))
+                .andExpect(status().isCreated())).get("id").asString();
+        web(post("/api/integraciones/fuentes/" + g + "/politicas-correo/" + pid + "/publicar"), redactor, null).andExpect(status().isForbidden());
+        // politicas y ordenes solo en fuentes de correo
+        UUID api = fuente(org, "API");
+        web(post("/api/integraciones/fuentes/" + api + "/credenciales"), a, Map.of("passwordActual", a.u().password(), "ambito", "POLITICAS"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("AMBITO_INVALIDO"));
     }
 
     private static JsonNode cuerpo(ResultActions r) throws Exception {

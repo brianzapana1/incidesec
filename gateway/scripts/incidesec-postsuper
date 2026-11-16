@@ -1,0 +1,18 @@
+#!/bin/sh
+# IncideSec: unica orden privilegiada del adaptador del gateway (H-13). Se instala como root en /usr/local/sbin/incidesec-postsuper
+# (0755, propietario root) y sudoers autoriza SOLO este archivo:
+#   incidesec-adaptador ALL=(root) NOPASSWD: /usr/local/sbin/incidesec-postsuper
+# Uso: incidesec-postsuper liberar|retener <cola>
+# Vuelve a validar la cola (6 a 20 letras o digitos): rechaza ALL, '-', comodines y cualquier otro argumento. Nunca acepta mas de un mensaje.
+set -eu
+[ "$#" -eq 2 ] || { echo "uso: incidesec-postsuper liberar|retener <cola>" >&2; exit 64; }
+cola=$2
+case "$cola" in
+  ''|*[!0-9A-Za-z]*) echo "cola no valida" >&2; exit 65 ;;
+esac
+[ "${#cola}" -ge 6 ] && [ "${#cola}" -le 20 ] || { echo "cola no valida" >&2; exit 65; }
+case "$1" in
+  liberar) exec /usr/sbin/postsuper -H "$cola" ;;
+  retener) exec /usr/sbin/postsuper -h "$cola" ;;
+  *) echo "accion no valida" >&2; exit 64 ;;
+esac

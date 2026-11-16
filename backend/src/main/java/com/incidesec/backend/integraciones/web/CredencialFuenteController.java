@@ -48,16 +48,20 @@ public class CredencialFuenteController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('PERM_FUENTES_GESTIONAR')")
     public CredencialCreada crear(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID fuenteId,
-            @Valid @RequestBody CrearCredencialRequest req) {
-        return servicio.crear(actor, fuenteId, req.passwordActual(), req.expiraEnDias());
+            @Valid @RequestBody CrearCredencialRequest req, org.springframework.security.core.Authentication auth) {
+        java.util.Set<String> autoridades = new java.util.HashSet<>();
+        auth.getAuthorities().forEach(g -> autoridades.add(g.getAuthority()));
+        return servicio.crear(actor, fuenteId, req.passwordActual(), req.expiraEnDias(), req.ambito(), autoridades);
     }
 
     @PostMapping("/{id}/rotar")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('PERM_FUENTES_GESTIONAR')")
     public CredencialCreada rotar(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID fuenteId, @PathVariable UUID id,
-            @Valid @RequestBody RotarCredencialRequest req) {
-        return servicio.rotar(actor, fuenteId, id, req.passwordActual(), req.solapamientoHoras(), req.expiraEnDias());
+            @Valid @RequestBody RotarCredencialRequest req, org.springframework.security.core.Authentication auth) {
+        java.util.Set<String> autoridades = new java.util.HashSet<>();
+        auth.getAuthorities().forEach(g -> autoridades.add(g.getAuthority()));
+        return servicio.rotar(actor, fuenteId, id, req.passwordActual(), req.solapamientoHoras(), req.expiraEnDias(), autoridades);
     }
 
     @PostMapping("/{id}/revocar")

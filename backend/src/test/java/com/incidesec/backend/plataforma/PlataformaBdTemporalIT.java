@@ -175,7 +175,7 @@ class PlataformaBdTemporalIT {
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM invitaciones_admin WHERE token_hash = ?", Integer.class, token));
         assertFalse(jdbc.queryForObject("SELECT activa FROM organizaciones WHERE id = ?", Boolean.class, creada.organizacionId()), "pendiente");
         assertFalse(jdbc.queryForObject("SELECT activo FROM usuarios WHERE organizacion_id = ?", Boolean.class, creada.organizacionId()));
-        assertEquals(31, jdbc.queryForObject("SELECT count(*) FROM rol_permisos WHERE organizacion_id = ?", Integer.class, creada.organizacionId()),
+        assertEquals(36, jdbc.queryForObject("SELECT count(*) FROM rol_permisos WHERE organizacion_id = ?", Integer.class, creada.organizacionId()),
                 "rol ADMIN con el catalogo completo");
         assertEquals("DOMINIO_DUPLICADO", codigoError(() -> plataforma.crearOrganizacion(actor, "Otra", dominio.toUpperCase(), "x@y.invalid", null)));
 

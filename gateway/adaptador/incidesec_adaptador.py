@@ -14,6 +14,8 @@ Solo biblioteca estandar (Python 3.11+; Ubuntu 24.04 trae 3.12). Subcomandos:
   enviar     entrega la cola a IncideSec (temporizador de systemd, cada minuto; una sola instancia a la vez)
   politicas  tira de IncideSec las politicas publicadas, comprueba su huella, las instala para Rspamd y confirma el resultado real
              (parte 2, D-GW-05). Solo ejecuta las ordenes fijas de ORDENES_APLICAR; nunca una orden recibida de la API.
+  ordenes    tira las ordenes aprobadas de retener o liberar UN mensaje (H-13), comprueba la cola real con `postqueue -j` y ejecuta
+             solo el envoltorio incidesec-postsuper sobre esa cola. Clave propia (INCIDESEC_CLAVE_ORDENES).
 
 Estado: PROBADO con muestras sinteticas (test_adaptador.py). NO VALIDADO con Postfix ni Rspamd reales:
 los formatos de registro y de metadata_exporter deben comprobarse en el laboratorio.
@@ -503,11 +505,119 @@ def sincronizar(archivo: Path, url: str, clave: str, ordenes=None, timeout: floa
     return res
 
 
+# ---------------------------------------------------------------- ordenes (H-13: retener o liberar UN mensaje)
+
+_COLA_ORDEN = re.compile(r"[0-9A-Za-z]{6,20}")
+_ID_ORDEN = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+# Unica orden privilegiada: un envoltorio de root (gateway/scripts/incidesec-postsuper) que vuelve a validar la cola y solo ejecuta
+# `postsuper -H <cola>` o `postsuper -h <cola>`. sudoers autoriza ese archivo y nada mas; nunca `postsuper` directamente (admitiria ALL).
+ORDEN_POSTSUPER = ["sudo", "-n", "/usr/local/sbin/incidesec-postsuper"]
+_ACCION_ORDEN = {"LIBERAR": "liberar", "RETENER": "retener"}
+
+
+def estado_cola(cola: str, ejecutar) -> dict | None:
+    """Estado REAL del mensaje en Postfix (`postqueue -j`, una linea JSON por mensaje). None si la cola ya no existe."""
+    r = ejecutar(["postqueue", "-j"], capture_output=True, timeout=60)
+    if r.returncode != 0:
+        raise OSError("postqueue")
+    for linea in (r.stdout or b"").decode("utf-8", errors="replace").splitlines():
+        try:
+            m = json.loads(linea)
+        except ValueError:
+            continue
+        if isinstance(m, dict) and m.get("queue_id") == cola:
+            return m
+    return None
+
+
+def ejecutar_ordenes(spool: Path, url: str, clave: str, timeout: float = 15, abrir=_ABRIR, ejecutar=None) -> dict:
+    """Tira las ordenes aprobadas de esta fuente, comprueba el estado real de cada mensaje y ejecuta solo esa orden sobre esa cola.
+
+    Comprobaciones antes de ejecutar: id y cola con formato estricto; LIBERAR exige que el mensaje este en la cola hold; RETENER, que este en
+    cola y aun no retenido; si IncideSec informa el destinatario, debe figurar en el mensaje (una cola reutilizada por Postfix es OTRO mensaje).
+    El resultado se guarda en disco antes de confirmarlo: si la confirmacion se pierde, la siguiente vuelta solo reconfirma (no repite postsuper).
+    EJECUTADA = Postfix acepto la orden; la entrega la demuestra despues el registro de Postfix (status=sent) que informa `postfix`.
+    """
+    ejecutar = ejecutar or subprocess.run
+    base = url.rstrip("/") + "/ordenes"
+    res = {"ejecutadas": 0, "fallidas": 0, "error": None}
+    hechas_f = spool / "ordenes-resueltas.json"
+    try:
+        hechas = json.loads(hechas_f.read_text("utf-8"))
+        if not isinstance(hechas, dict):
+            raise ValueError
+    except FileNotFoundError:
+        hechas = {}
+    except (OSError, ValueError):
+        res["error"] = "ARCHIVO_LOCAL_ILEGIBLE"  # sin el registro local no se sabe que ya se ejecuto: no se ejecuta nada
+        return res
+    cab = {"X-Incidesec-Api-Key": clave}
+
+    def pedir(ruta, cuerpo=None):
+        datos = None if cuerpo is None else json.dumps(cuerpo).encode()
+        h = cab | ({"Content-Type": "application/json"} if datos else {})
+        with abrir(urllib.request.Request(ruta, data=datos, method="POST" if datos else "GET", headers=h), timeout=timeout) as r:
+            return json.loads(r.read() or b"{}")
+
+    try:
+        ordenes = pedir(base).get("ordenes") or []
+    except urllib.error.HTTPError as e:
+        res["error"] = f"HTTP_{e.code}"
+        return res
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        res["error"] = type(e).__name__
+        return res
+    for o in ordenes:
+        if not isinstance(o, dict) or not isinstance(o.get("id"), str) or not _ID_ORDEN.fullmatch(o["id"]):
+            continue  # sin id valido no hay a quien informar
+        oid = o["id"]
+        if oid not in hechas:
+            hechas[oid] = _resolver_orden(o, ejecutar)
+            spool.mkdir(parents=True, exist_ok=True)
+            _escribir(hechas_f, json.dumps(hechas, sort_keys=True))
+        estado, codigo = hechas[oid]
+        try:
+            pedir(f"{base}/{oid}/resultado", {"estado": estado, "codigo": codigo})
+        except urllib.error.HTTPError as e:
+            res["error"] = "ORDEN_CERRADA" if e.code == 409 else f"HTTP_{e.code}"
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            res["error"] = type(e).__name__  # se reconfirma en la proxima vuelta, sin volver a ejecutar
+        res["ejecutadas" if estado == "EJECUTADA" else "fallidas"] += 1
+    return res
+
+
+def _resolver_orden(o: dict, ejecutar) -> list:
+    tipo, cola, dest = o.get("tipo"), o.get("smtpQueueId"), o.get("destinatario")
+    if tipo not in _ACCION_ORDEN or not isinstance(cola, str) or not _COLA_ORDEN.fullmatch(cola):
+        return ["FALLIDA", "ORDEN_INVALIDA"]
+    try:
+        actual = estado_cola(cola, ejecutar)
+    except (OSError, subprocess.SubprocessError):
+        return ["FALLIDA", "POSTQUEUE_NO_DISPONIBLE"]
+    if actual is None:
+        return ["FALLIDA", "NO_EN_COLA"]
+    if isinstance(dest, str) and dest:
+        direcciones = {str(r.get("address", "")).lower() for r in actual.get("recipients") or [] if isinstance(r, dict)}
+        if dest.lower() not in direcciones:
+            return ["FALLIDA", "MENSAJE_DISTINTO"]
+    if tipo == "LIBERAR" and actual.get("queue_name") != "hold":
+        return ["FALLIDA", "NO_EN_HOLD"]
+    if tipo == "RETENER" and actual.get("queue_name") == "hold":
+        return ["FALLIDA", "YA_EN_HOLD"]
+    try:
+        r = ejecutar(ORDEN_POSTSUPER + [_ACCION_ORDEN[tipo], cola], capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return ["FALLIDA", "POSTSUPER_NO_EJECUTABLE"]
+    if r.returncode != 0:
+        return ["FALLIDA", "FALLO_POSTSUPER"]
+    return ["EJECUTADA", "LIBERADA" if tipo == "LIBERAR" else "RETENIDA"]
+
+
 # ---------------------------------------------------------------- linea de ordenes
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Adaptador IncideSec del gateway de correo")
-    p.add_argument("orden", choices=["postfix", "escuchar", "enviar", "politicas"])
+    p.add_argument("orden", choices=["postfix", "escuchar", "enviar", "politicas", "ordenes"])
     p.add_argument("--spool", default="/var/spool/incidesec-adaptador")
     p.add_argument("--puerto", type=int, default=8765)
     p.add_argument("--politicas", default="/var/lib/incidesec-adaptador/politicas.json", help="archivo que lee el modulo Lua de Rspamd")
@@ -521,12 +631,19 @@ def main(argv=None) -> int:
     if a.orden == "escuchar":
         crear_receptor(spool, a.puerto).serve_forever()
         return 0
-    # la clave llega por el entorno (EnvironmentFile de systemd, modo 600); nunca por argumentos ni por archivos versionados
-    url, clave = os.environ.get("INCIDESEC_URL"), os.environ.get("INCIDESEC_CLAVE_COLECTOR")
+    # la clave llega por el entorno (EnvironmentFile de systemd, modo 600); nunca por argumentos ni por archivos versionados.
+    # H-14: una clave por funcion; la de ingesta no sirve para politicas ni para ordenes (IncideSec responde 403).
+    variable = {"enviar": "INCIDESEC_CLAVE_COLECTOR", "politicas": "INCIDESEC_CLAVE_POLITICAS", "ordenes": "INCIDESEC_CLAVE_ORDENES"}[a.orden]
+    url, clave = os.environ.get("INCIDESEC_URL"), os.environ.get(variable)
     if not url or not clave or not url.startswith("https://"):
-        print("Faltan INCIDESEC_URL (https://.../api/ingesta/correo) o INCIDESEC_CLAVE_COLECTOR", file=sys.stderr)
+        print(f"Faltan INCIDESEC_URL (https://.../api/ingesta/correo) o {variable}", file=sys.stderr)
         return 2
-    res = sincronizar(Path(a.politicas), url, clave) if a.orden == "politicas" else enviar(spool, url, clave)
+    if a.orden == "politicas":
+        res = sincronizar(Path(a.politicas), url, clave)
+    elif a.orden == "ordenes":
+        res = ejecutar_ordenes(spool, url, clave)
+    else:
+        res = enviar(spool, url, clave)
     print(json.dumps(res))
     return 1 if res["error"] not in (None, "EN_ESPERA") else 0
 

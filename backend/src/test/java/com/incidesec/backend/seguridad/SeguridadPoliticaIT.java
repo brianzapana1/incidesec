@@ -240,8 +240,8 @@ class SeguridadPoliticaIT extends IntegracionBase {
     // ---------- Permisos ----------
 
     @Test
-    void elCatalogoTiene31PermisosYNingunRolSinAsignacionExplicitaGanaLosDeSeguridad() throws Exception {
-        assertEquals(31, Permisos.CATALOGO.size());
+    void elCatalogoTiene36PermisosYNingunRolSinAsignacionExplicitaGanaLosDeSeguridad() throws Exception {
+        assertEquals(36, Permisos.CATALOGO.size());
         OrgPrueba org = crearOrg();
         String[] todosMenosSeguridad = Permisos.CATALOGO.keySet().stream().filter(p -> !p.startsWith("SEGURIDAD_")).toArray(String[]::new);
         UsuarioPrueba u = crearUsuario(org, crearRol(org, "ADMIN", todosMenosSeguridad));
@@ -250,7 +250,7 @@ class SeguridadPoliticaIT extends IntegracionBase {
         assertEquals(29, permisos.size());
         assertFalse(permisos.contains(Permisos.SEGURIDAD_LEER) || permisos.contains(Permisos.SEGURIDAD_CONFIGURAR));
         con(t, get("/api/seguridad/politica"), null).andExpect(status().isForbidden());
-        con(t, get("/api/admin/permisos"), null).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(31));
+        con(t, get("/api/admin/permisos"), null).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(36));
     }
 
     @Test

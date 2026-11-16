@@ -24,7 +24,7 @@ import com.incidesec.backend.seguridad.seguridad.UsuarioAutenticado;
 
 import jakarta.validation.Valid;
 
-/** Politicas de correo de una fuente CORREO (sesion web). Lectura: FUENTES_LEER; cambios y publicacion: FUENTES_GESTIONAR. */
+/** Politicas de correo de una fuente CORREO (sesion web). Lectura: FUENTES_LEER; borradores: CORREO_POLITICAS_GESTIONAR; publicar y desactivar: CORREO_POLITICAS_PUBLICAR. */
 @RestController
 @RequestMapping("/api/integraciones/fuentes/{fuenteId}/politicas-correo")
 public class PoliticaCorreoController {
@@ -43,26 +43,26 @@ public class PoliticaCorreoController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('PERM_FUENTES_GESTIONAR')")
+    @PreAuthorize("hasAuthority('PERM_CORREO_POLITICAS_GESTIONAR')")
     public PoliticaResponse crear(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID fuenteId, @Valid @RequestBody CrearPoliticaRequest req) {
         return servicio.crear(actor, fuenteId, req);
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('PERM_FUENTES_GESTIONAR')")
+    @PreAuthorize("hasAuthority('PERM_CORREO_POLITICAS_GESTIONAR')")
     public PoliticaResponse actualizar(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID fuenteId, @PathVariable UUID id,
             @Valid @RequestBody ActualizarPoliticaRequest req) {
         return servicio.actualizar(actor, fuenteId, id, req);
     }
 
     @PostMapping("/{id}/publicar")
-    @PreAuthorize("hasAuthority('PERM_FUENTES_GESTIONAR')")
+    @PreAuthorize("hasAuthority('PERM_CORREO_POLITICAS_PUBLICAR')")
     public PoliticaResponse publicar(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID fuenteId, @PathVariable UUID id) {
         return servicio.publicar(actor, fuenteId, id);
     }
 
     @PostMapping("/{id}/desactivar")
-    @PreAuthorize("hasAuthority('PERM_FUENTES_GESTIONAR')")
+    @PreAuthorize("hasAuthority('PERM_CORREO_POLITICAS_PUBLICAR')")
     public PoliticaResponse desactivar(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID fuenteId, @PathVariable UUID id) {
         return servicio.desactivar(actor, fuenteId, id);
     }
