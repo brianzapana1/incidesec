@@ -45,6 +45,13 @@ Estado (2026-11-11):
    - `docker compose down` (conserva los volúmenes);
    - recuperar: restaurar `bd_*.dump` con `pg_restore` en una base nueva y el `archivos_*.tgz` en el volumen `datos`.
 9. **Respaldos**: `./respaldo.sh` diario por cron. Incluye SHA-256, verificación con `pg_restore --list` y conserva los últimos 14. Los respaldos **no** salen del VPS sin cifrar.
+10. **Actualizar** (procedimiento del 2026-11-15, **sin ensayar**):
+    - `./respaldo.sh` y anotar su SHA-256;
+    - conservar la imagen vigente: `docker tag incidesec-staging-backend:latest incidesec-staging-backend:anterior`;
+    - traer la versión nueva del repositorio con el JAR y `frontend/dist` ya construidos y verificados (paso 1);
+    - si la versión cambia el esquema: detener el backend y aplicar antes el script controlado de `backend/sql/` como propietario;
+    - `docker compose build backend && docker compose up -d`; repetir las comprobaciones del paso 7.
+11. **Volver atrás** (sin ensayar): `docker tag incidesec-staging-backend:anterior incidesec-staging-backend:latest && docker compose up -d backend`, y restaurar `frontend/dist` de la versión anterior. Si la actualización cambió el esquema o los datos, restaurar además el respaldo del paso 10 como indica el paso 8.
 
 ### Alternativa temporal: Cloudflare Tunnel + Access (sin abrir puertos)
 1. El estudiante crea el túnel y una aplicación de **Access** con una política que admita **solo la lista explícita de correos** de los evaluadores.
