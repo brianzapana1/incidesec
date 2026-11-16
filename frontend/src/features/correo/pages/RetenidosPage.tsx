@@ -11,7 +11,7 @@ import { Button } from '@/shared/ui/Button'
 import { correoApi } from '../api/correoApi'
 import type { OrdenCorreo, RetenidoCorreo } from '../types'
 
-type Accion = { tipo: 'liberar'; r: RetenidoCorreo } | { tipo: 'aprobar' | 'rechazar'; o: OrdenCorreo }
+type Accion = { tipo: 'liberar'; r: RetenidoCorreo } | { tipo: 'aprobar' | 'rechazar' | 'cancelar'; o: OrdenCorreo }
 
 /**
  * Correos retenidos por el gateway y ordenes de liberacion o retencion (H-13). El estado mostrado es el del servidor: una orden EJECUTADA
@@ -28,6 +28,9 @@ export default function RetenidosPage() {
   const [aviso, setAviso] = useState<string | null>(null)
   const puedeSolicitar = tienePermiso('CORREO_LIBERAR_SOLICITAR')
   const puedeAprobar = tienePermiso('CORREO_LIBERAR_APROBAR')
+  const puedeRetener = tienePermiso('CORREO_RETENER')
+  const puedeCancelar = (o: OrdenCorreo) =>
+    ['SOLICITADA', 'APROBADA'].includes(o.estado) && (o.tipo === 'RETENER' ? puedeRetener : puedeSolicitar || puedeAprobar)
   const refrescar = () => void qc.invalidateQueries({ queryKey: ['correo'] })
   const fallo = retenidos.error ?? ordenes.error
 
@@ -35,6 +38,7 @@ export default function RetenidosPage() {
     if (!accion) return
     if (accion.tipo === 'liberar') await correoApi.liberar(accion.r.senalId, motivo)
     else if (accion.tipo === 'aprobar') await correoApi.aprobar(accion.o.id, motivo)
+    else if (accion.tipo === 'cancelar') await correoApi.cancelar(accion.o.id, motivo)
     else await correoApi.rechazar(accion.o.id, motivo)
     setAviso(t(`mail.done.${accion.tipo}`))
     refrescar()
@@ -121,6 +125,10 @@ export default function RetenidosPage() {
                   {o.motivoDecision ? ` · ${o.motivoDecision}` : ''}
                 </span>
               </span>
+              {puedeCancelar(o) && (
+                <Button variante="danger" className="h-8 px-2" aria-label={t('mail.cancelOrderFor', { cola: o.smtpQueueId })}
+                  onClick={() => { setAviso(null); setAccion({ tipo: 'cancelar', o }) }}>{t('mail.cancelOrder')}</Button>
+              )}
               {puedeAprobar && o.tipo === 'LIBERAR' && o.estado === 'SOLICITADA' && (
                 <span className="flex gap-2">
                   <Button className="h-8 px-2" onClick={() => { setAviso(null); setAccion({ tipo: 'aprobar', o }) }}>{t('mail.approve')}</Button>

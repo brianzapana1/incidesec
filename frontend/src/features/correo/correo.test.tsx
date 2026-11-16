@@ -75,4 +75,84 @@ describe('correo retenido', () => {
     await usuario.click(within(d).getByRole('button', { name: 'Confirmar' }))
     expect(await within(d).findByText(/una persona distinta de quien la pidió/)).toBeInTheDocument()
   })
+  describe('cancelar orden', () => {
+    const base = { 'GET /api/correo/retenidos': () => respuesta(200, []) }
+    const abrir = async (usuario: ReturnType<typeof userEvent.setup>, motivo = 'ya no aplica') => {
+      await usuario.click(await screen.findByRole('button', { name: /Cancelar orden/ }))
+      const d = await screen.findByRole('dialog')
+      if (motivo) await usuario.type(within(d).getByLabelText('Motivo'), motivo)
+      return d
+    }
+    const cuerpo = (api: { llamadas: { clave: string; init: RequestInit }[] }) => api.llamadas.filter((l) => l.clave === 'POST /api/correo/ordenes/o-1/cancelar')
+
+    it('exito: pide motivo, envia solo el motivo y refresca la lista', async () => {
+      let estado = 'SOLICITADA'
+      const { api, usuario } = await entrar(['SENALES_LEER', 'CORREO_LIBERAR_SOLICITAR'], {
+        ...base,
+        'GET /api/correo/ordenes': () => respuesta(200, [orden({ estado })]),
+        'POST /api/correo/ordenes/o-1/cancelar': () => { estado = 'CANCELADA'; return respuesta(200, orden({ estado })) },
+      })
+      const d = await abrir(usuario, '')
+      await usuario.click(within(d).getByRole('button', { name: 'Confirmar' }))
+      expect(cuerpo(api)).toHaveLength(0) // sin motivo no se envia
+      await usuario.type(within(d).getByLabelText('Motivo'), 'ya no aplica')
+      await usuario.click(within(d).getByRole('button', { name: 'Confirmar' }))
+      expect(await screen.findByText('Orden cancelada.')).toBeInTheDocument()
+      expect(JSON.parse(String(cuerpo(api)[0].init.body))).toEqual({ motivo: 'ya no aplica' })
+      expect(await screen.findByText(/Cancelada/, { selector: 'li span' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Cancelar orden/ })).not.toBeInTheDocument()
+    })
+
+    it.each([
+      [403, 'ACCESO_DENEGADO', /No tiene permiso/],
+      [409, 'ORDEN_NO_CANCELABLE', /ya no se puede cancelar/],
+      [404, 'NO_ENCONTRADO', /No se encontró/],
+      [500, 'ERROR_INTERNO', /servidor tuvo un problema/],
+    ])('error %i se muestra en el dialogo', async (estado, codigo, texto) => {
+      const { usuario } = await entrar(['SENALES_LEER', 'CORREO_LIBERAR_SOLICITAR'], {
+        ...base,
+        'GET /api/correo/ordenes': () => respuesta(200, [orden()]),
+        'POST /api/correo/ordenes/o-1/cancelar': () => respuesta(estado, { codigo, mensaje: 'x' }),
+      })
+      const d = await abrir(usuario)
+      await usuario.click(within(d).getByRole('button', { name: 'Confirmar' }))
+      expect(await within(d).findByRole('alert')).toHaveTextContent(texto)
+    })
+
+    it('un solo envio aunque se pulse Confirmar dos veces', async () => {
+      let liberar: () => void = () => undefined
+      const { api, usuario } = await entrar(['SENALES_LEER', 'CORREO_LIBERAR_SOLICITAR'], {
+        ...base,
+        'GET /api/correo/ordenes': () => respuesta(200, [orden()]),
+        'POST /api/correo/ordenes/o-1/cancelar': () => new Promise((r) => { liberar = () => r(respuesta(200, orden({ estado: 'CANCELADA' }))) }),
+      })
+      const d = await abrir(usuario)
+      const confirmar = within(d).getByRole('button', { name: 'Confirmar' })
+      await usuario.click(confirmar)
+      await usuario.click(confirmar)
+      expect(cuerpo(api)).toHaveLength(1)
+      liberar()
+      expect(await screen.findByText('Orden cancelada.')).toBeInTheDocument()
+    })
+
+    it('sin boton para estados no cancelables ni sin el permiso del tipo', async () => {
+      await entrar(['SENALES_LEER', 'CORREO_LIBERAR_SOLICITAR'], {
+        ...base,
+        'GET /api/correo/ordenes': () => respuesta(200, [
+          ...['EN_PROCESO', 'EJECUTADA', 'FALLIDA', 'RECHAZADA', 'CANCELADA'].map((estado, i) => orden({ id: `n-${i}`, estado })),
+          orden({ id: 'r-1', tipo: 'RETENER' }), // solicitada pero el rol no tiene CORREO_RETENER
+        ]),
+      })
+      expect(await screen.findByText('Retener', { selector: 'li span' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Cancelar orden/ })).not.toBeInTheDocument()
+    })
+
+    it('RETENER aprobada se cancela con CORREO_RETENER', async () => {
+      await entrar(['SENALES_LEER', 'CORREO_RETENER'], {
+        ...base,
+        'GET /api/correo/ordenes': () => respuesta(200, [orden({ tipo: 'RETENER', estado: 'APROBADA' })]),
+      })
+      expect(await screen.findByRole('button', { name: /Cancelar orden/ })).toBeInTheDocument()
+    })
+  })
 })
