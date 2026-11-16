@@ -1,3 +1,4 @@
 # Archivos que se ejecutan o leen en Linux (VPS de staging): siempre LF, aunque core.autocrlf=true en Windows
 *.sh text eol=lf
 deploy/staging/** text eol=lf
+gateway/** text eol=lf
