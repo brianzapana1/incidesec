@@ -3,6 +3,8 @@ Dominios .invalid y .test e IP de documentacion (RFC 5737): ningun dato real.
 """
 import io
 import json
+import multiprocessing
+import os
 import re
 import tempfile
 import threading
@@ -368,9 +370,10 @@ class PoliticasTest(ConSpool):
         super().setUp()
         self.archivo = self.spool / "politicas.json"
 
-    def sync(self, servidor, ordenes=None):
+    def sync(self, servidor, ordenes=None, registro=None):
         return ad.sincronizar(self.archivo, self.URL, "clave", abrir=servidor, ejecutar=ordenes or Ordenes(),
-                              ordenes=[["rspamadm", "configtest"], ["sudo", "-n", "systemctl", "reload", "rspamd"]])
+                              ordenes=[["rspamadm", "configtest"], ["sudo", "-n", "systemctl", "reload", "rspamd"]],
+                              registro_rspamd=registro, espera_carga=0, dormir=lambda _: None)
 
     def instaladas(self):
         return json.loads(self.archivo.read_text())["politicas"]
@@ -427,6 +430,47 @@ class PoliticasTest(ConSpool):
         self.sync(IncideSecPoliticas(despliegue(), despliegue(pid="p-2")))
         self.sync(IncideSecPoliticas(despliegue(tipo="DESACTIVAR")))
         self.assertEqual(list(self.instaladas()), ["p-2"])
+
+    def registro(self, *lineas):
+        r = self.spool / "rspamd.log"
+        r.write_text("\n".join(lineas) + "\n")
+        return r
+
+    def test_confirma_solo_si_el_registro_de_rspamd_prueba_la_carga_de_esa_version(self):
+        ok = self.registro("2026-11-16 rspamd[1]: <a>; lua; incidesec: 0 politicas cargadas",
+                           "2026-11-16 rspamd[1]: <b>; lua; incidesec: 1 politicas cargadas: retener-gtube:1")
+        s = IncideSecPoliticas(despliegue())
+        self.assertEqual(self.sync(s, registro=ok)["confirmados"], 1)
+        self.assertEqual(s.confirmaciones[0][1]["estado"], "CONFIRMADO")
+
+    def test_recarga_correcta_pero_modulo_con_otra_version_no_se_confirma_y_se_restaura(self):
+        self.sync(IncideSecPoliticas(despliegue()))  # version 1 instalada (sin comprobar el registro)
+        antes = self.archivo.read_text()
+        viejo = self.registro("incidesec: 1 politicas cargadas: retener-gtube:1")  # Rspamd sigue con la 1
+        s = IncideSecPoliticas(despliegue(accion="RECHAZAR", version=2))
+        self.assertEqual(self.sync(s, registro=viejo)["fallidos"], 1)
+        self.assertEqual(s.confirmaciones[0][1], {"estado": "FALLIDO", "error": "CARGA_DISTINTA"})
+        self.assertEqual(self.archivo.read_text(), antes)  # se restauro lo anterior
+
+    def test_sin_registro_legible_no_se_puede_probar_la_carga_y_no_se_confirma(self):
+        s = IncideSecPoliticas(despliegue())
+        self.assertEqual(self.sync(s, registro=self.spool / "no-existe.log")["fallidos"], 1)
+        self.assertEqual(s.confirmaciones[0][1]["error"], "CARGA_NO_VERIFICABLE")
+        self.assertFalse(self.archivo.exists())
+
+    def test_la_confirmacion_perdida_tambien_exige_la_prueba_de_carga(self):
+        self.sync(IncideSecPoliticas(despliegue(), fallar_confirmacion=True))  # instalada, confirmacion perdida
+        s = IncideSecPoliticas(despliegue())
+        self.sync(s, registro=self.registro("incidesec: 0 politicas cargadas"))  # Rspamd no la cargo (p. ej. murio antes de recargar)
+        self.assertEqual(s.confirmaciones[0][1], {"estado": "FALLIDO", "error": "CARGA_DISTINTA"})
+
+    def test_lectura_del_registro_ultima_carga_gana_y_solo_el_final(self):
+        r = self.registro("incidesec: 2 politicas cargadas: b:2,a:1", "ruido", "incidesec: 0 politicas cargadas")
+        self.assertEqual(ad.cargadas_segun_registro(r), [])
+        r = self.registro("incidesec: 2 politicas cargadas: b:2,a:1")
+        self.assertEqual(ad.cargadas_segun_registro(r), ["a:1", "b:2"])
+        self.assertIsNone(ad.cargadas_segun_registro(self.registro("nada de incidesec")))
+        self.assertIsNone(ad.cargadas_segun_registro(self.spool / "falta.log"))
 
     def test_incidesec_caido_no_toca_lo_instalado(self):
         self.sync(IncideSecPoliticas(despliegue()))
@@ -528,6 +572,47 @@ class OrdenesTest(ConSpool):
         self.assertEqual(self.run_(s, g)["error"], "ARCHIVO_LOCAL_ILEGIBLE")
         self.assertEqual(g.llamadas, [])
 
+
+
+@unittest.skipUnless(__import__("importlib").util.find_spec("fcntl") and hasattr(os, "fork"), "fcntl y fork solo existen en POSIX: NO PROBADO en Windows")
+class DosProcesosTest(ConSpool):
+    """Dos adaptadores `ordenes` a la vez sobre el MISMO spool. Todo es doble (servidor y Postfix): no toca ninguna cola real."""
+    URL = "https://incidesec.invalid/api/ingesta/correo"
+
+    def test_dos_procesos_a_la_vez_ejecutan_postsuper_una_sola_vez(self):
+        contexto = multiprocessing.get_context("fork")
+        marcas = self.spool / "postsuper.log"
+
+        def trabajador(cola_resultados):
+            gateway = Gateway([en_cola()])
+
+            def ejecutar(cmd, **kw):
+                if cmd[:3] == ["sudo", "-n", "/usr/local/sbin/incidesec-postsuper"]:
+                    with open(marcas, "a") as f:
+                        f.write("x\n")
+                    time.sleep(1.5)  # mientras uno ejecuta, el otro llega
+                return gateway(cmd, **kw)
+            cola_resultados.put(ad.ejecutar_ordenes_exclusivo(self.spool, self.URL, "clave", abrir=IncideSecOrdenes(orden()), ejecutar=ejecutar))
+
+        q = contexto.Queue()
+        ps = [contexto.Process(target=trabajador, args=(q,)) for _ in range(2)]
+        for p in ps:
+            p.start()
+        resultados = [q.get(timeout=30) for _ in ps]
+        for p in ps:
+            p.join(30)
+        self.assertEqual(marcas.read_text().count("x"), 1)  # postsuper corrio UNA vez
+        self.assertEqual(sorted(bool(r.get("omitida")) for r in resultados), [False, True])  # el otro proceso se omitio
+        self.assertEqual(sum(r["ejecutadas"] for r in resultados), 1)
+
+    def test_una_vuelta_posterior_no_repite_lo_ya_ejecutado_tras_un_reinicio(self):
+        g = Gateway([en_cola()])
+        s = IncideSecOrdenes(orden())
+        self.assertEqual(ad.ejecutar_ordenes_exclusivo(self.spool, self.URL, "clave", abrir=s, ejecutar=g)["ejecutadas"], 1)
+        g2 = Gateway([en_cola()])  # "reinicio": proceso nuevo, mismo spool; IncideSec repite la orden (confirmacion perdida)
+        s2 = IncideSecOrdenes(orden(), fallar=False)
+        ad.ejecutar_ordenes_exclusivo(self.spool, self.URL, "clave", abrir=s2, ejecutar=g2)
+        self.assertEqual([c for c in g2.llamadas if c[:3] == ["sudo", "-n", "/usr/local/sbin/incidesec-postsuper"]], [])
 
 
 @unittest.skipUnless(__import__("importlib").util.find_spec("fcntl"), "fcntl solo existe en POSIX: cerrojo NO PROBADO en Windows")

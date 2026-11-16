@@ -26,7 +26,8 @@ local rspamd_logger = require "rspamd_logger"
 local ucl = require "ucl"
 local cryptobox_hash = require "rspamd_cryptobox_hash"
 
-local RUTA = "/var/lib/incidesec-adaptador/politicas.json"
+-- la variable global solo la fija la prueba de escritorio (test_incidesec_politicas.lua); en Rspamd no existe y rige la ruta fija
+local RUTA = rawget(_G, "INCIDESEC_RUTA_POLITICAS") or "/var/lib/incidesec-adaptador/politicas.json"
 local ACCION = { ENTREGAR = "no action", ADVERTIR = "add header", RETENER = "quarantine", RECHAZAR = "reject", DIFERIR = "soft reject" }
 -- listas ordenadas (no tablas hash): si hay varios simbolos del mismo tipo, el resultado es siempre el primero de la lista
 local SPF = { { "R_SPF_ALLOW", "PASS" }, { "R_SPF_FAIL", "FAIL" }, { "R_SPF_SOFTFAIL", "SOFTFAIL" }, { "R_SPF_NEUTRAL", "NEUTRAL" },
@@ -36,9 +37,26 @@ local DKIM = { { "R_DKIM_ALLOW", "PASS" }, { "R_DKIM_REJECT", "FAIL" }, { "R_DKI
 local DMARC = { { "DMARC_POLICY_ALLOW", "PASS" }, { "DMARC_POLICY_REJECT", "FAIL" }, { "DMARC_POLICY_QUARANTINE", "FAIL" },
   { "DMARC_POLICY_SOFTFAIL", "FAIL" }, { "DMARC_NA", "NONE" }, { "DMARC_DNSFAIL", "TEMPERROR" }, { "DMARC_BAD_POLICY", "PERMERROR" } }
 
+-- version como entero legible: en LuaJIT tostring(1) es "1", pero en Lua 5.3+ tostring(1.0) es "1.0"
+local function ver(p) return string.format("%d", p.version) end
+
+-- una politica escrita a mano o corrupta no debe romper la carga ni la evaluacion de las demas (el adaptador ya valida el esquema antes de instalar)
+local function valida(c)
+  return type(c) == "table" and c.activa == true and type(c.accion) == "string" and ACCION[c.accion] ~= nil
+    and type(c.codigo) == "string" and c.codigo ~= "" and type(c.prioridad) == "number"
+    and type(c.version) == "number" and c.version % 1 == 0 and type(c.condiciones) == "table"
+end
+
 local function cargar()
-  local f = io.open(RUTA, "r")
-  if not f then return {} end -- sin archivo: ninguna politica de la organizacion (el analisis normal de Rspamd sigue)
+  local f, ferr = io.open(RUTA, "r")
+  if not f then
+    -- archivo ausente = aun no hay politicas (normal; el analisis normal de Rspamd sigue). Cualquier otro motivo (permisos) se registra como error:
+    -- sin lectura no hay politicas aplicadas y la linea "N politicas cargadas" lo mostrara al adaptador y a quien revise el registro
+    if ferr and not string.find(ferr, "No such file", 1, true) then
+      rspamd_logger.errx(rspamd_config, "incidesec: no se puede leer %s: %s", RUTA, ferr)
+    end
+    return {}
+  end
   local texto = f:read("*a")
   f:close()
   local parser = ucl.parser()
@@ -49,8 +67,15 @@ local function cargar()
     error("incidesec: archivo de politicas ilegible")
   end
   local lista = {}
-  for _, p in pairs(parser:get_object().politicas or {}) do
-    if p.config and p.config.activa and ACCION[p.config.accion] then table.insert(lista, p.config) end
+  local objeto = parser:get_object()
+  local fuente = type(objeto) == "table" and type(objeto.politicas) == "table" and objeto.politicas or {}
+  for _, p in pairs(fuente) do
+    local c = type(p) == "table" and p.config or nil
+    if valida(c) then
+      table.insert(lista, c)
+    elseif type(c) == "table" and c.activa == true then -- una politica inactiva no es un error; una activa e invalida si
+      rspamd_logger.warnx(rspamd_config, "incidesec: politica activa omitida por invalida: %s", tostring(c.codigo))
+    end
   end
   table.sort(lista, function(a, b)
     if a.prioridad == b.prioridad then return a.codigo < b.codigo end
@@ -60,7 +85,13 @@ local function cargar()
 end
 
 local POLITICAS = cargar()
-rspamd_logger.infox(rspamd_config, "incidesec: %s politicas cargadas", #POLITICAS)
+-- Linea que el adaptador y la persona buscan en /var/log/rspamd/rspamd.log para comprobar QUE se cargo: cantidad y codigo:version de cada una
+-- (versiones cargadas, para compararlas con la deseada y la confirmada).
+do
+  local partes = {}
+  for _, p in ipairs(POLITICAS) do table.insert(partes, p.codigo .. ":" .. ver(p)) end
+  rspamd_logger.infox(rspamd_config, "incidesec: %s politicas cargadas%s", #POLITICAS, #partes > 0 and (": " .. table.concat(partes, ",")) or "")
+end
 
 local function contiene(lista, valor)
   if valor == nil then return false end
@@ -120,8 +151,13 @@ rspamd_config:register_symbol({
   score = 0.0,
   callback = function(task)
     for _, p in ipairs(POLITICAS) do
-      if cumple(task, p.condiciones or {}) then
-        task:insert_result("INCIDESEC_POLITICA", 0.0, p.codigo .. ":" .. tostring(p.version))
+      -- pcall: una condicion mal formada no debe impedir evaluar las demas politicas (fallo ABIERTO para esa politica: el correo sigue su curso
+      -- normal; el error queda en el registro de Rspamd)
+      local ok, coincide = pcall(cumple, task, p.condiciones)
+      if not ok then
+        rspamd_logger.errx(task, "incidesec: error evaluando %s:%s: %s", p.codigo, ver(p), tostring(coincide))
+      elseif coincide then
+        task:insert_result("INCIDESEC_POLITICA", 0.0, p.codigo .. ":" .. ver(p))
         -- "quarantine" exige message = nil (docs.rspamd.com, set_pre_result)
         local mensaje = "IncideSec: politica " .. p.codigo
         if p.accion == "RETENER" then mensaje = nil end -- (en Lua `c and nil or x` siempre da x)

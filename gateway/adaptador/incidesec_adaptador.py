@@ -411,6 +411,50 @@ def validar_despliegue(d: dict) -> dict:
     return cfg
 
 
+# Linea que escribe el modulo Lua al cargar (gateway/rspamd/incidesec_politicas.lua): "incidesec: N politicas cargadas: codigo:version,codigo:version"
+_CARGA = re.compile(r"incidesec: (\d+) politicas cargadas(?:: (\S+))?\s*$")
+
+
+def cargadas_segun_registro(registro: Path, tope: int = 262144) -> list | None:
+    """codigo:version (ordenados) de la ULTIMA carga del modulo Lua que consta en el registro de Rspamd; [] si cargo sin politicas.
+
+    None si el registro no se puede leer o no tiene ninguna linea del modulo. Solo se lee el final del archivo (`tope` bytes).
+    """
+    try:
+        with open(registro, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - tope))
+            texto = f.read().decode("utf-8", errors="replace")
+    except OSError:
+        return None
+    ultima = None
+    for linea in texto.splitlines():
+        m = _CARGA.search(linea)
+        if m:
+            ultima = sorted(m[2].split(",")) if m[2] else []
+    return ultima
+
+
+def esperadas(politicas: dict) -> list:
+    return sorted(f"{p['config']['codigo']}:{p['config']['version']}" for p in politicas.values())
+
+
+def comprobar_carga(registro: Path, politicas: dict, espera: float = 10.0, dormir=time.sleep, ahora=time.monotonic) -> str | None:
+    """None si Rspamd cargo EXACTAMENTE las politicas esperadas (versiones incluidas); si no, un motivo corto sin contenido del registro.
+
+    `recargar` correcto y el servicio activo no prueban que el modulo Lua leyo el archivo: la prueba es su propia linea de carga en el registro.
+    """
+    meta, limite = esperadas(politicas), ahora() + espera
+    while True:
+        vistas = cargadas_segun_registro(registro)
+        if vistas == meta:
+            return None
+        motivo = "CARGA_NO_VERIFICABLE" if vistas is None else "CARGA_DISTINTA"
+        if ahora() >= limite:
+            return motivo
+        dormir(1)
+
+
 def _ejecutar_ordenes(ordenes, ejecutar) -> str | None:
     """None si todas terminaron bien; si no, el nombre de la orden que fallo (sin su salida: puede contener datos)."""
     for orden in ordenes:
@@ -422,11 +466,13 @@ def _ejecutar_ordenes(ordenes, ejecutar) -> str | None:
     return None
 
 
-def sincronizar(archivo: Path, url: str, clave: str, ordenes=None, timeout: float = 15, abrir=_ABRIR, ejecutar=None) -> dict:
+def sincronizar(archivo: Path, url: str, clave: str, ordenes=None, timeout: float = 15, abrir=_ABRIR, ejecutar=None,
+                registro_rspamd: Path | None = None, espera_carga: float = 10.0, dormir=time.sleep) -> dict:
     """Tira los despliegues pendientes de esta fuente, los instala uno a uno en `archivo` (lo lee el modulo Lua de Rspamd) y confirma.
 
-    Instalar = escribir el archivo, comprobar la configuracion de Rspamd y recargarlo. Si algo falla se restaura el archivo anterior y se
-    confirma FALLIDO: una politica nunca figura como aplicada sin haberlo sido. Si IncideSec no responde, Rspamd sigue con las politicas
+    Instalar = escribir el archivo, comprobar la configuracion de Rspamd, recargarlo y (si se indica `registro_rspamd`) comprobar en su registro
+    que el modulo Lua cargo exactamente las politicas esperadas. Si algo falla se restaura el archivo anterior y se confirma FALLIDO: una
+    politica nunca figura como aplicada sin haberlo sido. Si IncideSec no responde, Rspamd sigue con las politicas
     instaladas. Un despliegue ya instalado (confirmacion perdida) solo se vuelve a confirmar.
     """
     ordenes = ORDENES_APLICAR if ordenes is None else ordenes
@@ -440,6 +486,9 @@ def sincronizar(archivo: Path, url: str, clave: str, ordenes=None, timeout: floa
         h = cabeceras | ({"Content-Type": "application/json"} if datos else {})
         with abrir(urllib.request.Request(ruta, data=datos, method="POST" if datos else "GET", headers=h), timeout=timeout) as r:
             return json.loads(r.read() or b"{}")
+
+    def verificar(politicas):
+        return comprobar_carga(registro_rspamd, politicas, espera_carga, dormir) if registro_rspamd else None
 
     def confirmar(d, estado, error=None):
         cuerpo = {"estado": estado} | ({"hashAplicado": d["hash"]} if estado == "CONFIRMADO" else {}) | ({"error": error} if error else {})
@@ -480,7 +529,7 @@ def sincronizar(archivo: Path, url: str, clave: str, ordenes=None, timeout: floa
         if (d["tipo"] == "PUBLICAR" and actual and actual.get("hash") == d["hash"]) or (d["tipo"] == "DESACTIVAR" and actual is None):
             # ya esta en el archivo (confirmacion perdida o caida antes de recargar): se recarga igualmente para no confirmar algo que
             # Rspamd quiza aun no aplica (auditoria 2026-11-16, ALTO-3)
-            fallo = _ejecutar_ordenes(ordenes, ejecutar)
+            fallo = _ejecutar_ordenes(ordenes, ejecutar) or verificar(vigentes["politicas"])
             confirmar(d, "FALLIDO", fallo) if fallo else confirmar(d, "CONFIRMADO")
             continue
         nuevo = {"politicas": dict(vigentes["politicas"])}
@@ -491,7 +540,7 @@ def sincronizar(archivo: Path, url: str, clave: str, ordenes=None, timeout: floa
         anterior = archivo.read_text("utf-8") if archivo.exists() else None
         archivo.parent.mkdir(parents=True, exist_ok=True)
         _escribir(archivo, json.dumps(nuevo, ensure_ascii=False, sort_keys=True))
-        fallo = _ejecutar_ordenes(ordenes, ejecutar)
+        fallo = _ejecutar_ordenes(ordenes, ejecutar) or verificar(nuevo["politicas"])
         if fallo:
             if anterior is None:
                 archivo.unlink(missing_ok=True)
@@ -633,6 +682,18 @@ def tomar_cerrojo(archivo: Path):
     return f
 
 
+def ejecutar_ordenes_exclusivo(spool: Path, url: str, clave: str, **kw) -> dict:
+    """ejecutar_ordenes bajo el cerrojo de una sola instancia: si otro proceso `ordenes` esta en curso, no ejecuta nada y lo informa."""
+    cerrojo = tomar_cerrojo(spool / "ordenes.lock")
+    if cerrojo is None:
+        return {"ejecutadas": 0, "fallidas": 0, "error": None, "omitida": "YA_EN_EJECUCION"}
+    try:
+        return ejecutar_ordenes(spool, url, clave, **kw)
+    finally:
+        if cerrojo is not True:
+            cerrojo.close()
+
+
 # ---------------------------------------------------------------- linea de ordenes
 
 def main(argv=None) -> int:
@@ -641,6 +702,8 @@ def main(argv=None) -> int:
     p.add_argument("--spool", default="/var/spool/incidesec-adaptador")
     p.add_argument("--puerto", type=int, default=8765)
     p.add_argument("--politicas", default="/var/lib/incidesec-adaptador/politicas.json", help="archivo que lee el modulo Lua de Rspamd")
+    p.add_argument("--registro-rspamd", default="/var/log/rspamd/rspamd.log",
+                   help="registro de Rspamd donde se comprueba la carga del modulo Lua tras recargar (cadena vacia: no comprobar; NO recomendado)")
     a = p.parse_args(argv)
     spool = Path(a.spool)
     if a.orden == "postfix":
@@ -659,13 +722,9 @@ def main(argv=None) -> int:
         print(f"Faltan INCIDESEC_URL (https://.../api/ingesta/correo) o {variable}", file=sys.stderr)
         return 2
     if a.orden == "politicas":
-        res = sincronizar(Path(a.politicas), url, clave)
+        res = sincronizar(Path(a.politicas), url, clave, registro_rspamd=Path(a.registro_rspamd) if a.registro_rspamd else None)
     elif a.orden == "ordenes":
-        cerrojo = tomar_cerrojo(spool / "ordenes.lock")
-        if cerrojo is None:  # otra vuelta sigue en curso: no se ejecuta nada en paralelo
-            print(json.dumps({"ejecutadas": 0, "fallidas": 0, "error": None, "omitida": "YA_EN_EJECUCION"}))
-            return 0
-        res = ejecutar_ordenes(spool, url, clave)
+        res = ejecutar_ordenes_exclusivo(spool, url, clave)
     else:
         res = enviar(spool, url, clave)
     print(json.dumps(res))
