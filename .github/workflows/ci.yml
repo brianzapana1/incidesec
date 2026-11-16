@@ -53,6 +53,14 @@ jobs:
         run: pnpm audit --prod --audit-level high
         continue-on-error: true
 
+  gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Adaptador del gateway (pruebas sinteticas, solo biblioteca estandar)
+        run: python3 -m unittest -v test_adaptador
+        working-directory: gateway/adaptador
+
   secretos:
     runs-on: ubuntu-latest
     steps:
