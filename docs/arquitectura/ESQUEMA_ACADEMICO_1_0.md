@@ -35,7 +35,7 @@ Tablas nuevas: `administradores_plataforma`, `sesiones_plataforma`, `eventos_pla
 
 ## 3. Referencia reproducible (instalación limpia)
 
-`docs/sql/IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql` (SHA-256 `9b1c89d275e43fccc46ff367e8fa12142fe62ed7ff6508411edeb89b077d5c25` del contenido con finales de línea LF, como se guarda en Git; una copia de trabajo con CRLF da otro hash): concatena **sin editar el DDL** el SQL de 41 tablas, V6 y V7 en una transacción, con guardas (rechaza `Incidesec_test`/`incidesec_dev` y bases con tablas) y comprobación final 47/547/115/144/29.
+`docs/sql/IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql` (SHA-256 `21c7f7f30454ef1032c3cfbc1d9e0d219e1960b4d26f9854f29c863ea7012ca4` (2026-11-14; **no reverificado**; el anterior, `9b1c89d2…5c25`, correspondía a la versión sin corregir) del contenido con finales de línea LF, como se guarda en Git; una copia de trabajo con CRLF da otro hash). **Corrección del 2026-11-14:** el `BEGIN;` estaba pegado al comentario de cabecera y el script corría sin transacción (un fallo dejaba objetos a medias). Se corrigió en el SQL sin cambiar el DDL. **No se ha vuelto a ejecutar** (requiere base temporal y autorización), así que el SHA nuevo y el comportamiento transaccional corregido no están reverificados. Contenido: concatena **sin editar el DDL** el SQL de 41 tablas, V6 y V7 en una transacción, con guardas (rechaza `Incidesec_test`/`incidesec_dev` y bases con tablas) y comprobación final 47/547/115/144/29.
 
 Verificación (2026-11-13, bases temporales eliminadas por OID):
 - Instalado en una base nueva, su `pg_dump --schema-only` es **idéntico, en orden** (3667 líneas), al de la ruta 41 → V6 → V7.

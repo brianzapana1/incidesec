@@ -11,7 +11,9 @@
 -- Se aborta (y se revierte todo) si la base se llama Incidesec_test o incidesec_dev, si public ya contiene tablas o si el catalogo final no es
 -- 47 tablas / 547 columnas / 115 FK / 144 indices / 29 triggers.
 -- Uso: psql -X -v ON_ERROR_STOP=1 -d <base_nueva_vacia> -f IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql
--- ============================================================================BEGIN;
+-- ============================================================================
+-- 2026-11-14: BEGIN estaba pegado al comentario anterior y no se ejecutaba (el script corria sin transaccion: un fallo dejaba objetos a medias).
+BEGIN;
 DO $guardia_base$
 BEGIN
   IF current_database() IN ('Incidesec_test', 'incidesec_dev') THEN
