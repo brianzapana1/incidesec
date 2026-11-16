@@ -30,6 +30,9 @@ services:
     build: { context: ../.., dockerfile: deploy/staging/backend.Dockerfile }
     restart: unless-stopped
     depends_on: { db: { condition: service_healthy } }
+    # SMTP saliente (OTP y avisos): SOLO si existe .env.smtp. No se pasa vacio: definir SPRING_MAIL_HOST crea el emisor de correo. Compose >= 2.24.
+    env_file:
+      - { path: ./.env.smtp, required: false }
     environment:
       SPRING_PROFILES_ACTIVE: staging
       INCIDESEC_DB_URL: jdbc:postgresql://db:5432/incidesec_staging
@@ -43,6 +46,14 @@ services:
       INCIDESEC_IA_HABILITADA: ${INCIDESEC_IA_HABILITADA:-false}
       INCIDESEC_IA_URL: http://127.0.0.1:8090           # el servicio de IA comparte la red de este contenedor (loopback)
       INCIDESEC_IA_TOKEN: ${INCIDESEC_IA_TOKEN}
+      # Clave maestra V7 (credenciales salientes cifradas): archivo en ./secrets (modo 600, nunca versionado). Vacio = registro desde la interfaz apagado (503).
+      INCIDESEC_CREDENCIALES_CLAVE_ARCHIVO: ${INCIDESEC_CREDENCIALES_CLAVE_ARCHIVO:-}
+      INCIDESEC_CREDENCIALES_CLAVES_ANTERIORES: ${INCIDESEC_CREDENCIALES_CLAVES_ANTERIORES:-}
+      # Funciones apagadas por defecto; cada una se enciende en .env cuando su requisito esta cumplido (docs/despliegue/PREPARACION_PRODUCCION.md).
+      INCIDESEC_PLATAFORMA_URL_PUBLICA: ${ORIGEN_PUBLICO}
+      INCIDESEC_WAZUH_PULL_HABILITADO: ${INCIDESEC_WAZUH_PULL_HABILITADO:-false}
+      INCIDESEC_NOTIFICACIONES_SENALES: ${INCIDESEC_NOTIFICACIONES_SENALES:-false}
+      INCIDESEC_NOTIFICACIONES_CORREO: ${INCIDESEC_NOTIFICACIONES_CORREO:-false}
       INCIDESEC_BOOTSTRAP_ENABLED: ${INCIDESEC_BOOTSTRAP_ENABLED:-false}   # solo una vez, para crear el administrador (guia)
       INCIDESEC_BOOTSTRAP_ORG_DOMINIO: ${INCIDESEC_BOOTSTRAP_ORG_DOMINIO:-}
       INCIDESEC_BOOTSTRAP_ORG_NOMBRE: ${INCIDESEC_BOOTSTRAP_ORG_NOMBRE:-}
@@ -50,6 +61,7 @@ services:
       INCIDESEC_BOOTSTRAP_ADMIN_PASSWORD: ${INCIDESEC_BOOTSTRAP_ADMIN_PASSWORD:-}
     volumes:
       - datos:/datos
+      - ./secrets:/run/incidesec-secrets:ro           # clave maestra V7 (ver .env.ejemplo)
     networks: [interna]
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/auth/me HTTP/1.0\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q ' 401'"]

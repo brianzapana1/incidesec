@@ -29,7 +29,7 @@ Estado (2026-11-11):
    - copiar el repositorio al VPS **sin** `.postman/`, `postman/` ni datos de `ia/datos`. Se recomienda `git clone` o `git archive HEAD`: `.gitattributes` fija LF en `deploy/staging/` y en los `*.sh`. Con una copia directa de carpetas desde Windows, comprobar en el VPS que `file deploy/staging/*.sh` no indique `CRLF`.
 2. **Crear el `.env`**: `cd deploy/staging; cp .env.ejemplo .env; chmod 600 .env`. Generar cada secreto en el VPS (`openssl rand -base64 32`). Nunca reutilizar contraseñas de `Incidesec_test` ni claves DPAPI del portátil.
 3. **Levantar la base**: `docker compose up -d db`.
-4. **Crear el esquema**: `./preparar-bd.sh`. Crea la base nueva `incidesec_staging` (41 tablas) y el rol `incidesec_app`. Aborta si la base ya existe.
+4. **Crear el esquema**: `./preparar-bd.sh`. Crea la base nueva `incidesec_staging` (Esquema Académico 1.0, 47 tablas; desde el 2026-11-15, **sin ensayar en un servidor**) y el rol `incidesec_app`. Aborta si la base ya existe o si el catálogo final no tiene 47 tablas. Opcional, para registrar credenciales salientes (V7): generar la clave maestra en el servidor como indica `.env.ejemplo`; nunca se copia la del portátil (DPAPI).
 5. **Administrador (UNA vez):**
    - en `.env`, poner `INCIDESEC_BOOTSTRAP_ENABLED=true` con dominio, nombre, correo y contraseña del administrador;
    - en `.env`, descomentar `BOOTSTRAP_DB_USER` (= `PG_SUPERUSUARIO`) y `BOOTSTRAP_DB_PASSWORD` (= su contraseña): el bootstrap necesita escribir en `permisos`. El `docker-compose.yml` no se edita;
