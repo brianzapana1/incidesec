@@ -33,7 +33,7 @@ Dominio autorizado para el piloto futuro: subdominio `incidesec.mayecy.com`. Los
 | Asistente del gateway (solo lectura) | `VerificacionGatewayService.java`, `POST /api/integraciones/fuentes/{id}/correo/verificar` | IMPLEMENTADO, PROBADO con DNS simulado | Comprueba configuración de la fuente CORREO, MX públicos, credencial del colector y recepción de eventos. Deriva un estado sin guardarlo. |
 | Tablas de correo | `senales_correo`, `adjuntos_correo` | En uso | 915 filas en `Incidesec_test` (datos de pruebas). |
 | Tablas de políticas | `politicas_correo`, `despliegues_politica_correo` (V1) | **Solo esquema** | 0 filas. Ningún código Java las usa. El propio DDL advierte: «almacenar NO equivale a aplicar en SMTP». |
-| Colector del gateway (script que envía eventos) | — | **No existe** | La guía `docs/integraciones/GUIA_LABORATORIO_WAZUH_POSTFIX.md` §2 lo describe, pero no hay script en el repositorio. |
+| Colector del gateway (script que envía eventos) | `gateway/adaptador/incidesec_adaptador.py` (desde el 2026-11-15) | IMPLEMENTADO, PROBADO con muestras sintéticas (12 pruebas); **no validado** con Postfix ni Rspamd reales | Traduce el registro de Postfix y el JSON de `metadata_exporter` de Rspamd al contrato de ingesta y lo entrega con cola en disco, reintentos e idempotencia. No libera ni publica políticas. |
 | Configuración de Postfix/Rspamd | — | **No existe** | No hay `main.cf`, `master.cf` ni configuración de Rspamd versionados. |
 | Gestión de correos retenidos y liberación | — | **No existe** | Ni API, ni pantalla, ni proceso en el gateway. |
 
@@ -127,7 +127,9 @@ Requiere aprobación del usuario. Implica permisos nuevos (catálogo `Permisos.C
 |---|---|
 | Registro de eventos de correo | IMPLEMENTADO, PROBADO |
 | Asistente de verificación del gateway | IMPLEMENTADO, PROBADO (DNS simulado) |
-| Adaptador del gateway | DISEÑADO |
+| Adaptador del gateway, parte 1 (informar eventos) | IMPLEMENTADO, PROBADO con muestras sintéticas (`gateway/`, 2026-11-15) |
+| Adaptador del gateway, parte 2 (tirar políticas y órdenes) | DISEÑADO; depende de D-GW-02 |
+| Procedimiento de laboratorio en Azure | PREPARADO, NO EJECUTADO (`docs/integraciones/PROCEDIMIENTO_GATEWAY_SMTP_AZURE.md`) |
 | Publicación de políticas hacia Rspamd | DISEÑADO |
 | Retenidos y liberación | DISEÑADO |
 | Postfix/Rspamd de laboratorio | NO INSTALADO |
