@@ -1,3 +1,5 @@
+> **ARCHIVADO el 2026-11-16 (histórico).** V5 (agentes_wazuh) está aplicada; vigente: docs/arquitectura/GUIA_COMPLETA_MODULO_AGENTES.md y docs/arquitectura/ESQUEMA_ACADEMICO_1_0.md. Índice: `docs/md_desactualizados/INDICE_ARCHIVOS_ARCHIVADOS.md`.
+
 # Propuesta V5: tabla `agentes_wazuh` (informe de impacto)
 
 Fecha: 2026-11-10 · Estado: **APLICADA en `Incidesec_test` el 2026-11-10 (estrategia C, D-DB-41; `incidesec_dev` no se tocó). NO está en `backend/src/main/resources/db/migration`** (scripts en `backend/sql/propuestas/`). Lo que sigue es el informe de impacto previo a la aplicación; las secciones 10 a 13 se conservan como historial y su estado vigente está en `docs/estado/DECISIONES_TECNICAS.md` (D-V5-09).
@@ -6,7 +8,7 @@ Archivos:
 - `backend/sql/propuestas/V5__agentes_wazuh.sql` (DDL propuesto).
 - `backend/sql/propuestas/V5__agentes_wazuh_ROLLBACK.sql` (deshacer; destruye todos los registros).
 - `backend/src/test/java/com/incidesec/backend/AgentesWazuhMigracionIT.java` (prueba solo en base temporal).
-- Análisis previo: `docs/arquitectura/ANALISIS_AGENTES_WAZUH.md`. Decisión asociada: D-C4-05 y D-V5-01 a D-V5-05 en `docs/estado/DECISIONES_TECNICAS.md`.
+- Análisis previo: `docs/md_desactualizados/arquitectura/ANALISIS_AGENTES_WAZUH.md`. Decisión asociada: D-C4-05 y D-V5-01 a D-V5-05 en `docs/estado/DECISIONES_TECNICAS.md`.
 
 Leyenda: DISEÑADO (el SQL existe) · PROBADO (solo en base temporal) · VALIDADO (no aplica todavía) · APLICADO (no).
 
@@ -136,13 +138,13 @@ DROP FUNCTION IF EXISTS fn_proteger_agente_wazuh();
 
 **D3 (RESUELTA 2026-11-10 por `trg_validar_agente_wazuh`; hallazgo original:) Las transiciones de estado no se validan en la base de datos.** Los CHECK validan cada fila. Que `SOLICITADO` pase a `APROBADO`, o `APROBADO` a `REVOCADO`, depende de la capa de aplicación, que aún no existe. Hasta entonces, cualquier cliente con acceso directo a la base puede saltar transiciones (ver D1).
 
-**D4. Límite del modelo: un Manager compartido.** Dos fuentes de organizaciones distintas que apunten al mismo Manager físico no se detectan. No hay tabla `instancia_wazuh` y la unicidad es por fuente. Ya está en `ANALISIS_AGENTES_WAZUH.md` §3 y en D-C4-05.
+**D4. Límite del modelo: un Manager compartido.** Dos fuentes de organizaciones distintas que apunten al mismo Manager físico no se detectan. No hay tabla `instancia_wazuh` y la unicidad es por fuente. Ya está en `docs/md_desactualizados/arquitectura/ANALISIS_AGENTES_WAZUH.md` §3 y en D-C4-05.
 
 **D5. La propuesta no está en Flyway.** `ddl-auto=validate` no comprueba esta tabla (no hay entidad JPA). Una vez aplicada, la tabla solo la comprobarían las pruebas de integración.
 
 ## 11. Orden respecto a V4
 
-- **V4** (`backend/sql/propuestas/V4__credenciales_fuente.sql`) crea `credenciales_fuente` (D-C2-01). Su procedimiento de aplicación tiene dos opciones pendientes de decisión (A: adoptar Flyway con baseline; C: aplicación manual con Flyway apagado). Ver `docs/arquitectura/PROCEDIMIENTO_APLICAR_V4_CREDENCIALES.md`.
+- **V4** (`backend/sql/propuestas/V4__credenciales_fuente.sql`) crea `credenciales_fuente` (D-C2-01). Su procedimiento de aplicación tiene dos opciones pendientes de decisión (A: adoptar Flyway con baseline; C: aplicación manual con Flyway apagado). Ver `docs/md_desactualizados/arquitectura/PROCEDIMIENTO_APLICAR_V4_CREDENCIALES.md`.
 - **V5 no depende de V4.** Solo usa `fuentes_integracion`, `activos`, `usuarios` y `organizaciones` de V1. Puede aplicarse antes o después de V4 desde el punto de vista de las claves.
 - **Orden de versionado propuesto:** V4 y después V5. Así el número de versión sigue el orden de aprobación.
 - **Riesgo de Flyway (POR VERIFICAR):** si se adopta Flyway y V5 se aplica antes que V4, una V4 posterior queda como migración «no aplicada con versión menor» y, por defecto, Flyway la rechaza en validación. Si se decide la opción A, hay que fijar el orden antes de aplicar nada, o usar `outOfOrder` de forma explícita. Esta decisión no está tomada.

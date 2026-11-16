@@ -137,13 +137,13 @@ Propuesta V5 (no aplicada; sin cambios de código):
 
 Documentación (modificada por el documentador):
 - `docs/arquitectura/GUIA_COMPLETA_MODULO_SENALES.md` (nueva).
-- `docs/arquitectura/PROPUESTA_AGENTES_WAZUH_V5.md` (nueva).
+- `docs/md_desactualizados/arquitectura/PROPUESTA_AGENTES_WAZUH_V5.md` (nueva).
 - `docs/pruebas/2026-11-10/INFORME_CIERRE_HITO_C5_SENALES.md` (este informe, nuevo).
 - `backend/postman/IncideSec.postman_collection.json` (carpeta `8i` y variable `senalId`).
 - `backend/postman/README.md`, `docs/pruebas/GUIA_POSTMAN_WINDOWS.md`.
 - `docs/estado/ESTADO_ACTUAL.md`, `docs/estado/PLAN_TRABAJO_PENDIENTE.md`, `docs/estado/DECISIONES_TECNICAS.md`.
 - `docs/academico/MATRIZ_TRAZABILIDAD.md`.
-- `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md`, `PROCEDIMIENTO_APLICAR_V4_CREDENCIALES.md`, `PROCEDIMIENTO_CONCEDER_PERMISOS_FUENTES.md`.
+- `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md`, `docs/md_desactualizados/arquitectura/PROCEDIMIENTO_APLICAR_V4_CREDENCIALES.md`, `PROCEDIMIENTO_CONCEDER_PERMISOS_FUENTES.md`.
 
 No se modificó `docs/academico/REFERENCIA_ACADEMICA_INCIDESEC.md`, ningún documento Word ni diagramas.
 
@@ -166,4 +166,4 @@ El hito se declara **IMPLEMENTADO y PROBADO por HTTP simulado**. **No se declara
 1. «IT por HTTP» (petición del hito) significa MockMvc con `@SpringBootTest` y `@AutoConfigureMockMvc`: la pila MVC completa sin servidor escuchando. Así está escrito en la guía y en ESTADO_ACTUAL.
 2. La cifra de unitarias de `PermisosCatalogoTest` no se comunicó; no se inventa.
 3. `docs/estado/ESTADO_ACTUAL.md` decía que la preparación de C4 no tenía commit; `git log` muestra `46c7838`. Corregido.
-4. La propuesta V5 tiene una discrepancia propia (identidad aprobada no inmutable en estado ni en aprobador): ver `docs/arquitectura/PROPUESTA_AGENTES_WAZUH_V5.md` §10 (D1).
+4. La propuesta V5 tiene una discrepancia propia (identidad aprobada no inmutable en estado ni en aprobador): ver `docs/md_desactualizados/arquitectura/PROPUESTA_AGENTES_WAZUH_V5.md` §10 (D1).

@@ -1,3 +1,5 @@
+> **ARCHIVADO el 2026-11-16 (histórico).** La propuesta fue aplicada en Incidesec_test (estrategia C, D-DB-41) e implementada; vigente: docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md y docs/arquitectura/ESQUEMA_ACADEMICO_1_0.md. Índice: `docs/md_desactualizados/INDICE_ARCHIVOS_ARCHIVADOS.md`.
+
 # Propuesta de credenciales de máquina por fuente de integración (D-C2-01)
 
 Fecha: 2026-11-09 · Hito: C2 (núcleo de ingesta) · Guía del módulo: `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md`

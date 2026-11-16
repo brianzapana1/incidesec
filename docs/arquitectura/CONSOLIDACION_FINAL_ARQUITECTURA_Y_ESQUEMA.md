@@ -2,7 +2,7 @@
 
 Fecha: 2026-11-13.
 
-> **Nota (2026-11-13):** la precongelación del modelo (V6, V7 y ensayo) está en `docs/arquitectura/PRECONGELACION_MODELO_DATOS.md`. V7 y la confirmación del SUPERADMIN están IMPLEMENTADAS y ensayadas, pero NO aplicadas; el esquema no está congelado.
+> **Nota (2026-11-13):** la precongelación del modelo (V6, V7 y ensayo) está en `docs/md_desactualizados/arquitectura/PRECONGELACION_MODELO_DATOS.md`. V7 y la confirmación del SUPERADMIN están IMPLEMENTADAS y ensayadas, pero NO aplicadas; el esquema no está congelado.
 >
 > **Nota de actualización (2026-11-13, cierre de BD):** V6 y V7 están **APLICADAS en `Incidesec_test`** (47 tablas). Las menciones «no aplicada» de este documento son históricas. Vigente: `docs/arquitectura/ESQUEMA_ACADEMICO_1_0.md`.
 
@@ -307,7 +307,7 @@ erDiagram
 
 ### 8.6 Impacto en el código (IMPLEMENTADO el 2026-11-13, commit `5eced53`; ensayado, NO aplicado)
 
-Estado de cada punto tras la implementación. Detalle en `docs/arquitectura/PRECONGELACION_MODELO_DATOS.md`.
+Estado de cada punto tras la implementación. Detalle en `docs/md_desactualizados/arquitectura/PRECONGELACION_MODELO_DATOS.md`.
 
 - **Nuevos:** `CredencialSalienteRepositorio`, `CifradoCredenciales` (AES-GCM con datos asociados) y endpoints `GET` y `POST /api/integraciones/fuentes/{id}/credenciales-salientes` y `POST .../credenciales-salientes/{proposito}/revocar`, con reautenticación. No hay `DELETE`: revocar marca la credencial como REVOCADA.
 - **`WazuhPullService`:** prefiere la credencial V7. Si la fuente tiene una del propósito (en cualquier estado), no vuelve a la referencia `env:` del laboratorio (A5).

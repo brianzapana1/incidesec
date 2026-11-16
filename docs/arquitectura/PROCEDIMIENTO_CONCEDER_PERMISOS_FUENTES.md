@@ -56,7 +56,7 @@ $dir = "D:\respaldos_incidesec\permisos_fuentes_$(Get-Date -Format 'yyyyMMdd_HHm
 & "$PG\pg_dump.exe" @H -d Incidesec_test -Fc -f "$dir\Incidesec_test.dump"
 & "$PG\pg_restore.exe" --list "$dir\Incidesec_test.dump" | Select-Object -First 20     # debe listar tablas sin error
 (Get-FileHash "$dir\Incidesec_test.dump" -Algorithm SHA256).Hash | Out-File "$dir\SHA256.txt"
-# (flujo completo con restauracion de prueba: PROCEDIMIENTO_APLICAR_V4_CREDENCIALES.md §4-§5)
+# (flujo completo con restauracion de prueba: docs/md_desactualizados/arquitectura/PROCEDIMIENTO_APLICAR_V4_CREDENCIALES.md §4-§5)
 
 # 5.1 Estado previo (guardar)
 $consulta = @"

@@ -21,7 +21,7 @@ Leyenda de estado: DISEÑADO · IMPLEMENTADO · PROBADO · VALIDADO · PENDIENTE
 - La desasociación sí borra físicamente la fila de `incidente_senal` (`DELETE`); el historial queda en `eventos_auditoria`, que es append-only (ver §8.6).
 - No hay ingesta por HTTP: las señales llegan por el núcleo de ingesta de C2 (solo servicio) o por los fixtures de prueba. C5 no añade ningún endpoint de recepción.
 - El frontend de la bandeja existe desde C6 (ver `docs/arquitectura/GUIA_FRONTEND_SENALES_FUENTES.md`); no se valida en navegador.
-- No hay migración: C5 usa las tablas de V1 (`senales`, `incidente_senal`, `senales_correo`, `senales_wazuh`, `adjuntos_correo`, `eventos_auditoria`). El SQL de la propuesta V5 de `agentes_wazuh` es un asunto distinto y no forma parte de C5 (ver `docs/arquitectura/PROPUESTA_AGENTES_WAZUH_V5.md`).
+- No hay migración: C5 usa las tablas de V1 (`senales`, `incidente_senal`, `senales_correo`, `senales_wazuh`, `adjuntos_correo`, `eventos_auditoria`). El SQL de la propuesta V5 de `agentes_wazuh` es un asunto distinto y no forma parte de C5 (ver `docs/md_desactualizados/arquitectura/PROPUESTA_AGENTES_WAZUH_V5.md`).
 - No hay cliente de Wazuh ni conexión a ninguna instancia.
 
 ## 2. Correspondencia con requisitos académicos
@@ -216,7 +216,7 @@ Requisito operativo: los permisos `SENALES_*` no llegan solos a los ADMIN de bas
 | `SenalesIT` | Integración (`@SpringBootTest` + `@AutoConfigureMockMvc`, base `Incidesec_test`) | Permisos y 401/403; mutaciones sin contenido; búsqueda literal; filtros y paginación; 400 en filtros; aislamiento y 404; detalle con extensión; transiciones con motivo e historial; asociaciones y multiplicidad; estados finales; concurrencia (6 hilos); **lectura general sin `SENALES_LEER_CONTENIDO` sin contenido sensible**; **desasociar** (motivo, vuelta a `PENDIENTE` (D-C5-12; POR VERIFICAR que la aserción de `SenalesIT` use este estado), auditoría, 404 y 409 `INCIDENTE_FINAL`) | **13** (11 de C5 + 2 de los ajustes) | Comunicado por el agente principal: `SenalesIT` 13 de 13 y regresión de integración de **292 pruebas, 0 fallos**, sin `EmpaquetadoIT` (ver informe). Fecha: 2026-11-10. **No reejecutado por el documentador.** | `docs/pruebas/2026-11-10/INFORME_CIERRE_MFA_LAB_Y_C6.md` (ajustes) y `docs/pruebas/2026-11-10/INFORME_CIERRE_HITO_C5_SENALES.md` (hito original) |
 | `PermisosCatalogoTest` (modificado) | Unitaria | Catálogo de permisos (26 permisos; 24 sin `SEGURIDAD_*`) | — | Comunicado como modificado; cifra individual POR VERIFICAR | mismo informe |
 | `SeguridadPoliticaIT` (modificado) | Integración | Regresión de permisos (26; 24 sin `SEGURIDAD_*`) | — | Incluida en la regresión de 292 (POR VERIFICAR su cifra individual) | mismo informe |
-| `AgentesWazuhMigracionIT` (propuesta V5, no de C5) | Integración sobre base temporal | Propuesta V5 de `agentes_wazuh` | 7 | Comunicado: 7 de 7, 0 fallos, base temporal. Incluida en la regresión de 292. | `docs/arquitectura/PROPUESTA_AGENTES_WAZUH_V5.md` |
+| `AgentesWazuhMigracionIT` (propuesta V5, no de C5) | Integración sobre base temporal | Propuesta V5 de `agentes_wazuh` | 7 | Comunicado: 7 de 7, 0 fallos, base temporal. Incluida en la regresión de 292. | `docs/md_desactualizados/arquitectura/PROPUESTA_AGENTES_WAZUH_V5.md` |
 
 Comandos (desde `backend/`, PowerShell; requieren `INCIDESEC_TEST_DB_URL`, `INCIDESEC_TEST_DB_USER` y `INCIDESEC_TEST_DB_PASSWORD` en la sesión; base `Incidesec_test`, nunca `incidesec_dev`):
 ```powershell

@@ -128,5 +128,5 @@ Son tres operaciones distintas, que no deben confundirse:
 
 - **Estado:** lo que esta sección proponía está IMPLEMENTADO y ENSAYADO en base temporal (`PlataformaBdTemporalIT` 5/5 en dos aplicaciones). NO aplicado en `Incidesec_test` (requiere V6 aplicada). Sin E2E con HTTP real.
 - **Qué hace el SUPERADMIN:** ve las instalaciones Wazuh dedicadas (solo metadatos técnicos: organización, fuente, instancia, `cluster_uuid`, fecha de verificación); confirma con instancia y `cluster_uuid`; retira la confirmación; descarta la prueba de acceso de una fuente inactiva. Todo queda en `eventos_plataforma`.
-- **Reglas:** decisiones D-PLAT-04 (confirmación sin transferencias silenciosas) y D-PLAT-05 (regla 6B: desactivar no borra la prueba). Detalle en `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md` §27 y `docs/arquitectura/PRECONGELACION_MODELO_DATOS.md` §6.
+- **Reglas:** decisiones D-PLAT-04 (confirmación sin transferencias silenciosas) y D-PLAT-05 (regla 6B: desactivar no borra la prueba). Detalle en `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md` §27 y `docs/md_desactualizados/arquitectura/PRECONGELACION_MODELO_DATOS.md` §6.
 - **Límite aceptado:** la confirmación es una decisión de confianza. Si se confirma por error, la organización ve toda la instancia. Sin reautenticación en estas acciones (B8); la sesión de plataforma exige TOTP.

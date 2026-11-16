@@ -1,8 +1,10 @@
+> **ARCHIVADO el 2026-11-16 (histórico).** Se adoptó la estrategia C en vez de este procedimiento; vigente: docs/arquitectura/INFORME_DB_V4_V5_ADOPCION.md y docs/pruebas/2026-11-10/INFORME_APLICACION_V4_V5_ESTRATEGIA_C.md. Índice: `docs/md_desactualizados/INDICE_ARCHIVOS_ARCHIVADOS.md`.
+
 # Procedimiento preparado: aplicar V4 (credenciales_fuente) a Incidesec_test y adoptar Flyway
 
 Estado: **PREPARADO, NO EJECUTADO** sobre `Incidesec_test` ni `incidesec_dev`.
 
-**Orden con V5 (2026-11-10):** la propuesta V5 de `agentes_wazuh` (`backend/sql/propuestas/V5__agentes_wazuh.sql`, NO APLICADA) no depende de V4. El orden previsto de versiones es V4 y después V5. Si Flyway se adopta y V5 se aplica antes que V4, Flyway puede rechazar la V4 posterior por estar fuera de orden (POR VERIFICAR). Ver `docs/arquitectura/PROPUESTA_AGENTES_WAZUH_V5.md` §11. Fecha de preparación: 2026-11-09. Todo lo que dice "probado" se probó **solo en bases temporales `incidesec_fw_it_*`** (ya eliminadas). Nada de lo siguiente se ejecuta sin autorización explícita del usuario (lista en §10).
+**Orden con V5 (2026-11-10):** la propuesta V5 de `agentes_wazuh` (`backend/sql/propuestas/V5__agentes_wazuh.sql`, NO APLICADA) no depende de V4. El orden previsto de versiones es V4 y después V5. Si Flyway se adopta y V5 se aplica antes que V4, Flyway puede rechazar la V4 posterior por estar fuera de orden (POR VERIFICAR). Ver `docs/md_desactualizados/arquitectura/PROPUESTA_AGENTES_WAZUH_V5.md` §11. Fecha de preparación: 2026-11-09. Todo lo que dice "probado" se probó **solo en bases temporales `incidesec_fw_it_*`** (ya eliminadas). Nada de lo siguiente se ejecuta sin autorización explícita del usuario (lista en §10).
 
 ## 1. Hechos comprobados por SELECT de solo lectura en Incidesec_test (2026-11-09)
 
@@ -39,7 +41,7 @@ Mover (`git mv` no, copiar byte a byte) `V4__credenciales_fuente.sql` a `backend
 Efectos colaterales de mover V4 que el agente de código debe resolver **antes** (no se tocó código Java aquí):
 - `FlywayMigracionesIT` espera `migrationsExecuted == 3`, versión máxima `3` y conteos `39/453/92/118/21`: con V4 serían 4, `4` y `40/465/96/121/21`; el caso de adopción (baseline 1) aplicaría V2, V3 y V4.
 - `PropuestaCredencialesFuenteIT` lee `sql/propuestas/V4__credenciales_fuente.sql`: debe apuntar a `db/migration` o retirarse, porque V1-V3 ya no darían una base "sin credenciales_fuente".
-- `FlywayConfiguracionTest` fija solo el hash de V1 (no cambia). `PROPUESTA_CREDENCIALES_FUENTE.md` y `ESTRATEGIA_FLYWAY.md` dicen "V1 a V3": actualizar tras ejecutar.
+- `FlywayConfiguracionTest` fija solo el hash de V1 (no cambia). `docs/md_desactualizados/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md` y `ESTRATEGIA_FLYWAY.md` dicen "V1 a V3": actualizar tras ejecutar.
 
 ## 3. Validación del SQL de V4 (probada en base temporal; sin editar el archivo)
 
@@ -49,7 +51,7 @@ Con V4 aplicada a un clon temporal con 2 organizaciones, usuarios y una fuente, 
 - Fuente de otra organización, `creada_por` de otra organización y `revocada_por` de otra organización: rechazados (FK compuestas).
 - `expira_at` anterior a `creada_at`: rechazado.
 - **REVOCADA sin `revocada_por`: rechazada** (CHECK `estado <> 'REVOCADA' OR (revocada_at IS NOT NULL AND revocada_por IS NOT NULL)`); sin `revocada_at`: rechazada; ACTIVA con datos de revocación: rechazada. Por tanto `revocada_por` **es obligatorio al revocar**.
-- **`expira_at` no cambia `estado`**: una credencial vencida sigue con `estado = 'ACTIVA'`. La consulta de autenticación **debe** filtrar: `estado = 'ACTIVA' AND (expira_at IS NULL OR expira_at > now())` y unir con `fuentes_integracion` (`activa` y `deleted_at IS NULL`), porque borrar o desactivar la fuente no revoca sus credenciales. (Ya está dicho en `PROPUESTA_CREDENCIALES_FUENTE.md` §Autenticación; la capa que lo hará aún no existe.)
+- **`expira_at` no cambia `estado`**: una credencial vencida sigue con `estado = 'ACTIVA'`. La consulta de autenticación **debe** filtrar: `estado = 'ACTIVA' AND (expira_at IS NULL OR expira_at > now())` y unir con `fuentes_integracion` (`activa` y `deleted_at IS NULL`), porque borrar o desactivar la fuente no revoca sus credenciales. (Ya está dicho en `docs/md_desactualizados/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md` §Autenticación; la capa que lo hará aún no existe.)
 - `DELETE` de una fuente con credenciales: rechazado (RESTRICT; PostgreSQL lanza `restrict_violation`, no `foreign_key_violation`: pruebas deben esperar ambas).
 
 Defectos / debilidades encontrados:
@@ -203,7 +205,7 @@ Orden de preferencia:
 2. Decisión sobre el alcance: opción A (incluye V3: UPDATE de ~405 filas de `politicas_autenticacion`) u opción C (solo V4, sin Flyway). La B queda descartada.
 3. Copiar V4 a `db/migration` (y que el agente de código actualice `FlywayMigracionesIT`, `PropuestaCredencialesFuenteIT` y reconstruya el JAR) y, opcionalmente, incorporar el trigger de §3.
 4. Una ejecución de Flyway sobre `Incidesec_test` (§6), con el backend y las pruebas detenidos.
-5. Tras el éxito: actualizar `ESTADO_ACTUAL.md`, `DECISIONES_TECNICAS.md`, `ESTRATEGIA_FLYWAY.md`, `PROPUESTA_CREDENCIALES_FUENTE.md` y la matriz de trazabilidad.
+5. Tras el éxito: actualizar `ESTADO_ACTUAL.md`, `DECISIONES_TECNICAS.md`, `ESTRATEGIA_FLYWAY.md`, `docs/md_desactualizados/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md` y la matriz de trazabilidad.
 
 ## 11. Límites de lo probado
 

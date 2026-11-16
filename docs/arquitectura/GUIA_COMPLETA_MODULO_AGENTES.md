@@ -135,7 +135,7 @@ Carpeta `Agentes Wazuh (V5 APLICADA en Incidesec_test el 2026-11-10: ...)` en `b
 
 ## 14. Limitaciones, riesgos y pendientes
 - **V5 aplicada en `Incidesec_test`** (2026-11-10): las pruebas usan datos de laboratorio. No hay datos reales, navegador ni Postman ejecutado.
-- **D1 (`PROPUESTA_AGENTES_WAZUH_V5.md` §10):** un `APROBADO` podría volver a `SOLICITADO` o `RECHAZADO` según la lectura del SQL. El ensayo del 2026-11-10 registró el rechazo de `APROBADO → SOLICITADO` con el mensaje «Transicion no permitida». **RESUELTA (2026-11-10):** la causa es el trigger `trg_proteger_agente_wazuh` (función `fn_proteger_agente_wazuh`), que impide esa transición (D-V5-09).
+- **D1 (`docs/md_desactualizados/arquitectura/PROPUESTA_AGENTES_WAZUH_V5.md` §10):** un `APROBADO` podría volver a `SOLICITADO` o `RECHAZADO` según la lectura del SQL. El ensayo del 2026-11-10 registró el rechazo de `APROBADO → SOLICITADO` con el mensaje «Transicion no permitida». **RESUELTA (2026-11-10):** la causa es el trigger `trg_proteger_agente_wazuh` (función `fn_proteger_agente_wazuh`), que impide esa transición (D-V5-09).
 - D2: sin doble control (decisión del estudiante, D-V5-06). D3: transiciones validadas también en la base, no solo en Java. D4: un Manager compartido entre dos organizaciones no se detecta. D5: V5 fuera de `db/migration`.
 - `ActivoRequest` no tiene `@Valid` (no hay restricciones que aplicar, pero conviene revisarlo si se añaden campos).
 - `fijarActivo` no comprueba el estado en SQL; lo hace el servicio.

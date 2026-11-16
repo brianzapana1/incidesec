@@ -9,7 +9,7 @@ Este informe no reejecuta ninguna prueba. Las cifras son las comunicadas por el 
 Preparación de C4 sin conexión a Wazuh:
 - `WazuhNormalizador` (`backend/src/main/java/com/incidesec/backend/integraciones/servicio/WazuhNormalizador.java`): convierte una alerta del Wazuh Indexer (`_source` más `_id`) en los campos de `senales` y `senales_wazuh`. Es puro: sin red ni BD.
 - `DestinoSaliente` (`.../servicio/DestinoSaliente.java`): valida un destino antes de cualquier petición saliente (anti-SSRF). Todavía no hay cliente HTTP.
-- Documento de análisis `docs/arquitectura/ANALISIS_AGENTES_WAZUH.md` (propuesta de la tabla `agentes_wazuh`, no creada).
+- Documento de análisis `docs/md_desactualizados/arquitectura/ANALISIS_AGENTES_WAZUH.md` (propuesta de la tabla `agentes_wazuh`, no creada).
 
 **No incluye:** cliente HTTP, persistencia de señales Wazuh, endpoint, autenticación, conexión a ningún Wazuh, migración alguna, ni cambios en Postman (no hay endpoint nuevo).
 

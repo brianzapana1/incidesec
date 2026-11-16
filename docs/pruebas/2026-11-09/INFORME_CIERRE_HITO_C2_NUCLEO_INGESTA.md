@@ -12,7 +12,7 @@ C2 implementa el **núcleo** de la ingesta de señales técnicas a nivel de serv
 |---|---|---|---|---|
 | Núcleo de ingesta (`IngestaService`, `NormalizadorSenal`, `IngestaRepositorio`, `IngestaDtos`) | Sí | Sí, a nivel de servicio | Sí (`IngestaIT` 12, `NormalizadorSenalTest` 5, `FuenteServiceTest` 5, `ClavesSecretasTest` 2) | No |
 | Endpoint HTTP de ingesta | Parcial (no hay contrato de ruta) | **No** (BLOQUEADO) | No | No |
-| Autenticación del colector (credencial de máquina, D-C2-01) | Sí (`PROPUESTA_CREDENCIALES_FUENTE.md`) | **No** | Solo DDL en base temporal (`PropuestaCredencialesFuenteIT` 3) | No |
+| Autenticación del colector (credencial de máquina, D-C2-01) | Sí (`docs/md_desactualizados/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md`) | **No** | Solo DDL en base temporal (`PropuestaCredencialesFuenteIT` 3) | No |
 | Tabla `credenciales_fuente` (V4) | Sí | **No aplicada** | Solo base temporal | No |
 | Reglas de redacción y normalización | Sí | Sí | Sí (unitarias e IT) | No |
 | Postman | — | Sin cambios (C2 no añade endpoints) | No ejecutada | No |
@@ -35,7 +35,7 @@ C2 implementa el **núcleo** de la ingesta de señales técnicas a nivel de serv
 - `backend/sql/propuestas/V4__credenciales_fuente.sql` y `backend/sql/propuestas/V4__credenciales_fuente_ROLLBACK.sql`.
 
 ### 3.4 Documentación actualizada o creada
-- Creado: `docs/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md`, `docs/pruebas/2026-11-09/INFORME_CIERRE_HITO_C2_NUCLEO_INGESTA.md` (este informe).
+- Creado: `docs/md_desactualizados/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md`, `docs/pruebas/2026-11-09/INFORME_CIERRE_HITO_C2_NUCLEO_INGESTA.md` (este informe).
 - Actualizados: `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md` (§17 y secciones 1 a 16), `docs/estado/ESTADO_ACTUAL.md`, `docs/estado/DECISIONES_TECNICAS.md` (D-C2-01 a D-C2-04), `docs/estado/PLAN_TRABAJO_PENDIENTE.md` (§3), `docs/academico/MATRIZ_TRAZABILIDAD.md`.
 - No modificados: `CLAUDE.md`, `docs/academico/REFERENCIA_ACADEMICA_INCIDESEC.md`, el documento Word, `backend/postman/`, `docs/pruebas/GUIA_POSTMAN_WINDOWS.md`.
 

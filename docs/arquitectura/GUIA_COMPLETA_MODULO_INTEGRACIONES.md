@@ -81,7 +81,7 @@ FuenteController ..> UsuarioAutenticado
 | `src/test/.../integraciones/ClavesSecretasTest.java` (C2) | Unitaria | Regla por palabras | 2 `@Test` | `ClavesSecretas` | Surefire | — | Pruebas sin base de datos |
 | `src/test/.../integraciones/FuenteServiceTest.java` (C2) | Unitaria | Activación, actualización, duplicados y validación sin llegar al repositorio (repositorio simulado) | 5 `@Test` | `FuenteService` | Surefire | — | Cubre el hueco de C1 (§14.5), solo parcialmente |
 | `src/test/.../integraciones/IngestaIT.java` (C2) | Integración (servicio, `Incidesec_test`) | Registro, duplicados, ingesta parcial, redacción, idempotencia, fuente inactiva o ajena, NUL, lote vacío o excesivo, desactivación concurrente y lotes concurrentes | 12 `@Test` | `IntegracionBase` (guarda), `IngestaService` | Failsafe (`-Pintegracion`) | `senales`, `ejecuciones_ingesta`, `eventos_auditoria` (lectura) | Prueba del núcleo sin HTTP |
-| `src/test/.../PropuestaCredencialesFuenteIT.java` (C2) | Integración (base temporal) | DDL de la propuesta V4 y su rollback | 3 `@Test` | Flyway, `backend/sql/propuestas/` | Failsafe | temporal (`incidesec_fw_it_*`) | Ver `PROPUESTA_CREDENCIALES_FUENTE.md` |
+| `src/test/.../PropuestaCredencialesFuenteIT.java` (C2) | Integración (base temporal) | DDL de la propuesta V4 y su rollback | 3 `@Test` | Flyway, `backend/sql/propuestas/` | Failsafe | temporal (`incidesec_fw_it_*`) | Ver `docs/md_desactualizados/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md` |
 | `backend/sql/propuestas/V4__credenciales_fuente.sql` y `_ROLLBACK.sql` (C2) | SQL propuesto | Tabla `credenciales_fuente` | — | — | Solo con aprobación | — | **APLICADO en `Incidesec_test` el 2026-11-10** (D-DB-41; D-C2-01 IMPLEMENTADA) |
 | `seguridad/Permisos.java` (**modificado**) | `Permisos` | Catálogo de permisos | `FUENTES_LEER`, `FUENTES_GESTIONAR` en `CATALOGO` (20 → 22) | — | `BootstrapService`, pruebas | — | Permisos nuevos del módulo |
 | `src/test/.../seguridad/PermisosCatalogoTest.java` (**modificado**) | Unitaria | Cifra del catálogo | `elCatalogoTiene22PermisosYIncluyeLosDeSeguridad` | `Permisos` | Surefire | — | Cifra actualizada |
@@ -109,7 +109,7 @@ Sin cambios de esquema ni de dependencias en C1 ni en C2. En C3 tampoco hay camb
 - **Reglas solo en la aplicación (sin CHECK en el esquema):** intervalo máximo de 86400 s; modo válido para el tipo (CORREO solo PUSH, WAZUH solo PULL); `activa` exige `referencia_secreto` y, si PULL, endpoint e intervalo; intervalo nulo en PUSH; límite de 8192 bytes y profundidad 5 de la configuración; endpoint sin userinfo, consulta ni fragmento.
 - **Eliminación lógica:** la columna `deleted_at` existe y se filtra, pero C1 no ofrece borrado.
 - **Tablas que referencian `fuentes_integracion`:** cuatro claves foráneas de V1 (líneas 458, 502, 567 y 601) la usan; C1 no escribe en ellas.
-- **Cambios propuestos al esquema:** **ninguno en C1.** Los CHECK que faltan (modo por tipo, activa exige referencia) requerirían una migración con aprobación; no se propone en C1. La propuesta de C2 es solo la tabla `credenciales_fuente` (D-C2-01, `docs/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md`), no aplicada.
+- **Cambios propuestos al esquema:** **ninguno en C1.** Los CHECK que faltan (modo por tipo, activa exige referencia) requerirían una migración con aprobación; no se propone en C1. La propuesta de C2 es solo la tabla `credenciales_fuente` (D-C2-01, `docs/md_desactualizados/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md`), no aplicada.
 - **C2 usa tablas existentes de V1, sin DDL:**
   - `senales` (V1, líneas 201–228): `organizacion_id`, `fuente_tipo` (CHECK `CORREO`, `WAZUH`, `MANUAL`, `API`), `fuente_clave` (VARCHAR(100)), `identificador_externo` (VARCHAR(255)), `titulo` (VARCHAR(250), no vacío), `descripcion`, `fecha_evento`, `severidad_tecnica` (0 a 100), `estado` (por defecto `PENDIENTE`), `hash_origen` (CHAR(64) hexadecimal), `payload_original` (JSONB objeto). Índice único `ux_senales_externas` sobre `(organizacion_id, fuente_tipo, fuente_clave, identificador_externo)` con `WHERE identificador_externo IS NOT NULL`: es la clave de deduplicación.
   - `ejecuciones_ingesta` (V1, líneas 437–468): `estado` (`INICIADA`, `COMPLETADA`, `PARCIAL`, `FALLIDA`), contadores `recibidos`, `registrados`, `duplicados`, `fallidos`, `idempotencia_clave` (VARCHAR(180)), `correlacion_id`, `iniciada_at`, `finalizada_at`. Índice único `ux_ingestas_idempotencia` sobre `(organizacion_id, fuente_id, idempotencia_clave)` con `WHERE idempotencia_clave IS NOT NULL`. FK compuesta a `fuentes_integracion`.
@@ -274,7 +274,7 @@ IngestaService --> Gw: IngestaResponse
 | `IngestaIT` (C2) | Integración (servicio, `Incidesec_test`) | Registro, duplicados, ingesta parcial, redacción, idempotencia, fuente inactiva o ajena, NUL en metadatos, lote vacío o excesivo, desactivación concurrente, lotes concurrentes con el mismo evento y con la misma clave | 13 | Dentro de los 274 de `mvn verify -Pintegracion` (comunicado 2026-11-10), 0 fallos | Ídem. Recuento estático de 2026-11-10: 13 `@Test` (la guía de C2 decía 12) |
 | `CorreoNormalizadorTest` (C3) | Unitaria | Contrato del evento de correo, honestidad, identidad, adjuntos, redacción y huella | 12 | Dentro de `mvn verify -Pintegracion` (comunicado 2026-11-10; cifra por clase no comunicada) | `docs/pruebas/2026-11-10/INFORME_CIERRE_HITO_C3_CORREO.md` |
 | `CorreoIngestaIT` (C3) | Integración (servicio, `Incidesec_test`) | Registro con extensión, identidad y conflicto, correlación ENTREGA/FILTRADO, fuente ajena o de otro tipo, adjuntos e idempotencia | 10 | Dentro de los 274 (comunicado 2026-11-10), 0 fallos | Ídem |
-| `PropuestaCredencialesFuenteIT` (C2) | Integración (base temporal) | DDL de la propuesta V4 y su rollback | 3 | Ídem | Ídem; `docs/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md` |
+| `PropuestaCredencialesFuenteIT` (C2) | Integración (base temporal) | DDL de la propuesta V4 y su rollback | 3 | Ídem | Ídem; `docs/md_desactualizados/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md` |
 | `EmpaquetadoIT` | Integración | JAR ejecutable | 3 | 3/3 (2026-11-09) | Ídem |
 | `FlywayMigracionesIT` | Integración | Migraciones en base temporal (regresión) | 5 | 5/5 (2026-11-09) | Ídem |
 | Suite de integración | Integración | Todo el backend contra `Incidesec_test` | 248 | 248 pruebas, 0 fallos (2026-11-09) | Ídem |
@@ -317,7 +317,7 @@ Hallazgos del auditor (`auditor-incidesec`, lectura estática, 2026-11-09). Sin 
 8. Interfaz: `frontend/src/i18n/locales/es.ts` y `en.ts` no tienen etiquetas para `FUENTES_*`. Un permiso sin traducción se muestra con su código (comportamiento ya previsto en la interfaz). C1 no cambia el frontend.
 9. Postman no ejecutada; JSON sin validar con parser.
 10. **C2 (núcleo, implementado a nivel de servicio):**
-    - (a) [SUPERADO en HITO D, §22] Falta el endpoint HTTP de ingesta y la autenticación del colector. BLOQUEADOS hasta aprobar la migración D-C2-01 (`docs/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md`).
+    - (a) [SUPERADO en HITO D, §22] Falta el endpoint HTTP de ingesta y la autenticación del colector. BLOQUEADOS hasta aprobar la migración D-C2-01 (`docs/md_desactualizados/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md`).
     - (b) El límite del cuerpo JSON antes de parsear es requisito del futuro controlador (100 eventos de hasta 16 KB de metadatos son unos 1,6 MB).
     - (c) `ContextoFuente` es un `record` público: la frontera de confianza es solo por convención (fábrica restringida o prueba ArchUnit, pendiente).
     - (d) La redacción se hace solo por nombre, no por valor.
@@ -341,7 +341,7 @@ Hallazgos del auditor (`auditor-incidesec`, lectura estática, 2026-11-09). Sin 
     - (j) Sin límite de cuerpo JSON específico (requisito del futuro controlador). `ContextoFuente` es un `record` público (frontera por convención).
     - (k) SSRF de `endpointPublico` pendiente para C4; C3 no lo cambia.
     - (l) Auditoría sin valores antes y después.
-14. **Preparación de C4 (Wazuh) sin commit:** `WazuhNormalizador.java` y `DestinoSaliente.java` (`backend/src/main/java/com/incidesec/backend/integraciones/servicio/`), con sus pruebas unitarias `WazuhNormalizadorTest.java` y `DestinoSalienteTest.java`, y el análisis `docs/arquitectura/ANALISIS_AGENTES_WAZUH.md`. Documentados en §19. No tienen endpoint ni cliente HTTP. Su pertenencia a C4 la decide Claude principal; la discrepancia de IPv4 confiable está en §19.4. `DestinoSaliente` (validación de destinos salientes) es relevante para el SSRF de `endpointPublico` (punto 13.k).
+14. **Preparación de C4 (Wazuh) sin commit:** `WazuhNormalizador.java` y `DestinoSaliente.java` (`backend/src/main/java/com/incidesec/backend/integraciones/servicio/`), con sus pruebas unitarias `WazuhNormalizadorTest.java` y `DestinoSalienteTest.java`, y el análisis `docs/md_desactualizados/arquitectura/ANALISIS_AGENTES_WAZUH.md`. Documentados en §19. No tienen endpoint ni cliente HTTP. Su pertenencia a C4 la decide Claude principal; la discrepancia de IPv4 confiable está en §19.4. `DestinoSaliente` (validación de destinos salientes) es relevante para el SSRF de `endpointPublico` (punto 13.k).
 
 ## 15. Defensa académica
 1. **¿Qué problema resuelve C1?** Declarar, por organización, qué orígenes de señales están autorizados y cómo llegan, sin guardar secretos.
@@ -374,7 +374,7 @@ Hallazgos del auditor (`auditor-incidesec`, lectura estática, 2026-11-09). Sin 
 - [x] Commit de C1: `a22be65`
 - [x] `docs/estado/ESTADO_ACTUAL.md` actualizado
 - [x] `docs/estado/DECISIONES_TECNICAS.md` actualizado (D116 a D121; D-C2-01 a D-C2-04 en C2)
-- [x] C2 (núcleo): esta guía (§17), `docs/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md`, informe `docs/pruebas/2026-11-09/INFORME_CIERRE_HITO_C2_NUCLEO_INGESTA.md`
+- [x] C2 (núcleo): esta guía (§17), `docs/md_desactualizados/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md`, informe `docs/pruebas/2026-11-09/INFORME_CIERRE_HITO_C2_NUCLEO_INGESTA.md`
 - [ ] C2: endpoint HTTP de ingesta y autenticación del colector (BLOQUEADOS por D-C2-01)
 - [x] C2: commit `70d8cff`
 - [x] C2: colección Postman sin cambios (correcto: no hay endpoints nuevos)
@@ -468,7 +468,7 @@ La consulta usa `starts_with` (no `LIKE`, porque `_` sería comodín).
 
 - **Qué hace:** `WazuhNormalizador.normalizar` convierte una alerta (campo `_source` del Wazuh Indexer) y su `_id` en los campos de `senales` y `senales_wazuh`. Es puro: sin red ni BD. `DestinoSaliente.validar` valida una URL de destino antes de cualquier petición saliente.
 - **Qué NO hace:** no consulta Wazuh; no escribe en BD; no crea incidentes; no calcula riesgo; no atribuye organización a partir de la alerta.
-- **Archivos:** `backend/src/main/java/com/incidesec/backend/integraciones/servicio/WazuhNormalizador.java` y `DestinoSaliente.java`; pruebas `backend/src/test/java/com/incidesec/backend/integraciones/WazuhNormalizadorTest.java` (13 anotaciones `@Test`) y `DestinoSalienteTest.java` (9). Análisis: `docs/arquitectura/ANALISIS_AGENTES_WAZUH.md`.
+- **Archivos:** `backend/src/main/java/com/incidesec/backend/integraciones/servicio/WazuhNormalizador.java` y `DestinoSaliente.java`; pruebas `backend/src/test/java/com/incidesec/backend/integraciones/WazuhNormalizadorTest.java` (13 anotaciones `@Test`) y `DestinoSalienteTest.java` (9). Análisis: `docs/md_desactualizados/arquitectura/ANALISIS_AGENTES_WAZUH.md`.
 - **Decisiones:** D-C4-01 a D-C4-06 en `docs/estado/DECISIONES_TECNICAS.md`.
 
 ### 19.1 Normalizador (`WazuhNormalizador`)
@@ -551,7 +551,7 @@ h. Validar con un Wazuh de laboratorio, que todavía no está instalado (`PLAN_T
 
 - La tabla `agentes_wazuh` (registro de agentes Wazuh por organización y fuente) está **aplicada en `Incidesec_test`** desde el 2026-11-10 (estrategia C, D-DB-41), con su DDL en `backend/sql/propuestas/V5__agentes_wazuh.sql` y su rollback. No está en `db/migration`, no se aplicó a `incidesec_dev` y tiene capa de aplicación en el backend (`agentes/`, sin frontend).
 - Pruebas: `AgentesWazuhMigracionIT` 8/8 (base temporal) y `AgentesIT` 6/6 (tabla real), informe HITO D. La discrepancia D1 (un `APROBADO` que vuelve a `SOLICITADO`) está RESUELTA por `trg_proteger_agente_wazuh` (D-V5-09).
-- Impacto, reversibilidad, orden respecto a V4 y autorizaciones pendientes: `docs/arquitectura/PROPUESTA_AGENTES_WAZUH_V5.md`.
+- Impacto, reversibilidad, orden respecto a V4 y autorizaciones pendientes: `docs/md_desactualizados/arquitectura/PROPUESTA_AGENTES_WAZUH_V5.md`.
 - Esta propuesta sustituye la afirmación de D-C4-05 («sin DDL») en cuanto al diseño. La decisión de crear la tabla la tomó el estudiante y se aplicó el 2026-11-10 (D-DB-41).
 
 ## 22. Colector de señales por API y correo (HITO D, 2026-11-10; commit `329c67d`)
@@ -822,7 +822,7 @@ Carpeta `8o. Asistente de verificacion de fuentes` (2 peticiones) en `backend/po
 
 ## 27. Precongelación: credenciales salientes V7 y confirmación de instalaciones Wazuh dedicadas (2026-11-13; commits `5eced53` y `a47d9e2`)
 
-**Estado:** IMPLEMENTADO y ENSAYADO en base temporal desechable. V7 y V6 NO están aplicadas en `Incidesec_test`. Documento de referencia: `docs/arquitectura/PRECONGELACION_MODELO_DATOS.md`. Informe: `docs/pruebas/2026-11-13/INFORME_HITO_PRECONGELACION.md`.
+**Estado:** IMPLEMENTADO y ENSAYADO en base temporal desechable. V7 y V6 NO están aplicadas en `Incidesec_test`. Documento de referencia: `docs/md_desactualizados/arquitectura/PRECONGELACION_MODELO_DATOS.md`. Informe: `docs/pruebas/2026-11-13/INFORME_HITO_PRECONGELACION.md`.
 
 ### 27.1 Archivos y piezas
 
@@ -861,7 +861,7 @@ Las respuestas de credenciales solo contienen metadatos. El secreto se recibe, s
 
 ### 27.4 Pruebas (2026-11-13)
 
-- Unitarias: `CifradoCredencialesTest` (nonce distinto por cifrado, datos asociados cruzados ilegibles, destino cambiado ilegible, clave inválida aborta; la columna Prueba de `PRECONGELACION_MODELO_DATOS.md` §5 detalla los casos). Regresión unitaria: 363/363.
+- Unitarias: `CifradoCredencialesTest` (nonce distinto por cifrado, datos asociados cruzados ilegibles, destino cambiado ilegible, clave inválida aborta; la columna Prueba de `docs/md_desactualizados/arquitectura/PRECONGELACION_MODELO_DATOS.md` §5 detalla los casos). Regresión unitaria: 363/363.
 - Temporal: `PrecongelacionBdTemporalIT` 2/2 y `PlataformaBdTemporalIT` 5/5 en base temporal (`backend/scripts/ensayo-v6-v7.ps1`), en dos aplicaciones.
 - Integración afectada tras las correcciones: 91/91 (`FuentesIT`, `VerificacionWazuhIT`, `VerificacionGatewayIT`, `WazuhPullIT`, `MultiempresaWazuhIT`, `AgentesIT`, `ChatIT`, `AuthIT`).
 - Frontend: Vitest 319/319 (incluye `fuentes.test.tsx`).

@@ -1,3 +1,5 @@
+> **ARCHIVADO el 2026-11-16 (histórico).** El análisis derivó en V5 (aplicada); vigente: docs/arquitectura/GUIA_COMPLETA_MODULO_AGENTES.md y docs/arquitectura/MULTIEMPRESA_WAZUH.md. Índice: `docs/md_desactualizados/INDICE_ARCHIVOS_ARCHIVADOS.md`.
+
 # Análisis: registro de agentes Wazuh multiempresa (`agentes_wazuh`)
 
 Estado: **ANÁLISIS / PROPUESTA. No existe la tabla, no hay migración y no se aplicó nada a ninguna base.** Fecha: 2026-11-10.

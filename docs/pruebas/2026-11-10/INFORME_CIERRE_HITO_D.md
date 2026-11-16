@@ -90,7 +90,7 @@ Corregidas en esta documentación:
 2. `GUIA_ARRANQUE_LOCAL.md` §3: el lanzador «genera la clave JWT si falta». `iniciar.ps1` no genera ninguna clave; solo borra un `jwt.key` antiguo. Corregido.
 3. `GUIA_COMPLETA_MODULO_SENALES.md` §: pedía definir `INCIDESEC_JWT_SECRET`. Corregido (la variable ya no existe).
 4. `ESTADO_ACTUAL.md` §10 decía que `CLAUDE.md` aún mencionaba JWT. La búsqueda del 2026-11-10 no encuentra ninguna mención en `CLAUDE.md`.
-5. `PROPUESTA_AGENTES_WAZUH_V5.md` y la guía de agentes: D1 abierta con causa POR VERIFICAR. Resuelta por `trg_proteger_agente_wazuh` (D-V5-09).
+5. `docs/md_desactualizados/arquitectura/PROPUESTA_AGENTES_WAZUH_V5.md` y la guía de agentes: D1 abierta con causa POR VERIFICAR. Resuelta por `trg_proteger_agente_wazuh` (D-V5-09).
 6. `GUIA_COMPLETA_MODULO_AGENTES.md` y `GUIA_POSTMAN_WINDOWS.md` §4.12 esperaban 503. Corregido: con V5 aplicada, 503 solo si falta la tabla.
 7. `CONTINUIDAD_FINAL_INCIDESEC.md` §11 decía «Que V4 o V5 están aplicadas. Ninguna base las tiene.» Contradicho por el hito. Corregido.
 8. `PLAN_TRABAJO_PENDIENTE.md` §0 V8 pedía ampliar `conceder_permisos_fuentes.sql` a `AGENTES_*`. Superado por `conceder_permisos_integraciones_lab.sql` (9 permisos).
@@ -138,6 +138,6 @@ Ninguna de estas pruebas está ejecutada. No registrar resultados sin ejecutarla
 
 ## 8. Archivos documentales de este cierre
 
-`docs/estado/ESTADO_ACTUAL.md`, `docs/estado/CONTINUIDAD_FINAL_INCIDESEC.md`, `docs/estado/PLAN_TRABAJO_PENDIENTE.md`, `docs/estado/DECISIONES_TECNICAS.md`, `docs/academico/MATRIZ_TRAZABILIDAD.md`, `docs/arquitectura/INFORME_DB_V4_V5_ADOPCION.md`, `docs/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md`, `docs/arquitectura/PROPUESTA_AGENTES_WAZUH_V5.md`, `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md`, `docs/arquitectura/GUIA_COMPLETA_MODULO_AGENTES.md`, `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`, `docs/arquitectura/GUIA_COMPLETA_MODULO_SENALES.md`, `docs/pruebas/GUIA_POSTMAN_WINDOWS.md`, `backend/postman/README.md`, `backend/README.md`, `CLAUDE.md` (solo el dato de 41 tablas y la línea de V4/V5), y este informe.
+`docs/estado/ESTADO_ACTUAL.md`, `docs/estado/CONTINUIDAD_FINAL_INCIDESEC.md`, `docs/estado/PLAN_TRABAJO_PENDIENTE.md`, `docs/estado/DECISIONES_TECNICAS.md`, `docs/academico/MATRIZ_TRAZABILIDAD.md`, `docs/arquitectura/INFORME_DB_V4_V5_ADOPCION.md`, `docs/md_desactualizados/arquitectura/PROPUESTA_CREDENCIALES_FUENTE.md`, `docs/md_desactualizados/arquitectura/PROPUESTA_AGENTES_WAZUH_V5.md`, `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md`, `docs/arquitectura/GUIA_COMPLETA_MODULO_AGENTES.md`, `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`, `docs/arquitectura/GUIA_COMPLETA_MODULO_SENALES.md`, `docs/pruebas/GUIA_POSTMAN_WINDOWS.md`, `backend/postman/README.md`, `backend/README.md`, `CLAUDE.md` (solo el dato de 41 tablas y la línea de V4/V5), y este informe.
 
 No se tocó `docs/academico/REFERENCIA_ACADEMICA_INCIDESEC.md` ni el documento Word.

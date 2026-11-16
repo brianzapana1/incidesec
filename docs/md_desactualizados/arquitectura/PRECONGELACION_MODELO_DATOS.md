@@ -1,3 +1,5 @@
+> **ARCHIVADO el 2026-11-16 (histórico).** Sustituido por la línea base congelada docs/arquitectura/ESQUEMA_ACADEMICO_1_0.md (47 tablas, 2026-11-13). Índice: `docs/md_desactualizados/INDICE_ARCHIVOS_ARCHIVADOS.md`.
+
 # Precongelación del modelo de datos (47 tablas): versión académica para aprobación
 
 Fecha: 2026-11-13. Base: commits `d38d8f0` y `e8323aa`. Antecedente: `CONSOLIDACION_FINAL_ARQUITECTURA_Y_ESQUEMA.md`.

@@ -1,6 +1,6 @@
 # Informe del hito «Precongelación del modelo de datos» (2026-11-13)
 
-Fecha: 2026-11-13. Documento fuente: `docs/arquitectura/PRECONGELACION_MODELO_DATOS.md`. Estado vigente: `docs/estado/ESTADO_ACTUAL.md` §0.PREC.
+Fecha: 2026-11-13. Documento fuente: `docs/md_desactualizados/arquitectura/PRECONGELACION_MODELO_DATOS.md`. Estado vigente: `docs/estado/ESTADO_ACTUAL.md` §0.PREC.
 
 **Aviso.** Este hito NO congela el esquema y NO aplica V6 ni V7 en ninguna base permanente (`Incidesec_test`, `incidesec_dev`, staging o producción). La decisión de aprobar el modelo corresponde al estudiante.
 
@@ -126,8 +126,8 @@ Resultado: 1 alto (A1), medios A2 a A6, bajos B1 a B12.
 | D2 | `CONSOLIDACION_FINAL_ARQUITECTURA_Y_ESQUEMA.md` §8.6 decía `POST/DELETE` para credenciales. El código tiene `GET`, `POST` y `POST .../revocar`; no hay `DELETE` | §8.6 corregida como implementado |
 | D3 | `D-DB-50` dice «sin ensayar» y «propuesta» | Superada por `D-DB-51`; la fila original no se reescribió (regla de DECISIONES) |
 | D4 | Los archivos V6 y V7 se llaman `*_PROPUESTA.sql` y están en `backend/sql/propuestas/`, no en `db/migration` | Se documenta la ruta; nombre sin cambio hasta la aprobación |
-| D5 | `PRECONGELACION_MODELO_DATOS.md` §8 afirma que las 5 respuestas N4 empiezan con la referencia. La evidencia solo muestra 5 corridas aprobadas | VERIFICADO: `docs/pruebas/2026-11-13/chat-envivo-N4-despues.txt` |
-| D6 | `PRECONGELACION_MODELO_DATOS.md` §10 remite a «§11 del informe» | Este informe tiene la sección 11 |
+| D5 | `docs/md_desactualizados/arquitectura/PRECONGELACION_MODELO_DATOS.md` §8 afirma que las 5 respuestas N4 empiezan con la referencia. La evidencia solo muestra 5 corridas aprobadas | VERIFICADO: `docs/pruebas/2026-11-13/chat-envivo-N4-despues.txt` |
+| D6 | `docs/md_desactualizados/arquitectura/PRECONGELACION_MODELO_DATOS.md` §10 remite a «§11 del informe» | Este informe tiene la sección 11 |
 | D7 | `verificaciones_dominio` figura en V6 y en el ensayo (46 tablas), pero ningún código la usa | Se mantiene «solo diseñada» como dice el documento fuente |
 | D8 | El fallo intermitente de `ChatEnVivoRealIT` quedó en `ESTADO_ACTUAL` §0.CONS como causa NO explicada | Explicada en §6 y `ESTADO_ACTUAL` §0.PREC |
 | D9 | La colección Postman pasaba de 292 a 299 peticiones; `GUIA_POSTMAN_WINDOWS.md` citaba 292 | Actualizada a 299 |
