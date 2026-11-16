@@ -57,6 +57,8 @@ Ver [00_INDICE.md](00_INDICE.md): todos son CANÓNICOS.
 | `docs/arquitectura/ESQUEMA_ACADEMICO_1_0.md` | CANÓNICO / VIGENTE | Línea base congelada del esquema. |
 | `docs/arquitectura/ESTRATEGIA_FLYWAY.md` | CANÓNICO / VIGENTE | Flyway preparado y apagado. |
 | `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` | CANÓNICO / VIGENTE | Guía. |
+| `docs/arquitectura/GUIA_BASE_DATOS_RECONSTRUCCION.md` | CANÓNICO / VIGENTE | Guía de reconstrucción desde cero, datos maestros y primer acceso (2026-11-16; verificada con `reconstruir-bd.ps1`). Sustituye a `backend/sql/reconstruccion/00_INSTRUCCIONES.md`, que queda como historial. |
+| `docs/integraciones/GUIA_VALIDACION_MANUAL_GATEWAY_SMTP.md` | CANÓNICO / VIGENTE | Validación manual del gateway en Azure y preparación de Cloudflare (2026-11-16; PREPARADA, NO EJECUTADA). |
 | `docs/arquitectura/GUIA_COMPLETA_FRONTEND.md` | CANÓNICO / VIGENTE | Guía de módulo. |
 | `docs/arquitectura/GUIA_COMPLETA_MODULO_AGENTES.md` | CANÓNICO / VIGENTE | Guía de módulo. |
 | `docs/arquitectura/GUIA_COMPLETA_MODULO_EVIDENCIAS.md` | CANÓNICO / VIGENTE | Guía de módulo. |

@@ -13,7 +13,23 @@ Regla de lectura: "VALIDADO" solo cuando hay ejecución real citada y criterio a
 
 ## 0. Orden vigente (2026-11-12; prevalece sobre la tabla siguiente)
 
-### 0.S4 Pendientes tras la sesión del gateway (2026-11-16; commits locales `7dadfd9`, `bf1e167` y `254659d`; rama `feat/gateway-smtp-control`; sin push ni merge a `main`; `docs/estado/ESTADO_ACTUAL.md` §0.S5; prevalece sobre §0.S3 en gateway, pruebas, Postman y siguiente paso)
+### 0.S5 Pendientes tras retención y liberación (H-13), credenciales por función (H-14), permisos de correo, build aislado y reconstrucción de la BD (2026-11-16, segunda parte; commits locales `6c26355`, `c883b06`, `fc7e63f`, `e4a3e79` y `b4d23ed`; rama `feat/gateway-smtp-control`; sin push ni merge a `main`; `docs/estado/ESTADO_ACTUAL.md` §0.S6 y `docs/estado/HANDOFF_FABLE_52_INCIDESEC.md` §12; prevalece sobre §0.S4 en órdenes, credenciales, permisos, build, base de datos, pruebas, Postman y siguiente paso)
+
+Fuente: `docs/estado/HANDOFF_FABLE_52_INCIDESEC.md` §12.8. Los puntos 1 a 8 son los pendientes del momento; los pendientes generales del §0.S4 que siguen vigentes se conservan en el punto 11.
+
+1. **Usuario: backends locales (NO EJECUTADO).** Detener los procesos PID 32320 y 14900, que siguen desde `backend\target\`, y arrancar con `backend\scripts\iniciar.cmd lab` (copia de ejecución fuera de `target\`, D-BUILD-01).
+2. **Claude: corrida completa de integración (NO EJECUTADA).** `mvn -B -ntp verify -Pintegracion` tras la corrección de `SeguridadPoliticaIT` (29 a 34). Solo se repitieron `SeguridadPoliticaIT` 12/12 y `EmpaquetadoIT` 3/3.
+3. **Claude: colección Postman (PENDIENTE).** Corregir en `backend/postman/IncideSec.postman_collection.json` la descripción de `8r` (cita `FUENTES_GESTIONAR`; hoy crear exige `CORREO_POLITICAS_GESTIONAR` y publicar `CORREO_POLITICAS_PUBLICAR`) y la de `8s` (falta `CORREO_RETENER`). Recuento de 323 peticiones en 31 carpetas (cifra del agente principal; no reverificada).
+4. **Usuario: Postman (NO EJECUTADO).** Reimportar la colección (reemplazar, no sumar) y ejecutar `8r` y `8s`. `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` §4.24 y §4.25.
+5. **Usuario: navegador (NO EJECUTADO).** `/correo/retenidos`, retención desde el detalle de señal y `PoliticasCorreoDialog` (permisos separados).
+6. **Gateway: VM y Rspamd reales (NO EJECUTADO).** Instalar `gateway/adaptador` y `gateway/scripts/incidesec-postsuper` (sudoers solo para ese archivo); verificar `gateway/rspamd/incidesec_politicas.lua` (`set_pre_result` desde el postfiltro, `quarantine` a HOLD, `lua.local.d`); ejecutar GW-01 a GW-13 de `docs/integraciones/GUIA_VALIDACION_MANUAL_GATEWAY_SMTP.md` y una orden de retención y otra de liberación de extremo a extremo.
+7. **Decisiones pendientes del usuario.** MEDIO-6 (cancelar o expirar un despliegue atascado; cancelar sin saber si el gateway instaló crea divergencia); expiración o cancelación de órdenes APROBADAS que el gateway no toma; BAJO-17 (`CORREO_POLITICA_CONFIRMADA` se audita sin usuario ni credencial). ALTO-2 queda mitigado por una clave por función (POR VERIFICAR si basta).
+8. **Git (decisión del usuario).** Merge `--no-ff` de `feat/gateway-smtp-control` a `main` solo con aprobación. Sin push. Remoto privado: H-09.
+9. **Documentación pendiente (no pedida en este relevo).** `docs/academico/esquema_1_0/der/` (regenerar a 48 tablas); `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md` (H-13 y H-14; POR VERIFICAR si el cierre lo exige); `docs/guia_tecnica/12_INVENTARIO_MARKDOWN.md` (`GUIA_BASE_DATOS_RECONSTRUCCION.md`).
+10. **Base de datos.** Flyway sigue APAGADO (V4 a V8 en `backend/sql/propuestas/`). `verificaciones_dominio` sin código (P-BD-12). MFA por HTTP en la base de reconstrucción NO EJECUTADO. `reconstruir-bd.ps1` tiene `PgBin` fijo en `D:\Program Files\bin` por defecto.
+11. **Pendientes generales vigentes.** Opciones B y C del gateway (tras la prueba comparativa); dataset de IA y LinearSVC (`docs/ia/`); Nexo en navegador (`docs/ia/NEXO_CONTEXTO_VALIDACION_REAL.md` §5); notificaciones (D-NOT-02); riesgos 5x5 (H-02); Wazuh real; SUPERADMIN (H-04); H-08 (preincidentes), H-10 (`INCIDESEC_SEGURIDAD_MIGRACION_Y_DICCIONARIO/`, inspeccionada y no incorporada), H-11 (servidor, dominio y base de producción); producción (NO-GO, `docs/despliegue/MATRIZ_GO_NOGO_PRODUCCION.md`).
+
+### 0.S4 Pendientes tras la sesión del gateway (2026-11-16; commits locales `7dadfd9`, `bf1e167` y `254659d`; rama `feat/gateway-smtp-control`; sin push ni merge a `main`; `docs/estado/ESTADO_ACTUAL.md` §0.S5; [HISTÓRICO: los puntos 2, 3, 5, 6 y 8 quedan superados en §0.S5; los demás siguen vigentes]; prevalece sobre §0.S3 en gateway, pruebas, Postman y siguiente paso)
 
 Fuente: `docs/estado/HANDOFF_FABLE_52_INCIDESEC.md` §11.8.
 

@@ -1,8 +1,8 @@
 # HANDOFF — sesiones Fable 5.2 (esfuerzo HIGH) — IncideSec
 
-Documento único de relevo entre conversaciones. Última actualización: 2026-11-16 (sesión del gateway, §11). **§11 manda sobre §9 en gateway, políticas de correo, pruebas y siguiente paso. §9 manda sobre §5, §6.0, §6.1 y §6.4**, que quedan como historial. La sesión 1 (2026-11-14) queda resumida en §8.
+Documento único de relevo entre conversaciones. Última actualización: 2026-11-16 (sesión del gateway, §11). **§12 manda sobre §11 y §9 en retención y liberación (H-13), credenciales por función (H-14), permisos de correo, build aislado, reconstrucción de la BD, pruebas y siguiente paso (detalle en `ESTADO_ACTUAL.md` §0.S6). §11 manda sobre §9 en gateway, políticas de correo, pruebas y siguiente paso, salvo lo que supera §12. §9 manda sobre §5, §6.0, §6.1 y §6.4**, que quedan como historial. La sesión 1 (2026-11-14) queda resumida en §8.
 
-Estados: IMPLEMENTADO (código en el repositorio), PROBADO (pruebas automáticas ejecutadas con cifras), VALIDADO (entorno real). **Nada de las dos sesiones está VALIDADO**: no hubo prueba manual en navegador. **Desde la sesión 3 todo el trabajo está en commits locales** (§9.1), rama `main`, sin remoto y sin push.
+Estados: IMPLEMENTADO (código en el repositorio), PROBADO (pruebas automáticas ejecutadas con cifras), VALIDADO (entorno real). **Nada de las dos sesiones está VALIDADO**: no hubo prueba manual en navegador. **Desde la sesión 3 todo el trabajo está en commits locales** (§9.1), en la rama `feat/gateway-smtp-control` desde la sesión del gateway (antes `main`), sin remoto y sin push.
 
 Detalle: `docs/pruebas/2026-11-15/INFORME_SESION_2_CORREO_PLANIFICADOR.md`, `docs/pruebas/2026-11-14/INFORME_HITO_NEXO_NOTIFICACIONES.md` y el bloque vigente de `docs/estado/ESTADO_ACTUAL.md`.
 
@@ -395,8 +395,8 @@ NO EJECUTADO: navegador, Newman, Postman `8r`, Lua, arranque real, adaptador ins
 
 | Id | Decisión |
 |---|---|
-| H-13 | HOLD y liberación desde la interfaz. Requiere una tabla de órdenes del gateway, que es un cambio del Esquema Académico 1.0 (D-DB-53). Hasta entonces la liberación es manual (`postsuper -H`). |
-| H-14 | Credencial propia para confirmar políticas (ALTO-1). Hoy la clave del colector también confirma. |
+| H-13 | [HISTÓRICO: APROBADA y RESUELTA el 2026-11-16, §12; D-GW-06] HOLD y liberación desde la interfaz. Requiere una tabla de órdenes del gateway, que es un cambio del Esquema Académico 1.0 (D-DB-53). Hasta entonces la liberación es manual (`postsuper -H`). |
+| H-14 | [HISTÓRICO: APROBADA y RESUELTA el 2026-11-16, §12; D-GW-07] Credencial propia para confirmar políticas (ALTO-1). Hoy la clave del colector también confirma. |
 | H-12 | RESUELTA (D-GW-04). |
 | H-05 | D-GW-02 sigue pendiente en retenidos. En políticas, D-GW-05 la sustituye. |
 | H-09 | Remoto Git privado; el único respaldo del historial es el `bundle`. Sin cambio. |
@@ -407,7 +407,7 @@ Además, sin decidir: merge de `feat/gateway-smtp-control` a `main` (`merge --no
 
 `backend/target/backend-0.0.1-SNAPSHOT.jar` se reconstruyó como JAR no ejecutable mientras dos backends locales (PID 32320 y 14900) lo tenían abierto. Antes de demostrar, detener esos procesos y reconstruir con `backend\scripts\iniciar.cmd lab` o `mvn -B -ntp -DskipTests package`, y después `backend\scripts\probar-arranque.ps1 -Puerto 18080`.
 
-### 11.8 Siguiente paso
+### 11.8 Siguiente paso [HISTÓRICO: ver §12.8]
 
 1. Claude: repetir `python -m unittest -v test_adaptador` en `gateway/adaptador`, identificar el fallo y corregirlo o justificarlo.
 2. Usuario: detener los backends locales, reconstruir el JAR y ejecutar `probar-arranque.ps1`.
@@ -416,7 +416,7 @@ Además, sin decidir: merge de `feat/gateway-smtp-control` a `main` (`merge --no
 5. Decidir H-13 y H-14 (H-13 exige autorización para un cambio de esquema).
 6. Usuario: instalar el adaptador en la VM y ejecutar GW-01 a GW-13 de la guía de validación manual.
 
-Instrucción para una conversación nueva:
+Instrucción para una conversación nueva [HISTÓRICA: usar la de §12.9]:
 
 ```text
 Continúa IncideSec desde el handoff. Rama feat/gateway-smtp-control (local, sin push ni merge).
@@ -427,4 +427,82 @@ Continúa IncideSec desde el handoff. Rama feat/gateway-smtp-control (local, sin
 4. Cada hito probado se cierra con un commit local (Conventional Commits). Sin push.
 
 Responde en español. Requieren mi autorización: push, merge a main, crear bases, SQL que escriba (incluida la tabla de órdenes de H-13), SUPERADMIN, correo real, Azure, DNS.
+```
+
+## 12. Segunda parte de la sesión del 2026-11-16: H-13, H-14, permisos de correo, build aislado y reconstrucción de la BD
+
+Detalle técnico y cifras completas: `docs/estado/ESTADO_ACTUAL.md` §0.S6. Esta sección es el relevo.
+
+### 12.1 Commits (rama `feat/gateway-smtp-control`, solo local; sin push ni merge)
+
+| Hash | Finalidad |
+|---|---|
+| `6c26355` | build(backend): build aislado (`-Dincidesec.build.dir`) y servidores desde una copia del JAR fuera de `target\` (D-BUILD-01) |
+| `c883b06` | feat(correo): V8, retención y liberación (H-13), credenciales por función (H-14) y permisos propios (D-GW-06, D-GW-07, D-SEC-CORREO, D-DB-54) |
+| `fc7e63f` | feat(frontend): `/correo/retenidos`, retención desde el detalle de señal y permisos de políticas separados |
+| `e4a3e79` | test(db): reconstrucción desde una base vacía (`reconstruir-bd.ps1`, datos maestros, patrón de `BootstrapRunner`; D-DB-55) |
+| `b4d23ed` | docs(db): guía de reconstrucción, Lua contrastado con la documentación de Rspamd, Postman 8r y 8s |
+
+### 12.2 Decisiones aprobadas hoy por el usuario
+
+- H-13: retención y liberación desde la interfaz (D-GW-06).
+- H-14: credenciales técnicas del gateway separadas por función (D-GW-07).
+- Permiso `CORREO_POLITICAS_PUBLICAR` separado de `FUENTES_GESTIONAR` (D-SEC-CORREO).
+- Condición: reconstrucción completa y reproducible de la BD desde cero (D-DB-55).
+- Cambio de esquema que las hace posibles: V8 (D-DB-54), que enmienda D-DB-53 (48 tablas en `Incidesec_test`).
+
+### 12.3 Qué cambió para el relevo
+
+- `Incidesec_test` tiene 48 tablas tras V8 (respaldo verificado previo). Flyway sigue APAGADO.
+- Gateway: las órdenes de retención y liberación las toma el gateway por pull; cada fuente CORREO tiene hasta tres claves, una por función (INGESTA, POLITICAS, ORDENES).
+- Build: los servidores deben arrancar desde la copia de ejecución `%LOCALAPPDATA%\IncideSec\ejecucion\`. Los backends PID 32320 y 14900 siguen desde `target\` y hay que reiniciarlos.
+- Base: `reconstruir-bd.ps1` verificada en `incidesec_recon_kmazeurr` (borrada tras verificar). Frente a `Incidesec_test`: 26 líneas de catálogo, ninguna de lógica.
+
+### 12.4 Pruebas reales (cifras del agente principal; no reejecutadas por el documentador)
+
+`mvn test` 376/376. `verify -Pintegracion`: 424 de 425, con un fallo (recuento fijo 29 en `SeguridadPoliticaIT`, corregido a 34). Tras la corrección se repitió la corrida completa: **425/425** (build aislado). `OrdenesCorreoIT` 3/3; `PoliticasCorreoIT` 4/4. ARRANQUE VERIFICADO con el JAR del build aislado. Frontend: `tsc -b` y `lint` limpios, Vitest 331/331, build correcto. Adaptador 33/33. Envoltorio probado con `sh`. Reconstrucción VERIFICADA.
+
+### 12.5 NO EJECUTADO
+
+Lua y órdenes en Rspamd y Postfix reales (sin Lua ni Rspamd en el equipo; `quarantine` a HOLD sin verificar); cualquier prueba en la VM; navegador (`/correo/retenidos`, `PoliticasCorreoDialog`); Newman y Postman 8r y 8s; MFA por HTTP en la base de reconstrucción; corrida completa de integración tras la corrección.
+
+### 12.6 Riesgos y decisiones pendientes
+
+- MEDIO-6 (despliegue de política atascado sin cancelación), MEDIO-7 (`hashConfiguracion` es la huella deseada), BAJO-17 (confirmación de política sin credencial ni usuario en la auditoría) siguen abiertos.
+- Órdenes APROBADAS sin expiración ni cancelación: decisión pendiente.
+- ALTO-2 mitigado por la clave única por función; si basta para la auditoría: POR VERIFICAR.
+- H-08, H-09 (remoto privado), H-10 (`INCIDESEC_SEGURIDAD_MIGRACION_Y_DICCIONARIO/`: inspeccionada, 3 archivos del 2026-11-09, NO incorporada ni modificada; sigue abierta), H-11.
+- Merge a `main`: solo con aprobación (`merge --no-ff`). Flyway: requiere autorización y respaldo.
+
+### 12.7 Discrepancias documentales y de Postman
+
+- La descripción de `8r` en `backend/postman/IncideSec.postman_collection.json` cita `FUENTES_GESTIONAR` y la de `8s` no menciona `CORREO_RETENER`; la guía §4.24 ya está corregida, pero el JSON sigue desfasado (pendiente en el JSON).
+- `gateway/README.md` decía 28 pruebas del adaptador; son 33 (28 + 5 de órdenes).
+- `docs/academico/esquema_1_0/der/` no está regenerado a 48 tablas.
+- `docs/arquitectura/GUIA_COMPLETA_MODULO_INTEGRACIONES.md` no se ha actualizado para H-13 y H-14 (POR VERIFICAR si el cierre de módulo lo exige).
+- `docs/guia_tecnica/12_INVENTARIO_MARKDOWN.md` no lista aún `docs/arquitectura/GUIA_BASE_DATOS_RECONSTRUCCION.md`.
+- `backend/scripts/reconstruir-bd.ps1` usa por defecto `PgBin = 'D:\Program Files\bin'` (ruta fija; parametrizable con `-PgBin`).
+
+### 12.8 Siguiente paso
+
+1. Usuario: detener los backends PID 32320 y 14900 y arrancar con `backend\scripts\iniciar.cmd lab`.
+2. Claude: corrida completa de `mvn -B -ntp verify -Pintegracion` tras la corrección de `SeguridadPoliticaIT`.
+3. Claude: corregir las descripciones de `8r` y `8s` en la colección JSON.
+4. Usuario: reimportar la colección (323 peticiones en 31 carpetas) y ejecutar `8r` y `8s`.
+5. Usuario: revisar en navegador `/correo/retenidos`, el detalle de señal y el diálogo de políticas.
+6. Gateway: instalar el adaptador y el envoltorio en la VM; GW-01 a GW-13 y la prueba de `quarantine` a HOLD en Rspamd real.
+7. Decidir MEDIO-6, BAJO-17 y la expiración de órdenes.
+8. Merge a `main` solo con aprobación. Sin push.
+
+### 12.9 Instrucción para una conversación nueva
+
+```text
+Continúa IncideSec desde el handoff. Rama feat/gateway-smtp-control (local, sin push ni merge).
+
+1. Lee docs/estado/HANDOFF_FABLE_52_INCIDESEC.md §12 (manda sobre §11 y §9) y docs/estado/PLAN_TRABAJO_PENDIENTE.md §0.S5.
+2. Ejecuta: git status --short, git log --oneline -8, git diff --check. El árbol debe estar limpio salvo INCIDESEC_SEGURIDAD_MIGRACION_Y_DICCIONARIO/.
+3. No repitas la suite completa solo para documentar. La corrida completa de integración tras la corrección de SeguridadPoliticaIT sigue pendiente (§12.8).
+4. Cada hito probado se cierra con un commit local (Conventional Commits). Sin push ni merge.
+
+Responde en español. Requieren mi autorización: push, merge a main, crear bases, SQL que escriba, SUPERADMIN, correo real, Azure, DNS, Flyway.
 ```

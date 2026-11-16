@@ -452,10 +452,20 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 
 ### 4.24 Políticas de correo del gateway (carpeta `8r`, 6 peticiones; D-GW-05, 2026-11-16; NO ejecutada)
 
-- **Precondición:** `FUENTES_LEER` y `FUENTES_GESTIONAR` en el ADMIN; `fuenteCorreoId` de una fuente CORREO activa; `claveApiColector` de esa misma fuente (carpeta `8j`). Sin gateway real nada pasa a APLICADA.
-- **Peticiones:** crear política (201 en BORRADOR, versión 1; 409 `POLITICA_DUPLICADA`; 400 `POLITICA_INVALIDA`); listar (200; `versionVigente` es la que confirmó el gateway); publicar (200 PENDIENTE; 409 `DESPLIEGUE_EN_CURSO`); historial de despliegues (200); gateway tira despliegues pendientes con la clave del colector (200; 401 sin clave); gateway confirma resultado (200; `FALLIDO` si la huella no coincide; 409 si ya tenía otro resultado).
+- **Precondición:** `FUENTES_LEER` para leer; `CORREO_POLITICAS_GESTIONAR` para crear y editar borradores; `CORREO_POLITICAS_PUBLICAR` para publicar y desactivar (ya no basta `FUENTES_GESTIONAR`, D-SEC-CORREO); `fuenteCorreoId` de una fuente CORREO activa; `claveApiPoliticas` de esa misma fuente (clave de ámbito POLITICAS, creada con `CORREO_POLITICAS_PUBLICAR`; carpeta `8j`). `claveApiColector` no sirve para el gateway de políticas. Sin gateway real nada pasa a APLICADA.
+- **Peticiones:** crear política (201 en BORRADOR, versión 1; 409 `POLITICA_DUPLICADA`; 400 `POLITICA_CORREO_INVALIDA`); listar (200; `versionVigente` es la que confirmó el gateway); publicar (200 PENDIENTE; 409 `DESPLIEGUE_EN_CURSO`); historial de despliegues (200); gateway tira despliegues pendientes con `claveApiPoliticas` (200; 401 sin clave); gateway confirma resultado (200; `FALLIDO` si la huella no coincide; 409 si ya tenía otro resultado).
 - **Endpoints:** `/api/integraciones/fuentes/{fuenteId}/politicas-correo` (GET, POST, PUT `/{id}`, POST `/{id}/publicar`, POST `/{id}/desactivar`, GET `/{id}/despliegues`) y `/api/ingesta/correo/politicas` (GET, POST `/{id}/resultado`).
-- **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. Cifra de la colección el 2026-11-16: **317 peticiones en 30 carpetas**. Hay que reimportar la colección. El script `gateway/rspamd/incidesec_politicas.lua` no está probado y la pantalla de políticas no se ha visto en navegador. Detalle técnico: `docs/estado/ESTADO_ACTUAL.md` §0.S5.
+- **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. Cifra de la colección el 2026-11-16 (primera parte): 317 peticiones en 30 carpetas; con `8s` (segunda parte) son **323 peticiones en 31 carpetas**. Hay que reimportar la colección. El script `gateway/rspamd/incidesec_politicas.lua` no está probado y la pantalla de políticas no se ha visto en navegador. Detalle técnico: `docs/estado/ESTADO_ACTUAL.md` §0.S5 y §0.S6.
+- **Pendiente en la colección JSON (no corregido por este documento):** la descripción de `8r` todavía cita `FUENTES_LEER/FUENTES_GESTIONAR` y el código `POLITICA_INVALIDA`; la correcta es la de esta sección.
+
+### 4.25 Correo retenido y órdenes de liberación (carpeta `8s`, 6 peticiones; H-13 y D-GW-06, 2026-11-16; NO ejecutada)
+
+- **Precondición:** `SENALES_LEER` para ver la lista (`SENALES_LEER_CONTENIDO` para ver remitente y asunto); `CORREO_LIBERAR_SOLICITAR` para pedir; `CORREO_LIBERAR_APROBAR` en OTRA persona de la misma organización (`accessTokenB`) para aprobar; `senalCorreoId` de una señal de correo retenida y `ordenCorreoId` de la orden creada; `claveApiOrdenes` de la fuente CORREO (ámbito ORDENES, carpeta `8j`).
+- **Peticiones:** correos retenidos (200); solicitar liberación (201 SOLICITADA; 409 `ORDEN_EN_CURSO`, `YA_LIBERADO`, `MENSAJE_NO_RETENIDO`); aprobar con otra sesión (200 APROBADA; 409 `MISMO_SOLICITANTE` si la aprueba quien la pidió); órdenes de la organización (200); gateway tira órdenes aprobadas con `claveApiOrdenes` (200; 403 con otra clave); gateway informa resultado (200; 409 `GATEWAY_DISTINTO` u `ORDEN_CERRADA`).
+- **No cubierto por `8s`:** retener (`POST /api/correo/senales/{senalId}/retener`, `CORREO_RETENER`) y rechazar (`POST /api/correo/ordenes/{id}/rechazar`). Pendiente de añadir, con su precondición.
+- **Endpoints:** `/api/correo/retenidos`, `/api/correo/ordenes`, `/api/correo/senales/{senalId}/liberar`, `/api/correo/ordenes/{id}/aprobar` y `/api/ingesta/correo/ordenes` (GET) y `/api/ingesta/correo/ordenes/{id}/resultado` (POST).
+- **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. `EJECUTADA` no es entrega: la entrega se confirma con el evento ENTREGA posterior, no con esta petición.
+- **Pendiente en la colección JSON:** la descripción de `8s` no menciona `CORREO_RETENER`.
 
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 
@@ -490,6 +500,8 @@ Mientras no se registren resultados, el módulo de incidentes sigue en **PROBADO
 | _pendiente_ | | 8f (MFA), 8g (exigir cambio y restablecer MFA) y sesión por cookie | 25 | | | |
 | _pendiente_ | | 8h (fuentes de integración, C1) | 17 | | | |
 | _pendiente_ | | 8o (asistente de verificación de fuentes) | 2 | | | |
+| _pendiente_ | | 8r (políticas de correo) y 8s (correo retenido y órdenes) | 6 + 6 | | | |
+| _pendiente_ | | colección completa (2026-11-16, segunda parte) | 323 (cifra del agente principal; 31 carpetas; no reverificada con `node`) | | | |
 | _pendiente_ | | colección completa (2026-11-15) | 311 (`node` con `JSON.parse`; 29 carpetas) | | | |
 | _pendiente_ | | colección completa (histórico, 2026-11-13) | 299 (conteo de `backend/postman/IncideSec.postman_collection.json` el 2026-11-13; esta tabla no lista todas las carpetas) | | | |
 

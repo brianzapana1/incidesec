@@ -25,21 +25,33 @@ Reglas que cumple: solo metadatos; la acción SMTP nunca se deduce de la propues
 - Si IncideSec no responde, Rspamd sigue con las políticas instaladas. Las políticas no tocan `smtpd_relay_restrictions`: no pueden abrir un relay.
 - La huella protege la integridad del texto; la autenticidad la dan TLS y la clave del colector (no hay firma propia).
 
-Auditoría del 2026-11-16 (`auditor-incidesec`, solo lectura): 0 CRÍTICO, 5 ALTO, 8 MEDIO, 5 BAJO. Corregidos con prueba: confirmar sin recargar tras una caída (ALTO-3), lista blanca ENTREGAR por remitente del sobre sin DMARC PASS (ALTO-4), política que abarca todo el correo con solo `puntuacionMinima <= 0` (ALTO-5), decimales en la forma canónica, tope de 100 políticas activas, tipos en `validar_despliegue`, archivo local no objeto, texto libre en el error del gateway, caracteres invisibles en remitentes, Lua silencioso ante un archivo ilegible y orden no determinista de símbolos. **Abiertos (decisión del usuario):**
+Auditoría del 2026-11-16 (`auditor-incidesec`, solo lectura): 0 CRÍTICO, 5 ALTO, 8 MEDIO, 5 BAJO. Corregidos con prueba: confirmar sin recargar tras una caída (ALTO-3), lista blanca ENTREGAR por remitente del sobre sin DMARC PASS (ALTO-4), política que abarca todo el correo con solo `puntuacionMinima <= 0` (ALTO-5), decimales en la forma canónica, tope de 100 políticas activas, tipos en `validar_despliegue`, archivo local no objeto, texto libre en el error del gateway, caracteres invisibles en remitentes, Lua silencioso ante un archivo ilegible y orden no determinista de símbolos. **Estado al 2026-11-16 (segunda parte): ALTO-1 y MEDIO-13 resueltos; ALTO-2 mitigado; MEDIO-6, MEDIO-7 y BAJO-17 siguen abiertos.**
 
 | Límite | Consecuencia | Qué hacer |
 |---|---|---|
-| ALTO-1: la clave del colector que envía eventos también confirma políticas | Una clave robada puede marcar APLICADA sin instalar, o FALLIDO | Credencial o ámbito propio para el canal de políticas (decisión H-14) |
-| ALTO-2: varios gateways en la misma fuente | El primer resultado gana; el otro recibe 409 (el adaptador lo informa como `DESPLIEGUE_CERRADO`) | Un solo gateway (una clave ACTIVA) por fuente CORREO |
+| [RESUELTO 2026-11-16, H-14, D-GW-07] ALTO-1: la clave del colector que envía eventos también confirmaba políticas | Antes, una clave robada podía marcar APLICADA sin instalar, o FALLIDO | Ahora cada clave tiene una sola función: INGESTA, POLITICAS u ORDENES (`CORREO_POLITICAS_PUBLICAR` y `CORREO_LIBERAR_APROBAR` para crearlas o rotarlas) |
+| [MITIGADO 2026-11-16, D-GW-07] ALTO-2: varios gateways en la misma fuente | El primer resultado gana; el otro recibe 409 (el adaptador lo informa como `DESPLIEGUE_CERRADO`). Ahora una fuente CORREO admite una clave vigente por función (409 `GATEWAY_YA_REGISTRADO`) | POR VERIFICAR si la auditoría lo considera cerrado |
 | MEDIO-6: despliegue atascado | Si el gateway no confirma nunca, la política queda PENDIENTE y no se puede editar | Cancelación o expiración (pendiente de diseño: cancelar sin saber si el gateway ya instaló crea divergencia) |
 | MEDIO-7: `hashConfiguracion` es la huella **deseada** | En ERROR muestra una huella que el gateway no aplica | La versión aplicada es `versionVigente` |
-| MEDIO-13: publicar usa FUENTES_GESTIONAR | Quien gestiona fuentes puede abrir o bloquear todo el correo | Permiso propio, p. ej. `CORREO_POLITICAS` (decisión del usuario) |
+| [RESUELTO 2026-11-16, D-SEC-CORREO] MEDIO-13: publicar usaba FUENTES_GESTIONAR | Quien gestionaba fuentes podía abrir o bloquear todo el correo | Permiso propio `CORREO_POLITICAS_PUBLICAR`; los borradores exigen `CORREO_POLITICAS_GESTIONAR` |
 | BAJO-17: la confirmación se audita sin la credencial que la hizo | Menos trazabilidad del gateway | Pasar `credencialId` al servicio |
+
+## Órdenes de retención y liberación (parte 3, H-13 y D-GW-06, 2026-11-16)
+
+| Orden | Qué hace |
+|---|---|
+| `ordenes` | `GET {INCIDESEC_URL}/ordenes` con la clave de ámbito ORDENES de la fuente CORREO (`INCIDESEC_CLAVE_ORDENES`). Por cada orden: comprueba el estado REAL del mensaje con `postqueue -j` (LIBERAR exige cola hold; RETENER exige cola sin retener; si IncideSec informó el destinatario, debe figurar en el mensaje), ejecuta `sudo -n /usr/local/sbin/incidesec-postsuper liberar|retener <cola>` y confirma `EJECUTADA` o `FALLIDA` en `POST {INCIDESEC_URL}/ordenes/{id}/resultado` |
+
+- El único privilegio es el envoltorio `gateway/scripts/incidesec-postsuper` (instalar como root en `/usr/local/sbin/incidesec-postsuper`, 0755). Sudoers debe autorizar SOLO ese archivo; nunca `postsuper` directamente. El envoltorio valida la cola (6 a 20 alfanuméricos) y rechaza `ALL`, `-`, `;` y comodines.
+- El resultado se guarda en `ordenes-resueltas.json` antes de confirmarlo: si la confirmación se pierde, la siguiente vuelta solo reconfirma y no repite `postsuper`. Un archivo local ilegible no ejecuta nada.
+- `EJECUTADA` = Postfix aceptó la orden. **No es entrega**: la entrega la demuestra el registro de Postfix posterior (`status=sent`), que informa `postfix`.
+- Las tres claves son distintas: `INCIDESEC_CLAVE_COLECTOR` (eventos), `INCIDESEC_CLAVE_POLITICAS` (políticas) e `INCIDESEC_CLAVE_ORDENES` (órdenes). Cada una solo sirve a su función (H-14, D-GW-07).
+- Estado: IMPLEMENTADO y PROBADO con datos sintéticos (`OrdenesTest` 5/5) y `OrdenesCorreoIT` 3/3 en backend. **NO VALIDADO**: sin `postsuper`, Postfix ni Rspamd reales; el envoltorio está probado con `sh`, no instalado en la VM.
 
 ## Qué no hace
 
 - No decide sobre el correo ni participa en la sesión SMTP: la decisión es de Rspamd (milter) y Postfix.
-- No libera ni borra retenidos: falta la estructura de órdenes (propuesta de tabla sin aprobar).
+- No decide sobre el correo ni borra mensajes: solo ejecuta las órdenes APROBADAS de IncideSec, una por mensaje, tras comprobar el estado real de la cola. Las órdenes APROBADAS no tienen expiración todavía.
 - No informa los rechazos previos a la cola (`NOQUEUE`), que no tienen identificador.
 
 ## Límites conocidos (auditoría del 2026-11-15)
@@ -62,6 +74,8 @@ Cada campo se sanea antes de encolar (sin caracteres de control ni de formato, c
 |---|---|
 | Cola, envío, reintentos, idempotencia | PROBADO con pruebas sintéticas |
 | Traducción del registro de Postfix y del JSON de Rspamd | PROBADO con muestras sintéticas; **NO VALIDADO** con Postfix ni Rspamd reales |
+| Órdenes de retención y liberación (parte 3) | IMPLEMENTADO y PROBADO con datos sintéticos (`OrdenesTest` 5/5; `OrdenesCorreoIT` 3/3; envoltorio con `sh`); **NO VALIDADO** con Postfix ni Rspamd reales |
+| Lua `rspamd/incidesec_politicas.lua` | **NO PROBADO** (sin Lua ni Rspamd en el equipo; `quarantine` a HOLD por verificar) |
 | Instalación en una VM | NO EJECUTADA |
 
 ## Pruebas
@@ -70,4 +84,4 @@ Cada campo se sanea antes de encolar (sin caracteres de control ni de formato, c
 cd gateway/adaptador && python -m unittest -v test_adaptador
 ```
 
-28 pruebas (21 de la parte 1 y 7 de políticas; 28/28 con `-v` el 2026-11-16), sin dependencias (Python 3.11 o superior); la red se limita a `127.0.0.1`. Usa dominios `.invalid` y `.test` y direcciones IP de documentación.
+33 pruebas (21 de la parte 1, 7 de políticas y 5 de órdenes; 33/33 en la segunda parte del 2026-11-16, cifra del agente principal), sin dependencias (Python 3.11 o superior); la red se limita a `127.0.0.1`. Usa dominios `.invalid` y `.test` y direcciones IP de documentación.

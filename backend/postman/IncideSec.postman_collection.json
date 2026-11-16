@@ -11660,10 +11660,10 @@
       ]
     },
     {
-      "name": "8r. Politicas de correo del gateway (D-GW-05, 2026-11-16; FUENTES_LEER/FUENTES_GESTIONAR; fuenteCorreoId = fuente CORREO activa; el canal del gateway usa claveApiPoliticas: clave de ambito POLITICAS de ESA fuente (H-14); publicar exige CORREO_POLITICAS_PUBLICAR; sin gateway real nada pasa a APLICADA; preparada, NO ejecutada con Newman)",
+      "name": "8r. Politicas de correo del gateway (D-GW-05, 2026-11-16; ver: FUENTES_LEER; borradores: CORREO_POLITICAS_GESTIONAR; publicar: CORREO_POLITICAS_PUBLICAR; fuenteCorreoId = fuente CORREO activa; el canal del gateway usa claveApiPoliticas: clave de ambito POLITICAS de ESA fuente (H-14); publicar exige CORREO_POLITICAS_PUBLICAR; sin gateway real nada pasa a APLICADA; preparada, NO ejecutada con Newman)",
       "item": [
         {
-          "name": "Crear politica (201 BORRADOR version 1; 409 POLITICA_DUPLICADA; 400 POLITICA_INVALIDA)",
+          "name": "Crear politica (201 BORRADOR version 1; 409 POLITICA_DUPLICADA; 400 POLITICA_CORREO_INVALIDA)",
           "request": {
             "method": "POST",
             "description": "Condiciones de esquema cerrado (Y entre claves, O dentro de cada lista): dominiosDestino, remitentes, simbolos, spf, dkim, dmarc, adjuntosSha256, puntuacionMinima. Accion: ENTREGAR, ADVERTIR, RETENER, RECHAZAR o DIFERIR. Almacenar NO equivale a aplicar.",
@@ -11934,7 +11934,7 @@
       ]
     },
     {
-      "name": "8s. Correo retenido y ordenes de liberacion (H-13, V8; SENALES_LEER para ver; CORREO_LIBERAR_SOLICITAR para pedir; CORREO_LIBERAR_APROBAR para aprobar, OTRA persona; el gateway usa claveApiOrdenes: clave de ambito ORDENES; EJECUTADA no es entrega; preparada, NO ejecutada con Newman)",
+      "name": "8s. Correo retenido y ordenes de liberacion (H-13, V8; SENALES_LEER para ver; CORREO_LIBERAR_SOLICITAR para pedir; CORREO_LIBERAR_APROBAR para aprobar, OTRA persona; retener: CORREO_RETENER (POST /api/correo/senales/{id}/retener, sin carpeta propia); el gateway usa claveApiOrdenes: clave de ambito ORDENES; EJECUTADA no es entrega; preparada, NO ejecutada con Newman)",
       "item": [
         {
           "name": "Correos retenidos (200; remitente y asunto solo con SENALES_LEER_CONTENIDO)",

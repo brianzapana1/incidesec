@@ -10,9 +10,9 @@
 | Backend | [02_backend/01–06](02_backend/01_seguridad_autenticacion.md) | Paquetes `seguridad`, `organizaciones`, `plataforma`, `integraciones`, `agentes`, `senales`, `incidentes`, `evidencias`, `riesgos`, `notificaciones` | `PoliticaAutenticacionService`, `RolAdminService`, repositorios y `Dtos` solo a nivel de firma; el paquete `ia` está en [09](09_NEXO.md) |
 | Frontend | [03](03_FRONTEND.md) | Todas las features, 7 flujos | Páginas de admin/seguridad/organización/agentes/plataforma y hooks de admin no leídos en detalle; componentes de Nexo por búsqueda |
 | Seguridad | [04](04_SEGURIDAD.md) | Integra los controles verificados en 02_backend | No sustituye una auditoría independiente |
-| Base de datos | [05](05_BASE_DE_DATOS.md) | 47 tablas, migraciones, conteos reproducibles | 547 columnas y 144 índices no reproducibles por texto (solo se contaron 65 `CREATE INDEX` explícitos); sin consulta a ninguna base |
+| Base de datos | [05](05_BASE_DE_DATOS.md) | 48 tablas tras V8 (2026-11-16; 47 antes), migraciones, conteos reproducibles | 547 columnas y 144 índices no reproducibles por texto (solo se contaron 65 `CREATE INDEX` explícitos); sin consulta a ninguna base |
 | Wazuh | [06](06_WAZUH.md) | Desde cero + clases reales | Sin validación con Wazuh real |
-| Gateway A/B/C | [07](07_GATEWAY_SMTP.md) | Adaptador y pendiente crítico | Postfix/Rspamd no instalados ni versionados |
+| Gateway A/B/C | [07](07_GATEWAY_SMTP.md) | Adaptador (partes 1 a 3), políticas, órdenes de retención o liberación (H-13) y claves por función (H-14) | Postfix/Rspamd no versionados; Lua `incidesec_politicas.lua` NO PROBADO; la VM de Azure solo tiene evidencia manual |
 | IA clasificadora | [08](08_IA_CLASIFICADORA.md) | Ciclo completo; datos y cifras citados a archivo | `corpus/*.py`, `anotacion.py`, `acuerdo.py`, `vcdb_piloto.py` no leídos en detalle; la elección de LinearSVC no tiene comparación empírica en los documentos |
 | Nexo | [09](09_NEXO.md) | Arquitectura, RAG por SQL fijo, seguridad | Repositorios y componentes React no leídos completos |
 | Riesgos, incidentes, notificaciones | [10](10_RIESGOS_INCIDENTES_NOTIFICACIONES.md) | Recorrido punta a punta | — |
@@ -23,7 +23,7 @@ Método: cada documento lo redactó un agente de lectura de código con instrucc
 
 ## 2. Registro de discrepancias código ↔ documentos (no se ocultan)
 
-1. **Gateway**: el commit `b2f90e8` no cerró la colisión de identidad entre el evento FILTRADO de Rspamd y el de Postfix en el mismo segundo (`CONFLICTO_IDENTIDAD` aparta el segundo). Sin prueba de ese escenario. Abierto.
+1. **Gateway** [RESUELTO en el servidor el 2026-11-16, D-GW-04; pendiente validar con Postfix y Rspamd reales]: el commit `b2f90e8` no cerró la colisión de identidad entre el evento FILTRADO de Rspamd y el de Postfix en el mismo segundo (`CONFLICTO_IDENTIDAD` aparta el segundo). Sin prueba de ese escenario.
 2. **Riesgos**: el backend no tiene bandera de «modelo aprobado» (`modelos_riesgo.vigente` no se usa en `RiesgoService`); la regla «no presentar como aprobado» vive en el frontend (`officialNote` en `es.ts`).
 3. **Notificaciones**: el CHECK de tipo admite `ASIGNACION`, `RIESGO`, `ESTADO`, `RECORDATORIO`; el código solo inserta `'OTRA'`. Sin prueba unitaria `*Test` de `NotificacionService`.
 4. **Evidencias**: el comentario de `EvidenciaController` menciona `nosniff`, pero el método no fija la cabecera (sin cerrar).
@@ -35,6 +35,10 @@ Método: cada documento lo redactó un agente de lectura de código con instrucc
 10. **IA**: `ia/README.md` y `ESTADO_IA.md` dicen «sin modelo entrenado», pero existen dos modelos binarios exploratorios en BORRADOR (SpaPhish, MeAJOR); `IaPythonRealIT` tiene 6 `@Test` frente a 5/5 informado; `ChatOllamaRealIT` 3 frente a 2/2. `CHAT_LLM_RAG.md` difiere del código en la llamada al modelo con `ORGANIZACION_SIN_DATOS` y en el historial (últimos 6 mensajes). `GUIA_ETIQUETADO.md` usa taxonomía v1.
 11. **Frontend**: endpoints existentes sin consumir en la UI (p. ej. `PATCH /api/incidentes/{id}`, `PUT /{id}/responsable`, `CredencialFuenteController`, `GET /evidencias/{id}`); los límites de validación del frontend no se contrastaron con los DTO.
 12. **Gateway/docs**: `DECISION_GATEWAY_SMTP_A_B_C.md` §2 cita «915 filas» en `senales_correo`, no verificado.
+13. **Postman, 8r y 8s (2026-11-16)**: la descripción de `8r` en el JSON cita `FUENTES_GESTIONAR` y `POLITICA_INVALIDA` (hoy `CORREO_POLITICAS_GESTIONAR`/`CORREO_POLITICAS_PUBLICAR` y `POLITICA_CORREO_INVALIDA`); la de `8s` no menciona `CORREO_RETENER`. `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` §4.24 y §4.25 ya lo reflejan. Pendiente en el JSON.
+14. **Diccionario y DER (2026-11-16)**: `DICCIONARIO_DATOS_47_TABLAS.md` y `der/` siguen en 47 tablas. La adenda V8 del diccionario es manual (leída del DDL), no generada del catálogo; el DER no está regenerado.
+15. **Órdenes de correo (2026-11-16)**: `EJECUTADA` significa que Postfix aceptó `postsuper`, no entrega; las órdenes APROBADAS no tienen expiración ni cancelación (decisión pendiente).
+16. **`reconstruir-bd.ps1`**: `PgBin` tiene por defecto `D:\Program Files\bin` (ruta de un equipo concreto); se puede cambiar con `-PgBin`.
 
 ## 3. Guía de actualización futura
 

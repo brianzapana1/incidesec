@@ -1,6 +1,6 @@
 # 05. Base de datos (modelo SQL integrado y migraciones)
 
-Verificado el 2026-11-16 (HEAD `e1ba3a9`) leyendo y contando en los archivos SQL; **no se abrió ninguna conexión a PostgreSQL** ni se ejecutó ningún script. Lo que depende de una base viva (por ejemplo "`Incidesec_test` tiene 47 tablas") se cita de la documentación y se marca como no reverificado aquí.
+Actualizado el 2026-11-16 (segunda parte): V8 (`ordenes_correo` y `credenciales_fuente.ambito`) aplicada en `Incidesec_test`; el catálogo vigente es de 48 tablas. Las cifras de V8 vienen del informe de aplicación y de la reconstrucción (`reconstruir-bd.ps1`), no se han reverificado aquí contra una base viva. Verificado el 2026-11-16 (HEAD `e1ba3a9`) leyendo y contando en los archivos SQL; **no se abrió ninguna conexión a PostgreSQL** ni se ejecutó ningún script. Lo que depende de una base viva (por ejemplo "`Incidesec_test` tiene 47 tablas") se cita de la documentación y se marca como no reverificado aquí.
 
 ## 1. Propósito
 
@@ -65,9 +65,10 @@ Conclusión: tablas, triggers y FK **coinciden por conteo** con lo declarado; í
 | V5 `agentes_wazuh` | idem | Vinculación de agentes Wazuh por organización; 3 triggers | Idem |
 | V6 `plataforma_superadmin` | idem | 5 tablas del plano de plataforma: `administradores_plataforma`, `sesiones_plataforma`, `eventos_plataforma`, `verificaciones_dominio`, `invitaciones_admin` | Aplicada en `Incidesec_test` el 2026-11-13 (con V7, una sola transacción) |
 | V7 `credenciales_salientes_fuente` | idem | Secretos salientes cifrados (AES-256-GCM) por fuente | Idem |
+| V8 `control_gateway_correo` | idem | Columna `credenciales_fuente.ambito` (INGESTA, POLITICAS, ORDENES) y tabla `ordenes_correo` (retención o liberación de UN correo; cuatro ojos; historial sin borrado); 5 permisos de correo. Aditiva, una transacción | Aplicada en `Incidesec_test` el 2026-11-16 con `backend/scripts/aplicar-sql.ps1`, tras ensayo con ROLLBACK y respaldo verificado. Decisión D-DB-54; adenda en `ESQUEMA_ACADEMICO_1_0.md` §9 |
 | V35 / V36 | `backend/sql` | V35 obsoleta (nunca aplicada); V36 aplicada el 2026-11-09 vía `aplicar-sql.ps1` y absorbida en V1 | Referencia histórica |
 
-Cada V4-V7 tiene su `_ROLLBACK`. Después de un COMMIT en datos persistentes **no** se usan los ROLLBACK destructivos: se restaura el respaldo.
+Cada V4-V8 tiene su `_ROLLBACK`. Después de un COMMIT en datos persistentes **no** se usan los ROLLBACK destructivos: se restaura el respaldo.
 
 `backend/scripts/aplicar-v6-v7.ps1` (acciones `Respaldar`, `Ensayar`, `Aplicar`): solo contra `Incidesec_test` en localhost (rechaza otra URL); exige respaldo `pg_dump -Fc` fuera del repositorio con SHA-256 y restauración de prueba en una base temporal, estado previo exacto `41/484/102/…`, ninguna otra sesión conectada, una sola transacción con bloqueo consultivo, pre y postcondiciones (`47/547/115/144/29`, tablas nuevas vacías, filas de las 41 tablas sin cambios). `Ensayar` revierte; `Aplicar` confirma. Limitación conocida (auditoría M7): la igualdad md5 de filas se comprueba después del COMMIT.
 
@@ -75,14 +76,14 @@ Cada V4-V7 tiene su `_ROLLBACK`. Después de un COMMIT en datos persistentes **n
 
 `spring.flyway.enabled=false` (`application.properties`), con `clean-disabled=true`. Ninguna base tiene `flyway_schema_history`. Preparado, no usado (ver `docs/arquitectura/ESTRATEGIA_FLYWAY.md`, `FlywayMigracionesIT` prueba en bases temporales). Adoptarlo exige autorización y respaldo verificable. La aplicación **nunca** ejecuta migraciones; con `ddl-auto=validate` arranca fallando si una entidad no coincide con la tabla.
 
-## 6. Módulos y tablas (47)
+## 6. Módulos y tablas (48 desde V8; 47 hasta el 2026-11-16)
 
 | Dominio | Tablas |
 |---|---|
 | Identidad y acceso | `organizaciones`, `usuarios`, `roles`, `permisos`, `usuario_roles`, `rol_permisos`, `sesiones` |
 | Núcleo de incidentes | `activos`, `categorias_incidente`, `incidentes`, `acciones_seguimiento`, `evidencias`, `incidente_senal` |
 | Riesgo | `modelos_riesgo`, `matriz_riesgo_celdas`, `evaluaciones_riesgo` |
-| Señales e integraciones | `senales`, `fuentes_integracion`, `ejecuciones_ingesta`, `senales_correo`, `adjuntos_correo`, `senales_wazuh`, `politicas_correo`, `despliegues_politica_correo`, `credenciales_fuente`, `agentes_wazuh`, `credenciales_salientes_fuente` |
+| Señales e integraciones | `senales`, `fuentes_integracion`, `ejecuciones_ingesta`, `senales_correo`, `adjuntos_correo`, `senales_wazuh`, `politicas_correo`, `despliegues_politica_correo`, `credenciales_fuente`, `agentes_wazuh`, `credenciales_salientes_fuente`, `ordenes_correo` (V8) |
 | IA (Nexo) | `conjuntos_datos_ia`, `modelos_ia`, `evaluaciones_ia`, `resultados_ia`, `conversaciones_ia`, `mensajes_ia` |
 | Transversal | `eventos_auditoria`, `notificaciones`, `politicas_retencion`, `configuracion_organizacion` |
 | Autenticación y MFA | `politicas_autenticacion`, `historial_contrasenas`, `factores_mfa`, `desafios_verificacion`, `codigos_recuperacion_mfa` |
@@ -207,7 +208,7 @@ Unitarias (`*Test`, sin PostgreSQL) e integración (`*IT`, perfil `integracion`,
 
 | Elemento | Implementado | Probado | Validado |
 |---|---|---|---|
-| Esquema 47 tablas | Sí (SQL desde cero y V1-V7) | Aplicado en base temporal y en `Incidesec_test`; regresión declarada 2026-11-13 | Línea base congelada por decisión académica; conteos de tablas/triggers/FK reverificados por texto |
+| Esquema 47 tablas más V8 (48) | Sí (SQL desde cero y V1-V8; V8 aplicada en `Incidesec_test` el 2026-11-16 y reconstrucción verificada en base desechable) | Aplicado en base temporal y en `Incidesec_test`; regresión declarada 2026-11-13 | Línea base congelada por decisión académica; conteos de tablas/triggers/FK reverificados por texto |
 | Flyway | Preparado | Solo en bases temporales | Apagado; sin adopción |
 | V3 (longitud mínima 15) | Sí | En base temporal | **No aplicada** en `Incidesec_test` |
 | Reconstrucción desde cero | Documentada | Esquema sí (2026-11-13); capas 2-4 parcial | Datos maestros y DEMO pendientes |

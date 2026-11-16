@@ -1,6 +1,6 @@
 # 07. Gateway SMTP (opción A: Postfix + Rspamd + adaptador IncideSec)
 
-Actualizado el 2026-11-16 sobre `254659d` (rama `feat/gateway-smtp-control`): H-12 resuelto (D-GW-04) y políticas de correo desde IncideSec (D-GW-05). Verificado contra el código; el código manda y los documentos de `docs/` son antecedente. Cifras de pruebas: `docs/estado/ESTADO_ACTUAL.md` §0.S5.
+Actualizado el 2026-11-16 (segunda parte) sobre `b4d23ed` (rama `feat/gateway-smtp-control`): retención y liberación desde IncideSec (H-13, D-GW-06, §16), credenciales técnicas por función (H-14, D-GW-07, §16) y ALTO-1 resuelto. Antes, el mismo día: H-12 resuelto (D-GW-04) y políticas de correo desde IncideSec (D-GW-05). Verificado contra el código; el código manda y los documentos de `docs/` son antecedente. Cifras de pruebas: `docs/estado/ESTADO_ACTUAL.md` §0.S5.
 
 ## 1. Propósito
 
@@ -43,15 +43,20 @@ El adaptador corre dentro del gateway; IncideSec no abre puertos hacia el gatewa
 ```
 gateway/
   README.md                         límites conocidos y estado
-  adaptador/incidesec_adaptador.py  403 líneas, solo biblioteca estándar (Python 3.11+)
-  adaptador/test_adaptador.py       330 líneas, 21 pruebas
+  adaptador/incidesec_adaptador.py  652 líneas, solo biblioteca estándar (Python 3.11+)
+  adaptador/test_adaptador.py       33 pruebas (21 de la parte 1, 7 de políticas y 5 de órdenes)
+  scripts/incidesec-postsuper       envoltorio root de `postsuper -H|-h` (H-13); sudoers solo para este archivo
 backend/src/main/java/com/incidesec/backend/integraciones/
   web/IngestaController.java        POST /api/ingesta/correo
+  web/GatewayPoliticasController.java, GatewayOrdenesController.java   canal del gateway (claves POLITICAS y ORDENES)
+  web/OrdenCorreoController.java    /api/correo (retenidos, órdenes, liberar, retener, aprobar, rechazar)
   web/dto/CorreoDtos.java           EventoCorreo, LoteCorreoRequest
+  web/dto/OrdenesCorreoDtos.java    órdenes y retenidos
   servicio/CorreoIngestaService.java, CorreoNormalizador.java, AutenticadorColector.java,
-           IngestaService.java, VerificacionGatewayService.java, ClaveApi.java, LimitadorColector.java
-  repositorio/CorreoRepositorio.java, IngestaRepositorio.java, CredencialFuenteRepositorio.java
-  config/ColectorSecurityConfig.java  cadena de seguridad propia de /api/ingesta/**
+           IngestaService.java, VerificacionGatewayService.java, ClaveApi.java, LimitadorColector.java,
+           OrdenCorreoService.java (máquina de estados de órdenes), CredencialFuenteService.java (ámbito por función)
+  repositorio/CorreoRepositorio.java, IngestaRepositorio.java, CredencialFuenteRepositorio.java, OrdenCorreoRepositorio.java
+  config/ColectorSecurityConfig.java  cadena de seguridad propia de /api/ingesta/**; autoridad COLECTOR_<ámbito>
 deploy/staging/  docker-compose.yml, Caddyfile, Dockerfiles (backend e IA) y scripts de BD: NO contiene Postfix ni Rspamd
 docs/arquitectura/DECISION_GATEWAY_SMTP_A_B_C.md, docs/integraciones/PROCEDIMIENTO_GATEWAY_SMTP_AZURE.md
 ```
@@ -69,6 +74,9 @@ No existen `main.cf`, `master.cf` ni configuración de Rspamd versionados (el pr
 | `CorreoIngestaService` | Insertar señal + extensión de correo + adjuntos en una transacción; correlación ENTREGA↔FILTRADO; detectar `CONFLICTO_IDENTIDAD`. |
 | `IngestaService.procesarLote` | Idempotencia de lote, ingesta parcial, auditoría `INGESTA_REGISTRADA`. |
 | `VerificacionGatewayService` | Asistente de solo lectura (`POST /api/integraciones/fuentes/{id}/correo/verificar`): configuración de la fuente CORREO, MX, credencial, recepción de eventos. |
+| `OrdenCorreoService` | Órdenes de retención o liberación (H-13, V8): solicitar, aprobar por OTRA persona, rechazar, tomar (la credencial del gateway), cerrar (EJECUTADA o FALLIDA). Cada paso queda en la auditoría de la señal. |
+| `CredencialFuenteService` | Claves por función (H-14): `exigirPermisoDeAmbito` al crear y al rotar; una clave vigente por función en fuentes CORREO (409 `GATEWAY_YA_REGISTRADO`). |
+| `incidesec-postsuper` (`gateway/scripts/`) | Único privilegio del adaptador: valida la cola (6 a 20 alfanuméricos) y ejecuta `postsuper -H` o `-h` sobre ella. Rechaza `ALL`, `-`, `;` y comodines. |
 
 ## 5. El adaptador línea a línea (partes relevantes)
 
@@ -175,14 +183,16 @@ Python 3.11+ (estándar), Postfix, Rspamd con `metadata_exporter` (formato JSON)
 - Cola y `rechazados/` guardan remitente, destinatario y asunto en claro y no se depuran solos (directorio 0750, vigilancia de disco).
 - Reinicio de `postfix` pierde Message-ID y remitente recordados.
 - Los rechazos previos a la cola (`NOQUEUE`) no se informan.
-- Políticas (D-GW-05): la clave del colector también confirma resultados de políticas (ALTO-1 abierto, decisión H-14). La huella SHA-256 protege la integridad del texto; la autenticidad la dan TLS y la clave. El adaptador escribe el archivo de forma atómica y restaura el anterior si falla. `incidesec_politicas.lua` ante un archivo ilegible lanza `error()`: NO PROBADO.
+- Claves por función (D-GW-07, H-14; 2026-11-16): INGESTA, POLITICAS y ORDENES son claves distintas con autoridades distintas. Una clave de eventos ya no confirma políticas (ALTO-1 resuelto). Crear y rotar POLITICAS exige `CORREO_POLITICAS_PUBLICAR`; ORDENES, `CORREO_LIBERAR_APROBAR`.
+- Órdenes (D-GW-06, H-13): el adaptador comprueba con `postqueue -j` el estado real del mensaje antes de ejecutar; LIBERAR exige cola hold; RETENER exige cola sin retener; si IncideSec informa el destinatario, debe figurar en el mensaje. Un registro local (`ordenes-resueltas.json`) impide repetir `postsuper` si la confirmación se pierde.
+- Políticas (D-GW-05): la huella SHA-256 protege la integridad del texto; la autenticidad la dan TLS y la clave. El adaptador escribe el archivo de forma atómica y restaura el anterior si falla. `incidesec_politicas.lua` ante un archivo ilegible lanza `error()`: NO PROBADO.
 
 ## 12. Opciones B y C (experimentales) y comparación
 
 - **B: Postfix + motor de decisión propio en Java 21** como filtro después de cola con reinyección; Rspamd se conserva. Solo debería retener o marcar, no rechazar (riesgo de backscatter). Estado: DISEÑADO, sin código.
 - **C: servidor SMTP propio** (Java o Python): hay que construir cola, reintentos y entrega; riesgo alto de pérdida de mensajes y de open relay. Estado: INVESTIGACIÓN, sin código.
 - **Políticas (parte 2 del adaptador, D-GW-05; 2026-11-16):** IMPLEMENTADAS y PROBADAS en backend y con adaptador sintético; Lua NO PROBADO. El adaptador **tira** la política y las órdenes fijas (`ORDENES_APLICAR`); nada de la API se ejecuta. Endpoints en `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` §4.24.
-- **Retención y liberación (D-GW-02 en esa parte; H-13):** DISEÑADA, sin código: no hay API de retenidos, pantalla, ni permiso `CORREO_LIBERAR`. Necesita una tabla de órdenes del gateway (cambio del Esquema Académico 1.0, requiere aprobación). Hoy la liberación es manual (`postsuper -H` en el gateway, sin IncideSec).
+- **Retención y liberación (H-13, D-GW-06; 2026-11-16): IMPLEMENTADA y PROBADA en backend, adaptador sintético y envoltorio; NO VALIDADA con Postfix ni Rspamd reales.** Tabla `ordenes_correo` (V8, aplicada en `Incidesec_test`). Ver §16. La liberación manual (`postsuper -H` a mano) deja de ser la vía prevista, pero el procedimiento manual sigue sirviendo como respaldo.
 
 | Herramienta | ¿Necesaria? | Motivo | Laboratorio IncideSec | MYPE/PYME real |
 |---|---|---|---|---|
@@ -203,26 +213,46 @@ Python 3.11+ (estándar), Postfix, Rspamd con `metadata_exporter` (formato JSON)
 |---|---|---|---|
 | Ingesta `/api/ingesta/correo` y normalizador | Sí | Sí (`CorreoNormalizadorTest`, `CorreoIngestaIT`) | No con tráfico real |
 | Asistente de verificación del gateway | Sí | Sí, con DNS simulado | No |
-| Adaptador, partes 1 y 2 (informar eventos; políticas) | Sí | Sí con datos sintéticos (`python -m unittest -v test_adaptador`, desde `gateway/adaptador`): **28/28** (repetido con `-v` el 2026-11-16 sobre el código confirmado; un fallo aislado previo coincidió con una edición en curso de las pruebas) | **No**: sin Postfix ni Rspamd reales |
+| Adaptador, partes 1, 2 y 3 (informar eventos; políticas; órdenes) | Sí | Sí con datos sintéticos (`python -m unittest -v test_adaptador`, desde `gateway/adaptador`): **33/33** (2026-11-16, segunda parte; 28/28 antes, sin las 5 pruebas de `OrdenesTest`) | **No**: sin Postfix ni Rspamd reales |
+| Órdenes de retención y liberación (H-13, D-GW-06) | Sí (backend, adaptador `ordenes`, envoltorio, `RetenidosPage`) | Sí: `OrdenesCorreoIT` 3/3; `OrdenesTest` 5/5; envoltorio probado con `sh`; `vitest` 331/331 | **No**: sin Postfix ni Rspamd reales; EJECUTADA no se ha visto como entrega |
+| Claves por función (H-14, D-GW-07) y permisos de correo (D-SEC-CORREO) | Sí | Sí en backend: `PoliticasCorreoIT` 4/4, `OrdenesCorreoIT` 3/3, `PermisosCatalogoTest`, `SeguridadPoliticaIT` 12/12 | No |
 | Colisión propuesta/efectiva (H-12, D-GW-04) | Sí (`CorreoNormalizador`, `CorreoRepositorio`) | Sí, sintética (`CorreoNormalizadorTest`, `CorreoIngestaIT` 12/12, 2026-11-16) | No con Postfix y Rspamd reales |
 | Políticas de correo desde IncideSec (D-GW-05) | Sí (backend, endpoints, adaptador `politicas`, Lua, pantalla) | Sí en backend (`PoliticaCorreoValidadorTest`, `PoliticasCorreoIT` 3/3, `ColectorIngestaIT` 11/11) y adaptador sintético; **Lua NO PROBADO**; pantalla NO EJECUTADA en navegador | No |
 | Validación manual sin IncideSec (Azure, SMTP-01 a SMTP-05) | Postfix 3.8.6 y Rspamd 4.3.0 instalados | Manual, reportada por el estudiante; no automatizada | Parcial (gateway sin IncideSec); sin adaptador en la VM |
 | Guía de validación con IncideSec (GW-01 a GW-13) | Documento (`docs/integraciones/GUIA_VALIDACION_MANUAL_GATEWAY_SMTP.md`) | **NO EJECUTADA** | — |
-| Retenidos y liberación (H-13) | No | — | — |
+| Retenidos y liberación (H-13) | Sí (ver la fila anterior) | Sí, ver fila anterior | No |
+| Lua `gateway/rspamd/incidesec_politicas.lua` (cola `quarantine` a HOLD) | Sí (archivo) | **NO PROBADO** (sin Lua ni Rspamd en el equipo) | No |
 
 Las cifras de Maven de 2026-11-16 están comprobadas en `backend/target/surefire-reports` y `failsafe-reports`. Las del adaptador: 28/28 con `-v`.
 
 ## 14. Limitaciones
 
-Formatos de registro de Postfix y de `metadata_exporter` no comprobados con versiones reales; ENTREGA exige FILTRADO previo (sin `metadata_exporter` las entregas se reintentan una hora y se apartan como `SIN_FILTRADO_PREVIO`); una sola instancia de `enviar`; sin código SMTP numérico en los eventos de Postfix; sin cabecera de configuración versionada del gateway.
+EJECUTADA (orden de Postfix aceptada) no es entrega: la entrega solo la confirma un evento ENTREGA posterior; las órdenes APROBADAS no tienen expiración ni cancelación (decisión pendiente); la retención y la aprobación no caducan; `quarantine` como HOLD sin probar; Postfix y Rspamd reales sin probar. Formatos de registro de Postfix y de `metadata_exporter` no comprobados con versiones reales; ENTREGA exige FILTRADO previo (sin `metadata_exporter` las entregas se reintentan una hora y se apartan como `SIN_FILTRADO_PREVIO`); una sola instancia de `enviar`; sin código SMTP numérico en los eventos de Postfix; sin cabecera de configuración versionada del gateway.
 
 ## 15. Próximos pasos
 
 1. [HECHO 2026-11-16, D-GW-04] Colisión corregida en el servidor. Pendiente: validarla con Postfix y Rspamd reales.
 2. Instalar el adaptador en la VM y ejecutar GW-01 a GW-13 (`docs/integraciones/GUIA_VALIDACION_MANUAL_GATEWAY_SMTP.md`); revisar `rechazados/`.
 3. Validar formatos reales de Postfix/Rspamd.
-4. [PARCIAL 2026-11-16] Políticas hechas (D-GW-05). Retenidos y liberación siguen pendientes de H-13 (tabla de órdenes, con aprobación de esquema); D-GW-02 en esa parte sigue abierta (H-05).
-5. Resolver ALTO-1 (H-14, credencial propia para confirmar políticas) y ALTO-2 (un gateway por fuente).
+4. [HECHO 2026-11-16, D-GW-05 y D-GW-06] Políticas y retención o liberación desde IncideSec implementadas. Pendiente: probarlas con Rspamd y Postfix reales (§13).
+5. [HECHO 2026-11-16, D-GW-07] ALTO-1 resuelto (claves por función). ALTO-2 mitigado: una clave vigente por función (POR VERIFICAR si basta para la auditoría). Pendientes: MEDIO-6 (despliegue atascado) y BAJO-17 (auditoría de la confirmación sin credencial).
 6. Evaluar B y C solo tras la prueba comparativa; no en producción antes.
 
-Enlaces: `02_backend/` (módulos integraciones y señales), `06_WAZUH.md`, `05_BASE_DE_DATOS.md`.
+## 16. Órdenes de retención y liberación (H-13) y claves por función (H-14), 2026-11-16
+
+**Estado: IMPLEMENTADO y PROBADO con pruebas de backend, adaptador sintético y envoltorio; NO VALIDADO con Postfix ni Rspamd reales.** Decisiones D-GW-06 y D-GW-07; base de datos V8 (`ordenes_correo`, `credenciales_fuente.ambito`), D-DB-54.
+
+Flujo extremo a extremo:
+
+1. Un usuario con `SENALES_LEER` ve `/correo/retenidos` (`GET /api/correo/retenidos`). El remitente y el asunto solo aparecen con `SENALES_LEER_CONTENIDO`.
+2. Pide la retención (`POST /api/correo/senales/{senalId}/retener`, `CORREO_RETENER`; nace APROBADA) o la liberación (`POST /api/correo/senales/{senalId}/liberar`, `CORREO_LIBERAR_SOLICITAR`; nace SOLICITADA). Una sola orden abierta por mensaje y tipo (índice único parcial; 409 `ORDEN_EN_CURSO`). Otros códigos de conflicto: `YA_LIBERADO`, `MENSAJE_NO_RETENIDO`, `MENSAJE_NO_RETENIBLE`, `MENSAJE_SIN_COLA`, `YA_ENTREGADO`, `ORDEN_NO_PENDIENTE`.
+3. Liberar exige que otra persona de la organización la apruebe (`POST /api/correo/ordenes/{id}/aprobar`, `CORREO_LIBERAR_APROBAR`; 409 `MISMO_SOLICITANTE` si es la misma) o la rechace.
+4. El adaptador del gateway, con la clave de ámbito ORDENES de la fuente CORREO, tira las órdenes aprobadas (`GET /api/ingesta/correo/ordenes`). Cada orden la toma una credencial (EN_PROCESO).
+5. El adaptador (`ordenes`) comprueba el estado real del mensaje con `postqueue -j`; ejecuta `incidesec-postsuper liberar|retener <cola>` solo si el estado real coincide (LIBERAR exige cola hold; RETENER, cola sin retener) y, si IncideSec informó el destinatario, figura en el mensaje; guarda el resultado en `ordenes-resueltas.json`; y lo confirma (`POST /api/ingesta/correo/ordenes/{id}/resultado`). Solo la credencial que tomó la orden puede cerrarla (409 `GATEWAY_DISTINTO`).
+6. EJECUTADA significa que Postfix aceptó la orden. La entrega del mensaje la confirma únicamente un evento ENTREGA posterior (`entregaConfirmada`).
+
+Claves por función (H-14): `INCIDESEC_CLAVE_COLECTOR` (INGESTA: eventos), `INCIDESEC_CLAVE_POLITICAS` (POLITICAS: descargar y confirmar políticas) e `INCIDESEC_CLAVE_ORDENES` (ORDENES: tirar y confirmar órdenes). Cada una solo sirve a su función (`ColectorSecurityConfig`). Crear o rotar POLITICAS exige `CORREO_POLITICAS_PUBLICAR`; crear o rotar ORDENES exige `CORREO_LIBERAR_APROBAR`. Una fuente CORREO admite una clave vigente por función.
+
+Límites y pruebas: `OrdenesCorreoIT` 3/3; `OrdenesTest` 5/5 (adaptador, sintético); `PoliticasCorreoIT` 4/4; envoltorio probado con `sh`. NO EJECUTADO: Rspamd y Postfix reales, la VM, navegador y Postman `8s`. Pendientes: expiración de órdenes APROBADAS, MEDIO-6 y BAJO-17 (`gateway/README.md`).
+
+Enlaces: `02_backend/` (módulos integraciones y señales), `06_WAZUH.md`, `05_BASE_DE_DATOS.md`, `docs/estado/ESTADO_ACTUAL.md` §0.S6, `docs/academico/MATRIZ_TRAZABILIDAD.md`.

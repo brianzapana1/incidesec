@@ -2079,3 +2079,50 @@
 
 **Consideraciones de seguridad:** Pertenece a una organización (`organizacion_id`): la organización efectiva sale de la sesión; recurso ajeno = 404. FK compuestas con `organizacion_id` (`invitaciones_admin_organizacion_id_usuario_id_fkey`): impiden referenciar filas de otra organización. Guarda solo huellas/hash, nunca el valor en claro: `token_hash`.
 
+---
+
+## Adenda V8 (2026-11-16): `credenciales_fuente.ambito` y `ordenes_correo`
+
+> Adenda manual, no generada del catálogo. Columnas, tipos, restricciones e índices leídos del DDL de `backend/sql/propuestas/V8__control_gateway_correo.sql` (H-13 y H-14, aprobadas por el usuario; D-DB-54). Catálogo tras V8: **48 tablas, 566 columnas, 121 FK, 150 índices, 30 triggers, 11 funciones** (cifras del informe de aplicación). La cabecera del diccionario (47 tablas) y el índice por dominio no se han reescrito. POR VERIFICAR contra un `pg_dump` o consulta al catálogo; no se regeneró el diccionario.
+
+### credenciales_fuente (columna nueva)
+
+| Columna | Tipo | Nulo | Predeterminado | Restricción |
+|---|---|:---:|---|---|
+| `ambito` | `character varying(12)` | NO | `'INGESTA'` | CHECK `ambito IN ('INGESTA', 'POLITICAS', 'ORDENES')` |
+
+Índice nuevo: `ix_credenciales_fuente_ambito` (`organizacion_id`, `fuente_id`, `ambito`) parcial `WHERE estado = 'ACTIVA'`. Las claves existentes quedan como INGESTA.
+
+### ordenes_correo (tabla nueva)
+
+**Propósito:** orden de tratamiento de UN mensaje retenido o en cola (RETENER o LIBERAR), sobre la señal de correo que lo identifica. IncideSec la autoriza; el gateway la toma con su clave ORDENES, comprueba el estado real de la cola y ejecuta solo `postsuper -H|-h` sobre ese mensaje. `EJECUTADA` significa que Postfix aceptó la orden: la entrega se demuestra con el evento ENTREGA posterior.
+
+| # | Columna | Tipo | Nulo | Predeterminado | Clave |
+|---:|---|---|:---:|---|---|
+| 1 | `id` | `uuid` | NO | `gen_random_uuid()` | PK |
+| 2 | `organizacion_id` | `uuid` | NO |  | FK (organizaciones) |
+| 3 | `fuente_id` | `uuid` | NO |  | FK compuesta (fuentes_integracion) |
+| 4 | `senal_id` | `uuid` | NO |  | FK compuesta (senales_correo) |
+| 5 | `tipo` | `character varying(10)` | NO |  | CHECK `IN ('LIBERAR', 'RETENER')` |
+| 6 | `smtp_queue_id` | `character varying(20)` | NO |  | CHECK `~ '^[0-9A-Za-z]{6,20}$'` |
+| 7 | `destinatario` | `character varying(320)` | sí |  |  |
+| 8 | `estado` | `character varying(12)` | NO | `'SOLICITADA'` | CHECK `IN ('SOLICITADA', 'APROBADA', 'EN_PROCESO', 'EJECUTADA', 'FALLIDA', 'RECHAZADA', 'CANCELADA')` |
+| 9 | `motivo` | `text` | NO |  | CHECK no vacío y `length <= 1000` |
+| 10 | `solicitada_por` | `uuid` | NO |  | FK compuesta (usuarios) |
+| 11 | `solicitada_at` | `timestamp with time zone` | NO | `now()` |  |
+| 12 | `decidida_por` | `uuid` | sí |  | FK compuesta (usuarios) |
+| 13 | `decidida_at` | `timestamp with time zone` | sí |  |  |
+| 14 | `motivo_decision` | `text` | sí |  | CHECK `length <= 1000` |
+| 15 | `tomada_por_credencial` | `uuid` | sí |  | FK (credenciales_fuente) |
+| 16 | `tomada_at` | `timestamp with time zone` | sí |  |  |
+| 17 | `resultado_codigo` | `character varying(60)` | sí |  | CHECK `~ '^[A-Za-z0-9_.:/ -]{1,60}$'` |
+| 18 | `finalizada_at` | `timestamp with time zone` | sí |  |  |
+
+**Restricciones (del DDL):** `uq_ordenes_correo_tenant_id` UNIQUE (`organizacion_id`, `id`); FK compuestas que impiden referenciar filas de otra organización; CHECK: `decidida_por <> solicitada_por` (cuatro ojos); LIBERAR solo sin decidir en SOLICITADA o CANCELADA; EN_PROCESO, EJECUTADA y FALLIDA exigen `tomada_at` y `tomada_por_credencial`; EJECUTADA, FALLIDA, RECHAZADA y CANCELADA exigen `finalizada_at`; `finalizada_at >= solicitada_at`.
+
+**Índices:** `ux_ordenes_correo_abierta` (UNIQUE parcial sobre `organizacion_id`, `senal_id`, `tipo` en SOLICITADA, APROBADA y EN_PROCESO: a lo sumo una orden abierta por mensaje y tipo); `ix_ordenes_correo_gateway` (`organizacion_id`, `fuente_id`, `estado`, `solicitada_at`) parcial en APROBADA y EN_PROCESO; `ix_ordenes_correo_fecha` (`organizacion_id`, `solicitada_at DESC`); índices de la PK y del UNIQUE.
+
+**Triggers:** `trg_proteger_ordenes_correo` BEFORE DELETE, con `fn_impedir_modificacion_historial` (V1): las filas cambian de estado y nunca se borran.
+
+**Consideraciones de seguridad:** organización efectiva desde la sesión o la clave del gateway; orden ajena = 404. El motivo y la resolución son texto libre acotado (1000 caracteres). No guarda secretos: la credencial se referencia por `id`.
+
