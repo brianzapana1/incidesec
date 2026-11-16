@@ -1,0 +1,65 @@
+# Integracion continua de IncideSec. PREPARADO, NO EJECUTADO: el repositorio aun no tiene remoto (2026-11-15).
+# Sin secretos, sin bases de datos y sin despliegue. Las pruebas de integracion (*IT) exigen Incidesec_test y no se ejecutan aqui.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Pruebas unitarias (sin PostgreSQL)
+        run: mvn -B -ntp test
+      - name: JAR ejecutable
+        run: mvn -B -ntp -DskipTests package
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.3.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsc -b
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+      - name: Vulnerabilidades conocidas (informativo)
+        run: pnpm audit --prod --audit-level high
+        continue-on-error: true
+
+  secretos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Datos sinteticos de las pruebas (p. ej. Redactor) excluidos en .gitleaks.toml
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

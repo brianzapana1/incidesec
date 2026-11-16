@@ -1,0 +1,13 @@
+# Deteccion de secretos (CI). Reglas por defecto de gitleaks; solo se excluyen datos sinteticos de pruebas y plantillas con marcadores CAMBIAR-.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Datos sinteticos de pruebas y plantillas sin valores reales"
+paths = [
+  '''backend/src/test/''',
+  '''frontend/src/.*\.test\.tsx?$''',
+  '''frontend/e2e/''',
+  '''ia/tests/''',
+  '''deploy/staging/\.env\.ejemplo$''',
+]
