@@ -177,6 +177,8 @@ Se envían con `swaks` desde la propia VM (pruebas 1 a 8, sin abrir el puerto 25
 
 Las pruebas 8 a 10 ya tienen equivalente automático sintético (`gateway/adaptador/test_adaptador.py`); aquí se repiten con el sistema real.
 
+En las pruebas 4 y 6 hay que revisar además `/var/spool/incidesec-adaptador/rechazados/`: si aparece `CONFLICTO_IDENTIDAD`, la acción efectiva (retención o rechazo) no se registró en IncideSec. Es el límite abierto descrito en `gateway/README.md` y debe resolverse antes de dar la integración por validada.
+
 ## 7. Liberación y eliminación de retenidos
 
 En este piloto las hace el operador en el gateway (`postqueue -p`, `postsuper -H`, `postsuper -d`) y quedan registradas en IncideSec como eventos de entrega. La orden desde IncideSec (permiso propuesto `CORREO_LIBERAR`, adaptador en modo consulta, confirmación del resultado) depende de aprobar **D-GW-02** y de decidir dónde se guardan las órdenes. Hasta entonces IncideSec no muestra un botón de liberar.

@@ -1,13 +1,18 @@
-"""Pruebas sinteticas del adaptador (sin red, sin Postfix ni Rspamd). Ejecutar: python -m unittest -v test_adaptador
+"""Pruebas sinteticas del adaptador (sin Postfix ni Rspamd; la red se limita a 127.0.0.1). Ejecutar: python -m unittest -v test_adaptador
 Dominios .invalid y .test e IP de documentacion (RFC 5737): ningun dato real.
 """
 import io
 import json
 import re
 import tempfile
+import threading
+import time
+import unicodedata
 import unittest
 import urllib.error
+import urllib.request
 from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import incidesec_adaptador as ad
@@ -18,6 +23,7 @@ AHORA = lambda: datetime(2026, 11, 15, 12, 0, 0, tzinfo=timezone.utc)  # noqa: E
 CAMPOS = {"smtpQueueId", "smtpSesionId", "messageId", "remitente", "destinatario", "asunto", "fase", "fechaEvento", "resultadoSpf",
           "resultadoDkim", "resultadoDmarc", "puntuacionRspamd", "simbolosRspamd", "accionRspamd", "accionSmtp", "codigoRespuestaSmtp",
           "estadoRelay", "motivoTecnico", "referenciaLog", "severidadTecnica", "adjuntos"}
+TOPES = {"messageId": 998, "asunto": 998, "motivoTecnico": 2000, "referenciaLog": 500}
 
 
 def cumple_contrato(e: dict) -> None:
@@ -36,8 +42,15 @@ def cumple_contrato(e: dict) -> None:
         assert e.get(campo) in {None, "PASS", "FAIL", "SOFTFAIL", "NEUTRAL", "NONE", "TEMPERROR", "PERMERROR"}
     if "accionRspamd" in e:
         assert re.fullmatch(r"[a-z0-9 _-]{1,80}", e["accionRspamd"])
-    for campo in ("motivoTecnico", "referenciaLog"):
-        assert "\n" not in e.get(campo, "")
+    for campo, tope in TOPES.items():  # sin control, formato ni separadores de linea, y dentro del tope
+        if campo in e:
+            assert 0 < len(e[campo]) <= tope
+            assert not any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in e[campo]), campo
+    for campo in ("remitente", "destinatario"):
+        if campo in e and e[campo] != "<>":
+            assert re.fullmatch(r"[^\s<>\x00-\x1f\x7f]{1,320}", e[campo]), campo
+    if "puntuacionRspamd" in e:
+        assert abs(e["puntuacionRspamd"]) <= 1000
 
 
 class Servidor:
@@ -61,17 +74,26 @@ def http(codigo):
     return urllib.error.HTTPError("https://incidesec.invalid", codigo, "x", {}, io.BytesIO(b""))
 
 
-class EnvioTest(unittest.TestCase):
+def rechazo(indice, motivo):
+    return {"registrados": 0, "duplicados": 0, "fallidos": 1, "resultados": [{"indice": indice, "resultado": "RECHAZADA", "motivo": motivo}]}
+
+
+class ConSpool(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.spool = Path(self.tmp.name)
         self.addCleanup(self.tmp.cleanup)
 
-    def encolar(self, n):
-        return [ad.encolar(self.spool, {"smtpQueueId": f"Q{i}", "fase": "FILTRADO"}) for i in range(n)]
-
     def pendientes(self):
         return sorted(p.name for p in (self.spool / "pendientes").glob("*.json"))
+
+    def motivos(self):
+        return sorted(p.read_text() for p in (self.spool / "rechazados").glob("*.motivo"))
+
+
+class EnvioTest(ConSpool):
+    def encolar(self, n):
+        return [ad.encolar(self.spool, {"smtpQueueId": f"Q{i}", "fase": "FILTRADO"}) for i in range(n)]
 
     def enviar(self, servidor, ahora=lambda: 1000.0):
         return ad.enviar(self.spool, "https://incidesec.invalid/api/ingesta/correo", "clave-de-prueba", abrir=servidor, ahora=ahora)
@@ -112,26 +134,78 @@ class EnvioTest(unittest.TestCase):
         res = self.enviar(Servidor({"registrados": 2, "duplicados": 0,
                                     "resultados": [{"indice": 1, "resultado": "RECHAZADA", "motivo": "FECHA_INVALIDA"}]}))
         self.assertEqual((res["registrados"], res["rechazados"], res["pendientes"]), (2, 1, 0))
-        motivos = [p.read_text() for p in (self.spool / "rechazados").glob("*.motivo")]
-        self.assertEqual(motivos, ["FECHA_INVALIDA"])
+        self.assertEqual(self.motivos(), ["FECHA_INVALIDA"])
 
-    def test_un_400_del_lote_se_divide_para_no_arrastrar_a_los_eventos_validos(self):
-        self.encolar(3)
-        s = Servidor(http(400), "ok", http(400), "ok")
-        res = self.enviar(s)
-        self.assertEqual((res["registrados"], res["rechazados"], res["pendientes"], res["error"]), (2, 1, 0, None))
-        self.assertEqual([len(c["eventos"]) for _, c in s.peticiones], [3, 1, 1, 1])
+    def test_un_400_o_413_del_lote_se_divide_para_no_arrastrar_a_los_eventos_validos(self):
+        for codigo in (400, 413):
+            with self.subTest(codigo):
+                self.encolar(3)
+                s = Servidor(http(codigo), "ok", http(codigo), "ok")
+                res = self.enviar(s)
+                self.assertEqual((res["registrados"], res["rechazados"], res["pendientes"], res["error"]), (2, 1, 0, None))
+                self.assertEqual([len(c["eventos"]) for _, c in s.peticiones], [3, 1, 1, 1])
 
     def test_lotes_de_cien_y_archivo_ilegible(self):
         self.encolar(101)
         (self.spool / "pendientes" / "00000000000000000000-roto.json").write_text("{", encoding="utf-8")
+        (self.spool / "estado.json").write_text("no es json", encoding="utf-8")  # un estado corrupto no detiene el envio
         s = Servidor()
         res = self.enviar(s)
         self.assertEqual([len(c["eventos"]) for _, c in s.peticiones], [99, 2])
         self.assertEqual((res["registrados"], res["rechazados"], res["pendientes"]), (101, 1, 0))
 
+    def test_respuesta_repetida_con_rechazos_se_reenvia_uno_a_uno(self):
+        # tras un timeout, IncideSec repite el resultado guardado SIN decir que evento rechazo: no se puede borrar el lote a ciegas
+        self.encolar(2)
+        repetida = {"repetida": True, "registrados": 1, "fallidos": 1, "resultados": []}
+        s = Servidor(repetida, {"registrados": 0, "duplicados": 1, "resultados": []}, rechazo(0, "ASUNTO_INVALIDO"))
+        res = self.enviar(s)
+        self.assertEqual([len(c["eventos"]) for _, c in s.peticiones], [2, 1, 1])
+        self.assertEqual((res["duplicados"], res["rechazados"], res["pendientes"]), (1, 1, 0))
+        self.assertEqual(self.motivos(), ["ASUNTO_INVALIDO"])
 
-class PostfixTest(unittest.TestCase):
+    def test_fallo_de_lectura_no_descarta_el_evento(self):
+        self.encolar(1)
+        (self.spool / "pendientes" / "00000000000000000000-ilegible.json").mkdir()  # leerlo da OSError, no JSON invalido
+        s = Servidor()
+        res = self.enviar(s)
+        self.assertIsNotNone(res["error"])
+        self.assertEqual((len(s.peticiones), res["pendientes"], res["rechazados"]), (0, 2, 0))
+
+    def test_entrega_sin_filtrado_previo_se_reintenta_y_solo_despues_se_aparta(self):
+        self.encolar(1)
+        antes = self.pendientes()
+        res = self.enviar(Servidor(rechazo(0, "SIN_FILTRADO_PREVIO")), ahora=time.time)
+        self.assertEqual((res["pendientes"], res["rechazados"], res["error"]), (1, 0, None))
+        self.assertNotEqual(self.pendientes(), antes)  # nombre nuevo: clave de idempotencia nueva en el siguiente intento
+        res = self.enviar(Servidor(rechazo(0, "SIN_FILTRADO_PREVIO")), ahora=lambda: time.time() + ad.ESPERA_FILTRADO_S + 1)
+        self.assertEqual((res["pendientes"], res["rechazados"]), (0, 1))
+        self.assertEqual(self.motivos(), ["SIN_FILTRADO_PREVIO"])
+
+    def test_la_clave_no_sigue_una_redireccion(self):
+        visitas = []
+
+        class Redirige(BaseHTTPRequestHandler):
+            def do_POST(self):
+                visitas.append((self.path, self.headers.get("X-Incidesec-Api-Key")))
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/otro")
+                self.end_headers()
+
+            def log_message(self, *_):
+                pass
+
+        srv = HTTPServer(("127.0.0.1", 0), Redirige)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        self.encolar(1)
+        res = ad.enviar(self.spool, f"http://127.0.0.1:{srv.server_port}/api", "clave-de-prueba")
+        self.assertEqual((res["error"], res["pendientes"]), ("HTTP_302", 1))
+        self.assertEqual([ruta for ruta, _ in visitas], ["/api"])
+
+
+class PostfixTest(ConSpool):
     def traducir(self, *lineas):
         t = ad.TraductorPostfix(ahora=AHORA)
         eventos = [e for e in map(t.linea, lineas) if e]
@@ -141,35 +215,48 @@ class PostfixTest(unittest.TestCase):
 
     PREVIAS = ("2026-11-15T11:59:58.120000+00:00 gw postfix/cleanup[900]: 4F1A2B3C4D: message-id=<m1@remitente.invalid>",
                "2026-11-15T11:59:58.130000+00:00 gw postfix/qmgr[901]: 4F1A2B3C4D: from=<ana@remitente.invalid>, size=2048, nrcpt=1 (queue active)")
+    ENTREGADO = ("2026-11-15T11:59:59.500000+00:00 gw postfix/lmtp[902]: 4F1A2B3C4D: to=<luis@lab.test>, relay=127.0.0.1[127.0.0.1]:24, "
+                 "delay=0.4, delays=0.1/0/0.1/0.2, dsn=2.0.0, status=sent (250 2.0.0 <luis@lab.test> Saved)")
+    MILTER = "Nov 15 11:00:00 gw postfix/cleanup[7]: {}: {}: END-OF-MESSAGE from unknown[203.0.113.5]: {}; from=<phish@malo.invalid> to=<luis@lab.test> proto=ESMTP helo=<malo.invalid>"
 
     def test_mensaje_legitimo_entregado(self):
-        (e,) = self.traducir(*self.PREVIAS,
-                             "2026-11-15T11:59:59.500000+00:00 gw postfix/lmtp[902]: 4F1A2B3C4D: to=<luis@lab.test>, relay=127.0.0.1[127.0.0.1]:24, "
-                             "delay=0.4, delays=0.1/0/0.1/0.2, dsn=2.0.0, status=sent (250 2.0.0 <luis@lab.test> Saved)")
+        (e,) = self.traducir(*self.PREVIAS, self.ENTREGADO)
         self.assertEqual((e["fase"], e["accionSmtp"], e["estadoRelay"]), ("ENTREGA", "ENTREGAR", "ENTREGADO"))
         self.assertEqual((e["messageId"], e["remitente"], e["destinatario"]), ("<m1@remitente.invalid>", "ana@remitente.invalid", "luis@lab.test"))
         self.assertEqual(e["fechaEvento"], "2026-11-15T11:59:59Z")
         self.assertNotIn("codigoRespuestaSmtp", e)  # el codigo de la recepcion no esta en la linea: no se inventa
         self.assertNotIn("@", e["motivoTecnico"])
 
-    def test_diferido_y_rebotado(self):
+    def test_diferido_y_rebotado_no_afirman_una_accion_ni_un_remitente_que_el_registro_no_dice(self):
         linea = ("2026-11-15T11:00:00+00:00 gw postfix/smtp[9]: AAAAAA1111: to=<x@destino.invalid>, relay=none, delay=30, delays=0/0/30/0, "
                  "dsn=4.4.1, status={} (connect to destino.invalid[192.0.2.9]:25: Connection timed out)")
         diferido, rebotado = self.traducir(linea.format("deferred"), linea.format("bounced"))
-        self.assertEqual(diferido["estadoRelay"], "PENDIENTE")
-        self.assertEqual(rebotado["estadoRelay"], "FALLIDO")
-        self.assertEqual(diferido["remitente"], "<>")  # sin linea from= previa no se supone un remitente
+        self.assertEqual((diferido["estadoRelay"], rebotado["estadoRelay"]), ("PENDIENTE", "FALLIDO"))
+        for e in (diferido, rebotado):
+            self.assertNotIn("accionSmtp", e)
+            self.assertNotIn("remitente", e)  # desconocido no es lo mismo que rebote ("<>")
+
+    def test_remitente_vacio_del_registro_si_es_un_rebote(self):
+        (e,) = self.traducir("2026-11-15T11:59:58+00:00 gw postfix/qmgr[901]: 4F1A2B3C4D: from=<>, size=900, nrcpt=1 (queue active)", self.ENTREGADO)
+        self.assertEqual(e["remitente"], "<>")
 
     def test_rechazo_diferimiento_y_retencion_del_milter(self):
-        base = "Nov 15 11:00:00 gw postfix/cleanup[7]: {}: {}: END-OF-MESSAGE from unknown[203.0.113.5]: {}; from=<phish@malo.invalid> to=<luis@lab.test> proto=ESMTP helo=<malo.invalid>"
-        rechazo, diferido, retenido = self.traducir(
-            base.format("BBBBBB2222", "milter-reject", "5.7.1 Spam message rejected"),
-            base.format("CCCCCC3333", "milter-reject", "4.7.1 Try again later"),
-            base.format("DDDDDD4444", "milter-hold", "milter triggers HOLD action"))
-        self.assertEqual([e["accionSmtp"] for e in (rechazo, diferido, retenido)], ["RECHAZAR", "DIFERIR", "RETENER"])
-        for e in (rechazo, diferido, retenido):
+        rechazo_, diferido, retenido, sin_clase = self.traducir(
+            self.MILTER.format("BBBBBB2222", "milter-reject", "5.7.1 Spam message rejected"),
+            self.MILTER.format("CCCCCC3333", "milter-reject", "4.7.1 Try again later"),
+            self.MILTER.format("DDDDDD4444", "milter-hold", "milter triggers HOLD action"),
+            self.MILTER.format("EEEEEE5555", "milter-reject", "texto sin clase"))
+        self.assertEqual([e.get("accionSmtp") for e in (rechazo_, diferido, retenido, sin_clase)], ["RECHAZAR", "DIFERIR", "RETENER", None])
+        for e in (rechazo_, diferido, retenido):
             self.assertEqual((e["fase"], e["destinatario"], e.get("estadoRelay")), ("FILTRADO", "luis@lab.test", None))
-        self.assertTrue(rechazo["fechaEvento"].startswith("2026-11-15T"))  # formato tradicional de syslog: anio en curso
+        self.assertTrue(rechazo_["fechaEvento"].startswith("2026-11-15T"))  # formato tradicional de syslog: anio en curso
+
+    def test_un_asunto_malicioso_no_suplanta_remitente_ni_destinatario_ni_llega_al_motivo(self):
+        (e,) = self.traducir(
+            "2026-11-15T11:00:00+00:00 gw postfix/cleanup[7]: FFFFFF6666: hold: header Subject: oferta; from=<forjado@victima.invalid> "
+            "to=<jefe@lab.test> proto=ESMTP helo=<x> from unknown[203.0.113.5]; from=<real@malo.invalid> to=<luis@lab.test> proto=ESMTP helo=<malo.invalid>")
+        self.assertEqual((e["accionSmtp"], e["remitente"], e["destinatario"]), ("RETENER", "real@malo.invalid", "luis@lab.test"))
+        self.assertEqual(e["motivoTecnico"], "hold: header_checks")  # el texto de la cabecera es contenido del mensaje
 
     def test_lineas_ajenas_noqueue_y_removed_no_generan_eventos(self):
         self.assertEqual(self.traducir(
@@ -178,8 +265,15 @@ class PostfixTest(unittest.TestCase):
             "2026-11-15T11:00:00+00:00 gw sshd[1]: algo que no es de postfix",
             "2026-11-15T11:00:01+00:00 gw postfix/qmgr[901]: 4F1A2B3C4D: removed"), [])
 
+    def test_una_linea_ilegible_o_con_fecha_imposible_no_detiene_la_lectura(self):
+        flujo = io.BytesIO(b"\xff\xfe basura que no es UTF-8\n"
+                           + self.ENTREGADO.replace("2026-11-15T11:59:59.500000+00:00", "2026-13-45T99:99:99").encode() + b"\n"
+                           + "\n".join(self.PREVIAS + (self.ENTREGADO,)).encode() + b"\n")
+        self.assertEqual(ad.leer_postfix(flujo, self.spool, ad.TraductorPostfix(ahora=AHORA)), 1)
+        self.assertEqual(len(self.pendientes()), 1)
 
-class RspamdTest(unittest.TestCase):
+
+class RspamdTest(ConSpool):
     MUESTRA = {"qid": "4F1A2B3C4D", "message_id": "m1@remitente.invalid", "from": "ana@remitente.invalid",
                "rcpt": ["luis@lab.test", "eva@lab.test"], "header_subject": "Factura", "action": "add header", "score": 7.5,
                "symbols": [{"name": "R_SPF_FAIL", "score": 1.0}, {"name": "R_DKIM_NA", "score": 0}, {"name": "DMARC_POLICY_QUARANTINE", "score": 1.5},
@@ -197,9 +291,39 @@ class RspamdTest(unittest.TestCase):
 
     def test_sin_identificador_de_cola_no_se_informa_y_simbolos_como_diccionario(self):
         self.assertEqual(ad.traducir_rspamd({"from": "a@b.invalid"}), [])
-        (e,) = ad.traducir_rspamd({"qid": "EEEEEE5555", "symbols": {"R_SPF_ALLOW": {"score": -0.2}}}, ahora=AHORA)
+        self.assertEqual(ad.traducir_rspamd({"qid": "../../etc/passwd"}), [])
+        (e,) = ad.traducir_rspamd({"qid": "EEEEEE5555", "from": "", "symbols": {"R_SPF_ALLOW": {"score": -0.2}}}, ahora=AHORA)
         cumple_contrato(e)
         self.assertEqual((e["resultadoSpf"], e["remitente"]), ("PASS", "<>"))
+        (sin_remitente,) = ad.traducir_rspamd({"qid": "EEEEEE5555"}, ahora=AHORA)
+        self.assertNotIn("remitente", sin_remitente)
+
+    def test_contenido_hostil_del_remitente_no_hace_que_incidesec_descarte_el_evento(self):
+        hostil = self.MUESTRA | {"header_subject": "Fac\u202etura\nfase: ENTREGA\x00" + "A" * 2000, "message_id": "m" * 3000,
+                                 "from": "con espacio@malo.invalid", "action": "ACCION <rara>", "score": "muy alto", "rcpt": "luis@lab.test"}
+        (e,) = ad.traducir_rspamd(hostil, ahora=AHORA)
+        cumple_contrato(e)
+        self.assertEqual((len(e["messageId"]), len(e["asunto"])), (998, 998))
+        for omitido in ("remitente", "accionRspamd", "puntuacionRspamd"):
+            self.assertNotIn(omitido, e)
+
+    def test_receptor_local_encola_y_rechaza_lo_que_no_es_json(self):
+        srv = ad.crear_receptor(self.spool, 0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        self.assertEqual(srv.server_address[0], "127.0.0.1")
+
+        def post(cuerpo: bytes) -> int:
+            try:
+                with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{srv.server_port}/", data=cuerpo, method="POST"), timeout=5) as r:
+                    return r.status
+            except urllib.error.HTTPError as e:
+                return e.code
+
+        self.assertEqual(post(json.dumps(self.MUESTRA).encode()), 204)
+        self.assertEqual(post(b"no es json"), 400)
+        self.assertEqual(len(self.pendientes()), 2)  # uno por destinatario
 
 
 if __name__ == "__main__":

@@ -20,6 +20,19 @@ Reglas que cumple: solo metadatos; la acción SMTP nunca se deduce de la propues
 - No libera ni borra retenidos y no publica políticas (parte 2, pendiente de aprobar D-GW-02).
 - No informa los rechazos previos a la cola (`NOQUEUE`), que no tienen identificador.
 
+## Límites conocidos (auditoría del 2026-11-15)
+
+| Límite | Consecuencia | Qué hacer |
+|---|---|---|
+| **Colisión de identidad (abierto).** IncideSec identifica un evento por cola, destinatario, fase y segundo. La propuesta de Rspamd y la acción efectiva de Postfix (`milter-reject`, `milter-hold`) son dos eventos FILTRADO del mismo mensaje y pueden caer en el mismo segundo | El segundo se rechaza con `CONFLICTO_IDENTIDAD` y queda en `rechazados/`: IncideSec no registraría la retención o el rechazo efectivo | Medir en el laboratorio si ocurre. Soluciones: unir ambos hechos en un solo evento dentro del adaptador, o distinguir en la identidad del servidor la propuesta de la acción efectiva (cambio en `CorreoNormalizador`) |
+| Una ENTREGA exige un FILTRADO previo de la misma cola y destinatario | Sin `metadata_exporter` en marcha, las entregas se reintentan una hora y después se apartan (`SIN_FILTRADO_PREVIO`) | Vigilar `rechazados/` |
+| Una sola instancia de `enviar` | Dos ejecuciones simultáneas reenviarían los mismos archivos (IncideSec los deduplica) | Lanzarlo solo desde la unidad de systemd, que no se solapa |
+| El receptor de `escuchar` no autentica | Cualquier proceso local puede encolar eventos FILTRADO | Gateway en una máquina dedicada, sin usuarios ajenos |
+| La cola y `rechazados/` guardan remitente, destinatario y asunto en claro y no se depuran solos | Datos personales en disco; el disco puede llenarse si IncideSec no responde durante días | Directorio `0750` del usuario del servicio; alerta por número de pendientes y depuración periódica de `rechazados/` |
+| Reinicio del proceso `postfix` | Se pierden el Message-ID y el remitente recordados de los mensajes en curso (el evento se envía sin ellos) y las líneas escritas mientras estuvo detenido | Aceptado en el laboratorio |
+
+Cada campo se sanea antes de encolar (sin caracteres de control ni de formato, con tope de longitud) para que un remitente no pueda provocar que IncideSec descarte el evento de su propio mensaje.
+
 ## Estado
 
 | Parte | Estado |
@@ -34,4 +47,4 @@ Reglas que cumple: solo metadatos; la acción SMTP nunca se deduce de la propues
 cd gateway/adaptador && python -m unittest -v test_adaptador
 ```
 
-Sin red ni dependencias (Python 3.11 o superior). Usa dominios `.invalid` y `.test` y direcciones IP de documentación.
+21 pruebas, sin dependencias (Python 3.11 o superior); la red se limita a `127.0.0.1`. Usa dominios `.invalid` y `.test` y direcciones IP de documentación.
