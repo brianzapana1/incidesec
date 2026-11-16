@@ -91,13 +91,13 @@ public class SmtpMfaMailer implements MfaMailer {
     }
 
     /** Dominios que nunca reciben correo real (RFC 2606 y RFC 6761). */
-    static boolean reservado(String dominio) {
+    public static boolean reservado(String dominio) {
         String d = dominio == null ? "" : dominio.trim().toLowerCase(Locale.ROOT);
         return d.isEmpty() || d.equals("?") || d.matches("(.+\\.)?(example|test|invalid|localhost)") || d.matches("(.+\\.)?example\\.(com|net|org)");
     }
 
     /** Codigo estable del fallo segun la causa (auditoria y diagnostico); nunca el texto del servidor. */
-    static String clasificar(Throwable e) {
+    public static String clasificar(Throwable e) {
         if (e instanceof org.springframework.mail.MailAuthenticationException) return "SMTP_AUTENTICACION";
         // MailSendException guarda las causas por mensaje (getCause() puede ser null)
         if (e instanceof org.springframework.mail.MailSendException s && s.getCause() == null) {

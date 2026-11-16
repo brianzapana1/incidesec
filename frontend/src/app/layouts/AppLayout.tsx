@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/features/auth/state/authContext'
 import { AsistenteFlotante } from '@/features/ia/components/AsistenteFlotante'
+import { Campana } from '@/features/notificaciones/components/Campana'
 import { LogoOrg } from '@/features/organizacion/components/LogoOrg'
 import { useIdentidad } from '@/features/organizacion/hooks/useIdentidad'
 import { NAVEGACION, type ItemNav } from '@/features/shell/navigation'
@@ -160,6 +161,7 @@ export default function AppLayout() {
             <LanguageSwitcher />
             <ThemeSwitcher />
           </div>
+          <Campana />
           <Link to="/cuenta/seguridad" aria-label={t('account.link')} title={t('account.link')} className="grid size-9 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg">
             <UserCog className="size-5" aria-hidden />
           </Link>

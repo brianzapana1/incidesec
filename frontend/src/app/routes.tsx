@@ -13,6 +13,7 @@ import SenalesPage from '@/features/senales/pages/SenalesPage'
 import IncidentDetailPage from '@/features/incidents/pages/IncidentDetailPage'
 import IncidentFormPage from '@/features/incidents/pages/IncidentFormPage'
 import IncidentListPage from '@/features/incidents/pages/IncidentListPage'
+import NotificacionesPage from '@/features/notificaciones/pages/NotificacionesPage'
 import ErrorPage from '@/features/shell/pages/ErrorPage'
 import RiesgosPage from '@/features/riesgos/pages/RiesgosPage'
 import ChatPage from '@/features/ia/pages/ChatPage'
@@ -53,6 +54,7 @@ export const rutas: RouteObject[] = [
           { path: 'auditoria', element: <RequirePermission permiso="AUDITORIA_LEER"><AuditPage /></RequirePermission> },
           { path: 'seguridad', element: <RequirePermission permiso="SEGURIDAD_LEER"><SeguridadPage /></RequirePermission> },
           { path: 'cuenta/seguridad', element: <CuentaSeguridadPage /> },
+          { path: 'notificaciones', element: <NotificacionesPage /> },
           { path: '403', element: <ForbiddenPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
