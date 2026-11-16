@@ -1,0 +1,39 @@
+/** Contratos de OrdenesCorreoDtos.java (H-13). EJECUTADA significa que Postfix acepto la orden; la entrega es entregaConfirmada. */
+export type EstadoOrden = 'SOLICITADA' | 'APROBADA' | 'EN_PROCESO' | 'EJECUTADA' | 'FALLIDA' | 'RECHAZADA' | 'CANCELADA'
+export type TipoOrden = 'LIBERAR' | 'RETENER'
+
+export interface OrdenCorreo {
+  id: string
+  senalId: string
+  fuenteId: string
+  tipo: TipoOrden
+  smtpQueueId: string
+  estado: EstadoOrden
+  motivo: string
+  solicitadaPor: string
+  solicitadaAt: string
+  decididaPor: string | null
+  decididaAt: string | null
+  motivoDecision: string | null
+  tomadaAt: string | null
+  resultadoCodigo: string | null
+  finalizadaAt: string | null
+  entregaConfirmada: boolean
+}
+
+/** remitente, destinatario y asunto llegan null sin SENALES_LEER_CONTENIDO. */
+export interface RetenidoCorreo {
+  senalId: string
+  fuenteId: string
+  smtpQueueId: string
+  fechaEvento: string
+  puntuacionRspamd: number | null
+  accionRspamd: string | null
+  remitente: string | null
+  destinatario: string | null
+  asunto: string | null
+  ordenId: string | null
+  ordenTipo: TipoOrden | null
+  ordenEstado: EstadoOrden | null
+  entregaConfirmada: boolean
+}

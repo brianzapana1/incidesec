@@ -12,6 +12,7 @@ import { Button } from '@/shared/ui/Button'
 import { DatosTecnicos } from '../components/DatosTecnicos'
 import { EstadoSenalBadge } from '../components/EstadoSenalBadge'
 import { MotivoDialog } from '../components/MotivoDialog'
+import { correoApi } from '@/features/correo/api/correoApi'
 import { useAsociar, useDesasociar, useDescartar, useFalsoPositivo, useReabrir, useRevisar, useSenal } from '../hooks/useSenales'
 import type { Asociacion } from '../types'
 
@@ -35,6 +36,7 @@ export default function SenalDetailPage() {
   const [accion, setAccion] = useState<Accion | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [incidenteId, setIncidenteId] = useState('')
+  const [retener, setRetener] = useState(false)
   const revisar = useRevisar()
   const descartar = useDescartar()
   const falso = useFalsoPositivo()
@@ -72,6 +74,9 @@ export default function SenalDetailPage() {
   const estado = s.estado
   const puedeAsociarAhora = puedeAsociar && estado !== 'DESCARTADA' && estado !== 'FALSO_POSITIVO'
   const hayAcciones = (puedeRevisar && estado !== 'ASOCIADA') || puedeAsociarAhora
+  // H-13: retener un correo aceptado que sigue en la cola del gateway (el servidor vuelve a comprobar permiso, estado y entrega)
+  const accionSmtp = (s.correo as { accionSmtp?: string } | null)?.accionSmtp
+  const puedeRetener = s.fuenteTipo === 'CORREO' && tienePermiso('CORREO_RETENER') && !!accionSmtp && !['RECHAZAR', 'DESCARTAR', 'RETENER'].includes(accionSmtp)
 
   return (
     <div className="space-y-6">
@@ -103,6 +108,9 @@ export default function SenalDetailPage() {
           <p className="text-sm text-fg-muted">{puedeRevisar || puedeAsociar ? t('senales.detail.noActionsAvailable') : t('senales.detail.noPermissionActions')}</p>
         )}
         {estado === 'ASOCIADA' && puedeRevisar && <p className="text-sm text-fg-muted">{t('senales.detail.assocNote')}</p>}
+        {puedeRetener && (
+          <Button variante="secondary" onClick={() => { setAviso(null); setRetener(true) }}>{t('mail.hold')}</Button>
+        )}
       </Seccion>
 
       <Seccion titulo={t('senales.detail.provenance')}>
@@ -206,6 +214,10 @@ export default function SenalDetailPage() {
             </div>
           )}
         </MotivoDialog>
+      )}
+      {retener && (
+        <MotivoDialog titulo={t('mail.dialog.retener')} etiqueta={t('senales.detail.reason')} obligatorio confirmar={t('senales.detail.confirm')}
+          alCerrar={() => setRetener(false)} onConfirmar={async (m) => { await correoApi.retener(s.id, m); hecho('mail.done.retener') }} />
       )}
       {accion && typeof accion === 'object' && (
         <MotivoDialog titulo={t('senales.detail.unlink')} etiqueta={t('senales.detail.reason')} obligatorio confirmar={t('senales.detail.confirm')} alCerrar={cerrar}

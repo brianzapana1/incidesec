@@ -247,9 +247,22 @@ describe('fuentes de integración', () => {
     expect(within(d).queryByRole('button', { name: 'Crear política' })).not.toBeInTheDocument()
   })
 
+  it('gestionar fuentes no permite crear ni publicar politicas', async () => {
+    const { usuario } = await entrar(['FUENTES_LEER', 'FUENTES_GESTIONAR'], {
+      'GET /api/integraciones/fuentes': () => respuesta(200, [correo]),
+      'GET /api/integraciones/fuentes/capacidades': () => respuesta(200, { wazuhPullHabilitado: false }),
+      'GET /api/integraciones/fuentes/g-1/politicas-correo': () => respuesta(200, [politica({ estado: 'BORRADOR' })]),
+    })
+    await usuario.click(await screen.findByRole('button', { name: 'Políticas de correo: gw' }))
+    const d = await screen.findByRole('dialog')
+    expect(await within(d).findByText('Retener GTUBE')).toBeInTheDocument()
+    expect(within(d).queryByRole('button', { name: 'Publicar' })).not.toBeInTheDocument()
+    expect(within(d).queryByRole('button', { name: 'Crear política' })).not.toBeInTheDocument()
+  })
+
   it('crear una politica envia solo las condiciones rellenadas y queda en borrador', async () => {
     let lista: unknown[] = []
-    const { api, usuario } = await entrar(['FUENTES_LEER', 'FUENTES_GESTIONAR'], {
+    const { api, usuario } = await entrar(['FUENTES_LEER', 'FUENTES_GESTIONAR', 'CORREO_POLITICAS_GESTIONAR'], {
       'GET /api/integraciones/fuentes': () => respuesta(200, [correo]),
       'GET /api/integraciones/fuentes/capacidades': () => respuesta(200, { wazuhPullHabilitado: false }),
       'GET /api/integraciones/fuentes/g-1/politicas-correo': () => respuesta(200, lista),

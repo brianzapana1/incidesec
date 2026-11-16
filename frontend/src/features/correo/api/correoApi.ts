@@ -1,0 +1,14 @@
+import { peticion } from '@/shared/api/http'
+import type { OrdenCorreo, RetenidoCorreo } from '../types'
+
+const ruta = (id: string) => encodeURIComponent(id)
+
+/** Solo endpoints de OrdenCorreoController. La organizacion sale de la sesion; los permisos los vuelve a comprobar el servidor. */
+export const correoApi = {
+  retenidos: () => peticion<RetenidoCorreo[]>('/api/correo/retenidos'),
+  ordenes: (senalId?: string) => peticion<OrdenCorreo[]>('/api/correo/ordenes', { query: senalId ? { senalId } : {} }),
+  liberar: (senalId: string, motivo: string) => peticion<OrdenCorreo>(`/api/correo/senales/${ruta(senalId)}/liberar`, { metodo: 'POST', cuerpo: { motivo } }),
+  retener: (senalId: string, motivo: string) => peticion<OrdenCorreo>(`/api/correo/senales/${ruta(senalId)}/retener`, { metodo: 'POST', cuerpo: { motivo } }),
+  aprobar: (id: string, motivo: string) => peticion<OrdenCorreo>(`/api/correo/ordenes/${ruta(id)}/aprobar`, { metodo: 'POST', cuerpo: motivo ? { motivo } : {} }),
+  rechazar: (id: string, motivo: string) => peticion<OrdenCorreo>(`/api/correo/ordenes/${ruta(id)}/rechazar`, { metodo: 'POST', cuerpo: { motivo } }),
+}

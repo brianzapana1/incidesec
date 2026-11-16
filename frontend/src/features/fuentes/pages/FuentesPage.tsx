@@ -221,7 +221,8 @@ export default function FuentesPage() {
       </section>
 
       {credenciales && <CredencialesDialog fuente={credenciales} alCerrar={() => setCredenciales(null)} />}
-      {politicas && <PoliticasCorreoDialog fuente={politicas} gestionar={gestionar} alCerrar={() => setPoliticas(null)} />}
+      {politicas && <PoliticasCorreoDialog fuente={politicas} puedeGestionar={tienePermiso('CORREO_POLITICAS_GESTIONAR')}
+        puedePublicar={tienePermiso('CORREO_POLITICAS_PUBLICAR')} alCerrar={() => setPoliticas(null)} />}
       {dialogo && <FuenteFormDialog fuente={dialogo.fuente} alCerrar={() => setDialogo(null)} alGuardar={() => setAviso(t(dialogo.fuente ? 'sources.form.updated' : 'sources.form.created'))} />}
     </div>
   )

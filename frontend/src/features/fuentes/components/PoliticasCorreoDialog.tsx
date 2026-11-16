@@ -52,9 +52,9 @@ function aFormulario(p: PoliticaCorreo): Formulario {
 
 /**
  * Politicas de correo de una fuente CORREO. El estado mostrado es el del servidor: PENDIENTE hasta que el gateway confirma; versionVigente es la
- * version que el gateway aplica de verdad. Sin FUENTES_GESTIONAR la vista es de solo lectura.
+ * version que el gateway aplica de verdad. Borradores: CORREO_POLITICAS_GESTIONAR; publicar y desactivar: CORREO_POLITICAS_PUBLICAR (el servidor lo exige).
  */
-export function PoliticasCorreoDialog({ fuente, gestionar, alCerrar }: { fuente: Fuente; gestionar: boolean; alCerrar: () => void }) {
+export function PoliticasCorreoDialog({ fuente, puedeGestionar, puedePublicar, alCerrar }: { fuente: Fuente; puedeGestionar: boolean; puedePublicar: boolean; alCerrar: () => void }) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
   const idTitulo = useId()
@@ -111,10 +111,12 @@ export function PoliticasCorreoDialog({ fuente, gestionar, alCerrar }: { fuente:
                 </span>
                 <span className="flex flex-wrap gap-2">
                   <Button type="button" variante="secondary" className="h-8 px-2" onClick={() => setHistorial(historial === p.id ? null : p.id)}>{t('sources.policies.history')}</Button>
-                  {gestionar && (
+                  {puedeGestionar && (
+                    <Button type="button" variante="secondary" className="h-8 px-2" disabled={ocupado || p.estado === 'PENDIENTE'}
+                      onClick={() => { setAviso(null); setEditando(p); setForm(aFormulario(p)) }}>{t('sources.policies.edit')}</Button>
+                  )}
+                  {puedePublicar && (
                     <>
-                      <Button type="button" variante="secondary" className="h-8 px-2" disabled={ocupado || p.estado === 'PENDIENTE'}
-                        onClick={() => { setAviso(null); setEditando(p); setForm(aFormulario(p)) }}>{t('sources.policies.edit')}</Button>
                       <Button type="button" className="h-8 px-2" disabled={ocupado || p.estado === 'PENDIENTE'}
                         onClick={() => { setAviso(null); accion.mutate({ id: p.id, tipo: 'publicar' }) }}>{t('sources.policies.publish')}</Button>
                       <Button type="button" variante="danger" className="h-8 px-2" disabled={ocupado || p.estado === 'PENDIENTE' || p.estado === 'INACTIVA'}
@@ -138,7 +140,7 @@ export function PoliticasCorreoDialog({ fuente, gestionar, alCerrar }: { fuente:
           ))}
         </ul>
 
-        {gestionar && (
+        {puedeGestionar && (
           <form onSubmit={enviar} noValidate className="space-y-3 border-t border-line pt-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field etiqueta={t('sources.policies.code')} value={form.codigo} maxLength={80} disabled={ocupado || editando != null} onChange={set('codigo')} />
