@@ -4,6 +4,7 @@
 # Lee contrasenas de .env (nunca de la linea de comandos). Aborta si la base ya existe (no es una migracion ni toca datos existentes).
 set -euo pipefail
 cd "$(dirname "$0")"
+if grep -q 'CAMBIAR-' .env; then echo 'Quedan valores CAMBIAR- sin reemplazar en .env: abortado.' >&2; exit 1; fi
 set -a; . ./.env; set +a
 PSQL=(docker compose exec -T -e PGPASSWORD="$PG_SUPERUSUARIO_PASSWORD" db psql -X -v ON_ERROR_STOP=1 -U "$PG_SUPERUSUARIO")
 
@@ -26,10 +27,11 @@ REVOKE TRUNCATE, REFERENCES, TRIGGER ON ALL TABLES IN SCHEMA public FROM incides
 REVOKE ALL ON eventos_auditoria FROM incidesec_app;
 GRANT SELECT, INSERT ON eventos_auditoria TO incidesec_app;
 REVOKE DELETE ON credenciales_fuente, agentes_wazuh, resultados_ia FROM incidesec_app;
-REVOKE INSERT, UPDATE, DELETE ON permisos FROM incidesec_app;
+-- INSERT se conserva: el alta de organizaciones (plataforma) completa el catalogo con INSERT ... ON CONFLICT DO NOTHING
+REVOKE UPDATE, DELETE ON permisos FROM incidesec_app;
 -- V6/V7: historiales que sus triggers ya declaran inmutables (defensa en profundidad)
 REVOKE UPDATE, DELETE ON eventos_plataforma FROM incidesec_app;
-REVOKE DELETE ON credenciales_salientes_fuente FROM incidesec_app;
+REVOKE DELETE ON credenciales_salientes_fuente, administradores_plataforma, sesiones_plataforma, invitaciones_admin FROM incidesec_app;
 CREATE TRIGGER trg_proteger_auditoria_truncate BEFORE TRUNCATE ON eventos_auditoria
   FOR EACH STATEMENT EXECUTE FUNCTION fn_impedir_modificacion_historial();
 SELECT current_database() AS base, (SELECT count(*) FROM pg_tables WHERE schemaname = 'public') AS tablas;
