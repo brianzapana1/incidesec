@@ -1,6 +1,6 @@
 # 07. Gateway SMTP (opción A: Postfix + Rspamd + adaptador IncideSec)
 
-Verificado contra el código el 2026-11-16 (HEAD `e1ba3a9`). El código manda; los documentos de `docs/` son antecedente.
+Actualizado el 2026-11-16 sobre `254659d` (rama `feat/gateway-smtp-control`): H-12 resuelto (D-GW-04) y políticas de correo desde IncideSec (D-GW-05). Verificado contra el código; el código manda y los documentos de `docs/` son antecedente. Cifras de pruebas: `docs/estado/ESTADO_ACTUAL.md` §0.S5.
 
 ## 1. Propósito
 
@@ -125,7 +125,7 @@ Fase `FILTRADO|ENTREGA`; `ENTREGA` exige cola; fecha entre `FECHA_MINIMA` y el f
 
 ### Persistencia
 
-`senales` (fuente_tipo `CORREO`, estado inicial PENDIENTE: una señal no es un incidente), `senales_correo` (PK `(organizacion_id, senal_id)`, CHECK de acciones y códigos), `adjuntos_correo` (solo metadatos; `ruta_privada` NULL), `ejecuciones_ingesta`, `eventos_auditoria`. `politicas_correo` y `despliegues_politica_correo` existen en V1 pero **ningún código Java las usa** (0 referencias).
+`senales` (fuente_tipo `CORREO`, estado inicial PENDIENTE: una señal no es un incidente), `senales_correo` (PK `(organizacion_id, senal_id)`, CHECK de acciones y códigos), `adjuntos_correo` (solo metadatos; `ruta_privada` NULL), `ejecuciones_ingesta`, `eventos_auditoria`. `politicas_correo` y `despliegues_politica_correo` existen en V1 y las usa `PoliticaCorreoRepositorio` desde D-GW-05 (2026-11-16), sin cambio de esquema. [HISTÓRICO 2026-11-14: «ningún código Java las usa».]
 
 ## 7. Flujo entre clases
 
@@ -146,9 +146,11 @@ flowchart TB
 
 Mensaje → Postfix (línea de registro) y Rspamd (JSON) → eventos saneados → archivos en `pendientes/` → lote ≤ 100 → HTTPS → normalización → `senales` + `senales_correo` → (futuro) revisión, asociación a incidente y correlación con otras señales (módulo señales, ver `02_backend/`). Solo metadatos: nunca el cuerpo ni el contenido de adjuntos.
 
-## 9. PENDIENTE CRÍTICO: colisión entre propuesta de Rspamd y acción efectiva de Postfix
+## 9. Colisión entre propuesta de Rspamd y acción efectiva de Postfix (H-12: RESUELTA en el servidor, D-GW-04)
 
-**Estado verificado: SIGUE ABIERTO. El commit `b2f90e8` no lo corrigió.** Evidencia:
+**Estado (2026-11-16): RESUELTO en el servidor, commit `7dadfd9`.** `CorreoNormalizador` añade `|P` a la identidad de un FILTRADO sin acción efectiva, y `CorreoRepositorio.accionesFiltrado` contrasta la ENTREGA solo con el último FILTRADO de la cola y destinatario (ventana de 5 min). Probado con datos sintéticos (`CorreoNormalizadorTest`, `CorreoIngestaIT`); **NO VALIDADO** con Postfix y Rspamd reales. Dos acciones efectivas distintas con la misma identidad siguen dando `CONFLICTO_IDENTIDAD`. El texto siguiente es el diagnóstico del 2026-11-15, antes de la corrección, y se conserva como historial.
+
+Evidencia del diagnóstico (HISTÓRICA):
 
 - `CorreoNormalizador` mantiene la identidad `cola|huella(destinatario)|fase|segundo`; no incluye origen (Rspamd vs Postfix) ni tipo (propuesta vs acción).
 - El adaptador emite ambos hechos con la misma fase `FILTRADO`: `traducir_rspamd` (propuesta, `accionSmtp` ausente) y `TraductorPostfix` para `milter-reject`/`milter-hold`/`hold` (acción efectiva). Si coinciden cola, destinatario y segundo, tienen el mismo `identificadorExterno` y distinto `hash_origen` (acción y payload difieren).
@@ -158,7 +160,7 @@ Mensaje → Postfix (línea de registro) y Rspamd (JSON) → eventos saneados �
 
 Consecuencias posibles: si la propuesta llega primero, se pierde el registro de la acción final (retención o rechazo efectivo) y la señal solo dice `DESCONOCIDA`; el orden inverso pierde la propuesta, con menos impacto. Además, sin el `RECHAZAR` registrado, `verificarCorrelacion` no podría detectar `CONTRADICE_FILTRADO`. No está medido en laboratorio si ocurre en la práctica (el procedimiento de Azure pide revisar `rechazados/` en sus pruebas 4 y 6, no ejecutadas).
 
-Opciones documentadas (decisión pendiente): (a) unir ambos hechos en un solo evento dentro del adaptador; (b) distinguir en la identidad del servidor propuesta y acción efectiva (cambio en `CorreoNormalizador`, con efecto sobre datos ya guardados). **El gateway no puede declararse validado mientras esto siga abierto y sin prueba de laboratorio.**
+Opciones documentadas (2026-11-15): (a) unir ambos hechos en un solo evento dentro del adaptador; (b) distinguir en la identidad del servidor propuesta y acción efectiva (cambio en `CorreoNormalizador`, con efecto sobre datos ya guardados). **Elegida (b), D-GW-04, el 2026-11-16.** [HISTÓRICO: «el gateway no puede declararse validado mientras esto siga abierto» sigue siendo válido para la validación con Postfix y Rspamd reales.]
 
 ## 10. Dependencias
 
@@ -173,12 +175,14 @@ Python 3.11+ (estándar), Postfix, Rspamd con `metadata_exporter` (formato JSON)
 - Cola y `rechazados/` guardan remitente, destinatario y asunto en claro y no se depuran solos (directorio 0750, vigilancia de disco).
 - Reinicio de `postfix` pierde Message-ID y remitente recordados.
 - Los rechazos previos a la cola (`NOQUEUE`) no se informan.
+- Políticas (D-GW-05): la clave del colector también confirma resultados de políticas (ALTO-1 abierto, decisión H-14). La huella SHA-256 protege la integridad del texto; la autenticidad la dan TLS y la clave. El adaptador escribe el archivo de forma atómica y restaura el anterior si falla. `incidesec_politicas.lua` ante un archivo ilegible lanza `error()`: NO PROBADO.
 
 ## 12. Opciones B y C (experimentales) y comparación
 
 - **B: Postfix + motor de decisión propio en Java 21** como filtro después de cola con reinyección; Rspamd se conserva. Solo debería retener o marcar, no rechazar (riesgo de backscatter). Estado: DISEÑADO, sin código.
 - **C: servidor SMTP propio** (Java o Python): hay que construir cola, reintentos y entrega; riesgo alto de pérdida de mensajes y de open relay. Estado: INVESTIGACIÓN, sin código.
-- **Retención y liberación (parte 2 del adaptador, D-GW-02):** DISEÑADA, sin código: no hay API de retenidos, pantalla, ni permiso `CORREO_LIBERAR`. La liberación sería con `postsuper -H` en el gateway, ejecutada localmente por el adaptador que **tira** órdenes de IncideSec (IncideSec no tiene shell remota).
+- **Políticas (parte 2 del adaptador, D-GW-05; 2026-11-16):** IMPLEMENTADAS y PROBADAS en backend y con adaptador sintético; Lua NO PROBADO. El adaptador **tira** la política y las órdenes fijas (`ORDENES_APLICAR`); nada de la API se ejecuta. Endpoints en `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` §4.24.
+- **Retención y liberación (D-GW-02 en esa parte; H-13):** DISEÑADA, sin código: no hay API de retenidos, pantalla, ni permiso `CORREO_LIBERAR`. Necesita una tabla de órdenes del gateway (cambio del Esquema Académico 1.0, requiere aprobación). Hoy la liberación es manual (`postsuper -H` en el gateway, sin IncideSec).
 
 | Herramienta | ¿Necesaria? | Motivo | Laboratorio IncideSec | MYPE/PYME real |
 |---|---|---|---|---|
@@ -199,12 +203,14 @@ Python 3.11+ (estándar), Postfix, Rspamd con `metadata_exporter` (formato JSON)
 |---|---|---|---|
 | Ingesta `/api/ingesta/correo` y normalizador | Sí | Sí (`CorreoNormalizadorTest`, `CorreoIngestaIT`) | No con tráfico real |
 | Asistente de verificación del gateway | Sí | Sí, con DNS simulado | No |
-| Adaptador, parte 1 (informar eventos) | Sí | Sí, 21 pruebas sintéticas (`python -m unittest -v test_adaptador`, desde `gateway/adaptador`) | **No**: sin Postfix ni Rspamd reales |
-| Colisión propuesta/efectiva | Defecto abierto | Sin prueba | — |
-| Instalación en VM Azure | — | **NO EJECUTADA** | — |
-| Políticas, publicación a Rspamd, retenidos, liberación | No (solo tablas V1 sin uso) | — | — |
+| Adaptador, partes 1 y 2 (informar eventos; políticas) | Sí | Sí con datos sintéticos (`python -m unittest -v test_adaptador`, desde `gateway/adaptador`): **28/28** (repetido con `-v` el 2026-11-16 sobre el código confirmado; un fallo aislado previo coincidió con una edición en curso de las pruebas) | **No**: sin Postfix ni Rspamd reales |
+| Colisión propuesta/efectiva (H-12, D-GW-04) | Sí (`CorreoNormalizador`, `CorreoRepositorio`) | Sí, sintética (`CorreoNormalizadorTest`, `CorreoIngestaIT` 12/12, 2026-11-16) | No con Postfix y Rspamd reales |
+| Políticas de correo desde IncideSec (D-GW-05) | Sí (backend, endpoints, adaptador `politicas`, Lua, pantalla) | Sí en backend (`PoliticaCorreoValidadorTest`, `PoliticasCorreoIT` 3/3, `ColectorIngestaIT` 11/11) y adaptador sintético; **Lua NO PROBADO**; pantalla NO EJECUTADA en navegador | No |
+| Validación manual sin IncideSec (Azure, SMTP-01 a SMTP-05) | Postfix 3.8.6 y Rspamd 4.3.0 instalados | Manual, reportada por el estudiante; no automatizada | Parcial (gateway sin IncideSec); sin adaptador en la VM |
+| Guía de validación con IncideSec (GW-01 a GW-13) | Documento (`docs/integraciones/GUIA_VALIDACION_MANUAL_GATEWAY_SMTP.md`) | **NO EJECUTADA** | — |
+| Retenidos y liberación (H-13) | No | — | — |
 
-En esta redacción no se ejecutaron las pruebas; las cifras son las declaradas en `gateway/README.md` y verificadas por conteo (21 `def test` en el archivo).
+Las cifras de Maven de 2026-11-16 están comprobadas en `backend/target/surefire-reports` y `failsafe-reports`. Las del adaptador: 28/28 con `-v`.
 
 ## 14. Limitaciones
 
@@ -212,10 +218,11 @@ Formatos de registro de Postfix y de `metadata_exporter` no comprobados con vers
 
 ## 15. Próximos pasos
 
-1. Decidir y corregir la colisión (adaptador o normalizador) con prueba específica.
-2. Ejecutar el procedimiento de Azure y las 10 pruebas de laboratorio; revisar `rechazados/`.
+1. [HECHO 2026-11-16, D-GW-04] Colisión corregida en el servidor. Pendiente: validarla con Postfix y Rspamd reales.
+2. Instalar el adaptador en la VM y ejecutar GW-01 a GW-13 (`docs/integraciones/GUIA_VALIDACION_MANUAL_GATEWAY_SMTP.md`); revisar `rechazados/`.
 3. Validar formatos reales de Postfix/Rspamd.
-4. Aprobar D-GW-02 antes de cualquier parte 2 (políticas y liberación autorizada con RBAC y auditoría).
-5. Evaluar B y C solo tras la prueba comparativa; no en producción antes.
+4. [PARCIAL 2026-11-16] Políticas hechas (D-GW-05). Retenidos y liberación siguen pendientes de H-13 (tabla de órdenes, con aprobación de esquema); D-GW-02 en esa parte sigue abierta (H-05).
+5. Resolver ALTO-1 (H-14, credencial propia para confirmar políticas) y ALTO-2 (un gateway por fuente).
+6. Evaluar B y C solo tras la prueba comparativa; no en producción antes.
 
 Enlaces: `02_backend/` (módulos integraciones y señales), `06_WAZUH.md`, `05_BASE_DE_DATOS.md`.

@@ -450,6 +450,13 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 4. No añada `.postman/` ni `postman/` al repositorio: contienen exportaciones y datos personales.
 5. Esta actualización no ejecuta nada: la colección sigue **NO EJECUTADA** con Postman y con Newman.
 
+### 4.24 Políticas de correo del gateway (carpeta `8r`, 6 peticiones; D-GW-05, 2026-11-16; NO ejecutada)
+
+- **Precondición:** `FUENTES_LEER` y `FUENTES_GESTIONAR` en el ADMIN; `fuenteCorreoId` de una fuente CORREO activa; `claveApiColector` de esa misma fuente (carpeta `8j`). Sin gateway real nada pasa a APLICADA.
+- **Peticiones:** crear política (201 en BORRADOR, versión 1; 409 `POLITICA_DUPLICADA`; 400 `POLITICA_INVALIDA`); listar (200; `versionVigente` es la que confirmó el gateway); publicar (200 PENDIENTE; 409 `DESPLIEGUE_EN_CURSO`); historial de despliegues (200); gateway tira despliegues pendientes con la clave del colector (200; 401 sin clave); gateway confirma resultado (200; `FALLIDO` si la huella no coincide; 409 si ya tenía otro resultado).
+- **Endpoints:** `/api/integraciones/fuentes/{fuenteId}/politicas-correo` (GET, POST, PUT `/{id}`, POST `/{id}/publicar`, POST `/{id}/desactivar`, GET `/{id}/despliegues`) y `/api/ingesta/correo/politicas` (GET, POST `/{id}/resultado`).
+- **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. Cifra de la colección el 2026-11-16: **317 peticiones en 30 carpetas**. Hay que reimportar la colección. El script `gateway/rspamd/incidesec_politicas.lua` no está probado y la pantalla de políticas no se ha visto en navegador. Detalle técnico: `docs/estado/ESTADO_ACTUAL.md` §0.S5.
+
 ## 5. Guardar resultados y capturas para el capítulo de pruebas
 
 1. Cree la carpeta `docs\pruebas\<fecha>\postman\`.

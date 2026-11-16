@@ -70,4 +70,4 @@ Cada campo se sanea antes de encolar (sin caracteres de control ni de formato, c
 cd gateway/adaptador && python -m unittest -v test_adaptador
 ```
 
-27 pruebas (21 de la parte 1 y 6 de políticas), sin dependencias (Python 3.11 o superior); la red se limita a `127.0.0.1`. Usa dominios `.invalid` y `.test` y direcciones IP de documentación.
+28 pruebas (21 de la parte 1 y 7 de políticas; 28/28 con `-v` el 2026-11-16), sin dependencias (Python 3.11 o superior); la red se limita a `127.0.0.1`. Usa dominios `.invalid` y `.test` y direcciones IP de documentación.

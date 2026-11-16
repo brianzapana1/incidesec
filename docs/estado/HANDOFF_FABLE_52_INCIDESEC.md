@@ -1,6 +1,6 @@
 # HANDOFF — sesiones Fable 5.2 (esfuerzo HIGH) — IncideSec
 
-Documento único de relevo entre conversaciones. Última actualización: 2026-11-15 (sesión 3, §9). **§9 manda sobre §5, §6.0, §6.1 y §6.4**, que quedan como historial. La sesión 1 (2026-11-14) queda resumida en §8.
+Documento único de relevo entre conversaciones. Última actualización: 2026-11-16 (sesión del gateway, §11). **§11 manda sobre §9 en gateway, políticas de correo, pruebas y siguiente paso. §9 manda sobre §5, §6.0, §6.1 y §6.4**, que quedan como historial. La sesión 1 (2026-11-14) queda resumida en §8.
 
 Estados: IMPLEMENTADO (código en el repositorio), PROBADO (pruebas automáticas ejecutadas con cifras), VALIDADO (entorno real). **Nada de las dos sesiones está VALIDADO**: no hubo prueba manual en navegador. **Desde la sesión 3 todo el trabajo está en commits locales** (§9.1), rama `main`, sin remoto y sin push.
 
@@ -251,7 +251,7 @@ Los commits posteriores (este handoff y la documentación de estado) se ven con 
 
 - `gateway/adaptador/incidesec_adaptador.py` (Python, solo biblioteca estándar): parte 1 del adaptador. Informa a `POST /api/ingesta/correo` lo que el gateway ya hizo. Compatible con D-GW-01: no ejecuta órdenes ni decide. **PROBADO con 21 pruebas sintéticas; NO VALIDADO** con Postfix ni Rspamd reales.
 - `docs/integraciones/PROCEDIMIENTO_GATEWAY_SMTP_AZURE.md`: VM, NSG, Postfix, Rspamd, Dovecot de laboratorio, systemd, 10 pruebas y tabla laboratorio frente a MYPE/PYME. **PREPARADO, NO EJECUTADO.** Los puntos `[VERIFICAR]` dependen de la versión instalada.
-- **Límite abierto (ALTO, sin confirmar en laboratorio):** la propuesta de Rspamd y la acción efectiva de Postfix son dos eventos FILTRADO del mismo mensaje; si caen en el mismo segundo, IncideSec rechaza el segundo con `CONFLICTO_IDENTIDAD` y la retención o el rechazo efectivo no queda registrado. Opciones en `gateway/README.md`. Hay que decidirlo antes de validar la integración.
+- **[HISTÓRICO: resuelto el 2026-11-16, §11.2.]** **Límite abierto (ALTO, sin confirmar en laboratorio):** la propuesta de Rspamd y la acción efectiva de Postfix son dos eventos FILTRADO del mismo mensaje; si caen en el mismo segundo, IncideSec rechaza el segundo con `CONFLICTO_IDENTIDAD` y la retención o el rechazo efectivo no queda registrado. Opciones en `gateway/README.md`. Hay que decidirlo antes de validar la integración.
 - Sin hacer, depende de D-GW-02: parte 2 del adaptador (tirar políticas y órdenes), API y pantalla de retenidos, permiso `CORREO_LIBERAR`.
 
 ### 9.4 Nexo, notificaciones, IA y preincidentes
@@ -298,7 +298,7 @@ La regresión de integración y el arranque se ejecutaron sobre `584e299`; los c
 | H-09 | Remoto Git privado (hoy el único respaldo del historial es el `bundle`) |
 | H-10 | `INCIDESEC_SEGURIDAD_MIGRACION_Y_DICCIONARIO/`: archivar, versionar o borrar |
 | H-11 | Servidor, dominio y nombre de la base de producción |
-| H-12 | Gateway: cómo resolver la colisión de identidad (adaptador o `CorreoNormalizador`) |
+| H-12 | [RESUELTO el 2026-11-16 en `CorreoNormalizador` y `CorreoRepositorio`, D-GW-04; §11.2] Gateway: colisión de identidad |
 | H-05 | D-GW-02 sigue pendiente; condiciona la liberación de retenidos |
 
 Siguen abiertas las de §4.
@@ -310,7 +310,7 @@ En orden; cada uno es independiente de los demás salvo donde se indica:
 1. **Usuario, navegador:** `backend\scripts\iniciar.cmd lab` y `pnpm dev`; ejecutar el guion de `docs/ia/NEXO_CONTEXTO_VALIDACION_REAL.md` §5 y observar el primer sondeo automático de Wazuh (§6.2).
 2. **Usuario, Azure:** crear la VM del gateway con `docs/integraciones/PROCEDIMIENTO_GATEWAY_SMTP_AZURE.md` §4 y §5 y ejecutar las pruebas 1 a 8 (sin abrir el puerto 25). Anotar resultados reales y los `[VERIFICAR]`.
 3. **Claude, con H-08 decidida:** implementar §6.3 en una rama `feat/preincidentes`.
-4. **Claude, con H-12 decidida:** resolver la colisión de identidad del gateway.
+4. **[HISTÓRICO: H-12 resuelta el 2026-11-16; ver §11.6.]** **Claude, con H-12 decidida:** resolver la colisión de identidad del gateway.
 
 Instrucción para una conversación nueva:
 
@@ -332,3 +332,99 @@ Responde en español. Requieren mi autorización: push, crear bases, SQL que esc
 - **Confirmado en el código:** la colisión de identidad del gateway (H-12) sigue abierta; el clasificador multiclase no está entrenado; Nexo usa `qwen2.5:7b-instruct` por Ollama con RAG por SQL fijo y está apagado por defecto.
 - **Mantenimiento:** al cerrar un módulo, actualizar solo el documento afectado de la guía (tabla en `13_COBERTURA_Y_ACTUALIZACION.md` §3). No sustituye `ESTADO_ACTUAL.md`.
 - **No verificado en esta sesión:** ejecución de pruebas, BD y servicios reales; la guía cita las cifras registradas en documentos.
+
+## 11. Sesión del gateway (2026-11-16): H-12, políticas de correo y validación manual en Azure
+
+Rama local `feat/gateway-smtp-control` (sin push ni merge a `main`). Commits sobre `f25016e`: `7dadfd9`, `bf1e167` y `254659d`. Verificar con `git log --oneline f25016e..HEAD`. Este documento se commitea aparte; su hash no figura aquí.
+
+### 11.1 Commits
+
+| Commit | Finalidad |
+|---|---|
+| `7dadfd9` | `fix(gateway)`: H-12 resuelto en el servidor (D-GW-04). |
+| `bf1e167` | `feat(correo)`: políticas de correo administradas desde IncideSec y tiradas por el gateway (D-GW-05). |
+| `254659d` | `docs(smtp)`: guía de validación manual del gateway y preparación de Cloudflare. |
+
+### 11.2 H-12, colisión de identidad (IMPLEMENTADO, PROBADO con datos sintéticos; NO VALIDADO)
+
+- `CorreoNormalizador` añade `|P` a la identidad de un FILTRADO sin acción efectiva (la propuesta de Rspamd). La acción efectiva de Postfix conserva la identidad original.
+- `CorreoRepositorio.accionesFiltrado` contrasta una ENTREGA solo con el último FILTRADO de la misma cola y destinatario, con ventana de 5 minutos, para que una cola reutilizada por Postfix no herede un rechazo antiguo.
+- Dos acciones efectivas distintas con la misma identidad siguen dando `CONFLICTO_IDENTIDAD`.
+- Pruebas: `CorreoNormalizadorTest`; `CorreoIngestaIT.laPropuestaDeRspamdYLaAccionEfectivaDelMismoSegundoSonDosEventosEnCualquierOrden` y `unaColaReutilizadaNoHeredaElRechazoDeUnMensajeAntiguo`.
+- El adaptador no cambió. Falta probarlo con Postfix y Rspamd reales.
+
+### 11.3 Políticas de correo desde IncideSec (D-GW-05; IMPLEMENTADO, PROBADO en backend y con adaptador sintético; Lua NO PROBADO; NO VALIDADO)
+
+- Backend: `PoliticaCorreoValidador`, `PoliticaCorreoService`, `PoliticaCorreoRepositorio`, `PoliticaCorreoController` y `GatewayPoliticasController`. Endpoints en `docs/pruebas/GUIA_POSTMAN_WINDOWS.md` §4.24.
+- Sin cambio de esquema: `politicas_correo` y `despliegues_politica_correo` (V1).
+- Adaptador: orden `politicas` con órdenes fijas (`rspamadm configtest` y `sudo -n systemctl reload rspamd`). Nada de la API se ejecuta.
+- Frontend: `PoliticasCorreoDialog` en Integraciones > Fuentes.
+- Auditoría (`auditor-incidesec`, solo lectura): 0 CRÍTICO, 5 ALTO, 8 MEDIO, 5 BAJO. Corregidos con prueba los ALTO-3, ALTO-4 y ALTO-5, junto con otros del listado en `ESTADO_ACTUAL.md` §0.S5. Abiertos: ALTO-1 (H-14), ALTO-2, MEDIO-6, MEDIO-7, MEDIO-13 y BAJO-17 (`gateway/README.md`).
+- La parte de retenidos y liberación no entra en D-GW-05 (H-13).
+
+### 11.4 Validación manual del gateway sin IncideSec (EVIDENCIA MANUAL REPORTADA POR EL ESTUDIANTE)
+
+Azure, `vm-incidesec-smtp`, Ubuntu 24.04.5, Postfix 3.8.6, Rspamd 4.3.0, Postfix solo en loopback. Resultados aprobados por el estudiante:
+
+| Prueba | Resultado |
+|---|---|
+| SMTP-01 | Recepción local, cola `25EF6405E0`. |
+| SMTP-02 | Postfix y Rspamd por milter `127.0.0.1:11332`, 2.88/15 y 2.73/15, colas `4481140AE6` y `A850840AE6`. SPF, DKIM y DMARC no validados (localhost). |
+| SMTP-03 | GTUBE: `554 5.7.1 Gtube pattern` por milter-reject, cola `805A540AE1`. |
+| SMTP-04 | HOLD por `header_checks` temporal, cola `497B4405AE`; Rspamd `no action` 2.05/15. |
+| SMTP-05 | Liberación individual con `postsuper -H 497B4405AE` y entrega. |
+
+El adaptador NO estaba instalado en la VM. Esta evidencia valida el gateway sin IncideSec (parcialmente). La integración con IncideSec sigue NO VALIDADA. La guía `docs/integraciones/GUIA_VALIDACION_MANUAL_GATEWAY_SMTP.md` (GW-01 a GW-13) está PREPARADA y NO EJECUTADA.
+
+### 11.5 Pruebas (2026-11-16)
+
+Cifras del agente principal. Las de Maven están comprobadas en `backend/target/surefire-reports` y `failsafe-reports` (marcas 03:38 a 03:44).
+
+| Prueba | Resultado |
+|---|---|
+| `mvn -B -ntp test` | 372/372. |
+| `mvn -B -ntp verify -Pintegracion -Dspring-boot.repackage.skip=true` | 419 de 421. 2 fallos en `EmpaquetadoIT`, causados por el JAR en uso (§11.7). `CorreoIngestaIT` 12/12, `ColectorIngestaIT` 11/11, `VerificacionGatewayIT` 2/2, `PoliticasCorreoIT` 3/3. |
+| `backend\scripts\probar-arranque.ps1` | NO EJECUTADO. |
+| Frontend `tsc -b`, `lint`, `build` | Correctos. |
+| Frontend `vitest` | 326/326. |
+| Adaptador `python -m unittest test_adaptador` | **28/28**, repetido con `-v` sobre el código confirmado. Un fallo aislado de una ejecución anterior coincidió con una edición en curso de las pruebas. |
+
+NO EJECUTADO: navegador, Newman, Postman `8r`, Lua, arranque real, adaptador instalado en la VM, GW-01 a GW-13, Cloudflare, DNS y MX.
+
+### 11.6 Decisiones pendientes
+
+| Id | Decisión |
+|---|---|
+| H-13 | HOLD y liberación desde la interfaz. Requiere una tabla de órdenes del gateway, que es un cambio del Esquema Académico 1.0 (D-DB-53). Hasta entonces la liberación es manual (`postsuper -H`). |
+| H-14 | Credencial propia para confirmar políticas (ALTO-1). Hoy la clave del colector también confirma. |
+| H-12 | RESUELTA (D-GW-04). |
+| H-05 | D-GW-02 sigue pendiente en retenidos. En políticas, D-GW-05 la sustituye. |
+| H-09 | Remoto Git privado; el único respaldo del historial es el `bundle`. Sin cambio. |
+
+Además, sin decidir: merge de `feat/gateway-smtp-control` a `main` (`merge --no-ff` tras aprobación); permiso propio para publicar políticas (MEDIO-13).
+
+### 11.7 Riesgo operativo
+
+`backend/target/backend-0.0.1-SNAPSHOT.jar` se reconstruyó como JAR no ejecutable mientras dos backends locales (PID 32320 y 14900) lo tenían abierto. Antes de demostrar, detener esos procesos y reconstruir con `backend\scripts\iniciar.cmd lab` o `mvn -B -ntp -DskipTests package`, y después `backend\scripts\probar-arranque.ps1 -Puerto 18080`.
+
+### 11.8 Siguiente paso
+
+1. Claude: repetir `python -m unittest -v test_adaptador` en `gateway/adaptador`, identificar el fallo y corregirlo o justificarlo.
+2. Usuario: detener los backends locales, reconstruir el JAR y ejecutar `probar-arranque.ps1`.
+3. Usuario: reimportar la colección Postman (317 peticiones en 30 carpetas) y ejecutar `8r` y `8q`.
+4. Usuario: revisar la pantalla de políticas en el navegador.
+5. Decidir H-13 y H-14 (H-13 exige autorización para un cambio de esquema).
+6. Usuario: instalar el adaptador en la VM y ejecutar GW-01 a GW-13 de la guía de validación manual.
+
+Instrucción para una conversación nueva:
+
+```text
+Continúa IncideSec desde el handoff. Rama feat/gateway-smtp-control (local, sin push ni merge).
+
+1. Lee docs/estado/HANDOFF_FABLE_52_INCIDESEC.md §11 (manda sobre §9) y docs/estado/PLAN_TRABAJO_PENDIENTE.md §0.S4.
+2. Ejecuta: git status --short, git log --oneline -6, git diff --check. El árbol debe estar limpio salvo INCIDESEC_SEGURIDAD_MIGRACION_Y_DICCIONARIO/.
+3. El adaptador ya está en 28/28 (§11.5); no hace falta repetirlo salvo cambios.
+4. Cada hito probado se cierra con un commit local (Conventional Commits). Sin push.
+
+Responde en español. Requieren mi autorización: push, merge a main, crear bases, SQL que escriba (incluida la tabla de órdenes de H-13), SUPERADMIN, correo real, Azure, DNS.
+```
