@@ -198,6 +198,9 @@ class OrdenesCorreoIT extends IntegracionBase {
         assertEquals("EXPIRADA", jdbc.queryForObject("SELECT resultado_codigo FROM ordenes_correo WHERE id = ?::uuid", String.class, vieja));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND entidad_id = ? AND accion = 'CORREO_ORDEN_EXPIRADA'",
                 Integer.class, org.id(), retenido));
+        // la expiracion disparada por una persona deja a esa persona como actor (la del barrido y la del gateway, null)
+        assertEquals(solicita.u().id(), jdbc.queryForObject("SELECT actor_id FROM eventos_auditoria WHERE organizacion_id = ? AND entidad_id = ? AND accion = 'CORREO_ORDEN_EXPIRADA'",
+                UUID.class, org.id(), retenido));
 
         // cancelar: exige permiso de correo; solo SOLICITADA o APROBADA; queda auditado
         web(post("/api/correo/ordenes/" + nueva + "/cancelar"), lector, Map.of("motivo", "x")).andExpect(status().isForbidden());
@@ -342,6 +345,8 @@ class OrdenesCorreoIT extends IntegracionBase {
         // reconciliacion: permiso, aislamiento (404), resultado observado, sin segunda vez
         web(post("/api/correo/ordenes/" + atascada + "/reconciliar"), solicita, Map.of("resultado", "FALLIDA", "motivo", "x")).andExpect(status().isForbidden());
         web(post("/api/correo/ordenes/" + atascada + "/reconciliar"), ajeno, Map.of("resultado", "FALLIDA", "motivo", "x")).andExpect(status().isNotFound());
+        web(post("/api/correo/ordenes/" + vencida + "/cancelar"), ajeno, Map.of("motivo", "x")).andExpect(status().isNotFound()); // cancelar tambien es 404 entre organizaciones
+        web(post("/api/correo/ordenes/" + atascada + "/aprobar"), ajeno, null).andExpect(status().isNotFound());
         web(post("/api/correo/ordenes/" + atascada + "/reconciliar"), aprueba, Map.of("resultado", "OTRA", "motivo", "x")).andExpect(status().isBadRequest());
         web(post("/api/correo/ordenes/" + atascada + "/reconciliar"), aprueba, Map.of("resultado", "EJECUTADA", "motivo", "postqueue -j: ya no esta en hold")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("EJECUTADA")).andExpect(jsonPath("$.resultadoCodigo").value("RECONCILIADA_MANUAL")).andExpect(jsonPath("$.atascada").value(false));
@@ -349,6 +354,60 @@ class OrdenesCorreoIT extends IntegracionBase {
         gw(post("/api/ingesta/correo/ordenes/" + atascada + "/resultado"), clave, Map.of("estado", "FALLIDA", "codigo", "NO_EN_COLA")).andExpect(status().isConflict()); // el gateway tardio no pisa lo reconciliado
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'CORREO_ORDEN_RECONCILIADA' AND actor_id = ?::uuid",
                 Integer.class, org.id(), aprueba.u().id()));
+    }
+
+    @Autowired com.incidesec.backend.integraciones.repositorio.OrdenCorreoRepositorio repoOrdenes;
+
+    @Test
+    void lasGuardasDeEstadoDevuelvenCeroFilasCuandoLaOrdenYaCambio() throws Exception {
+        OrgPrueba org = crearOrg();
+        Usuario solicita = usuario(org, Permisos.SENALES_LEER, Permisos.CORREO_LIBERAR_SOLICITAR, Permisos.CORREO_RETENER);
+        Usuario aprueba = usuario(org, Permisos.SENALES_LEER, Permisos.CORREO_LIBERAR_APROBAR, Permisos.FUENTES_GESTIONAR);
+        UUID f = fuente(org);
+        String clave = clave(aprueba, f);
+        Instant t = Instant.now().minusSeconds(300);
+        UUID s1 = mensaje(org, f, cola(), "ADVERTIR", t);
+        UUID id = UUID.fromString(cuerpo(web(post("/api/correo/senales/" + s1 + "/retener"), solicita, Map.of("motivo", "m"))).get("id").asString()); // APROBADA
+        UUID yo = solicita.u().id();
+        assertEquals(0, repoOrdenes.decidir(org.id(), id, "APROBADA", yo, null), "decidir solo desde SOLICITADA");
+        assertEquals(0, repoOrdenes.finalizar(org.id(), id, "EJECUTADA", "X"), "finalizar solo desde EN_PROCESO");
+        assertEquals(0, repoOrdenes.reconciliar(org.id(), id, "FALLIDA"), "reconciliar solo desde EN_PROCESO");
+        gw(get("/api/ingesta/correo/ordenes"), clave, null).andExpect(jsonPath("$.ordenes.length()").value(1)); // EN_PROCESO
+        assertEquals(0, repoOrdenes.cancelar(org.id(), id), "cancelar no toca EN_PROCESO");
+        assertEquals(0, repoOrdenes.decidir(org.id(), id, "RECHAZADA", yo, "x"));
+        assertEquals(1, repoOrdenes.finalizar(org.id(), id, "EJECUTADA", "RETENIDA")); // la unica transicion valida desde EN_PROCESO
+        assertEquals(0, repoOrdenes.finalizar(org.id(), id, "FALLIDA", "OTRA"), "un resultado ya registrado no se pisa");
+        assertEquals(0, repoOrdenes.cancelar(org.id(), id), "cancelar no toca EJECUTADA");
+        assertEquals(0, repoOrdenes.reconciliar(org.id(), id, "FALLIDA"));
+    }
+
+    @Test
+    void estresDeBloqueosTomarExpirarCancelarYAprobarNoDanErrores() throws Exception {
+        OrgPrueba org = crearOrg();
+        Usuario solicita = usuario(org, Permisos.SENALES_LEER, Permisos.CORREO_LIBERAR_SOLICITAR);
+        Usuario aprueba = usuario(org, Permisos.SENALES_LEER, Permisos.CORREO_LIBERAR_APROBAR, Permisos.FUENTES_GESTIONAR);
+        UUID f = fuente(org);
+        String clave = clave(aprueba, f);
+        Instant t = Instant.now().minusSeconds(300);
+        for (int i = 0; i < 12; i++) {
+            UUID senal = mensaje(org, f, cola(), "RETENER", t);
+            String id = cuerpo(web(post("/api/correo/senales/" + senal + "/liberar"), solicita, Map.of("motivo", "m"))).get("id").asString();
+            boolean aprobada = i % 2 == 0;
+            if (aprobada) { // APROBADA vencida (61 min): el sondeo del gateway, el barrido y la cancelacion se disputan la misma fila
+                web(post("/api/correo/ordenes/" + id + "/aprobar"), aprueba, null).andExpect(status().isOk());
+                jdbc.update("UPDATE ordenes_correo SET decidida_at = now() - interval '61 minutes' WHERE id = ?::uuid", id);
+            } else {
+                jdbc.update("UPDATE ordenes_correo SET solicitada_at = now() - interval '25 hours' WHERE id = ?::uuid", id); // SOLICITADA vencida
+            }
+            List<Integer> r = paralelo(List.of(
+                    () -> codigo(gw(get("/api/ingesta/correo/ordenes"), clave, null)),
+                    () -> { ordenes.barrer(); return 200; },
+                    () -> codigo(web(post("/api/correo/ordenes/" + id + "/cancelar"), solicita, Map.of("motivo", "ya no"))),
+                    () -> codigo(web(post("/api/correo/ordenes/" + id + "/aprobar"), aprueba, null))));
+            assertEquals(true, r.stream().noneMatch(c -> c >= 500), "iteracion " + i + ": " + r);
+            String fin = estado(id);
+            assertEquals(true, fin.equals("CANCELADA") || fin.equals("APROBADA") || fin.equals("EN_PROCESO"), "iteracion " + i + ": " + fin);
+        }
     }
 
     @Test
