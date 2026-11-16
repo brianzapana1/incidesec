@@ -191,6 +191,79 @@ public class ChatRepositorio {
                 (rs, n) -> new Conteo(rs.getString("estado"), rs.getInt("total")), org);
     }
 
+    /** Senales PENDIENTES con el mismo titulo y origen, como un solo grupo (cientos de alertas repetidas no ocupan cientos de lineas). */
+    public record GrupoSenal(String fuenteTipo, String titulo, int total, Integer severidad, Instant ultima, String equipos) {
+    }
+
+    public List<GrupoSenal> senalesPendientesAgrupadas(UUID org, int limite) {
+        return jdbc.query("""
+                SELECT s.fuente_tipo, s.titulo, count(*) AS total, max(s.severidad_tecnica) AS severidad, max(s.fecha_evento) AS ultima,
+                       left(string_agg(DISTINCT w.wazuh_agent_name, ', '), 120) AS equipos
+                  FROM senales s
+                  LEFT JOIN senales_wazuh w ON w.organizacion_id = s.organizacion_id AND w.senal_id = s.id
+                 WHERE s.organizacion_id = ? AND s.deleted_at IS NULL AND s.estado = 'PENDIENTE'
+                 GROUP BY s.fuente_tipo, s.titulo
+                 ORDER BY max(s.severidad_tecnica) DESC NULLS LAST, count(*) DESC, max(s.fecha_evento) DESC, s.titulo LIMIT ?
+                """, (rs, n) -> new GrupoSenal(rs.getString("fuente_tipo"), rs.getString("titulo"), rs.getInt("total"), (Integer) rs.getObject("severidad"),
+                t(rs, "ultima"), rs.getString("equipos")), org, limite);
+    }
+
+    /** Senal de la pantalla de detalle, con los mismos hechos tecnicos que la interfaz muestra sin SENALES_LEER_CONTENIDO. */
+    public record SenalEnPantalla(String fuenteTipo, String fuenteClave, String titulo, String descripcion, Integer severidad, String estado, Instant fechaEvento,
+            Instant recibidaAt, String reglaId, Integer reglaNivel, String agenteId, String agenteNombre, String eventoWindows, String canalWindows,
+            String amenazaDefender, String accionSmtp, String accionRspamd, String spf, String dkim, String dmarc) {
+    }
+
+    /** Vacio si la senal no existe, esta borrada o es de otra organizacion. contenido: SENALES_LEER_CONTENIDO (sin el, la descripcion no se lee). */
+    public Optional<SenalEnPantalla> senal(UUID org, UUID id, boolean contenido) {
+        return jdbc.query("""
+                SELECT s.fuente_tipo, s.fuente_clave, s.titulo, CASE WHEN ?::boolean THEN left(s.descripcion, 1500) END AS descripcion, s.severidad_tecnica,
+                       s.estado, s.fecha_evento, s.recibida_at, w.wazuh_rule_id, w.wazuh_rule_level, w.wazuh_agent_id, w.wazuh_agent_name,
+                       w.windows_event_id, w.windows_channel, w.defender_amenaza, c.accion_smtp, c.accion_rspamd, c.resultado_spf, c.resultado_dkim,
+                       c.resultado_dmarc
+                  FROM senales s
+                  LEFT JOIN senales_wazuh w ON w.organizacion_id = s.organizacion_id AND w.senal_id = s.id
+                  LEFT JOIN senales_correo c ON c.organizacion_id = s.organizacion_id AND c.senal_id = s.id
+                 WHERE s.organizacion_id = ? AND s.id = ? AND s.deleted_at IS NULL
+                """, (rs, n) -> new SenalEnPantalla(rs.getString("fuente_tipo"), rs.getString("fuente_clave"), rs.getString("titulo"), rs.getString("descripcion"),
+                (Integer) rs.getObject("severidad_tecnica"), rs.getString("estado"), t(rs, "fecha_evento"), t(rs, "recibida_at"), rs.getString("wazuh_rule_id"),
+                (Integer) rs.getObject("wazuh_rule_level"), rs.getString("wazuh_agent_id"), rs.getString("wazuh_agent_name"), rs.getString("windows_event_id"),
+                rs.getString("windows_channel"), rs.getString("defender_amenaza"), rs.getString("accion_smtp"), rs.getString("accion_rspamd"),
+                rs.getString("resultado_spf"), rs.getString("resultado_dkim"), rs.getString("resultado_dmarc")), contenido, org, id).stream().findFirst();
+    }
+
+    public record Repeticion(int total, int ultimas24h, Instant primera, Instant ultima) {
+    }
+
+    /** Otras senales de la organizacion con el mismo titulo y origen (coincidencia exacta; no es similitud semantica). */
+    public Repeticion senalesIguales(UUID org, UUID id, String fuenteTipo, String titulo) {
+        return jdbc.queryForObject("""
+                SELECT count(*) AS total, count(*) FILTER (WHERE fecha_evento > now() - interval '24 hours') AS recientes, min(fecha_evento) AS primera,
+                       max(fecha_evento) AS ultima
+                  FROM senales WHERE organizacion_id = ? AND deleted_at IS NULL AND fuente_tipo = ? AND titulo = ? AND id <> ?
+                """, (rs, n) -> new Repeticion(rs.getInt("total"), rs.getInt("recientes"), t(rs, "primera"), t(rs, "ultima")), org, fuenteTipo, titulo, id);
+    }
+
+    public List<IncidenteBreve> incidentesDeSenal(UUID org, UUID usuario, boolean conRiesgo, UUID senalId, int limite) {
+        return jdbc.query(BREVE + """
+                  JOIN incidente_senal x ON x.organizacion_id = i.organizacion_id AND x.incidente_id = i.id
+                 WHERE i.organizacion_id = ? AND i.deleted_at IS NULL AND x.senal_id = ? ORDER BY x.vinculada_at DESC, i.id LIMIT ?
+                """, breve(conRiesgo), usuario, org, senalId, limite);
+    }
+
+    /** Ultima evaluacion de riesgo con sus factores y justificacion (acotada), y cuantas evaluaciones tiene el incidente. */
+    public record RiesgoDetalle(String nivel, int probabilidad, int impacto, int valor, String justificacion, Instant evaluadaAt, int evaluaciones) {
+    }
+
+    public Optional<RiesgoDetalle> riesgo(UUID org, UUID incidenteId) {
+        return jdbc.query("""
+                SELECT e.nivel, e.probabilidad, e.impacto, e.valor, left(e.justificacion, 600) AS justificacion, e.evaluada_at,
+                       (SELECT count(*) FROM evaluaciones_riesgo x WHERE x.organizacion_id = e.organizacion_id AND x.incidente_id = e.incidente_id) AS evaluaciones
+                  FROM evaluaciones_riesgo e WHERE e.organizacion_id = ? AND e.incidente_id = ? ORDER BY e.evaluada_at DESC, e.id DESC LIMIT 1
+                """, (rs, n) -> new RiesgoDetalle(rs.getString("nivel"), rs.getInt("probabilidad"), rs.getInt("impacto"), rs.getInt("valor"),
+                rs.getString("justificacion"), t(rs, "evaluada_at"), rs.getInt("evaluaciones")), org, incidenteId).stream().findFirst();
+    }
+
     public List<SenalBreve> senalesDe(UUID org, UUID incidenteId, int limite) {
         return jdbc.query("""
                 SELECT s.fuente_tipo, s.titulo, s.severidad_tecnica, s.estado, s.recibida_at

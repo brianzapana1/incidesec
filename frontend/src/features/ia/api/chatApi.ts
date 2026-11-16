@@ -7,10 +7,12 @@ export interface MensajeChat { id: string; rol: 'USUARIO' | 'ASISTENTE'; conteni
 /** Pantalla actual (solo orienta al servidor; nunca autoriza): ver usePaginaActual. */
 export interface PaginaContexto {
   tipo: 'INICIO' | 'INCIDENTES' | 'INCIDENTE' | 'NUEVO_INCIDENTE' | 'SENALES' | 'SENAL' | 'FUENTES' | 'AGENTES' | 'RIESGOS' | 'ASISTENTE' | 'USUARIOS'
-    | 'ROLES' | 'ORGANIZACION' | 'AUDITORIA' | 'SEGURIDAD' | 'CUENTA'
+    | 'ROLES' | 'ORGANIZACION' | 'AUDITORIA' | 'SEGURIDAD' | 'CUENTA' | 'NOTIFICACIONES'
   id?: string
   filtro?: string
   pagina?: number
+  /** Filtros de la URL de la bandeja de señales (q, origen, estado, desde, hasta, sevMin, sevMax). */
+  filtros?: Record<string, string>
 }
 export interface RespuestaChat { pregunta: MensajeChat; respuesta: MensajeChat; generado: boolean; modelo: string; advertencias: string[] }
 

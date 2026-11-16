@@ -237,5 +237,11 @@ describe('asistente conversacional (LLM + RAG)', () => {
     expect(paginaDe('/riesgos', new URLSearchParams('nivel=<script>'))).toEqual({ tipo: 'RIESGOS', filtro: undefined, pagina: 0 })
     expect(paginaDe('/ruta-inventada', new URLSearchParams())).toBeUndefined()
     expect(paginaDe('/asistente', new URLSearchParams('c=x'))).toEqual({ tipo: 'ASISTENTE' })
+    expect(paginaDe('/notificaciones', new URLSearchParams())).toEqual({ tipo: 'NOTIFICACIONES' })
+    // Señales: viajan los filtros de la URL (acotados); un parametro ajeno a la bandeja no viaja
+    expect(paginaDe('/senales', new URLSearchParams())).toEqual({ tipo: 'SENALES', pagina: 0 })
+    expect(paginaDe('/senales', new URLSearchParams(`estado=PENDIENTE&origen=WAZUH&sevMin=40&pagina=3&token=x&q=${'a'.repeat(150)}`)))
+      .toEqual({ tipo: 'SENALES', pagina: 3, filtros: { q: 'a'.repeat(100), origen: 'WAZUH', estado: 'PENDIENTE', sevMin: '40' } })
+    expect(paginaDe(`/senales/${id}`, new URLSearchParams())).toEqual({ tipo: 'SENAL', id })
   })
 })

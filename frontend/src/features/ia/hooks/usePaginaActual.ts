@@ -4,10 +4,11 @@ import type { PaginaContexto } from '../api/chatApi'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const FILTRO = /^[A-Z_]{1,30}$/
+const FILTROS_SENALES = ['q', 'origen', 'estado', 'desde', 'hasta', 'sevMin', 'sevMax']
 const SIMPLES: Record<string, PaginaContexto['tipo']> = {
-  '/': 'INICIO', '/incidentes/nuevo': 'NUEVO_INCIDENTE', '/senales': 'SENALES', '/integraciones/fuentes': 'FUENTES',
+  '/': 'INICIO', '/incidentes/nuevo': 'NUEVO_INCIDENTE', '/integraciones/fuentes': 'FUENTES',
   '/integraciones/agentes': 'AGENTES', '/asistente': 'ASISTENTE', '/usuarios': 'USUARIOS', '/roles': 'ROLES', '/organizacion': 'ORGANIZACION',
-  '/auditoria': 'AUDITORIA', '/seguridad': 'SEGURIDAD', '/cuenta/seguridad': 'CUENTA',
+  '/auditoria': 'AUDITORIA', '/seguridad': 'SEGURIDAD', '/cuenta/seguridad': 'CUENTA', '/notificaciones': 'NOTIFICACIONES',
 }
 
 /**
@@ -20,6 +21,15 @@ export function paginaDe(pathname: string, query: URLSearchParams): PaginaContex
   const filtro = (clave: string) => (FILTRO.test(query.get(clave) ?? '') ? (query.get(clave) as string) : undefined)
   if (ruta === '/incidentes') return { tipo: 'INCIDENTES', filtro: filtro('estado'), pagina }
   if (ruta === '/riesgos') return { tipo: 'RIESGOS', filtro: filtro('nivel'), pagina }
+  if (ruta === '/senales') {
+    // Los mismos filtros de la URL que usa SenalesPage; el servidor valida cada valor e ignora los que no reconoce.
+    const filtros: Record<string, string> = {}
+    for (const clave of FILTROS_SENALES) {
+      const v = query.get(clave)?.trim().slice(0, 100)
+      if (v) filtros[clave] = v
+    }
+    return { tipo: 'SENALES', pagina, ...(Object.keys(filtros).length ? { filtros } : {}) }
+  }
   const det = /^\/(incidentes|senales)\/([^/]+)$/.exec(ruta)
   if (det && UUID.test(det[2])) return { tipo: det[1] === 'incidentes' ? 'INCIDENTE' : 'SENAL', id: det[2] }
   const tipo = SIMPLES[ruta]

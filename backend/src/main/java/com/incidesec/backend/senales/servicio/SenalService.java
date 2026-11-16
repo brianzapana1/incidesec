@@ -38,8 +38,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class SenalService {
 
     static final int TAMANO_MAXIMO = 100;
-    static final Set<String> TIPOS = Set.of("CORREO", "WAZUH", "MANUAL", "API");
-    static final Set<String> ESTADOS = Set.of("PENDIENTE", "REVISADA", "DESCARTADA", "FALSO_POSITIVO", "ASOCIADA");
+    public static final Set<String> TIPOS = Set.of("CORREO", "WAZUH", "MANUAL", "API");
+    public static final Set<String> ESTADOS = Set.of("PENDIENTE", "REVISADA", "DESCARTADA", "FALSO_POSITIVO", "ASOCIADA");
     private static final String ENTIDAD = "senal";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 

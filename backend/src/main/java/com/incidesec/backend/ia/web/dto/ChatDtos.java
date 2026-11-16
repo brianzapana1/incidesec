@@ -2,6 +2,7 @@ package com.incidesec.backend.ia.web.dto;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import jakarta.validation.constraints.NotBlank;
@@ -32,9 +33,15 @@ public final class ChatDtos {
     /**
      * Pantalla en la que esta el usuario (la informa la interfaz). NO autoriza nada: el servidor solo la usa para elegir que consultar
      * con la organizacion y los permisos de la sesion. filtro: estado de la bandeja de incidentes o nivel de la pantalla de riesgos.
+     * filtros: los de la URL de la bandeja de senales (q, origen, estado, desde, hasta, sevMin, sevMax); el servidor valida cada valor e
+     * ignora los que no reconoce.
      */
     public record PaginaContexto(@Pattern(regexp = "[A-Z_]{2,30}") String tipo, UUID id, @Pattern(regexp = "[A-Z_]{0,30}") String filtro,
-            @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(100000) Integer pagina) {
+            @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(100000) Integer pagina,
+            @Size(max = 8) Map<@Pattern(regexp = "[A-Za-z]{1,20}") String, @Size(max = 100) String> filtros) {
+        public PaginaContexto(String tipo, UUID id, String filtro, Integer pagina) {
+            this(tipo, id, filtro, pagina, null);
+        }
     }
 
     public record PreguntaRequest(@NotBlank @Size(max = 2000) String pregunta, @Pattern(regexp = "es|en") String idioma, @jakarta.validation.Valid PaginaContexto pagina) {

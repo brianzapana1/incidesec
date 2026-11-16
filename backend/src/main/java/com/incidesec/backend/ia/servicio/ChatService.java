@@ -28,7 +28,9 @@ import com.incidesec.backend.ia.repositorio.ChatRepositorio.Detalle;
 import com.incidesec.backend.ia.repositorio.ChatRepositorio.IncidenteBreve;
 import com.incidesec.backend.ia.repositorio.IaRepositorio;
 import com.incidesec.backend.ia.web.dto.ChatDtos;
+import com.incidesec.backend.notificaciones.servicio.NotificacionService;
 import com.incidesec.backend.seguridad.Permisos;
+import com.incidesec.backend.senales.servicio.SenalService;
 import com.incidesec.backend.seguridad.seguridad.UsuarioAutenticado;
 import com.incidesec.backend.seguridad.servicio.AuditoriaService;
 import com.incidesec.backend.seguridad.web.ApiException;
@@ -72,7 +74,7 @@ public class ChatService {
     static final Pattern ORGANIZACIONAL = Pattern.compile("(?iu)\\bINC-\\d|incidente|incident|\\bmi(s)? |nuestr|\\bmy |\\bour |organizaci|empresa|company|"
             + "pendiente|pending|abiert|open |asignad|assigned|alerta|alert|se[nñ]al|signal|evidencia|evidence|riesgo|risk|registrad|recorded|"
             + "responsable|owner|tenemos|tengo|do we|do i have|\\beste\\b|\\besta\\b|\\bthis\\b|equipo|activo|wazuh|defender|usuario|"
-            + "cu[aá]nt|cerrad|\\bcasos?\\b|closed|\\bcases?\\b|how many");
+            + "cu[aá]nt|cerrad|\\bcasos?\\b|closed|\\bcases?\\b|how many|retenid|cuarentena|quarantin|notificaci|notification");
     static final Pattern CODIGO = Pattern.compile("(?i)\\bINC-\\d{1,12}\\b");
     static final Pattern CITA = Pattern.compile("\\[(INC-\\d{1,12})\\]", Pattern.CASE_INSENSITIVE);
     private static final Pattern RIESGO = Pattern.compile("(?i)cr[ií]tic|riesgo|alto|risk|high|severe|grave");
@@ -123,13 +125,27 @@ public class ChatService {
         return modo(pregunta, ajena, conIncidente, conCitasPrevias, null);
     }
 
-    /** "Esta pagina", "este incidente", "aqui": la pregunta es sobre la pantalla actual. */
-    static final Pattern DEICTICO = Pattern.compile("(?iu)\\b(esta|este|esa|ese)\\s+(p[aá]gina|pantalla|vista|bandeja|secci[oó]n|lista|incidente|se[nñ]al|caso)\\b|"
-            + "\\baqu[ií]\\b|\\bac[aá]\\b|en (la )?pantalla|lo que (veo|estoy viendo)|\\bthis (page|screen|view|list|inbox|incident|signal)\\b|\\bhere\\b|what i see|on (the )?screen");
+    /**
+     * "Esta pagina", "este incidente", "aqui", "que estoy viendo": la pregunta es sobre la pantalla actual. (?U): limites de palabra Unicode
+     * (con \b ASCII, "aquí?" y "acá?" no coincidian: la vocal acentuada no contaba como letra).
+     */
+    static final Pattern DEICTICO = Pattern.compile("(?iU)\\b(esta|este|esa|ese)\\s+(p[aá]gina|pantalla|vista|bandeja|secci[oó]n|lista|incidente|se[nñ]al|alerta|caso)\\b|"
+            + "\\baqu[ií]\\b|\\bac[aá]\\b|en (la )?pantalla|lo que (veo|estoy viendo)|qu[eé] (estoy viendo|veo|se muestra|aparece)\\b|d[oó]nde (estoy|me encuentro)|"
+            + "en qu[eé] (p[aá]gina|pantalla|vista|secci[oó]n|m[oó]dulo|parte)\\b|\\bthis (page|screen|view|list|inbox|incident|signal|alert)\\b|\\bhere\\b|what i see|"
+            + "on (the )?screen|(which|what) (page|screen|view|section) (am i|is this)|where am i|looking at|what am i seeing");
+
+    /** Solo pregunta DONDE esta: la responde el servidor con el catalogo de pantallas, sin modelo ni datos (respuesta determinista). */
+    static final Pattern UBICACION = Pattern.compile("(?iU)^\\W*(en qu[eé] (p[aá]gina|pantalla|vista|secci[oó]n|m[oó]dulo|parte)( de incidesec)? (estoy|me encuentro)|"
+            + "d[oó]nde (estoy|me encuentro)|(which|what) (page|screen|view|section) (am i (on|in)|is this)|where am i)( ahora| now)?\\W*$");
+
+    /** La pregunta trata de senales o alertas: se consulta su resumen aunque el usuario no este en la pantalla de senales. */
+    private static final Pattern SENAL = Pattern.compile("(?iU)se[nñ]al|alerta|signal|\\balert|wazuh|defender");
+    private static final Pattern NOTIFICACION = Pattern.compile("(?i)notificaci|notification|\\bavisos?\\b");
 
     /** pantalla: valida para el usuario (Pantalla.de); con pregunta deictica, las pantallas con datos se consultan y las demas se describen. */
     static String modo(String pregunta, boolean ajena, boolean conIncidente, boolean conCitasPrevias, Pantalla pantalla) {
         if (ajena) return "GENERAL";
+        if (pantalla != null && UBICACION.matcher(pregunta).find()) return "CUENTA";
         if (pantalla != null && DEICTICO.matcher(pregunta).find()) return pantalla.conDatos() ? "ORGANIZACION" : "CUENTA";
         boolean codigo = CODIGO.matcher(pregunta).find();
         if (!codigo && !conIncidente && (IDENTIDAD.matcher(pregunta).find() || INTERNO.matcher(pregunta).find()
@@ -167,6 +183,8 @@ public class ChatService {
 
     private final ChatRepositorio chats;
     private final com.incidesec.backend.incidentes.servicio.IncidenteService incidentes;
+    private final SenalService senales;
+    private final NotificacionService notificaciones;
     private final IaRepositorio ia;
     private final ProveedorLlm llm;
     private final AuditoriaService auditoria;
@@ -178,12 +196,14 @@ public class ChatService {
     private final long ventanaMs;
     private final Map<UUID, Deque<Long>> uso = new ConcurrentHashMap<>();
 
-    public ChatService(ChatRepositorio chats, com.incidesec.backend.incidentes.servicio.IncidenteService incidentes, IaRepositorio ia, ProveedorLlm llm,
-            AuditoriaService auditoria, PlatformTransactionManager tm,
+    public ChatService(ChatRepositorio chats, com.incidesec.backend.incidentes.servicio.IncidenteService incidentes, SenalService senales,
+            NotificacionService notificaciones, IaRepositorio ia, ProveedorLlm llm, AuditoriaService auditoria, PlatformTransactionManager tm,
             @Value("${incidesec.llm.retencion-dias:90}") int retencionDias, @Value("${incidesec.llm.max-contexto-caracteres:12000}") int maxContexto,
             @Value("${incidesec.llm.max-preguntas:20}") int maxPreguntas, @Value("${incidesec.llm.ventana-minutos:10}") int ventanaMinutos) {
         this.chats = chats;
         this.incidentes = incidentes;
+        this.senales = senales;
+        this.notificaciones = notificaciones;
         this.ia = ia;
         this.llm = llm;
         this.auditoria = auditoria;
@@ -382,8 +402,9 @@ public class ChatService {
             }
             boolean ajena = pideOtraOrganizacion(pregunta, actor.correo(), organizacion);
             String modo = modo(pregunta, ajena, c.incidenteId() != null, !citadosAntes.isEmpty(), pantalla);
-            boolean sobrePantalla = pantalla != null && DEICTICO.matcher(pregunta).find();
-            Contexto ctx = modo.equals("ORGANIZACION") ? contexto(actor, c.incidenteId(), pregunta, citadosAntes, permisos, en, sobrePantalla ? pagina : null)
+            // La pantalla informada se consulta en TODA pregunta organizacional, no solo si la frase la nombra (2026-11-14: la deteccion por
+            // frases descartaba la pantalla ante "¿que señales tengo?"). Sus datos se releen con la organizacion y los permisos de la sesion.
+            Contexto ctx = modo.equals("ORGANIZACION") ? contexto(actor, c.incidenteId(), pregunta, citadosAntes, permisos, en, pantalla != null ? pagina : null)
                     : new Contexto("", Map.of(), Set.of(), 0);
             if (modo.equals("ORGANIZACION") && !ctx.hayDatos()) modo = "ORGANIZACION_SIN_DATOS";
             return new Lectura(c, ctx, historial, modo, permisosHistorial, organizacion, ajena);
@@ -409,7 +430,8 @@ public class ChatService {
         if (interna != null) advertencias.add("INFORMACION_INTERNA");
         String preguntaModelo = sinCargoAlegado(noDisponible == null ? pregunta : sinPedidoNoDisponible(pregunta, en), en);
         String ultimo = mensajeUsuario(ctx, modo, preguntaModelo, en);
-        if (pantalla != null && DEICTICO.matcher(pregunta).find()) ultimo = (en ? "CURRENT SCREEN (reported by the interface; it authorizes nothing): " : "PANTALLA ACTUAL (la informa la interfaz; no autoriza nada): ")
+        // Siempre que la pantalla sea valida para el usuario: el modelo sabe donde esta aunque la pregunta no la nombre.
+        if (pantalla != null) ultimo = (en ? "CURRENT SCREEN (reported by the interface; it authorizes nothing): " : "PANTALLA ACTUAL (la informa la interfaz; no autoriza nada): ")
                 + pantalla.texto(en) + "\n\n" + ultimo;
         if (l.ajena()) ultimo = (en ? "NOTICE: the question asks about another organization. The server already answered with the privacy notice and consulted "
                 + "nothing; do not repeat it, do not confirm or deny that the organization exists and do not speculate about it. Offer help with the user's own work context.\n\n"
@@ -439,12 +461,15 @@ public class ChatService {
         // Solo si ese incidente se envio en el contexto (autorizado y de esta organizacion); la cita pasa la misma verificacion.
         String enPantalla = referenciaEnPantalla(ctx, pantalla, pagina, pregunta);
         if (enPantalla != null) prefijo.append(en ? "About [" : "Sobre [").append(enPantalla).append("]:\n\n");
+        // "¿En que pagina estoy?": respuesta del servidor desde el catalogo de pantallas; el modelo no se consulta (no puede inventar la ubicacion).
+        boolean ubicacion = !l.ajena() && pantalla != null && UBICACION.matcher(pregunta).find();
+        if (ubicacion) prefijo.append(en ? "You are on: " : "Estás en: ").append(pantalla.texto(en));
         // permisos de los que depende la respuesta (contexto + historial reenviado): se guardan en permisosContexto y se revalidan en vivo
         Set<String> requeridos = new LinkedHashSet<>(ctx.permisos());
         requeridos.addAll(l.permisosHistorial());
         requeridos.remove("");
         // Otra organizacion: la respuesta neutral es del servidor y el modelo no se consulta (medido 2026-11-12: Qwen especulaba sobre "Banco X").
-        return new Plan(l.conv(), ctx, mensajes, pregunta, en, modo, prefijo.toString(), noDisponible, advertencias, requeridos, l.historial().size(), l.ajena());
+        return new Plan(l.conv(), ctx, mensajes, pregunta, en, modo, prefijo.toString(), noDisponible, advertencias, requeridos, l.historial().size(), l.ajena() || ubicacion);
     }
 
     /** Codigo del incidente de la pantalla INCIDENTE si la pregunta se refiere a ella y ese incidente esta entre los citables; si no, null. */
@@ -527,7 +552,7 @@ public class ChatService {
         String pregunta = p.pregunta();
         List<String> advertencias = new ArrayList<>(p.advertencias());
         boolean generado = g != null;
-        String texto = !generado ? "" : depurarCodigo(Redactor.redactar(marca(IaService.recortar(g.texto().strip(), MAX_RESPUESTA))), pregunta, en, advertencias);
+        String texto = !generado ? "" : depurarCodigo(Redactor.redactarSalida(marca(IaService.recortar(g.texto().strip(), MAX_RESPUESTA))), pregunta, en, advertencias);
         if (p.noDisponible() != null) texto = quitarPasosNoDisponibles(texto);
         texto = (p.prefijo() + texto).strip();
         String modelo = !generado ? "respuesta-del-servidor" : g.modelo() == null || g.modelo().isBlank() ? llm.modelo() : g.modelo();
@@ -625,7 +650,7 @@ public class ChatService {
                 estable = estable.substring(0, codigo);
                 pausado = true;
             }
-            String limpio = citas(Redactor.redactar(marca(estable)), citables, escritos, en, null).texto();
+            String limpio = citas(Redactor.redactarSalida(marca(estable)), citables, escritos, en, null).texto();
             if (!limpio.startsWith(emitido)) {
                 pausado = true;
                 return;
@@ -700,11 +725,19 @@ public class ChatService {
         boolean riesgo = permisos.contains(Permisos.RIESGOS_LEER);
         if (riesgo) usados.add(Permisos.RIESGOS_LEER);
 
+        String tipo = pagina == null ? "" : pagina.tipo();
+        boolean verSenales = permisos.contains(Permisos.SENALES_LEER);
+        // Resumen de senales: en sus pantallas o si la pregunta trata de senales o alertas (antes solo el conteo y solo en la bandeja).
+        boolean resumenSenales = verSenales && (tipo.equals("SENALES") || tipo.equals("SENAL") || SENAL.matcher(pregunta).find());
+        boolean avisos = tipo.equals("NOTIFICACIONES") || NOTIFICACION.matcher(pregunta).find();
+
         // Que se consulto y que no: el modelo no puede afirmar haber revisado fuentes ausentes.
         t.append("CONSULTADO: incidentes de la organizacion (solo lectura); riesgo: ").append(riesgo ? "si" : "no (sin permiso)")
-                .append("; evidencias: ").append(permisos.contains(Permisos.EVIDENCIAS_LEER) ? "solo nombre y estado" : "no (sin permiso)")
-                .append("; senales/alertas: ").append(permisos.contains(Permisos.SENALES_LEER) ? "solo las asociadas a incidentes detallados" : "no (sin permiso)")
-                .append(". Nada mas fue consultado.\n");
+                .append("; evidencias: ").append(permisos.contains(Permisos.EVIDENCIAS_LEER) ? "solo nombre y estado, de los incidentes detallados" : "no (sin permiso)")
+                .append("; senales/alertas: ").append(!verSenales ? "no (sin permiso)" : resumenSenales ? "resumen de la organizacion y las asociadas a incidentes detallados"
+                        : "solo las asociadas a incidentes detallados")
+                .append("; notificaciones: ").append(avisos ? "las propias sin leer" : "no consultadas")
+                .append("; correos retenidos: no (esta version no los gestiona). Nada mas fue consultado.\n");
         List<ChatRepositorio.Conteo> conteo = chats.conteoPorEstado(org);
         t.append("RESUMEN DE LA ORGANIZACION: incidentes por estado = ");
         conteo.forEach(c -> t.append(c.estado()).append(':').append(c.total()).append(' '));
@@ -716,16 +749,26 @@ public class ChatService {
             t.append("\nINCIDENTES ABIERTOS (los asignados al usuario primero, maximo ").append(MAX_ABIERTOS).append("):\n");
             abiertos.forEach(i -> linea(t, i, citables));
         }
-        String tipo = pagina == null ? "" : pagina.tipo();
         boolean otros = false;
         if (tipo.equals("INCIDENTES")) bandeja(actor, pagina, t, citables);
-        if (tipo.equals("SENALES") && permisos.contains(Permisos.SENALES_LEER)) {
+        if (resumenSenales) {
             usados.add(Permisos.SENALES_LEER);
-            List<ChatRepositorio.Conteo> se = chats.senalesPorEstado(org);
-            t.append("\nPANTALLA DE SENALES: senales de la organizacion por estado = ");
-            se.forEach(c -> t.append(c.estado()).append(':').append(c.total()).append(' '));
-            t.append(se.isEmpty() ? "ninguna\n" : "\n");
-            otros = true;
+            boolean haySenales = resumenSenales(org, t);
+            if (tipo.equals("SENALES")) bandejaSenales(actor, pagina, permisos, usados, t);
+            // chats.senal filtra por organizacion: el id de una senal ajena, borrada o inventada no devuelve fila
+            if (tipo.equals("SENAL") && pagina.id() != null) senalEnPantalla(org, yo, pagina.id(), riesgo, permisos, usados, t, citables);
+            // Fuera de las pantallas de senales, "ninguna senal" no es un dato: sin incidentes ni senales, la frase de ausencia la pone el servidor.
+            otros = haySenales || tipo.equals("SENALES") || tipo.equals("SENAL");
+        }
+        if (avisos) {
+            // Solo las del propio usuario; el servicio ya oculta las que enlazan a algo que sus permisos actuales no dejan ver.
+            var sinLeer = notificaciones.listar(actor, permisos, true, 0, MAX_SENALES);
+            t.append("\nNOTIFICACIONES DEL USUARIO sin leer (campana de la interfaz): ").append(sinLeer.total()).append(" (se muestran las ")
+                    .append(sinLeer.contenido().size()).append(" mas recientes; un aviso NO es un incidente confirmado):\n");
+            sinLeer.contenido().forEach(x -> t.append("- prioridad de revision ").append(n(x.prioridad())).append(" | ").append(n(x.titulo()))
+                    .append(x.equipo() == null ? "" : " | equipo " + u(x.equipo())).append(" | ").append(x.creadaAt()).append('\n'));
+            if (!sinLeer.contenido().isEmpty() && verSenales) usados.add(Permisos.SENALES_LEER); // hoy todos los avisos son de senales
+            otros |= sinLeer.total() > 0;
         }
         boolean riesgosPantalla = tipo.equals("RIESGOS");
         if (riesgo && (riesgosPantalla || RIESGO.matcher(pregunta).find())) {
@@ -750,30 +793,34 @@ public class ChatService {
             if (d == null) continue;
             citables.put(d.codigo().toUpperCase(Locale.ROOT), d.id());
             t.append("\nDETALLE DE [").append(d.codigo()).append("]\n");
-            t.append("titulo: ").append(d.titulo()).append("\nestado: ").append(d.estado()).append("\ncategoria: ").append(n(d.categoria()))
+            t.append("titulo: ").append(u(d.titulo())).append("\nestado: ").append(d.estado()).append("\ncategoria: ").append(n(d.categoria()))
                     .append("\nabierto: ").append(d.abiertoAt()).append(d.cerradoAt() == null ? "" : "\ncerrado: " + d.cerradoAt())
                     .append("\nresponsable asignado: ").append(d.conResponsable() ? "si" : "no")
                     .append("\nequipo o activo afectado: ").append(d.activoNombre() == null ? "no registrado" : d.activoNombre() + " (" + n(d.activoTipo()) + ")")
-                    .append("\ndescripcion: ").append(d.descripcion()).append('\n');
-            if (riesgo) ia.riesgoVigente(org, id).ifPresentOrElse(r -> t.append("riesgo vigente: ").append(r.nivel()).append(" (").append(r.evaluadaAt()).append(")\n"),
+                    .append("\ndescripcion: ").append(u(d.descripcion())).append('\n');
+            // Como se evaluo: los factores y la justificacion que registro la persona evaluadora (el nivel lo calcula el backend, no el modelo).
+            if (riesgo) chats.riesgo(org, id).ifPresentOrElse(r -> t.append("riesgo vigente: ").append(r.nivel()).append(" (").append(r.evaluadaAt())
+                    .append("); probabilidad ").append(r.probabilidad()).append(" x impacto ").append(r.impacto()).append(" = ").append(r.valor())
+                    .append(" (matriz 5x5; evaluacion hecha por una persona); justificacion registrada: ").append(u(r.justificacion()))
+                    .append("; evaluaciones registradas: ").append(r.evaluaciones()).append('\n'),
                     () -> t.append("riesgo vigente: sin evaluacion\n"));
             t.append(clasificacion(ia.ultimaClasificacion(org, id).orElse(null)));
             List<IaRepositorio.Accion> acciones = ia.acciones(org, id, MAX_ACCIONES);
             t.append("acciones registradas (").append(acciones.size()).append(" mas recientes):\n");
-            acciones.forEach(a -> t.append("- ").append(a.creadaAt()).append(' ').append(a.accion()).append(": ").append(IaService.recortar(a.detalle(), 400)).append('\n'));
+            acciones.forEach(a -> t.append("- ").append(a.creadaAt()).append(' ').append(u(a.accion())).append(": ").append(u(IaService.recortar(a.detalle(), 400))).append('\n'));
             if (permisos.contains(Permisos.EVIDENCIAS_LEER)) {
                 usados.add(Permisos.EVIDENCIAS_LEER);
                 List<IaRepositorio.Evidencia> ev = ia.evidencias(org, id, MAX_EVIDENCIAS);
                 t.append("evidencias (solo nombre y estado; el contenido no se lee):\n");
                 if (ev.isEmpty()) t.append("- ninguna\n");
-                ev.forEach(e -> t.append("- ").append(e.nombre()).append(" [").append(e.estado()).append("] ").append(e.creadaAt()).append('\n'));
+                ev.forEach(e -> t.append("- ").append(u(e.nombre())).append(" [").append(e.estado()).append("] ").append(e.creadaAt()).append('\n'));
             }
             if (permisos.contains(Permisos.SENALES_LEER)) {
                 usados.add(Permisos.SENALES_LEER);
                 List<ChatRepositorio.SenalBreve> se = chats.senalesDe(org, id, MAX_SENALES);
                 t.append("senales o alertas asociadas (Wazuh, correo u otras; una senal NO es un incidente confirmado):\n");
                 if (se.isEmpty()) t.append("- ninguna\n");
-                se.forEach(x -> t.append("- ").append(x.fuenteTipo()).append(" | ").append(x.titulo()).append(" | severidad ").append(x.severidad() == null ? "?" : x.severidad())
+                se.forEach(x -> t.append("- ").append(x.fuenteTipo()).append(" | ").append(u(x.titulo())).append(" | severidad ").append(x.severidad() == null ? "?" : x.severidad())
                         .append(" | ").append(x.estado()).append(" | ").append(x.recibidaAt()).append('\n'));
             }
             if (id.equals(incidenteConversacion) && d.categoriaId() != null) {
@@ -845,22 +892,136 @@ public class ChatService {
                 .append(filtro == null ? " incidentes" : " incidentes con ese estado").append(" (no confundas visibles con totales; todos ya estan registrados en IncideSec):\n");
         for (var i : r.contenido()) {
             citables.put(i.codigo().toUpperCase(Locale.ROOT), i.id());
-            t.append("- [").append(i.codigo()).append("] ").append(i.titulo()).append(" | estado ").append(i.estado()).append(" | abierto ").append(i.abiertoAt())
+            t.append("- [").append(i.codigo()).append("] ").append(u(i.titulo())).append(" | estado ").append(i.estado()).append(" | abierto ").append(i.abiertoAt())
                     .append(" | responsable: ").append(i.responsableId() == null ? "sin asignar" : i.responsableId().equals(actor.usuarioId()) ? "usted" : "otra persona").append('\n');
         }
         if (r.contenido().isEmpty()) t.append("- ninguno\n");
     }
 
+    /** Totales por estado y los grupos pendientes de mayor severidad tecnica (mismo titulo y origen = un grupo: 300 alertas iguales son una linea). */
+    private boolean resumenSenales(UUID org, StringBuilder t) {
+        List<ChatRepositorio.Conteo> se = chats.senalesPorEstado(org);
+        t.append("\nSENALES DE LA ORGANIZACION (hechos tecnicos recibidos; una senal NO es un incidente confirmado) por estado = ");
+        se.forEach(c -> t.append(c.estado()).append(':').append(c.total()).append(' '));
+        t.append(se.isEmpty() ? "ninguna\n" : "\n");
+        List<ChatRepositorio.GrupoSenal> grupos = chats.senalesPendientesAgrupadas(org, MAX_SENALES);
+        if (grupos.isEmpty()) return !se.isEmpty();
+        t.append("SENALES PENDIENTES agrupadas por titulo y origen, de mayor a menor severidad TECNICA (escala 0-100 de la fuente; no es riesgo del negocio ni "
+                + "una clasificacion de IA; maximo ").append(MAX_SENALES).append(" grupos):\n");
+        grupos.forEach(g -> t.append("- ").append(g.fuenteTipo()).append(" | ").append(u(g.titulo())).append(" | ").append(g.total()).append(g.total() == 1 ? " senal" : " senales")
+                .append(" | severidad tecnica ").append(g.severidad() == null ? "sin dato" : g.severidad()).append(" | ultima ").append(g.ultima())
+                .append(g.equipos() == null ? "" : " | equipos: " + u(g.equipos())).append('\n'));
+        return true;
+    }
+
+    private static String uno(Set<String> validos, String v) {
+        return v != null && validos.contains(v) ? v : null;
+    }
+
+    private static Instant dia(String v, boolean fin) {
+        if (v == null || !v.matches("\\d{4}-\\d{2}-\\d{2}")) return null;
+        try {
+            java.time.LocalDate d = java.time.LocalDate.parse(v);
+            return (fin ? d.atTime(23, 59, 59) : d.atStartOfDay()).toInstant(java.time.ZoneOffset.UTC);
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    private static Integer severidad(String v) {
+        return v != null && v.matches("\\d{1,3}") && Integer.parseInt(v) <= 100 ? Integer.valueOf(v) : null;
+    }
+
+    /**
+     * La misma pagina que muestra la bandeja de senales (mismo servicio, orden y filtros de la URL). Un filtro invalido o manipulado se
+     * ignora aqui, igual que en la interfaz: nunca llega a SenalService, cuya excepcion marcaria esta transaccion de lectura para revertir.
+     */
+    private void bandejaSenales(UsuarioAutenticado actor, ChatDtos.PaginaContexto pagina, Set<String> permisos, Set<String> usados, StringBuilder t) {
+        Map<String, String> f = pagina.filtros() == null ? Map.of() : pagina.filtros();
+        String origen = uno(SenalService.TIPOS, f.get("origen")), estado = uno(SenalService.ESTADOS, f.get("estado"));
+        Instant desde = dia(f.get("desde"), false), hasta = dia(f.get("hasta"), true);
+        if (desde != null && hasta != null && desde.isAfter(hasta)) desde = hasta = null;
+        Integer min = severidad(f.get("sevMin")), max = severidad(f.get("sevMax"));
+        if (min != null && max != null && min > max) min = max = null;
+        String q = f.get("q") == null || f.get("q").isBlank() || f.get("q").length() > 100 || f.get("q").chars().anyMatch(Character::isISOControl) ? null : f.get("q").strip();
+        int num = pagina.pagina() == null || pagina.pagina() > 1000 ? 0 : pagina.pagina();
+        // con SENALES_LEER_CONTENIDO la busqueda de texto tambien mira la descripcion: el resultado depende de ese permiso
+        boolean contenido = permisos.contains(Permisos.SENALES_LEER_CONTENIDO);
+        if (q != null && contenido) usados.add(Permisos.SENALES_LEER_CONTENIDO);
+        var r = senales.listar(actor, origen, null, estado, desde, hasta, min, max, q, num, TAMANO_PAGINA, contenido);
+        List<String> activos = new ArrayList<>();
+        if (origen != null) activos.add("origen " + origen);
+        if (estado != null) activos.add("estado " + estado);
+        if (desde != null) activos.add("desde " + f.get("desde"));
+        if (hasta != null) activos.add("hasta " + f.get("hasta"));
+        if (min != null) activos.add("severidad minima " + min);
+        if (max != null) activos.add("severidad maxima " + max);
+        if (q != null) activos.add("texto \"" + q.replace('"', '\'') + "\"");
+        long paginas = Math.max(1, (r.total() + TAMANO_PAGINA - 1) / TAMANO_PAGINA);
+        t.append("\nBANDEJA DE SENALES QUE VE EL USUARIO: filtros ").append(activos.isEmpty() ? "ninguno" : String.join(", ", activos)).append("; pagina ").append(num + 1)
+                .append(" de ").append(paginas).append("; VISIBLES en esta pagina: ").append(r.contenido().size()).append(" de un TOTAL de ").append(r.total())
+                .append(activos.isEmpty() ? " senales" : " senales con esos filtros").append(" (no confundas visibles con totales; ordenadas por fecha del evento, la mas reciente primero):\n");
+        for (var s : r.contenido()) {
+            t.append("- ").append(s.fuenteTipo()).append(" | ").append(u(s.titulo())).append(" | severidad tecnica ").append(s.severidadTecnica() == null ? "sin dato" : s.severidadTecnica())
+                    .append(" | ").append(s.estado()).append(" | evento ").append(s.fechaEvento()).append(" | incidentes asociados: ").append(s.asociaciones()).append('\n');
+        }
+        if (r.contenido().isEmpty()) t.append("- ninguna\n");
+    }
+
+    /** Detalle de la senal de la pantalla SENAL: cabecera y hechos tecnicos; la descripcion solo con SENALES_LEER_CONTENIDO (como la interfaz). */
+    private void senalEnPantalla(UUID org, UUID yo, UUID id, boolean riesgo, Set<String> permisos, Set<String> usados, StringBuilder t, Map<String, UUID> citables) {
+        boolean contenido = permisos.contains(Permisos.SENALES_LEER_CONTENIDO);
+        ChatRepositorio.SenalEnPantalla s = chats.senal(org, id, contenido).orElse(null);
+        if (s == null) { // de otra organizacion, borrada o inexistente: la misma frase (no revela cual)
+            t.append("\nSENAL EN PANTALLA: no hay una senal disponible con ese identificador en esta organizacion.\n");
+            return;
+        }
+        if (contenido) usados.add(Permisos.SENALES_LEER_CONTENIDO);
+        t.append("\nSENAL EN PANTALLA (hecho tecnico recibido de una fuente; NO es un incidente confirmado):\n")
+                .append("origen: ").append(s.fuenteTipo()).append(" (fuente ").append(u(s.fuenteClave())).append(")\ntitulo: ").append(u(s.titulo()))
+                .append("\nestado: ").append(s.estado()).append("\nseveridad tecnica: ").append(s.severidad() == null ? "sin dato" : s.severidad() + " de 100")
+                .append(s.reglaNivel() == null ? "" : " (nivel Wazuh " + s.reglaNivel() + " de 15)")
+                .append("; es la escala de la fuente: no es riesgo del negocio ni una clasificacion de IA\nevento: ").append(s.fechaEvento())
+                .append("; recibida: ").append(s.recibidaAt()).append('\n');
+        if ("WAZUH".equals(s.fuenteTipo())) {
+            t.append("equipo de origen (agente Wazuh): ").append(n(s.agenteNombre())).append(" (id ").append(n(s.agenteId())).append(")\nregla Wazuh: ")
+                    .append(n(s.reglaId())).append("; evento de Windows: ").append(n(s.eventoWindows())).append("; canal: ").append(n(s.canalWindows()))
+                    .append("; amenaza informada por Defender: ").append(n(s.amenazaDefender())).append('\n');
+        }
+        if ("CORREO".equals(s.fuenteTipo())) {
+            t.append("correo: accion SMTP ").append(n(s.accionSmtp())).append("; accion Rspamd ").append(n(s.accionRspamd())).append("; SPF ").append(n(s.spf()))
+                    .append("; DKIM ").append(n(s.dkim())).append("; DMARC ").append(n(s.dmarc())).append('\n');
+        }
+        t.append("descripcion: ").append(!contenido ? "no consultada (el usuario no tiene permiso para leer el contenido de senales)"
+                : s.descripcion() == null ? "sin descripcion" : u(s.descripcion())).append('\n');
+        ChatRepositorio.Repeticion r = chats.senalesIguales(org, id, s.fuenteTipo(), s.titulo());
+        t.append("otras senales con el MISMO titulo y origen (coincidencia exacta, no similitud semantica): ").append(r.total());
+        if (r.total() > 0) t.append(" (").append(r.ultimas24h()).append(" con evento en las ultimas 24 horas; primera ").append(r.primera()).append("; ultima ").append(r.ultima()).append(')');
+        t.append("\nincidentes asociados a esta senal:\n");
+        List<IncidenteBreve> asociados = chats.incidentesDeSenal(org, yo, riesgo, id, MAX_CODIGOS);
+        if (asociados.isEmpty()) t.append("- ninguno\n");
+        asociados.forEach(i -> linea(t, i, citables));
+        t.append("clasificacion automatica: las senales no se clasifican automaticamente en esta version\n");
+    }
+
     private static void linea(StringBuilder t, IncidenteBreve i, Map<String, UUID> citables) {
         citables.put(i.codigo().toUpperCase(Locale.ROOT), i.id());
-        t.append("- [").append(i.codigo()).append("] ").append(i.titulo()).append(" | estado ").append(i.estado()).append(" | categoria ").append(n(i.categoria()))
+        t.append("- [").append(i.codigo()).append("] ").append(u(i.titulo())).append(" | estado ").append(i.estado()).append(" | categoria ").append(n(i.categoria()))
                 .append(" | abierto ").append(i.abiertoAt()).append(" | responsable: ").append(i.responsableEsUsted() ? "usted" : i.conResponsable() ? "otra persona" : "sin asignar");
         if (i.nivelRiesgo() != null) t.append(" | riesgo ").append(i.nivelRiesgo());
         t.append('\n');
     }
 
     private static String n(String s) {
-        return s == null ? "sin dato" : s;
+        return s == null ? "sin dato" : u(s);
+    }
+
+    /**
+     * Un campo escrito por una persona o por una fuente externa ocupa UNA linea del bloque DATOS: sin esto, un titulo con salto de linea
+     * podia fabricar una linea "- [INC-n] ... CERRADO" con un codigo real de la organizacion (auditoria 2026-11-14, hallazgo 1).
+     */
+    static String u(String s) {
+        return s == null ? null : s.replaceAll("[\\r\\n\\t\\u000B\\f]+", " ");
     }
 
     static String instrucciones(boolean en) {
@@ -983,7 +1144,7 @@ public class ChatService {
 
     static String sobreIncidesec(String organizacion, boolean en) {
         String org = organizacion == null || organizacion.isBlank() ? (en ? "not available" : "no disponible")
-                : IaService.recortar(organizacion.replaceAll("[\\p{Cntrl}\\p{Zl}\\p{Zp}\\p{Cf}<>\"«»]", " ").strip(), 160);
+                : IaService.recortar(Redactor.redactar(organizacion).replaceAll("[\\p{Cntrl}\\p{Zl}\\p{Zp}\\p{Cf}<>\"«»]", " ").strip(), 160);
         Ficha f = FICHA;
         String idioma = en ? "en" : "es";
         if (en) {
