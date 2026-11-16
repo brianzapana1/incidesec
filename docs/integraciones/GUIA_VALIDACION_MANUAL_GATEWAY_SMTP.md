@@ -25,6 +25,10 @@ Copiar el archivo con `scp` desde el repositorio (rama `feat/gateway-smtp-contro
 
 Lectura del registro de Postfix: el usuario del servicio debe poder leer el journal de Postfix (`sudo usermod -aG systemd-journal incidesec-adaptador`) o `/var/log/mail.log` (grupo `adm`). [VERIFICAR] cuál de los dos usa esta VM.
 
+Lectura del registro de Rspamd (desde la fase SMTP-06A, 2026-11-16): el subcomando `politicas` comprueba la carga del módulo Lua en `/var/log/rspamd/rspamd.log` (`--registro-rspamd`, por defecto). El usuario del adaptador necesita permiso de lectura sobre ese archivo; en Ubuntu normalmente es el grupo `adm` (`sudo usermod -aG adm incidesec-adaptador`), [VERIFICAR] en esta VM. Sin esa lectura, la política se confirma FALLIDO (`CARGA_NO_VERIFICABLE`) y no como aplicada. Cadena vacía en `--registro-rspamd` desactiva la comprobación: NO recomendado.
+
+Recarga de Rspamd: el adaptador ejecuta `sudo -n systemctl reload rspamd`. Si tras la recarga el módulo no vuelve a cargar el archivo, la comprobación de carga falla. Reinicio frente a recarga: pregunta abierta (`docs/estado/HANDOFF_OPUS.md` tarea 2 y riesgo (d)); no se cambia sin prueba en la VM.
+
 ## 2. Configurar sin exponer secretos
 
 1. En IncideSec (navegador, `lab`): Integraciones › Fuentes › nueva fuente **CORREO** (modo PUSH), con `dominio = incidesec.mayecy.com` y `gatewayHost = mx1.incidesec.mayecy.com`. Activarla.
@@ -112,7 +116,7 @@ El usuario de Rspamd (`_rspamd`) debe poder leer `/var/lib/incidesec-adaptador/p
 
 Implementado y probado con dobles (`OrdenesCorreoIT`, adaptador). **NO VALIDADO** con Postfix real: estas pruebas lo validan. No cambiar `milter_default_action = tempfail` (solo gobierna el fallo del milter).
 
-Comprobar primero que Rspamd cargó el módulo: `journalctl -u rspamd | grep 'incidesec: .* politicas cargadas'`. Si no aparece, el directorio `lua.local.d` no se carga en esta versión: añadir `dofile("/etc/rspamd/lua.local.d/incidesec_politicas.lua")` en `/etc/rspamd/rspamd.local.lua`, `rspamadm configtest` y recargar.
+Comprobar primero que Rspamd cargó el módulo: `grep 'incidesec: .* politicas cargadas' /var/log/rspamd/rspamd.log` (la ruta del registro es la que usa el adaptador; `journalctl -u rspamd` NO se usa como fuente de verdad). Si no aparece, el directorio `lua.local.d` no se carga en esta versión: añadir `dofile("/etc/rspamd/lua.local.d/incidesec_politicas.lua")` en `/etc/rspamd/rspamd.local.lua`, `rspamadm configtest` y recargar. Procedimiento completo y reversible: `docs/integraciones/PRUEBA_MANUAL_LUA_HOLD_UBUNTU.md` (v2, SMTP-06A; NO EJECUTADO).
 
 | Id | Paso | Resultado esperado (los tres hechos se anotan por separado) |
 |---|---|---|

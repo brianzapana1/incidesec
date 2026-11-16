@@ -102,7 +102,9 @@ Ver [00_INDICE.md](00_INDICE.md): todos son CANÓNICOS.
 | `docs/aprendizaje/gateway/ORDENES_DE_CORREO.md` | CANÓNICO / VIGENTE | Guía didáctica de órdenes de retención y liberación (H-13 y fase A). |
 | `docs/aprendizaje/gateway/ADAPTADOR_Y_MODULO_LUA.md` | CANÓNICO / VIGENTE | Guía didáctica del adaptador del gateway, del módulo Lua y de la simulación. |
 | `docs/pruebas/2026-11-16/INFORME_FASE_A_GATEWAY_LOCAL.md` | CANÓNICO / VIGENTE | Pruebas locales de la Fase A del gateway (sin Ubuntu ni VM). |
-| `docs/integraciones/PRUEBA_MANUAL_LUA_HOLD_UBUNTU.md` | CANÓNICO / VIGENTE | Procedimiento manual y reversible de Lua y HOLD en Ubuntu (NO EJECUTADO). |
+| `docs/integraciones/PRUEBA_MANUAL_LUA_HOLD_UBUNTU.md` | CANÓNICO / VIGENTE | Procedimiento manual y reversible de Lua y HOLD en Ubuntu (v2, SMTP-06A; NO EJECUTADO). |
+| `docs/pruebas/2026-11-16/PROCEDIMIENTO_PRUEBAS_LINUX_ADAPTADOR.md` | CANÓNICO / VIGENTE | Cómo ejecutar en Ubuntu las pruebas del adaptador, el cerrojo, `DosProcesosTest` y la prueba Lua, sin tocar Postfix (NO EJECUTADO). |
+| `docs/aprendizaje/gateway/FLUJO_POSTFIX_MILTER_RSPAMD_LUA.md` | CANÓNICO / VIGENTE | Recorrido de un correo por Postfix, milter, Rspamd, Lua y HOLD, con lo confirmado y lo no confirmado (2026-11-16). |
 | `docs/estado/PLAN_MAESTRO_INCIDESEC_SMTP_IA_BD.md` | CANÓNICO / VIGENTE | Plan maestro SMTP/IA/BD. |
 | `docs/estado/PLAN_TRABAJO_PENDIENTE.md` | CANÓNICO / VIGENTE | Pendientes vigentes (§0.S3 prevalece). |
 | `docs/ia/AUDITORIA_CIENTIFICA_IA.md` | CANÓNICO / VIGENTE | Documento del componente IA (evidencia académica y protocolos). |

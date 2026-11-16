@@ -1,6 +1,6 @@
 # HANDOFF PARA OPUS: tareas de mayor complejidad
 
-Fecha: 2026-11-16. Rama `feat/gateway-smtp-control`. Estado del código: commits locales `fa96036`, `29a5a40`, `3138f62` y `0123aa3` (sin push; los hace el agente principal). Este documento solo recoge decisiones y verificaciones que requieren criterio de mayor complejidad. Lo que ya está resuelto no se repite (ver `docs/estado/ESTADO_ACTUAL.md` §0.S7).
+Fecha: 2026-11-16. Rama `feat/gateway-smtp-control`. Estado del código: commits locales `fa96036`, `29a5a40`, `3138f62`, `0123aa3` y `f115bd7` (sin push), más los cambios de SMTP-06A sin commit (`docs/estado/ESTADO_ACTUAL.md` §0.S9). Este documento solo recoge decisiones y verificaciones que requieren criterio de mayor complejidad. Lo que ya está resuelto no se repite (ver `docs/estado/ESTADO_ACTUAL.md` §0.S7).
 
 ## Tarea 1. Validación conceptual de la matriz 5x5 y de las normas
 
@@ -23,21 +23,24 @@ Fecha: 2026-11-16. Rama `feat/gateway-smtp-control`. Estado del código: commits
 
 **Objetivo.** Decidir qué hacer si la retención automática de políticas no funciona en Rspamd 4.3.0 de la VM.
 
-**Archivo.** `gateway/rspamd/incidesec_politicas.lua`. La cabecera lista cuatro puntos NO DOCUMENTADOS que hay que comprobar en la VM:
-1. carga automática de `/etc/rspamd/lua.local.d/`;
-2. que `task:set_pre_result("quarantine", nil, "incidesec")` fije la acción desde un postfiltro;
-3. que `quarantine` llegue a Postfix como HOLD (`milter-hold` y `postqueue -j` con `queue_name` `hold`);
-4. la forma de `get_from("smtp")`.
+**Archivos.** `gateway/rspamd/incidesec_politicas.lua` (validación al cargar, `pcall` por política, línea de carga); `gateway/rspamd/test_incidesec_politicas.lua` (prueba de escritorio, **NO EJECUTADA**); `gateway/adaptador/incidesec_adaptador.py` (`comprobar_carga`, `cargadas_segun_registro`, `sincronizar`); procedimiento `docs/integraciones/PRUEBA_MANUAL_LUA_HOLD_UBUNTU.md` (v2, SMTP-06A) y su explicación `docs/aprendizaje/gateway/FLUJO_POSTFIX_MILTER_RSPAMD_LUA.md`.
+
+**Estado de los puntos NO DOCUMENTADOS (2026-11-16, tras consultar la documentación oficial):**
+1. Carga automática de `/etc/rspamd/lua.local.d/`: NO CONFIRMADO. La documentación solo lo muestra como ruta de ejemplo. Alternativa documentada en el procedimiento: `dofile` en `rspamd.local.lua`.
+2. `set_pre_result` desde un postfiltro: la documentación lo describe «para prefiltros» y no lo prohíbe; el plugin oficial `force_actions.lua` lo usa desde símbolos postfilter con la forma de tabla. NO CONFIRMADO en Rspamd 4.3.0 (el cuerpo en C no se pudo leer).
+3. `quarantine` como HOLD en Postfix: NO CONFIRMADO. La documentación dice «depending on the MTA, it can be done via HOLD».
+4. `get_from("smtp")`: la referencia dice tabla única; los ejemplos indexan `[1]`. El módulo acepta las dos formas.
 
 **Contexto.** La retención por orden (`postsuper -h`, H-13) es un camino distinto y no depende de este Lua. Solo la acción automática de una política RETENER depende de él.
 
 **Preguntas.**
-1. Si el punto 2 o el 3 falla, ¿se retira la acción RETENER automática de las políticas, se cambia el hook, o se acepta que la política solo registre el hallazgo y la retención quede manual?
-2. ¿Cómo se registra en `docs/estado/` el resultado real de la VM sin afirmar VALIDADO antes de tiempo?
+1. Si el punto 2 o el 3 falla en la VM, ¿se retira la acción RETENER automática de las políticas, se cambia el hook, o se acepta que la política solo registre el hallazgo y la retención quede manual?
+2. Reinicio o recarga: si `systemctl reload rspamd` no vuelve a ejecutar el módulo Lua, ¿el adaptador usa `restart` (y entonces hace falta una regla de sudoers para `restart`) o se mantiene `reload` con la comprobación de carga que falla hasta resolverlo? Hoy el adaptador ejecuta `reload` y no puede saber cuál es el comportamiento real hasta SMTP-06A.
+3. ¿Cómo se registra en `docs/estado/` el resultado real de la VM sin afirmar VALIDADO antes de tiempo?
 
-**Criterio de cierre.** Resultado real de la VM (comando, salida y fecha) y decisión registrada en `DECISIONES_TECNICAS.md` con id nuevo.
+**Criterio de cierre.** Resultado real de la VM (comando, salida y fecha, según `PRUEBA_MANUAL_LUA_HOLD_UBUNTU.md` §13) y decisión registrada en `DECISIONES_TECNICAS.md` (D-GW-10 o siguiente).
 
-**Estado.** NO EJECUTADO. No hay Rspamd ni Postfix en el equipo de desarrollo.
+**Estado.** NO EJECUTADO. No hay Rspamd, Postfix ni intérprete Lua en el equipo de desarrollo. La prueba de escritorio del Lua está escrita y NO EJECUTADA. La prueba manual de la VM no se ha hecho. Preparación completa: SMTP-06A.
 
 ## Tarea 3. EN_PROCESO atascada (credencial revocada o confirmación que no llega)
 
@@ -107,6 +110,28 @@ Probado (fase A): concurrencia de aprobar, cancelar, sondear y resultar (`Ordene
 **Criterio de cierre.** Decisión registrada y, si procede, prueba de la interfaz. Los textos van a `src/i18n/locales` (es base, en tipado).
 
 **Estado.** NO INICIADA (decisión pendiente).
+
+## Tarea 7. Riesgos residuales del gateway (preparación SMTP-06A, 2026-11-16)
+
+Ninguno de estos riesgos se ha corregido. Cada uno necesita una decisión de diseño o una prueba en la VM.
+
+**(a) ENTREGAR anula decisiones de Rspamd.** ENTREGAR se aplica como `set_pre_result` con `no action` (`gateway/rspamd/incidesec_politicas.lua`, línea 31 y 165), y puede anular decisiones restrictivas de Rspamd. El backend exige DMARC PASS solo cuando la condición incluye `remitentes` (`PoliticaCorreoValidador.coherente`, `backend/src/main/java/com/incidesec/backend/integraciones/servicio/PoliticaCorreoValidador.java`). Una política ENTREGAR solo con `dominiosDestino` o `simbolos` puede dejar pasar todo el correo de un dominio. **Decisión de diseño pendiente; no se ha cambiado.**
+
+**(b) La acción es por mensaje, no por destinatario.** Con varios destinatarios, si uno coincide, la acción se aplica al mensaje completo: RETENER retiene el mensaje entero y ENTREGAR lo entrega entero (`callback` de `register_symbol`, `gateway/rspamd/incidesec_politicas.lua` líneas 148 a 169). El aislamiento entre organizaciones se mantiene con **un gateway por fuente**; no se admiten dominios de varias organizaciones en un mismo gateway (D-GW-07: una clave vigente por función y fuente).
+
+**(c) Fallo abierto por política.** Si la evaluación de una política lanza error, `pcall` lo captura, se registra con `errx` (`gateway/rspamd/incidesec_politicas.lua` líneas 156 a 158) y el correo sigue su curso normal sin esa política. Es una decisión consciente, pero deja el correo sin inspección por esa política.
+
+**(d) Reinicio frente a recarga, sin resolver.** El adaptador ejecuta `sudo -n systemctl reload rspamd` (`ORDENES_APLICAR`, `gateway/adaptador/incidesec_adaptador.py` línea 387). Si la recarga no vuelve a ejecutar el módulo Lua, `comprobar_carga` lo detecta (`CARGA_DISTINTA`) y el adaptador no confirma. Para resolverlo hace falta saber el comportamiento real en la VM (SMTP-06A, `docs/integraciones/PRUEBA_MANUAL_LUA_HOLD_UBUNTU.md` §6.4 y §7.2) y, si hace falta `restart`, una regla de sudoers acorde.
+
+**(e) La verificación exige leer el registro de Rspamd.** `cargadas_segun_registro` (`gateway/adaptador/incidesec_adaptador.py` línea 418) lee `/var/log/rspamd/rspamd.log`. El usuario del adaptador debe tener permiso de lectura (en Ubuntu, normalmente el grupo `adm`; [VERIFICAR] en la VM). Sin esa lectura, la política queda FALLIDO (`CARGA_NO_VERIFICABLE`). Guía: `docs/integraciones/GUIA_VALIDACION_MANUAL_GATEWAY_SMTP.md` sección 1.
+
+**(f) Orden de bloqueos tomar frente a decidir, sin análisis formal.** `OrdenCorreoRepositorio.tomar` (línea 115) y `decidir` (línea 103) bloquean filas en órdenes distintas de la misma organización. El estrés de 12 iteraciones con 4 tareas concurrentes (`OrdenesCorreoIT.estresDeBloqueosTomarExpirarCancelarYAprobarNoDanErrores`) no es una prueba formal de ausencia de interbloqueo. **Análisis pendiente de Opus.**
+
+**(g) Concurrencia entre instancias del backend.** Probada solo dentro de una base y con hilos de prueba. No hay prueba con dos procesos de backend. Ver tarea 4.
+
+**(h) Zonas horarias distintas.** No probadas. Razonado: columnas `timestamptz`, `now()` en la base e `Instant` en Java. Ver tarea 4.
+
+**(i) Barrido programado no observado en un servidor real.** `OrdenesCorreoBarridoProgramadoIT` (`backend/src/test/java/com/incidesec/backend/integraciones/OrdenesCorreoBarridoProgramadoIT.java`) ejecuta el planificador de Spring dentro de un contexto de prueba, no un servidor en marcha. Ver `OrdenesCorreoProgramado` (`backend/src/main/java/com/incidesec/backend/integraciones/servicio/OrdenesCorreoProgramado.java`).
 
 ## Notas para quien retome
 

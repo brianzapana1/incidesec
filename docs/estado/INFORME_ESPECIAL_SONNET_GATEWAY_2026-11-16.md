@@ -368,3 +368,83 @@ Incidencia: la primera corrida completa falló 2 pruebas de `SesionHttpRealIT` p
 3. `OrdenResponse.atascada` existe en la API y no en `frontend/src/features/correo/types.ts`.
 4. La petición de cancelar en Postman sigue diciendo «las vencidas se cancelan solas como EXPIRADA»: ahora solo SOLICITADA y APROBADA.
 5. El barrido hace una consulta `SELECT current_database()` también con `incidesec_dev`, aunque no barre allí.
+
+---
+
+## 17. Preparación de SMTP-06A y correcciones locales del gateway (2026-11-16; SIN COMMIT)
+
+**Alcance.** Preparar la prueba manual de Lua y HOLD en la VM (SMTP-06A) y cerrar en código lo que se podía cerrar sin la VM. **Nada de esta sección se ha ejecutado en Ubuntu, en la VM ni con Rspamd real.** La prueba de la VM NO está iniciada; SMTP-06 NO está aprobada.
+
+### 17.1 Cambios (en el árbol de trabajo, sin commit)
+
+| Archivo | Cambio | Estado |
+|---|---|---|
+| `gateway/rspamd/incidesec_politicas.lua` | Validación de cada política al cargar; lectura que distingue «no existe» de otro error; línea de carga con las versiones cargadas; `pcall` por política en el callback; versión con `%d`; hook de prueba `INCIDESEC_RUTA_POLITICAS`. | Código escrito; **sin ejecutar** |
+| `gateway/rspamd/test_incidesec_politicas.lua` (nuevo) | Prueba de escritorio con dobles. | **NO EJECUTADA** (sin intérprete Lua) |
+| `gateway/adaptador/incidesec_adaptador.py` | `cargadas_segun_registro`, `esperadas`, `comprobar_carga`; `sincronizar` confirma solo tras la prueba de carga (también en la confirmación perdida); `--registro-rspamd` (por defecto `/var/log/rspamd/rspamd.log`); `ejecutar_ordenes_exclusivo` usado por `main`. | Código escrito; probado en Windows |
+| `gateway/adaptador/test_adaptador.py` | 4 pruebas de verificación de carga y lectura del registro; `DosProcesosTest` (2) y `CerrojoTest` (1) para POSIX. | 41 OK y 3 omitidas en Windows (cifra del agente principal) |
+| `backend/src/test/java/.../OrdenesCorreoIT.java` | 8 pruebas (antes 6): guardas con 0 filas; estrés de bloqueos; actor; 404 de otra organización. Solo pruebas, sin cambio de producción. | 8/8 (cifra del agente principal) |
+| `backend/src/test/java/.../OrdenesCorreoBarridoProgramadoIT.java` (nuevo) | Contexto de Spring con el planificador activo y `barrido-ms=500`; el barrido programado cancela la vencida como EXPIRADA con actor nulo, sin llamar a `barrer()`. | 1/1 (cifra del agente principal) |
+| `docs/integraciones/PRUEBA_MANUAL_LUA_HOLD_UBUNTU.md` | Reescrita (v2) con los problemas encontrados. | Procedimiento NO EJECUTADO |
+| `docs/pruebas/2026-11-16/PROCEDIMIENTO_PRUEBAS_LINUX_ADAPTADOR.md` (nuevo) | Cómo ejecutar en Ubuntu el adaptador, el cerrojo, `DosProcesosTest` y la prueba Lua, sin tocar Postfix. | NO EJECUTADO |
+
+**Cifras de la suite completa de integración:** pendientes; las envía el agente principal. No se han inventado.
+
+### 17.2 Qué cambia en la confirmación de políticas
+
+Antes: tras `configtest` y `reload` sin error, el adaptador confirmaba `CONFIRMADO`. Eso no prueba que el módulo Lua leyera el archivo nuevo.
+
+Ahora: el módulo escribe en el registro de Rspamd una línea `incidesec: N politicas cargadas: codigo:version,…`. El adaptador busca la **última** línea de ese tipo y solo confirma `CONFIRMADO` si coincide exactamente con las políticas esperadas, con sus versiones. Si no, restaura el archivo anterior y confirma `FALLIDO` con `CARGA_DISTINTA` (otra carga) o `CARGA_NO_VERIFICABLE` (no hay línea o no se puede leer el registro). Código: `gateway/adaptador/incidesec_adaptador.py`, funciones `cargadas_segun_registro` (línea 418), `comprobar_carga` (línea 442) y `sincronizar` (línea 469). Decisión: D-GW-10.
+
+### 17.3 Qué cambia en el módulo Lua
+
+- Validación al cargar (`valida`, línea 44): una política activa inválida se omite con `warnx`; una inactiva se omite sin aviso.
+- Lectura (`cargar`, línea 50): «archivo ausente» es normal; otro error de lectura (por ejemplo, permisos) se registra con `errx`.
+- Callback (línea 148): cada política se evalúa con `pcall`. Un error no impide evaluar las demás; el error queda en el registro (fallo abierto para esa política).
+- Forma de tabla de `set_pre_result` (ya estaba desde el commit anterior): `{ action, message, module }`.
+
+### 17.4 Documentación oficial de Rspamd consultada (2026-11-16)
+
+**Confirmado en la documentación:** el registro por defecto es `/var/log/rspamd/rspamd.log`; `rspamadm configtest` puede imprimir «syntax OK» después de errores, así que hay que leer toda la salida; `systemctl reload rspamd` existe; el worker `rspamd_proxy` puede correr en modo milter en `localhost:11332` (Postfix lo usa con `smtpd_milters`); en el orden de etapas, los postfiltros se ejecutan después de los filtros normales y los composites; `quarantine` debe ser soportado por el MTA y, según el MTA, puede hacerse vía HOLD, con `message` nil; la firma de `set_pre_result` y la forma de tabla desde la versión 2.6.
+
+**No confirmado (no se afirma como hecho):** la carga automática de `/etc/rspamd/lua.local.d/*.lua` (solo aparece como ruta de ejemplo); que `set_pre_result` funcione desde un postfiltro (más allá de `force_actions.lua`, que lo llama desde símbolos postfilter); que `reload` vuelva a ejecutar el Lua; `rspamadm control reload`; un comando para listar los símbolos registrados; el mapeo exacto de `quarantine` a `SMFIR_QUARANTINE`; la cadena exacta del registro de Postfix para un HOLD de milter; el cuerpo en C de `lua_task_set_pre_result`.
+
+Las URLs `/developers/`, `/rspamadm` y `/tutorials/integration_with_postfix` dieron 403 o 404 en la consulta. Las válidas son `/administration/rspamadm/` y `/tutorials/integration`.
+
+### 17.5 Estado de los hallazgos de la auditoría (cierre)
+
+| # | Estado | Prueba |
+|---|---|---|
+| 4 | CORREGIDO. Ahora con prueba específica: el repositorio devuelve 0 filas en estados no válidos | `OrdenesCorreoIT.lasGuardasDeEstadoDevuelvenCeroFilasCuandoLaOrdenYaCambio` |
+| 6 | MITIGADO por el barrido de 60 s. Probado en contexto de Spring; NO observado en servidor real | `OrdenesCorreoBarridoProgramadoIT` y `OrdenesCorreoIT.barridoCancelaVencidas…` |
+| 7 | CORREGIDO. Actor registrado en BD | `OrdenesCorreoIT` (actor de la expiración por persona) |
+| 8 | ACEPTADO sin cambio | No aplica |
+| 9 | MITIGADO con `SKIP LOCKED`. Estrés sin errores (12 iteraciones × 4 tareas). **No es prueba formal**; el orden de bloqueos tomar frente a decidir no está analizado formalmente | `OrdenesCorreoIT.estresDeBloqueosTomarExpirarCancelarYAprobarNoDanErrores`; análisis pendiente de Opus (HANDOFF tarea 7, f) |
+
+Reconciliación entre organizaciones: 404 probado para reconciliar, cancelar y aprobar.
+
+### 17.6 Discrepancia (a) del barrido: RESUELTA
+
+`@Scheduled` solo se ejecuta si hay `@EnableScheduling`. En el repositorio, `@EnableScheduling` aparece solo en `Planificador` (condicionado a `incidesec.planificador.habilitado`, falso en `test`) y en `LimpiezaSesionesJob` (condicionado a `incidesec.sesion.limpieza-activa=true`, no definido en el perfil de pruebas). Por tanto, `OrdenesCorreoProgramado` no se ejecuta en las pruebas de integración. Lo verificado es el código; el barrido programado en un servidor real sigue NO OBSERVADO.
+
+### 17.7 Riesgos residuales para Opus
+
+Registrados en `docs/estado/HANDOFF_OPUS.md` tarea 7 con rutas: (a) ENTREGAR como `no action` y el requisito de DMARC PASS; (b) acción por mensaje y un gateway por fuente; (c) fallo abierto por política; (d) reinicio o recarga sin resolver; (e) lectura del registro de Rspamd; (f) orden de bloqueos sin análisis formal; (g) concurrencia entre instancias; (h) zonas horarias no probadas; (i) barrido no observado en servidor real.
+
+### 17.8 Qué debe hacer el usuario
+
+1. Confirmar que puede acceder a la VM para SMTP-06A (procedimiento v2, con respaldo y reversión).
+2. Tras la primera prueba en la VM, decidir reinicio frente a recarga (`HANDOFF_OPUS.md` tarea 2).
+3. Decidir el riesgo (a): ENTREGAR como `no action`.
+4. Reimportar la colección de Postman si no lo hizo (`ordenCorreoCancelarId`, `ordenCorreoReconciliarId`).
+5. Dar permiso de lectura del registro de Rspamda al usuario del adaptador (en Ubuntu, normalmente el grupo `adm`; [VERIFICAR] en la VM). Ver `docs/integraciones/GUIA_VALIDACION_MANUAL_GATEWAY_SMTP.md` §1.
+
+### 17.9 Lo que NO debe afirmarse
+
+Que SMTP-06 esté aprobada; que el módulo Lua funcione en Rspamd; que la carga automática de `lua.local.d` funcione; que `quarantine` llegue como HOLD; que el adaptador esté validado en Ubuntu; que el barrido se ejecute en un servidor real.
+
+### 17.10 Discrepancias encontradas en este hito
+
+1. `docs/integraciones/GUIA_VALIDACION_MANUAL_GATEWAY_SMTP.md` indicaba `journalctl -u rspamd` para comprobar la carga. La fuente que usa el adaptador es `/var/log/rspamd/rspamd.log`. **Corregido** en esa guía.
+2. La prueba Lua de escritorio no se ha ejecutado (no hay intérprete). Queda NO EJECUTADA.
+3. Según el agente principal, la v1 de `PRUEBA_MANUAL_LUA_HOLD_UBUNTU.md` tenía problemas de buzón, registro, usuario de la VM y respaldo, que la v2 corrige. La v2 es la vigente (el documentador no comparó ambas versiones).

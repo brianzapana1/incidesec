@@ -60,7 +60,11 @@ Auditoría del 2026-11-16 (`auditor-incidesec`, solo lectura): 0 CRÍTICO, 5 ALT
 
 **Archivos que van a la VM de Ubuntu:** `gateway/rspamd/incidesec_politicas.lua`, `gateway/adaptador/incidesec_adaptador.py` y `gateway/scripts/incidesec-postsuper`. No se instalan `gateway/simulacion/` ni `gateway/adaptador/test_adaptador.py`.
 
-Procedimiento manual de Lua y HOLD, con su reversión: `docs/integraciones/PRUEBA_MANUAL_LUA_HOLD_UBUNTU.md` (NO EJECUTADO). Descripción de las funciones del adaptador y del módulo Lua: `docs/aprendizaje/gateway/ADAPTADOR_Y_MODULO_LUA.md`.
+Procedimiento manual de Lua y HOLD, con su reversión: `docs/integraciones/PRUEBA_MANUAL_LUA_HOLD_UBUNTU.md` (v2, SMTP-06A; NO EJECUTADO). Recorrido completo de un mensaje (Postfix, milter, Rspamd, Lua, HOLD): `docs/aprendizaje/gateway/FLUJO_POSTFIX_MILTER_RSPAMD_LUA.md`.
+
+**Verificación de la carga de políticas (D-GW-10, sin commit).** Tras `configtest` y recarga, `politicas` confirma `CONFIRMADO` solo si la última línea `incidesec: N politicas cargadas: codigo:version,…` de `/var/log/rspamd/rspamd.log` coincide con las políticas esperadas. Si no, restaura el archivo anterior y confirma `FALLIDO` (`CARGA_DISTINTA` o `CARGA_NO_VERIFICABLE`). Requisito de instalación: el usuario del adaptador debe poder leer ese registro (en Ubuntu normalmente el grupo `adm`; [VERIFICAR] en la VM). `--registro-rspamd ""` desactiva la comprobación (NO recomendado). Pregunta abierta: si `reload` no vuelve a cargar el módulo Lua, hace falta decidir entre `restart` y mantener `reload` (`docs/estado/HANDOFF_OPUS.md` tarea 2).
+
+**Pruebas de esta parte.** `gateway/adaptador/test_adaptador.py`: 41 pruebas en OK y 3 omitidas en Windows (cifra del agente principal). Las 3 omitidas (`CerrojoTest`, dos de `DosProcesosTest`) necesitan `fcntl` y `fork` y no se han ejecutado en Linux. Procedimiento de Linux: `docs/pruebas/2026-11-16/PROCEDIMIENTO_PRUEBAS_LINUX_ADAPTADOR.md` (NO EJECUTADO). La prueba de escritorio del Lua, `gateway/rspamd/test_incidesec_politicas.lua`, NO se ha ejecutado (no hay intérprete Lua en el equipo). Descripción de las funciones del adaptador y del módulo Lua: `docs/aprendizaje/gateway/ADAPTADOR_Y_MODULO_LUA.md`.
 
 ## Qué no hace
 
@@ -89,7 +93,7 @@ Cada campo se sanea antes de encolar (sin caracteres de control ni de formato, c
 | Cola, envío, reintentos, idempotencia | PROBADO con pruebas sintéticas |
 | Traducción del registro de Postfix y del JSON de Rspamd | PROBADO con muestras sintéticas; **NO VALIDADO** con Postfix ni Rspamd reales |
 | Órdenes de retención y liberación (parte 3, fase A) | IMPLEMENTADO y PROBADO con datos sintéticos y simulación (`OrdenesTest` 5/5; `OrdenesCorreoIT` 6/6; `GatewayAdaptadorSimulacionIT` 1/1; envoltorio con `sh`); **NO VALIDADO** con Postfix ni Rspamd reales |
-| Lua `rspamd/incidesec_politicas.lua` | **NO PROBADO** en Rspamd real (sin Lua ni Rspamd en el equipo). `set_pre_result` en forma de tabla desde `3138f62`; `quarantine` a HOLD por verificar (SMTP-06) |
+| Lua `rspamd/incidesec_politicas.lua` | **NO PROBADO** en Rspamd real (sin Lua ni Rspamd en el equipo). `set_pre_result` en forma de tabla desde `3138f62`; validación al cargar, `pcall` por política y línea de carga (sin commit, SMTP-06A); prueba de escritorio NO EJECUTADA; `quarantine` a HOLD por verificar (SMTP-06A) |
 | Instalación en una VM | NO EJECUTADA |
 
 ## Pruebas
@@ -98,4 +102,4 @@ Cada campo se sanea antes de encolar (sin caracteres de control ni de formato, c
 cd gateway/adaptador && python -m unittest -v test_adaptador
 ```
 
-34 pruebas, 1 omitida en Windows (cerrojo con `fcntl`; cifra de la fase A, agente principal; antes 33/33 en la segunda parte del 2026-11-16), sin dependencias (Python 3.11 o superior); la red se limita a `127.0.0.1`. Usa dominios `.invalid` y `.test` y direcciones IP de documentación.
+41 pruebas en OK y 3 omitidas en Windows (`fcntl` y `fork`; cifra del agente principal, SMTP-06A; en la fase A eran 34 con 1 omitida), sin dependencias (Python 3.11 o superior); la red se limita a `127.0.0.1`. Usa dominios `.invalid` y `.test` y direcciones IP de documentación.

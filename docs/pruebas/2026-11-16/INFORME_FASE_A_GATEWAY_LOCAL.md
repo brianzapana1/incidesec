@@ -178,3 +178,16 @@ Además, `OrdenesCorreoProgramado.barrer()` ejecuta una consulta `SELECT current
 3. `OrdenResponse.atascada` existe en la API, pero no en el tipo del frontend (§8).
 4. La cifra de unitarias 376/376 es la reportada en esta ronda por el agente principal; el documentador no la reejecutó.
 5. El ajuste `maximum-pool-size=4` del perfil de pruebas no estaba documentado antes de esta fase; queda documentado aquí.
+
+---
+
+## Anexo: preparación de SMTP-06A (2026-11-16, sin commit)
+
+Después de la fase A se preparó la prueba manual de Lua y HOLD en la VM, sin ejecutarla, y se cerraron en código dos puntos que no dependían de la VM.
+
+- **Carga verificada.** El adaptador confirma una política solo si el registro de Rspamd prueba la carga exacta (D-GW-10). Pruebas Python en Windows: 41 OK y 3 omitidas (`CerrojoTest` y dos de `DosProcesosTest`, que necesitan `fcntl` y `fork`). Cifra del agente principal.
+- **Lua.** Validación al cargar, `pcall` por política y línea de carga. Prueba de escritorio `gateway/rspamd/test_incidesec_politicas.lua`: **NO EJECUTADA** (no hay intérprete Lua).
+- **Backend (solo pruebas).** `OrdenesCorreoIT` pasa de 6 a 8 pruebas (guardas con 0 filas, estrés de bloqueos, actor y 404 de otra organización). `OrdenesCorreoBarridoProgramadoIT` 1/1: el planificador de Spring ejecuta el barrido dentro de un contexto de prueba. Cifras de la suite completa: pendientes (no inventadas).
+- **Procedimientos.** `docs/integraciones/PRUEBA_MANUAL_LUA_HOLD_UBUNTU.md` (v2) y `docs/pruebas/2026-11-16/PROCEDIMIENTO_PRUEBAS_LINUX_ADAPTADOR.md`. Ninguno ejecutado.
+- **Riesgos y decisiones.** `docs/estado/HANDOFF_OPUS.md` tareas 2 y 7; `docs/estado/INFORME_ESPECIAL_SONNET_GATEWAY_2026-11-16.md` §17.
+- **NO EJECUTADO / NO VALIDADO:** prueba Lua, cerrojo y `DosProcesosTest` en Linux, la VM, Rspamd, Postfix, `quarantine` como HOLD, reinicio frente a recarga.
