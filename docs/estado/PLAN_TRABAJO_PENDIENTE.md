@@ -13,11 +13,24 @@ Regla de lectura: "VALIDADO" solo cuando hay ejecución real citada y criterio a
 
 ## 0. Orden vigente (2026-11-12; prevalece sobre la tabla siguiente)
 
+### 0.S3 Pendientes tras la sesión 3 (2026-11-15; commits locales hasta `54668b4`; sin push; `docs/estado/ESTADO_ACTUAL.md` §0.S3; prevalece sobre §0.S2 y §0.NX en Git, despliegue y gateway)
+
+Fuente: `docs/estado/HANDOFF_FABLE_52_INCIDESEC.md` §9.7 y §9.8.
+
+1. **Usuario, navegador (NO EJECUTADO).** `backend\scripts\iniciar.cmd lab` y `pnpm dev`; guion de `docs/ia/NEXO_CONTEXTO_VALIDACION_REAL.md` §5; observar el primer sondeo automático de Wazuh.
+2. **Usuario, Azure (PREPARADO; NO EJECUTADO).** VM del gateway con `docs/integraciones/PROCEDIMIENTO_GATEWAY_SMTP_AZURE.md` §4 y §5; pruebas 1 a 8, sin abrir el puerto 25; anotar resultados reales y los `[VERIFICAR]`.
+3. **Claude, con H-08 decidida.** Implementar §6.3 de HANDOFF (confirmación humana de señales o de grupos) en una rama `feat/preincidentes`. Sin decisión no hay trabajo de preincidentes.
+4. **Claude, con H-12 decidida.** Resolver la colisión de identidad del gateway (adaptador o `CorreoNormalizador`; `gateway/README.md`).
+5. **Decisiones del usuario.** H-08 a H-12 (HANDOFF §9.7) y H-05 (D-GW-02, que condiciona la liberación de retenidos).
+6. **Despliegue.** Matriz NO-GO con 6 bloqueantes (`docs/despliegue/MATRIZ_GO_NOGO_PRODUCCION.md`). Las correcciones de `deploy/staging/` no tienen segunda auditoría ni ejecución; Docker, CI y el SQL de 47 tablas siguen NO EJECUTADOS.
+7. **Sin cambio:** Nexo, notificaciones (umbral D-NOT-02, avisos por asignación, riesgo y error de fuente) y clasificador IA (H-07). Ver §0.S2 y §0.NX.
+8. **HECHO:** commits del trabajo acumulado (HANDOFF §6.1 y §9.1; rango `0414eb5..HEAD`).
+
 ### 0.S2 Pendientes tras la sesión 2 (2026-11-15; SIN COMMIT; `docs/estado/ESTADO_ACTUAL.md` §0.S2; prevalece sobre §0.NX)
 
 Fuente: `docs/estado/HANDOFF_FABLE_52_INCIDESEC.md` §4 y §6; informe `docs/pruebas/2026-11-15/INFORME_SESION_2_CORREO_PLANIFICADOR.md`.
 
-1. **Commits (decisión del usuario).** Orden propuesto en HANDOFF §5 (6 commits; sin `git add .`; sin `.postman/` ni `postman/`). Este documentador no ha hecho commit.
+1. **Commits (decisión del usuario). HECHO en la sesión 3 (§0.S3; HANDOFF §9.1).** [HISTÓRICO: pendiente en la sesión 2] Orden propuesto en HANDOFF §5 (6 commits; sin `git add .`; sin `.postman/` ni `postman/`). Este documentador no ha hecho commit.
 2. **Prueba manual en navegador (NO EJECUTADA).** Guion de `docs/ia/NEXO_CONTEXTO_VALIDACION_REAL.md` §5 con dos usuarios, más la campana y `/notificaciones`. Observar en el registro que el sondeo automático corre (con PULL habilitado en `lab`).
 3. **Postman.** Reimportar la colección (311 peticiones en 29 carpetas). Ejecutar `8q`, `8l` y la petición de fuentes sin intervalo. `accessTokenB` se rellena a mano. NO EJECUTADA.
 4. **Decisiones del usuario.**
@@ -49,7 +62,7 @@ Fuente: `docs/estado/HANDOFF_FABLE_52_INCIDESEC.md` §4 y §6; informe `docs/pru
 
 ### 0.NX Pendientes tras Nexo contextual, notificaciones internas y sondeo Wazuh (2026-11-14; SIN COMMIT; `docs/estado/ESTADO_ACTUAL.md` §0.NX; prevalece sobre §0.BD en estos temas) [HISTÓRICO en los puntos marcados; ver §0.S2]
 
-1. **Commits (decisión del usuario).** Todo el trabajo del hito está sin commit: Nexo, notificaciones, sondeo Wazuh, SQL corregido, Postman y documentación. Propuesta: separar por tema, sin `git add .`, con `git diff --check` previo. Este documentador no ha hecho commit.
+1. **Commits (decisión del usuario). HECHO en la sesión 3 (§0.S3; HANDOFF §9.1).** [HISTÓRICO: sin commit al cierre de la sesión 2] Todo el trabajo del hito está sin commit: Nexo, notificaciones, sondeo Wazuh, SQL corregido, Postman y documentación. Propuesta: separar por tema, sin `git add .`, con `git diff --check` previo. Este documentador no ha hecho commit.
 2. **Prueba manual en navegador (NO EJECUTADA).** Guion de `docs/ia/NEXO_CONTEXTO_VALIDACION_REAL.md` §5 (Inicio, Señales con filtros, detalle de señal, detalle de incidente, Riesgos, usuario sin `SENALES_LEER`) y, con dos usuarios, la campana y la página `/notificaciones`.
 3. **Decisiones del estudiante.** D-NOT-02 (umbral 10 de `wazuh-nivel-minimo`, PROPUESTA); D-NOT-01 (`estado` como «leída» frente a H-06); D-IA-45 (redacción de salida); la regla de avisos exige `SENALES_REVISAR` y `SENALES_LEER` (resuelto en código tras la auditoría).
 4. **Postman.** Reimportar `backend/postman/IncideSec.postman_collection.json`. [HISTÓRICO: hoy 311 peticiones, ver §0.S2.] Cifra verificada: 310 peticiones en 29 carpetas (`node` con `JSON.parse`). Ejecutar `8q` y `8l`, con `INCIDESEC_NOTIFICACIONES_SENALES=true` solo sobre `Incidesec_test`.
