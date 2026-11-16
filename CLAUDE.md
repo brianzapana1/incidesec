@@ -11,7 +11,8 @@ seguridad para MYPES y PYMES bolivianas.
 - Decisiones confirmadas: `docs/estado/DECISIONES_TECNICAS.md`.
 - Guía del módulo de seguridad: `docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md`.
 - Plantilla de guías de módulo: `docs/arquitectura/PLANTILLA_GUIA_MODULO.md`.
-- Último informe de pruebas: `docs/pruebas/2026-11-13/INFORME_HITO_CIERRE_BD.md`.
+- Último informe de pruebas: `docs/pruebas/2026-11-15/INFORME_SESION_2_CORREO_PLANIFICADOR.md`.
+- Relevo entre sesiones: `docs/estado/HANDOFF_FABLE_52_INCIDESEC.md`.
 - Al terminar cada hito o módulo importante, actualizar ESTADO_ACTUAL.md con hechos comprobados, último commit, pruebas, pendientes y siguiente paso. Actualizar DECISIONES_TECNICAS.md únicamente cuando exista una decisión nueva. Modificar CLAUDE.md solo cuando cambien reglas permanentes. No reescribir estos archivos desde cero ni duplicar información.
 
 - Después de implementar y verificar cada hito funcional o cambio significativo, Claude principal debe invocar explícitamente al subagente documentador-incidesec, entregándole los archivos modificados, el resumen de cambios y los resultados reales de pruebas. La documentación es parte de los criterios de finalización del hito. No presentar el hito como cerrado hasta verificar que los Markdown afectados estén actualizados.
@@ -41,7 +42,7 @@ seguridad para MYPES y PYMES bolivianas.
 
 ## Arquitectura (resumen)
 Monolito modular en capas, API REST stateless. Paquete raíz
-`backend/src/main/java/com/incidesec/backend/<modulo>/`; los módulos son `seguridad`, `incidentes`, `riesgos`, `evidencias`, `organizaciones`, `integraciones`, `senales`, `agentes` e `ia`:
+`backend/src/main/java/com/incidesec/backend/<modulo>/`; los módulos son `seguridad`, `incidentes`, `riesgos`, `evidencias`, `organizaciones`, `integraciones`, `senales`, `agentes`, `notificaciones` e `ia`:
 - `web` y `web/dto`: controladores REST, DTO (records), manejo de errores. Valida entrada y autoriza (`@PreAuthorize`).
 - `servicio`: lógica transaccional. Nada de lógica en controladores.
 - `repositorio` y `entidad`: JPA/JDBC; las entidades nunca salen por la API.

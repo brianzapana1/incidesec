@@ -188,6 +188,7 @@ Las peticiones de la bandeja están en la carpeta `8i` de `backend/postman/Incid
 ## 13. Limitaciones y pendientes
 
 - **NO VALIDADO** en navegador ni con datos reales de Postfix, Rspamd o Wazuh.
+- **[2026-11-14, SIN COMMIT]** El chat (`usePaginaActual.ts`) envía a Nexo los filtros de la URL de `/senales`, y la página de fuentes muestra «Última consulta» con `ultimoSondeoAt` y `ultimoSondeoOk` (la tabla de §4 y el contrato de §6 no cambian). Sin prueba en navegador: NO VALIDADO. Detalle en `docs/ia/NEXO_CONTEXTO_VALIDACION_REAL.md`.
 - Botón **Desasociar** visible con incidente final (ver §4).
 - Hallazgos de la auditoría de los ajustes, ABIERTOS (2026-11-10; no verificados en navegador):
   - Botones repetidos sin nombre de fila (lectores de pantalla) y foco no devuelto al disparador al cerrar los diálogos (accesibilidad).

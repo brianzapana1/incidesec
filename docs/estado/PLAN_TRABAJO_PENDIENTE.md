@@ -13,6 +13,53 @@ Regla de lectura: "VALIDADO" solo cuando hay ejecución real citada y criterio a
 
 ## 0. Orden vigente (2026-11-12; prevalece sobre la tabla siguiente)
 
+### 0.S2 Pendientes tras la sesión 2 (2026-11-15; SIN COMMIT; `docs/estado/ESTADO_ACTUAL.md` §0.S2; prevalece sobre §0.NX)
+
+Fuente: `docs/estado/HANDOFF_FABLE_52_INCIDESEC.md` §4 y §6; informe `docs/pruebas/2026-11-15/INFORME_SESION_2_CORREO_PLANIFICADOR.md`.
+
+1. **Commits (decisión del usuario).** Orden propuesto en HANDOFF §5 (6 commits; sin `git add .`; sin `.postman/` ni `postman/`). Este documentador no ha hecho commit.
+2. **Prueba manual en navegador (NO EJECUTADA).** Guion de `docs/ia/NEXO_CONTEXTO_VALIDACION_REAL.md` §5 con dos usuarios, más la campana y `/notificaciones`. Observar en el registro que el sondeo automático corre (con PULL habilitado en `lab`).
+3. **Postman.** Reimportar la colección (311 peticiones en 29 carpetas). Ejecutar `8q`, `8l` y la petición de fuentes sin intervalo. `accessTokenB` se rellena a mano. NO EJECUTADA.
+4. **Decisiones del usuario.**
+   - H-01: agente «BrianLaptop» (conservar o revocar).
+   - H-02: aprobar umbrales de riesgo y autorizar `R01` y `R02` en `Incidesec_test`.
+   - H-04: crear el primer SUPERADMIN.
+   - H-05: D-GW-02.
+   - H-06: `leida_at` ya no es necesaria (D-NOT-05); cerrar o mantener.
+   - H-07: taxonomía de categorías.
+   - D-NOT-02: umbral 10 para producción; 7 u 8 para ver avisos en el laboratorio.
+   - D-IA-45: redacción de salida.
+   - D-NOT-01, D-NOT-04 y D-NOT-05: adoptadas en sesión, pendientes de confirmación.
+   - Nueva: preferencias de correo por usuario (requiere columna nueva).
+5. **Autorizaciones pendientes.** (a) Ensayo del SQL de 47 tablas en base temporal (ruta A de `backend/sql/reconstruccion/00_INSTRUCCIONES.md`). (b) Prueba de correo con Mailpit en `lab` (captura local, nunca SMTP real). (c) `R01` y `R02`. (d) Piloto Wazuh en Azure (§0.BD; requiere clave maestra V7).
+6. **Correo de avisos.** Encender `INCIDESEC_NOTIFICACIONES_CORREO=true` solo tras (5b). Sin envío real validado. Pendiente BAJO C7: `ix_notificaciones_cola` no incluye `canal` (rendimiento).
+7. **Auditoría Wazuh, SQL y SUPERADMIN (sin corregir).**
+   - W1 MEDIO: exclusión de sondeos solo en memoria.
+   - W2 MEDIO: mismo agente aprobado en dos organizaciones (decisión H-01).
+   - W3 BAJO: `FUENTE_NO_SONDEABLE` fuera de la espera creciente.
+   - S1 MEDIO: el bootstrap de organización no marca cambio obligatorio de contraseña (decisión: exigirlo en código o en procedimiento).
+   - S2 MEDIO: reinicio con variables de bootstrap de SUPERADMIN reabre la ventana de 60 min.
+   - S3 INFO: comentario desfasado en `PlataformaConfig`.
+8. **Nexo.** B4 y B10 cerrados. Pendientes: B8 (`IaService.recortar` por UTF-16; preexistente) y B9 (N+1 al listar fuentes Wazuh).
+9. **Esquema.** Reverificar el SHA-256 del SQL de 47 tablas (`21c7f7f30454…a7012ca4`) en base temporal. Hasta entonces no se afirma que el script reproduce la base.
+10. **Discrepancia documental (no corregida).** `docs/ia/GUIA_ETIQUETADO.md` usa `DESCONOCIDA` (taxonomía v1); `docs/ia/TAXONOMIA_RECOMENDADA_V2.md` usa `EVIDENCIA_INSUFICIENTE`. Se resuelve con H-07.
+11. **Preincidentes (propuesta, no implementada).** Primera entrega sin cambio de esquema (HANDOFF §6.5). Sin IA mientras no haya modelo validado.
+12. **Clasificador multiclase.** Bloqueado por H-07, por el segundo evaluador y por la anotación con kappa (HANDOFF §6.6).
+13. **Notificaciones.** Sin preferencias por usuario; sin avisos de riesgo, asignación ni estado. `MailpitRealIT` NO EJECUTADO.
+
+### 0.NX Pendientes tras Nexo contextual, notificaciones internas y sondeo Wazuh (2026-11-14; SIN COMMIT; `docs/estado/ESTADO_ACTUAL.md` §0.NX; prevalece sobre §0.BD en estos temas) [HISTÓRICO en los puntos marcados; ver §0.S2]
+
+1. **Commits (decisión del usuario).** Todo el trabajo del hito está sin commit: Nexo, notificaciones, sondeo Wazuh, SQL corregido, Postman y documentación. Propuesta: separar por tema, sin `git add .`, con `git diff --check` previo. Este documentador no ha hecho commit.
+2. **Prueba manual en navegador (NO EJECUTADA).** Guion de `docs/ia/NEXO_CONTEXTO_VALIDACION_REAL.md` §5 (Inicio, Señales con filtros, detalle de señal, detalle de incidente, Riesgos, usuario sin `SENALES_LEER`) y, con dos usuarios, la campana y la página `/notificaciones`.
+3. **Decisiones del estudiante.** D-NOT-02 (umbral 10 de `wazuh-nivel-minimo`, PROPUESTA); D-NOT-01 (`estado` como «leída» frente a H-06); D-IA-45 (redacción de salida); la regla de avisos exige `SENALES_REVISAR` y `SENALES_LEER` (resuelto en código tras la auditoría).
+4. **Postman.** Reimportar `backend/postman/IncideSec.postman_collection.json`. [HISTÓRICO: hoy 311 peticiones, ver §0.S2.] Cifra verificada: 310 peticiones en 29 carpetas (`node` con `JSON.parse`). Ejecutar `8q` y `8l`, con `INCIDESEC_NOTIFICACIONES_SENALES=true` solo sobre `Incidesec_test`.
+5. **Verificaciones sin ejecutar.** [CERRADO en §0.S2: la consulta se hizo.] Consulta de que `NotificacionesIT` no dejó filas fuera de organizaciones `it-*` (`psql` no está en el PATH). La exclusión de organizaciones suspendidas en el sondeo tiene prueba: `WazuhPullIT.sondeoAutomaticoRespetaIntervaloNoDuplicaYEsperaTrasFallos` (D-WZ-12).
+6. **Auditoría pendiente.** [HISTÓRICO: B4 y B10 cerrados en §0.S2.] B4 (todo despachador debe filtrar `canal <> 'IN_APP'`), B8 (`IaService.recortar` por UTF-16; preexistente), B9 (N+1 en fuentes Wazuh), parte de B10 (revocación con señal en pantalla). Observación: `X-Incidesec-Token-Mode: body` con Bearer desactiva Origin y CSRF (solo laboratorio); revisar la CORS del laboratorio.
+7. **Esquema.** Reverificar en base temporal, con autorización, el SQL de 47 tablas corregido (SHA-256 `21c7f7f3…12ca4`). Hasta entonces no se afirma que el script corregido reproduce la base.
+8. **Plan maestro sin cambio.** H-01 (agente «BrianLaptop»), H-02 (modelos de riesgo), H-05 (D-GW-02), H-06 (`leida_at`), H-07 (taxonomía). [HISTÓRICO: el correo de avisos se implementó y quedó apagado en §0.S2; siguen pendientes las preferencias.] Correo de avisos (outbox, reintentos, preferencias) NO IMPLEMENTADO.
+9. **Sondeo Wazuh.** Defectos conocidos sin corregir: sin exclusión entre instancias; asignaciones solo en `INCIDESEC_WAZUH_ASIGNACIONES`; `AgentesPage` pide el id a mano.
+10. **Piloto Wazuh en Azure (de §0.BD).** Sigue pendiente de autorización expresa y de la clave maestra V7.
+
 ### 0.BD Pendientes tras el cierre de BD y el Esquema Académico 1.0 (2026-11-13; último commit de código `da4e85e`; `docs/estado/ESTADO_ACTUAL.md` §0.BD; prevalece sobre §0.PREC y §0.CONS)
 
 Línea base: `docs/arquitectura/ESQUEMA_ACADEMICO_1_0.md`. Informe: `docs/pruebas/2026-11-13/INFORME_HITO_CIERRE_BD.md`.

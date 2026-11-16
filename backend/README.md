@@ -32,6 +32,10 @@ API REST en **Java 21 + Spring Boot 4.1.2** con Spring Security, sesiones opacas
 | `INCIDESEC_IA_TOKEN` | secreto compartido con el servicio Python (cabecera `X-Incidesec-Ia-Token`). **Obligatorio** si `INCIDESEC_IA_HABILITADA=true`; solo por variable de sesión | solo con la IA habilitada |
 | `INCIDESEC_IA_PERMITIR_NO_VALIDADO` | permite usar un modelo no `VALIDADO` (`incidesec.ia.clasificacion.permitir-no-validado`; por defecto `false`). Solo con el perfil `test`; en otro perfil el arranque falla | no (solo laboratorio) |
 | `INCIDESEC_BOOTSTRAP_*` | crear organización + administrador inicial (ver §5) | solo la primera vez |
+| `INCIDESEC_NOTIFICACIONES_CORREO` | `false`. `true` activa el aviso urgente por correo (`incidesec.notificaciones.correo`); exige SMTP (`SPRING_MAIL_*`), remitente real (`INCIDESEC_MFA_REMITENTE`) y no `incidesec_dev`. Ver `docs/arquitectura/GUIA_COMPLETA_MODULO_NOTIFICACIONES.md` §10 | no (apagado) |
+| `INCIDESEC_NOTIFICACIONES_CORREO_PRIORIDADES` | `CRITICA` (lista separada por comas: `CRITICA`, `ALTA`, `MEDIA`). Solo importa con `INCIDESEC_NOTIFICACIONES_CORREO=true` | no |
+| `INCIDESEC_PLATAFORMA_URL_PUBLICA` | base del enlace del correo (`https://host` o `http://localhost`); vacía, el correo no lleva enlace | no |
+| `incidesec.planificador.habilitado` (propiedad, no variable) | `true` en `application.properties`; `false` en el perfil `test`. Enciende las tareas `@Scheduled` (sondeo Wazuh, regla, correo y limpieza de sesiones) | no |
 
 Ya no se genera ninguna clave JWT. Para la clave TOTP (32 bytes en Base64) puede usarse en PowerShell:
 ```powershell

@@ -53,6 +53,10 @@ No se usa `.env`: así lo fija `CLAUDE.md` y evita que un archivo de texto plano
 | `INCIDESEC_CORS_ORIGINS` | `http://localhost:5173` | Orígenes exactos para Origin y Referer y para CORS con credenciales |
 | `INCIDESEC_MFA_TOTP_KEY` | vacío | Base64 de 32 bytes para TOTP. Distinta de `INCIDESEC_MFA_SECRET`. Solo con `incidesec.seguridad.mfa.totp-disponible=true` |
 | `INCIDESEC_MFA_SECRET` | vacío | Base64 de al menos 32 bytes para códigos de recuperación y OTP. Obligatoria si hay TOTP o correo activos |
+| `INCIDESEC_NOTIFICACIONES_CORREO` | `false` | Aviso urgente por correo (sesión 2, 2026-11-15). Con `true` exige SMTP (`SPRING_MAIL_*`) y remitente real; no usar contra `incidesec_dev`. Detalle: `docs/arquitectura/GUIA_COMPLETA_MODULO_NOTIFICACIONES.md` §10 y §13 |
+| `INCIDESEC_NOTIFICACIONES_CORREO_PRIORIDADES` | `CRITICA` | Prioridades que generan correo (`CRITICA`, `ALTA`, `MEDIA`). Solo con el correo encendido |
+| `INCIDESEC_PLATAFORMA_URL_PUBLICA` | vacío | Base de los enlaces del correo (`https://host` o `http://localhost`). Sin ella, el correo no lleva enlace |
+| `incidesec.planificador.habilitado` | `true` (propiedad, no variable de entorno; `false` en el perfil `test`) | Enciende las tareas programadas (sondeo Wazuh, regla de notificaciones, correo y limpieza de sesiones). Ver D-PLAN-01 |
 | `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, … | vacío | Solo con `incidesec.seguridad.mfa.correo-disponible=true`. Bloqueado para producción (STARTTLS pendiente, M7) |
 
 No existen `INCIDESEC_JWT_SECRET` ni `INCIDESEC_MFA_ENABLED`. En la configuración versionada `totp-disponible` y `correo-disponible` valen `false`. Para una prueba manual, activarlas solo en la sesión y nunca versionarlas. Si se activa un método sin su clave o sin SMTP, el arranque falla con un mensaje claro. Las claves MFA se definen en la sesión de PowerShell; no van a archivos.
