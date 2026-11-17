@@ -9,7 +9,7 @@ $tar = Join-Path $env:SystemRoot 'System32\tar.exe'   # bsdtar de Windows (el ta
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $salida = Join-Path $env:TEMP 'incidesec-pruebas-gateway.tgz'
 $g = Join-Path $repo 'gateway'
-& $tar -czf $salida -C (Join-Path $g 'adaptador') incidesec_adaptador.py test_adaptador.py -C (Join-Path $g 'rspamd') incidesec_politicas.lua test_incidesec_politicas.lua -C (Join-Path $g 'scripts') instalar-politicas.sh comprobar-permisos-servicio.sh
+& $tar -czf $salida -C (Join-Path $g 'adaptador') incidesec_adaptador.py test_adaptador.py -C (Join-Path $g 'rspamd') incidesec_politicas.lua test_incidesec_politicas.lua -C (Join-Path $g 'rspamd\local.d') metadata_exporter.conf -C (Join-Path $g 'scripts') instalar-politicas.sh instalar-ingesta.sh comprobar-permisos-servicio.sh
 if ($LASTEXITCODE -ne 0) { throw "tar fallo ($LASTEXITCODE)" }
 Write-Host "Paquete: $salida"
 & $tar -tzf $salida

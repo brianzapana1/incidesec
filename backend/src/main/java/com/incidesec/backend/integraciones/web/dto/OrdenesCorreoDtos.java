@@ -41,7 +41,8 @@ public final class OrdenesCorreoDtos {
 
     /** remitente, destinatario y asunto solo con SENALES_LEER_CONTENIDO. */
     public record RetenidoResponse(UUID senalId, UUID fuenteId, String smtpQueueId, Instant fechaEvento, BigDecimal puntuacionRspamd, String accionRspamd,
-            String remitente, String destinatario, String asunto, UUID ordenId, String ordenTipo, String ordenEstado, boolean entregaConfirmada) {
+            String remitente, String destinatario, String asunto, UUID ordenId, String ordenTipo, String ordenEstado, boolean entregaConfirmada,
+            String fuenteNombre, String motivoTecnico, String politica) {
     }
 
     /** Lo que recibe el gateway: solo tipo, cola y destinatario esperado. El adaptador comprueba la cola real antes de ejecutar. */

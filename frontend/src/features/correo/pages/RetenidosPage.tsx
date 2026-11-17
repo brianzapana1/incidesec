@@ -77,13 +77,17 @@ export default function RetenidosPage() {
                 {retenidos.data.map((r) => (
                   <tr key={r.senalId}>
                     <td className="whitespace-nowrap px-4 py-3">{fechaHora(r.fechaEvento)}</td>
-                    <td className="px-4 py-3 font-mono text-xs">{r.smtpQueueId}</td>
+                    <td className="px-4 py-3 font-mono text-xs">{r.smtpQueueId}{r.fuenteNombre && <span className="block font-sans text-fg-muted">{r.fuenteNombre}</span>}</td>
                     <td className="max-w-xs px-4 py-3">
                       {r.remitente || r.destinatario || r.asunto
                         ? <span className="block truncate" title={`${r.remitente ?? ''} → ${r.destinatario ?? ''}`}>{r.remitente ?? '—'} → {r.destinatario ?? '—'}<span className="block truncate text-fg-muted">{r.asunto ?? ''}</span></span>
                         : <span className="text-fg-muted">{t('mail.hiddenContent')}</span>}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">{r.accionRspamd ?? '—'}{r.puntuacionRspamd != null ? ` · ${r.puntuacionRspamd}` : ''}</td>
+                    <td className="px-4 py-3 text-xs">
+                      <span className="block whitespace-nowrap"><span className="text-fg-muted">{t('mail.rspamdProposed')}:</span> {r.accionRspamd ?? '—'}{r.puntuacionRspamd != null ? ` · ${r.puntuacionRspamd}` : ''}</span>
+                      <span className="block whitespace-nowrap"><span className="text-fg-muted">{t('mail.postfixHeld')}:</span> {t('mail.heldYes')}{r.motivoTecnico ? ` (${r.motivoTecnico})` : ''}</span>
+                      {r.politica && <span className="block break-all"><span className="text-fg-muted">{t('mail.policyApplied')}:</span> {r.politica.replace(/^POLITICA /, '')}</span>}
+                    </td>
                     <td className="px-4 py-3">
                       {r.ordenEstado ? t(`mail.states.${r.ordenEstado}`) : t('mail.noOrder')}
                       {r.entregaConfirmada && <span className="block text-xs font-medium text-ok">{t('mail.delivered')}</span>}

@@ -705,7 +705,7 @@ const en: Recursos = {
   },
   mail: {
     title: 'Held mail', subtitle: 'Messages the gateway held and release or hold orders. IncideSec authorizes; the gateway executes and confirms.',
-    refresh: 'Refresh', held: 'Held messages', noHeld: 'The gateway reported no held messages.', date: 'Date', queue: 'Queue', message: 'Message',
+    refresh: 'Refresh', rspamdProposed: 'Rspamd proposal', postfixHeld: 'Actual Postfix action', heldYes: 'held', policyApplied: 'Policy applied', held: 'Held messages', noHeld: 'The gateway reported no held messages.', date: 'Date', queue: 'Queue', message: 'Message',
     rspamd: 'Rspamd proposed', order: 'Order', actions: 'Actions', hiddenContent: 'Content hidden (requires viewing signal content)',
     noOrder: 'No order', delivered: 'Delivery confirmed by the gateway', deliveryPending: 'Released in Postfix; delivery not yet reported',
     signal: 'View signal', requestRelease: 'Request release', orders: 'Orders', noOrders: 'There are no orders.',

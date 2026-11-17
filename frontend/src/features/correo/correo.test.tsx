@@ -6,7 +6,7 @@ import { LOGIN_OK, montar, perfilDe, respuesta, simularApi, type Rutas } from '@
 /** Pruebas de interfaz con la API SIMULADA (datos sinteticos): no validan el backend real ni Postfix. */
 const retenido = (extra = {}) => ({
   senalId: 's-1', fuenteId: 'g-1', smtpQueueId: '497B4405AE', fechaEvento: '2026-11-16T10:00:00Z', puntuacionRspamd: 2.05, accionRspamd: 'no action',
-  remitente: null, destinatario: null, asunto: null, ordenId: null, ordenTipo: null, ordenEstado: null, entregaConfirmada: false, ...extra,
+  remitente: null, destinatario: null, asunto: null, ordenId: null, ordenTipo: null, ordenEstado: null, entregaConfirmada: false, fuenteNombre: null, motivoTecnico: null, politica: null, ...extra,
 })
 const orden = (extra = {}) => ({
   id: 'o-1', senalId: 's-1', fuenteId: 'g-1', tipo: 'LIBERAR', smtpQueueId: '497B4405AE', estado: 'SOLICITADA', motivo: 'falso positivo', solicitadaPor: 'u-2',
@@ -37,6 +37,21 @@ describe('correo retenido', () => {
     expect(screen.getByText(/Contenido oculto/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Solicitar liberación' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Aprobar' })).not.toBeInTheDocument()
+  })
+
+  it('muestra la fuente, la propuesta de Rspamd, la accion real de Postfix y la politica sin mezclarlas ni inventar datos', async () => {
+    await entrar(['SENALES_LEER', 'SENALES_LEER_CONTENIDO'], {
+      'GET /api/correo/retenidos': () => respuesta(200, [retenido({ smtpQueueId: 'F3B74405E5', remitente: 'a@gmail.com', destinatario: 'b@mayecy.com', asunto: 'Prueba',
+        accionRspamd: 'quarantine', puntuacionRspamd: 9.5, fuenteNombre: 'Gateway SMTP Mayecy', motivoTecnico: 'milter-hold', politica: 'POLITICA lab-hold:1 ACCION_SOLICITADA' }),
+        retenido({ senalId: 's-2', smtpQueueId: 'AAAAAA1111', accionRspamd: null, puntuacionRspamd: null })]),
+      'GET /api/correo/ordenes': () => respuesta(200, []),
+    })
+    expect(await screen.findByText('Gateway SMTP Mayecy')).toBeInTheDocument()
+    expect(screen.getByText(/a@gmail.com → b@mayecy.com/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Propuesta de Rspamd:/)[0].parentElement).toHaveTextContent('quarantine · 9.5')
+    expect(screen.getAllByText(/Acción real de Postfix:/)[0].parentElement).toHaveTextContent('retenido (milter-hold)')
+    expect(screen.getByText('lab-hold:1 ACCION_SOLICITADA')).toBeInTheDocument()
+    expect(screen.getAllByText(/Política aplicada:/)).toHaveLength(1) // la segunda fila no trae politica: no se inventa
   })
 
   it('ejecutada no se presenta como entregada hasta que el gateway lo confirma', async () => {

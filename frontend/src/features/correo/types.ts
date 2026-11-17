@@ -36,4 +36,10 @@ export interface RetenidoCorreo {
   ordenTipo: TipoOrden | null
   ordenEstado: EstadoOrden | null
   entregaConfirmada: boolean
+  /** Nombre de la fuente que informo el mensaje y evidencia tecnica tal como la registro el gateway (nada se infiere). */
+  fuenteNombre: string | null
+  /** Motivo tecnico del evento de Postfix que retuvo el mensaje (p. ej. milter-hold). */
+  motivoTecnico: string | null
+  /** Politica de IncideSec que Rspamd aplico, como «POLITICA codigo:version ESTADO» (solo si el gateway la informo). */
+  politica: string | null
 }

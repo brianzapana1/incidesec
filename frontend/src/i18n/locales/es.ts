@@ -702,7 +702,7 @@ const es = {
   },
   mail: {
     title: 'Correo retenido', subtitle: 'Mensajes que el gateway retuvo y órdenes de liberación o retención. IncideSec autoriza; el gateway ejecuta y confirma.',
-    refresh: 'Actualizar', held: 'Mensajes retenidos', noHeld: 'El gateway no informó mensajes retenidos.', date: 'Fecha', queue: 'Cola', message: 'Mensaje',
+    refresh: 'Actualizar', rspamdProposed: 'Propuesta de Rspamd', postfixHeld: 'Acción real de Postfix', heldYes: 'retenido', policyApplied: 'Política aplicada', held: 'Mensajes retenidos', noHeld: 'El gateway no informó mensajes retenidos.', date: 'Fecha', queue: 'Cola', message: 'Mensaje',
     rspamd: 'Rspamd propuso', order: 'Orden', actions: 'Acciones', hiddenContent: 'Contenido oculto (requiere ver contenido de señales)',
     noOrder: 'Sin orden', delivered: 'Entrega confirmada por el gateway', deliveryPending: 'Liberado en Postfix; entrega aún no informada',
     signal: 'Ver señal', requestRelease: 'Solicitar liberación', orders: 'Órdenes', noOrders: 'No hay órdenes.',

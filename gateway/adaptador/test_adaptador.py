@@ -748,6 +748,74 @@ class EscrituraAtomicaTest(ConSpool):
         self.assertEqual(sorted(p.name for p in self.spool.iterdir() if p.name.startswith("x")), ["x.json"])
 
 
+class SeguirRegistroTest(ConSpool):
+    """Seguimiento del registro de Postfix con posicion persistente: sin perder lineas tras un reinicio y sin consumir lineas a medias."""
+
+    P = PostfixTest
+    HOLD = PostfixTest.MILTER.format("DDDDDD4444", "milter-hold", "milter triggers HOLD action")
+
+    def setUp(self):
+        super().setUp()
+        self.log, self.pos = self.spool / "mail.log", self.spool / "postfix.pos"
+
+    def correr(self, **kw):
+        return ad.seguir_registro(self.log, self.pos, self.spool, parar=lambda: True, dormir=lambda _: None, **kw)
+
+    def acciones(self):
+        return sorted(json.loads(p.read_text()).get("accionSmtp", "-") + ":" + json.loads(p.read_text())["fase"] for p in (self.spool / "pendientes").glob("*.json"))
+
+    def test_primera_vez_desde_inicio_recupera_lo_ya_registrado_y_guarda_la_posicion(self):
+        self.log.write_text("\n".join([*self.P.PREVIAS, self.P.ENTREGADO, self.HOLD]) + "\n")
+        r = self.correr(desde_inicio=True)
+        self.assertEqual(r["lineas"], 4)
+        self.assertEqual(self.acciones(), ["ENTREGAR:ENTREGA", "RETENER:FILTRADO"])
+        self.assertEqual(json.loads(self.pos.read_text())["off"], self.log.stat().st_size)
+
+    def test_sin_posicion_y_sin_desde_inicio_solo_mira_lo_nuevo(self):
+        self.log.write_text(self.HOLD + "\n")
+        self.correr()
+        self.assertEqual(self.acciones(), [])
+        with open(self.log, "a") as f:
+            f.write(self.HOLD.replace("DDDDDD4444", "EEEEEE5555") + "\n")
+        self.correr()
+        self.assertEqual(len(self.acciones()), 1)
+
+    def test_tras_un_reinicio_retoma_donde_quedo_sin_repetir(self):
+        self.log.write_text(self.HOLD + "\n")
+        self.correr(desde_inicio=True)
+        self.assertEqual(len(self.acciones()), 1)
+        with open(self.log, "a") as f:  # el servicio estuvo caido mientras Postfix escribia esto
+            f.write(self.HOLD.replace("DDDDDD4444", "EEEEEE5555") + "\n")
+        r = self.correr(desde_inicio=True)  # la posicion guardada manda sobre desde_inicio
+        self.assertEqual(r["lineas"], 1)
+        self.assertEqual(len(self.acciones()), 2)
+
+    def test_una_linea_incompleta_no_se_consume_hasta_que_termina(self):
+        self.log.write_text(self.HOLD)  # sin salto de linea: Postfix aun la esta escribiendo
+        self.assertEqual(self.correr(desde_inicio=True)["lineas"], 0)
+        self.assertEqual(self.acciones(), [])
+        with open(self.log, "a") as f:
+            f.write("\n")
+        self.assertEqual(self.correr(desde_inicio=True)["lineas"], 1)
+        self.assertEqual(len(self.acciones()), 1)
+
+    def test_rotacion_o_truncado_se_lee_el_archivo_nuevo_desde_el_principio(self):
+        self.log.write_text(self.HOLD + "\n" + self.HOLD.replace("DDDDDD4444", "EEEEEE5555") + "\n")
+        self.correr(desde_inicio=True)
+        self.log.write_text(self.HOLD.replace("DDDDDD4444", "FFFFFF6666") + "\n")  # mas corto: rotado
+        self.assertEqual(self.correr()["lineas"], 1)
+        self.assertEqual(len(self.acciones()), 3)
+
+    def test_lineas_basura_se_cuentan_y_no_detienen_el_seguimiento(self):
+        self.log.write_bytes(b"\xff\xfe basura\n" + self.HOLD.encode() + b"\n")
+        r = self.correr(desde_inicio=True)
+        self.assertEqual(r["lineas"], 2)
+        self.assertEqual(len(self.acciones()), 1)
+
+    def test_archivo_inexistente_espera_sin_fallar(self):
+        self.assertEqual(self.correr(desde_inicio=True), {"lineas": 0, "errores": 0})
+
+
 class UserAgentTest(ConSpool):
     """Cloudflare bloquea el User-Agent por defecto de urllib (403, error 1010): toda peticion tecnica lleva el propio, tambien las confirmaciones."""
 

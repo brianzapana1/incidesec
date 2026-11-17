@@ -209,7 +209,7 @@ public class OrdenCorreoService {
     public List<RetenidoResponse> retenidos(UsuarioAutenticado actor, boolean contenido) {
         return repo.retenidos(actor.organizacionId(), contenido, 100).stream().map(r -> new RetenidoResponse(r.senalId(), r.fuenteId(), r.smtpQueueId(),
                 r.fechaEvento(), r.puntuacionRspamd(), r.accionRspamd(), r.remitente(), r.destinatario(), r.asunto(), r.ordenId(), r.ordenTipo(),
-                r.ordenEstado(), r.entregaConfirmada())).toList();
+                r.ordenEstado(), r.entregaConfirmada(), r.fuenteNombre(), r.motivoTecnico(), r.politica())).toList();
     }
 
     // ---------------------------------------------------------------- gateway (clave ORDENES de la fuente)

@@ -94,6 +94,28 @@ class OrdenesCorreoIT extends IntegracionBase {
     }
 
     @Test
+    void retenidoUneLaPropuestaDeRspamdYLaRetencionRealDePostfixSinMezclarlasNiInventarDatos() throws Exception {
+        OrgPrueba org = crearOrg();
+        Usuario ve = usuario(org, Permisos.SENALES_LEER, Permisos.SENALES_LEER_CONTENIDO);
+        UUID f = fuente(org);
+        String cola = cola();
+        Instant t = Instant.now().minusSeconds(60);
+        // Rspamd: PROPUESTA (accion, puntuacion, asunto, politica aplicada), sin accion SMTP efectiva
+        correo.ingerir(new ContextoFuente(org.id(), f), new LoteCorreoRequest(null, List.of(new EventoCorreo(cola, null, null, "r@lab.invalid", "d@lab.invalid",
+                "Asunto de prueba", "FILTRADO", t, null, null, null, new BigDecimal("9.50"), null, "quarantine", null, null, null,
+                "POLITICA lab-hold:3 ACCION_SOLICITADA", "rspamd " + cola, null, null))));
+        // Postfix: ACCION REAL (milter-hold), sin datos de Rspamd
+        correo.ingerir(new ContextoFuente(org.id(), f), new LoteCorreoRequest(null, List.of(new EventoCorreo(cola, null, null, "r@lab.invalid", "d@lab.invalid",
+                null, "FILTRADO", t.plusSeconds(1), null, null, null, null, null, null, "RETENER", null, null, "milter-hold", "postfix/cleanup " + cola, null, null))));
+
+        web(get("/api/correo/retenidos"), ve, null).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].smtpQueueId").value(cola)).andExpect(jsonPath("$[0].fuenteNombre").isNotEmpty())
+                .andExpect(jsonPath("$[0].accionRspamd").value("quarantine")).andExpect(jsonPath("$[0].puntuacionRspamd").value(9.5))
+                .andExpect(jsonPath("$[0].asunto").value("Asunto de prueba")).andExpect(jsonPath("$[0].motivoTecnico").value("milter-hold"))
+                .andExpect(jsonPath("$[0].politica").value("POLITICA lab-hold:3 ACCION_SOLICITADA")).andExpect(jsonPath("$[0].entregaConfirmada").value(false));
+    }
+
+    @Test
     void liberacionConCuatroOjosGatewayResultadoYEntregaConfirmada() throws Exception {
         OrgPrueba org = crearOrg();
         Usuario solicita = usuario(org, Permisos.SENALES_LEER, Permisos.CORREO_LIBERAR_SOLICITAR);

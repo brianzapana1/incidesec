@@ -25,7 +25,8 @@ public class OrdenCorreoRepositorio {
 
     /** Retenido: ultimo FILTRADO con RETENER de una cola y destinatario, con la orden mas reciente y si hay entrega confirmada posterior. */
     public record Retenido(UUID senalId, UUID fuenteId, String smtpQueueId, Instant fechaEvento, java.math.BigDecimal puntuacionRspamd, String accionRspamd,
-            String remitente, String destinatario, String asunto, UUID ordenId, String ordenTipo, String ordenEstado, boolean entregaConfirmada) {
+            String remitente, String destinatario, String asunto, UUID ordenId, String ordenTipo, String ordenEstado, boolean entregaConfirmada,
+            String fuenteNombre, String motivoTecnico, String politica) {
     }
 
     private static final String SELECT = """
@@ -192,21 +193,30 @@ public class OrdenCorreoRepositorio {
 
     /** Mensajes cuyo ultimo hecho registrado por el gateway es una retencion (RETENER), con su orden mas reciente. */
     public List<Retenido> retenidos(UUID org, boolean contenido, int limite) {
+        // La RETENCION la informa Postfix (milter-hold); la PROPUESTA de Rspamd (accion, puntuacion, asunto, politica aplicada) es otro evento FILTRADO del
+        // mismo mensaje y destinatario: se une aqui sin mezclarlos. Nada se inventa: si no llego, queda nulo.
         return jdbc.query("""
-                SELECT c.senal_id, c.fuente_id, c.smtp_queue_id, s.fecha_evento, c.puntuacion_rspamd, c.accion_rspamd,
-                       CASE WHEN ? THEN c.remitente END, CASE WHEN ? THEN c.destinatario END, CASE WHEN ? THEN c.asunto END,
+                SELECT c.senal_id, c.fuente_id, c.smtp_queue_id, s.fecha_evento, COALESCE(c.puntuacion_rspamd, r.puntuacion_rspamd), COALESCE(c.accion_rspamd, r.accion_rspamd),
+                       CASE WHEN ? THEN c.remitente END, CASE WHEN ? THEN c.destinatario END, CASE WHEN ? THEN COALESCE(c.asunto, r.asunto) END,
                        o.id, o.tipo, o.estado,
                        EXISTS (SELECT 1 FROM senales_correo e JOIN senales se ON se.organizacion_id = e.organizacion_id AND se.id = e.senal_id
                                 WHERE e.organizacion_id = c.organizacion_id AND e.fuente_id = c.fuente_id AND e.smtp_queue_id = c.smtp_queue_id
-                                  AND e.destinatario IS NOT DISTINCT FROM c.destinatario AND e.estado_relay = 'ENTREGADO' AND se.fecha_evento >= s.fecha_evento)
+                                  AND e.destinatario IS NOT DISTINCT FROM c.destinatario AND e.estado_relay = 'ENTREGADO' AND se.fecha_evento >= s.fecha_evento),
+                       f.nombre, c.motivo_tecnico, CASE WHEN r.motivo_tecnico LIKE 'POLITICA %' THEN r.motivo_tecnico END
                   FROM senales_correo c
                   JOIN senales s ON s.organizacion_id = c.organizacion_id AND s.id = c.senal_id AND s.deleted_at IS NULL
+                  LEFT JOIN fuentes_integracion f ON f.organizacion_id = c.organizacion_id AND f.id = c.fuente_id
+                  LEFT JOIN LATERAL (SELECT p.accion_rspamd, p.puntuacion_rspamd, p.asunto, p.motivo_tecnico
+                                       FROM senales_correo p JOIN senales sp ON sp.organizacion_id = p.organizacion_id AND sp.id = p.senal_id
+                                      WHERE p.organizacion_id = c.organizacion_id AND p.fuente_id = c.fuente_id AND p.smtp_queue_id = c.smtp_queue_id
+                                        AND p.destinatario IS NOT DISTINCT FROM c.destinatario AND p.senal_id <> c.senal_id AND p.accion_rspamd IS NOT NULL
+                                      ORDER BY sp.fecha_evento DESC LIMIT 1) r ON true
                   LEFT JOIN LATERAL (SELECT id, tipo, estado FROM ordenes_correo x WHERE x.organizacion_id = c.organizacion_id AND x.senal_id = c.senal_id
                                       ORDER BY x.solicitada_at DESC LIMIT 1) o ON true
                  WHERE c.organizacion_id = ? AND c.accion_smtp = 'RETENER' AND c.smtp_queue_id IS NOT NULL
                  ORDER BY s.fecha_evento DESC LIMIT ?
                 """, (rs, n) -> new Retenido(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), t(rs, "fecha_evento"),
                 rs.getBigDecimal(5), rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9), rs.getObject(10, UUID.class), rs.getString(11),
-                rs.getString(12), rs.getBoolean(13)), contenido, contenido, contenido, org, limite);
+                rs.getString(12), rs.getBoolean(13), rs.getString(14), rs.getString(15), rs.getString(16)), contenido, contenido, contenido, org, limite);
     }
 }

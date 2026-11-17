@@ -390,6 +390,82 @@ def leer_postfix(flujo, spool: Path, traductor: TraductorPostfix | None = None) 
     return errores
 
 
+def seguir_registro(archivo: Path, posicion: Path, spool: Path, traductor: TraductorPostfix | None = None, desde_inicio: bool = False,
+                    sondeo: float = 1.0, dormir=time.sleep, parar=lambda: False, tope_lineas: int = 500) -> dict:
+    """Sigue el registro de Postfix SIN perder lineas entre reinicios: guarda (inodo, desplazamiento) tras cada tanda.
+
+    Entrega al menos una vez: si el proceso cae entre encolar y guardar la posicion, esas lineas se relen y los eventos repetidos los
+    descarta IncideSec (idempotencia por identidad del evento). Una linea incompleta (sin salto de linea) no se consume hasta que se complete.
+    Sin posicion guardada empieza al final del archivo, o al principio con `desde_inicio` (primera instalacion: recupera lo ya registrado).
+    Rotacion: si el inodo cambia o el archivo se acorta, se lee el nuevo desde el principio (la cola del archivo rotado se pierde; limite
+    conocido). Limite: el traductor guarda Message-ID y remitente en memoria; tras un reinicio, la ENTREGA de un mensaje cuyo `from=` se
+    leyo antes carece de esos dos campos.
+    """
+    traductor = traductor or TraductorPostfix()
+    res = {"lineas": 0, "errores": 0}
+    try:
+        guardada = json.loads(posicion.read_text("utf-8"))
+        ino, off = int(guardada["ino"]), int(guardada["off"])
+    except (OSError, ValueError, KeyError, TypeError):
+        ino, off = None, None
+    f = None
+    try:
+        while True:
+            if f is None:
+                try:
+                    f = open(archivo, "rb")
+                except OSError:
+                    if parar():
+                        break
+                    dormir(sondeo)
+                    continue
+                st = os.fstat(f.fileno())
+                nuevo = ino is None
+                if nuevo:  # sin posicion previa
+                    off = 0 if desde_inicio else st.st_size
+                elif st.st_ino != ino or st.st_size < off:  # rotado o truncado
+                    off = 0
+                ino = st.st_ino
+                f.seek(off)
+                if nuevo:  # la posicion inicial tambien se guarda: un reinicio antes de la primera linea no debe saltarse lo que llegue
+                    spool.mkdir(parents=True, exist_ok=True)
+                    _escribir(posicion, json.dumps({"ino": ino, "off": off}))
+            hechas = 0
+            while hechas < tope_lineas:
+                inicio = f.tell()
+                cruda = f.readline()
+                if not cruda or not cruda.endswith(b"\n"):
+                    f.seek(inicio)  # incompleta o fin: se vuelve a leer cuando Postfix termine de escribirla
+                    break
+                try:
+                    evento = traductor.linea(cruda.decode("utf-8", errors="replace"))
+                    if evento:
+                        encolar(spool, evento)
+                except Exception:  # noqa: BLE001 - el registro lo escriben terceros
+                    res["errores"] += 1
+                hechas += 1
+                res["lineas"] += 1
+            if hechas:
+                off = f.tell()
+                spool.mkdir(parents=True, exist_ok=True)
+                _escribir(posicion, json.dumps({"ino": ino, "off": off}))
+                continue
+            if parar():
+                break
+            dormir(sondeo)
+            try:  # el archivo fue rotado mientras esperabamos
+                actual = os.stat(archivo)
+                if actual.st_ino != ino or actual.st_size < off:
+                    f.close()
+                    f, ino = None, None
+            except OSError:
+                pass
+    finally:
+        if f is not None:
+            f.close()
+    return res
+
+
 # ---------------------------------------------------------------- Rspamd
 
 _SPF = {"R_SPF_ALLOW": "PASS", "R_SPF_FAIL": "FAIL", "R_SPF_SOFTFAIL": "SOFTFAIL", "R_SPF_NEUTRAL": "NEUTRAL",
@@ -850,10 +926,16 @@ def main(argv=None) -> int:
     p.add_argument("--politicas", default="/var/lib/incidesec-adaptador/politicas.json", help="archivo que lee el modulo Lua de Rspamd")
     p.add_argument("--registro-rspamd", default="/var/log/rspamd/rspamd.log",
                    help="registro de Rspamd donde se comprueba la carga del modulo Lua tras recargar (cadena vacia: no comprobar; NO recomendado)")
+    p.add_argument("--archivo", default="", help="postfix: sigue este registro (p. ej. /var/log/mail.log) con posicion persistente, en vez de leer la entrada estandar")
+    p.add_argument("--posicion", default="", help="postfix --archivo: archivo de posicion (por defecto <spool>/postfix.pos)")
+    p.add_argument("--desde-inicio", action="store_true", help="postfix --archivo: sin posicion guardada, empieza por el principio (primera instalacion)")
     p.add_argument("--grupo-rspamd", default="_rspamd",
                    help="grupo del proceso de Rspamd: el archivo de politicas queda 0640 con ese grupo y se comprueba que puede leerlo (vacio: no comprobar)")
     a = p.parse_args(argv)
     spool = Path(a.spool)
+    if a.orden == "postfix" and a.archivo:
+        seguir_registro(Path(a.archivo), Path(a.posicion) if a.posicion else spool / "postfix.pos", spool, desde_inicio=a.desde_inicio)
+        return 0
     if a.orden == "postfix":
         errores = leer_postfix(sys.stdin.buffer, spool)
         if errores:
