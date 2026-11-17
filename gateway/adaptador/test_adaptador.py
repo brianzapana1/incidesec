@@ -11,6 +11,7 @@ import threading
 import time
 import unicodedata
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -664,6 +665,60 @@ class CerrojoTest(ConSpool):
         segundo = ad.tomar_cerrojo(archivo)
         self.assertIsNotNone(segundo)  # liberado al terminar la primera
         segundo.close()
+
+class AccesoCloudflareTest(ConSpool):
+    """Service Token de Cloudflare Access: se agrega a las tres funciones (enviar, politicas, ordenes) sin sustituir la clave tecnica."""
+
+    URL = "https://incidesec.invalid/api/ingesta/correo"
+    ENTORNO = {"INCIDESEC_CF_ACCESS_CLIENT_ID": "abc123def456.access", "INCIDESEC_CF_ACCESS_CLIENT_SECRET": "s" * 64}
+
+    class Registro:
+        def __init__(self):
+            self.cabeceras = []
+
+        def __call__(self, peticion, timeout):
+            self.cabeceras.append(dict(peticion.header_items()))
+            return io.BytesIO(b'{"despliegues": [], "ordenes": [], "registrados": 1, "duplicados": 0, "resultados": []}')
+
+    def test_sin_variables_no_se_envia_ninguna_cabecera_de_access(self):
+        with unittest.mock.patch.dict(os.environ, {}, clear=False):
+            for k in self.ENTORNO:
+                os.environ.pop(k, None)
+            self.assertEqual(ad.cabeceras_acceso(), {})
+
+    def test_con_token_viaja_en_enviar_politicas_y_ordenes_junto_con_la_clave_tecnica(self):
+        with unittest.mock.patch.dict(os.environ, self.ENTORNO):
+            reg = self.Registro()
+            ad.encolar(self.spool, {"smtpQueueId": "Q1", "fase": "FILTRADO"})
+            ad.enviar(self.spool, self.URL, "clave-tecnica", abrir=reg)
+            ad.sincronizar(self.spool / "politicas.json", self.URL, "clave-tecnica", abrir=reg, ejecutar=lambda *a, **k: None, ordenes=[])
+            ad.ejecutar_ordenes(self.spool, self.URL, "clave-tecnica", abrir=reg, ejecutar=lambda *a, **k: None)
+        self.assertGreaterEqual(len(reg.cabeceras), 3)
+        for h in reg.cabeceras:
+            self.assertEqual(h["X-incidesec-api-key"], "clave-tecnica")
+            self.assertEqual(h["Cf-access-client-id"], self.ENTORNO["INCIDESEC_CF_ACCESS_CLIENT_ID"])
+            self.assertEqual(h["Cf-access-client-secret"], self.ENTORNO["INCIDESEC_CF_ACCESS_CLIENT_SECRET"])
+
+    def test_incompleto_o_con_forma_invalida_se_rechaza(self):
+        casos = [{"INCIDESEC_CF_ACCESS_CLIENT_ID": "abc123def456.access"}, {"INCIDESEC_CF_ACCESS_CLIENT_SECRET": "s" * 64},
+                 self.ENTORNO | {"INCIDESEC_CF_ACCESS_CLIENT_SECRET": "x" * 20 + chr(13) + chr(10) + "X-Otra: 1"},
+                 self.ENTORNO | {"INCIDESEC_CF_ACCESS_CLIENT_ID": "corto"}]
+        for caso in casos:
+            with unittest.mock.patch.dict(os.environ, caso):
+                for k in self.ENTORNO:
+                    if k not in caso:
+                        os.environ.pop(k, None)
+                with self.assertRaises(ValueError, msg=str(list(caso))):
+                    ad.cabeceras_acceso()
+
+    def test_main_no_arranca_con_token_incompleto_y_no_imprime_el_secreto(self):
+        entorno = {"INCIDESEC_URL": self.URL, "INCIDESEC_CLAVE_COLECTOR": "clave-tecnica", "INCIDESEC_CF_ACCESS_CLIENT_ID": "abc123def456.access"}
+        err = io.StringIO()
+        with unittest.mock.patch.dict(os.environ, entorno), unittest.mock.patch("sys.argv", ["x", "--spool", str(self.spool), "enviar"]),                 unittest.mock.patch("sys.stderr", err):
+            os.environ.pop("INCIDESEC_CF_ACCESS_CLIENT_SECRET", None)
+            self.assertEqual(ad.main(), 2)
+        self.assertNotIn("abc123def456", err.getvalue())
+
 
 class LuaSintaxisTest(unittest.TestCase):
     """Sin interprete Lua en Windows: detecta el defecto de Azure (`]]]` cierra el comentario largo y deja un `]` suelto,

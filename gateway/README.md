@@ -47,6 +47,7 @@ Auditoría del 2026-11-16 (`auditor-incidesec`, solo lectura): 0 CRÍTICO, 5 ALT
 - El resultado se guarda en `ordenes-resueltas.json` antes de confirmarlo: si la confirmación se pierde, la siguiente vuelta solo reconfirma y no repite `postsuper`. Un archivo local ilegible no ejecuta nada.
 - `EJECUTADA` = Postfix aceptó la orden. **No es entrega**: la entrega la demuestra el registro de Postfix posterior (`status=sent`), que informa `postfix`.
 - Las tres claves son distintas: `INCIDESEC_CLAVE_COLECTOR` (eventos), `INCIDESEC_CLAVE_POLITICAS` (políticas) e `INCIDESEC_CLAVE_ORDENES` (órdenes). Cada una solo sirve a su función (H-14, D-GW-07).
+- Acceso por Cloudflare Access (opcional, 2026-11-17, sin commit; D-GW-13): `INCIDESEC_CF_ACCESS_CLIENT_ID` e `INCIDESEC_CF_ACCESS_CLIENT_SECRET` se usan juntas como `CF-Access-Client-Id` y `CF-Access-Client-Secret` en las tres órdenes; sin ellas no se envía ninguna. Nunca se imprimen. **NO VALIDADO** contra Cloudflare real.
 - Estado: IMPLEMENTADO y PROBADO con datos sintéticos (`OrdenesTest` 5/5) y `OrdenesCorreoIT` 3/3 en backend. **NO VALIDADO**: sin `postsuper`, Postfix ni Rspamd reales; el envoltorio está probado con `sh`, no instalado en la VM.
 
 ## Fase A (2026-11-16): plazos, barrido, reconciliación, cerrojo y simulación

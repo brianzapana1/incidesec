@@ -120,6 +120,22 @@ class _SinRedireccion(urllib.request.HTTPRedirectHandler):
 
 
 _ABRIR = urllib.request.build_opener(_SinRedireccion).open
+_CF_VALOR = re.compile(r"[A-Za-z0-9._-]{8,256}")
+
+
+def cabeceras_acceso() -> dict:
+    """Service Token de Cloudflare Access (opcional): INCIDESEC_CF_ACCESS_CLIENT_ID e INCIDESEC_CF_ACCESS_CLIENT_SECRET, del entorno.
+
+    Solo permite llegar a IncideSec a traves de Cloudflare Access; la autenticacion y los permisos siguen siendo la clave tecnica de
+    la fuente (X-Incidesec-Api-Key). Ambos o ninguno; con la forma validada (sin saltos de linea) para que no se inyecten cabeceras.
+    Nunca se registran ni se imprimen. Lanza ValueError("ACCESS_INCOMPLETO") si solo hay uno o tienen forma invalida.
+    """
+    ident, secreto = os.environ.get("INCIDESEC_CF_ACCESS_CLIENT_ID", ""), os.environ.get("INCIDESEC_CF_ACCESS_CLIENT_SECRET", "")
+    if not ident and not secreto:
+        return {}
+    if not (_CF_VALOR.fullmatch(ident) and _CF_VALOR.fullmatch(secreto)):
+        raise ValueError("ACCESS_INCOMPLETO")
+    return {"CF-Access-Client-Id": ident, "CF-Access-Client-Secret": secreto}
 
 
 def enviar(spool: Path, url: str, clave: str, timeout: float = 15, abrir=_ABRIR, ahora=time.time) -> dict:
@@ -159,7 +175,7 @@ def enviar(spool: Path, url: str, clave: str, timeout: float = 15, abrir=_ABRIR,
         idem = "gw-" + hashlib.sha256("\n".join(p.name for p in validos).encode()).hexdigest()[:40]
         peticion = urllib.request.Request(
             url, data=json.dumps({"idempotenciaClave": idem, "eventos": eventos}).encode(), method="POST",
-            headers={"Content-Type": "application/json", "X-Incidesec-Api-Key": clave})
+            headers={"Content-Type": "application/json", "X-Incidesec-Api-Key": clave} | cabeceras_acceso())
         try:
             with abrir(peticion, timeout=timeout) as r:
                 respuesta = json.loads(r.read() or b"{}")
@@ -518,7 +534,7 @@ def sincronizar(archivo: Path, url: str, clave: str, ordenes=None, timeout: floa
     ejecutar = ejecutar or subprocess.run
     base = url.rstrip("/") + "/politicas"
     res = {"confirmados": 0, "fallidos": 0, "error": None}
-    cabeceras = {"X-Incidesec-Api-Key": clave}
+    cabeceras = {"X-Incidesec-Api-Key": clave} | cabeceras_acceso()
 
     def pedir(ruta, cuerpo=None):
         datos = None if cuerpo is None else json.dumps(cuerpo).encode()
@@ -644,7 +660,7 @@ def ejecutar_ordenes(spool: Path, url: str, clave: str, timeout: float = 15, abr
     except (OSError, ValueError):
         res["error"] = "ARCHIVO_LOCAL_ILEGIBLE"  # sin el registro local no se sabe que ya se ejecuto: no se ejecuta nada
         return res
-    cab = {"X-Incidesec-Api-Key": clave}
+    cab = {"X-Incidesec-Api-Key": clave} | cabeceras_acceso()
 
     def pedir(ruta, cuerpo=None):
         datos = None if cuerpo is None else json.dumps(cuerpo).encode()
@@ -764,6 +780,11 @@ def main(argv=None) -> int:
     url, clave = os.environ.get("INCIDESEC_URL"), os.environ.get(variable)
     if not url or not clave or not url.startswith("https://"):
         print(f"Faltan INCIDESEC_URL (https://.../api/ingesta/correo) o {variable}", file=sys.stderr)
+        return 2
+    try:
+        cabeceras_acceso()
+    except ValueError:
+        print("INCIDESEC_CF_ACCESS_CLIENT_ID e INCIDESEC_CF_ACCESS_CLIENT_SECRET: se necesitan los dos, con valores validos", file=sys.stderr)
         return 2
     if a.orden == "politicas":
         res = sincronizar(Path(a.politicas), url, clave, registro_rspamd=Path(a.registro_rspamd) if a.registro_rspamd else None,
