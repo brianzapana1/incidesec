@@ -17,6 +17,16 @@ Este bloque manda sobre el resto del documento. Lo demás es historial cronológ
 - Guía para el estudiante: `docs/pruebas/2026-11-17/CLOUDFLARE_ACCESS_SERVICE_TOKEN_GATEWAY.md`.
 - Pendiente: crear el Service Token y su política en Cloudflare; probar el adaptador en la VM con un token real (sin registrar valores); commit local tras revisión.
 
+### 0.S16 Gateway: User-Agent del adaptador y «Protección del correo» en React (2026-11-17; SIN COMMIT; rama `feat/gateway-smtp-control`; base `52fe6bb`; manda sobre §0.S15 solo en el adaptador y en la pantalla de políticas)
+
+- **Adaptador (`gateway/adaptador/incidesec_adaptador.py`):** `_UA = {"User-Agent": "IncideSec-Gateway/1.0"}` en `enviar`, `sincronizar` (GET y POST) y `ejecutar_ordenes` (GET y POST). Causa reproducida: Cloudflare 403 error 1010 `browser_signature_banned` con el User-Agent por defecto de urllib; con el propio, HTTP 200 (dato del usuario). Prueba `UserAgentTest` (1).
+- **Frontend (`features/fuentes`):** políticas rediseñadas como «Protección del correo» (`/correo/politicas`, nav `mailPolicies`; botón «Políticas de correo» en Fuentes abre el mismo panel en diálogo). Asistente de 3 pasos, «Configuración avanzada» cerrada, «Probar regla» (simulación sin publicar). Código y prioridad se generan en `politicasModelo.ts` (100 % frontend). Sin cambios de backend, contratos ni SQL.
+- **Límites reales:** el motor filtra destinatarios por dominio (`dominiosDestino`), no por buzón: «reglas por buzón» NO existen. ADVERTIR solo añade cabecera (sin banner ni cambio de asunto). Sin conflictos antes de guardar (la API solo revisa políticas guardadas). El interruptor refleja `activaDeseada`/estado del servidor y no publica por sí solo.
+- **PROBADO (2026-11-17):** adaptador `python -m unittest test_adaptador`: 49 OK, 3 omitidas en Windows. Prueba intermitente de redirección 302 (`ConnectionAbortedError` en Windows): falló en 2 de 5 corridas; no relacionada con este cambio. Frontend: `tsc` OK; `eslint` sin problemas; `vitest` 26 archivos / 350 tests OK (`fuentes.test.tsx` 8 de políticas, `politicasModelo.test.ts` 3); `pnpm build` OK.
+- **IMPLEMENTADO, NO VALIDADO:** validación en navegador real; flujo E2E con el gateway Ubuntu (publicar → confirmar → HOLD); nada en Azure.
+- **NO EJECUTADO:** `mvn test`, `EmpaquetadoIT`, `probar-arranque.ps1`, Newman (sin cambios de backend ni endpoints).
+- **Siguiente paso:** volver a copiar `incidesec_adaptador.py` a Ubuntu (cambia el SHA-256; el usuario lo hace, no se tocó Ubuntu); después fase B de la decisión `docs/arquitectura/DECISION_GATEWAY_SMTP_A_B_C.md`. Commit local tras revisión del principal.
+
 ### 0.S15 Demo: Caddy arrancado por `iniciar-demo.ps1`, 502 de app.mayecy.com y claves del gateway en Fuentes (2026-11-17; SIN COMMIT; base `1225837`; rama `feat/gateway-smtp-control`; sin push; manda sobre §0.S14 solo en Caddy de la demo y en la pantalla de Fuentes)
 
 - **502 de `app.mayecy.com` (diagnóstico):** causa = Caddy (`127.0.0.1:8088`) no estaba en ejecución; `iniciar-demo.ps1` no lo arrancaba. Arrancado a mano con `INCIDESEC_FRONTEND_DIST=frontend\dist`; `caddy validate` OK. Local: `/` 200, `/correo/politicas` 200 (SPA), `/api/auth/me` 401 JSON (proxy a Spring). Cloudflare: `app.mayecy.com` 302 (Access, ya no 502); `gateway-api.mayecy.com` 403 sin token.

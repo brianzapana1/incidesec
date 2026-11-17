@@ -121,6 +121,8 @@ class _SinRedireccion(urllib.request.HTTPRedirectHandler):
 
 _ABRIR = urllib.request.build_opener(_SinRedireccion).open
 _CF_VALOR = re.compile(r"[A-Za-z0-9._-]{8,256}")
+# Cloudflare rechaza (403, error 1010 browser_signature_banned) el User-Agent por defecto de urllib: toda peticion tecnica lleva el propio.
+_UA = {"User-Agent": "IncideSec-Gateway/1.0"}
 
 
 def cabeceras_acceso() -> dict:
@@ -175,7 +177,7 @@ def enviar(spool: Path, url: str, clave: str, timeout: float = 15, abrir=_ABRIR,
         idem = "gw-" + hashlib.sha256("\n".join(p.name for p in validos).encode()).hexdigest()[:40]
         peticion = urllib.request.Request(
             url, data=json.dumps({"idempotenciaClave": idem, "eventos": eventos}).encode(), method="POST",
-            headers={"Content-Type": "application/json", "X-Incidesec-Api-Key": clave} | cabeceras_acceso())
+            headers={"Content-Type": "application/json", "X-Incidesec-Api-Key": clave} | _UA | cabeceras_acceso())
         try:
             with abrir(peticion, timeout=timeout) as r:
                 respuesta = json.loads(r.read() or b"{}")
@@ -534,7 +536,7 @@ def sincronizar(archivo: Path, url: str, clave: str, ordenes=None, timeout: floa
     ejecutar = ejecutar or subprocess.run
     base = url.rstrip("/") + "/politicas"
     res = {"confirmados": 0, "fallidos": 0, "error": None}
-    cabeceras = {"X-Incidesec-Api-Key": clave} | cabeceras_acceso()
+    cabeceras = {"X-Incidesec-Api-Key": clave} | _UA | cabeceras_acceso()
 
     def pedir(ruta, cuerpo=None):
         datos = None if cuerpo is None else json.dumps(cuerpo).encode()
@@ -660,7 +662,7 @@ def ejecutar_ordenes(spool: Path, url: str, clave: str, timeout: float = 15, abr
     except (OSError, ValueError):
         res["error"] = "ARCHIVO_LOCAL_ILEGIBLE"  # sin el registro local no se sabe que ya se ejecuto: no se ejecuta nada
         return res
-    cab = {"X-Incidesec-Api-Key": clave} | cabeceras_acceso()
+    cab = {"X-Incidesec-Api-Key": clave} | _UA | cabeceras_acceso()
 
     def pedir(ruta, cuerpo=None):
         datos = None if cuerpo is None else json.dumps(cuerpo).encode()

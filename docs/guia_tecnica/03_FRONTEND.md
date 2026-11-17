@@ -314,6 +314,7 @@ El chat exige además `INCIDENTES_LEER` (ruta `/asistente` y backend). Los reint
 
 ### 9.6 Gestión de fuentes
 Archivos: `fuentes/pages/FuentesPage.tsx`, `components/{FuenteFormDialog,CredencialesDialog,CredencialesGatewayDialog,VerificacionPanel}.tsx`, `hooks/useFuentes.ts`, `api/fuentesApi.ts`. `CredencialesGatewayDialog` (solo fuentes CORREO) gestiona las claves del gateway (INGESTA, POLITICAS, ORDENES) sobre `/api/integraciones/fuentes/{id}/credenciales`; la clave se muestra una vez y solo en memoria.
+Políticas de correo («Protección del correo»): `components/{PoliticasCorreoPanel,AsistentePolitica,SimuladorPoliticas,Modal,Interruptor}.tsx` y `politicasModelo.ts` (código y prioridad automáticos; `SimuladorPoliticas` exporta `ProbarRegla`). Solo frontend; sin endpoints nuevos.
 
 ```mermaid
 flowchart TD

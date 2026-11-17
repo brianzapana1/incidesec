@@ -12,7 +12,7 @@ Componente que corre **dentro del gateway** (Postfix + Rspamd), no en el servido
 | `escuchar` | JSON de `metadata_exporter` de Rspamd en `127.0.0.1` | Eventos FILTRADO con puntuación, símbolos, SPF/DKIM/DMARC y la acción **propuesta** |
 | `enviar` | Cola en disco | Lotes de hasta 100 eventos, con idempotencia, espera creciente y sin pérdida si IncideSec no responde |
 
-Reglas que cumple: solo metadatos; la acción SMTP nunca se deduce de la propuesta de Rspamd; no inventa códigos SMTP; la clave llega por variable de entorno; solo acepta `https://`.
+Reglas que cumple: solo metadatos; la acción SMTP nunca se deduce de la propuesta de Rspamd; no inventa códigos SMTP; la clave llega por variable de entorno; solo acepta `https://`; envía `User-Agent: IncideSec-Gateway/1.0` (el de urllib por defecto recibe 403 error 1010 de Cloudflare).
 
 ## Políticas administradas desde IncideSec (parte 2, D-GW-05, 2026-11-16)
 

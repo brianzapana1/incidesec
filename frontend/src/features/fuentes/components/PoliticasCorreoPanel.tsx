@@ -1,132 +1,158 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Plus, FlaskConical } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { fechaHora } from '@/shared/lib/format'
 import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
-import { Field } from '@/shared/ui/Field'
-import { Conflictos, SimuladorPoliticas } from './SimuladorPoliticas'
 import { fuentesApi } from '../api/fuentesApi'
-import { ACCIONES_POLITICA, type AccionPolitica, type CondicionesPolitica, type CandidataSimulacion, type Fuente, type PoliticaCorreo } from '../types'
+import type { CandidataSimulacion, Fuente, PoliticaCorreo } from '../types'
+import { AsistentePolitica } from './AsistentePolitica'
+import { Interruptor } from './Interruptor'
+import { Modal } from './Modal'
+import { Conflictos, ProbarRegla } from './SimuladorPoliticas'
 
-const select = 'h-11 w-full rounded-lg border border-line-strong bg-surface px-3 text-[15px]'
-const RESULTADOS = ['PASS', 'FAIL', 'SOFTFAIL', 'NEUTRAL', 'NONE', 'TEMPERROR', 'PERMERROR']
+type Cambio = { p: PoliticaCorreo; tipo: 'activar' | 'desactivar' | 'publicar' }
 const AUTENTICACION = ['spf', 'dkim', 'dmarc'] as const
+const ordenar = (a: PoliticaCorreo, b: PoliticaCorreo) => a.prioridad - b.prioridad || (a.codigo < b.codigo ? -1 : a.codigo > b.codigo ? 1 : 0)
 
-interface Formulario {
-  codigo: string
-  nombre: string
-  prioridad: string
-  accion: AccionPolitica
-  dominios: string
-  remitentes: string
-  simbolos: string
-  puntuacion: string
-  spf: string
-  dkim: string
-  dmarc: string
-}
-
-/** Politica del formulario como candidata del simulador (sin guardar); el servidor valida y rechaza lo incompleto. */
-function candidata(f: Formulario): CandidataSimulacion | undefined {
-  const c = condiciones(f)
-  if (Object.keys(c).length === 0 || !Number.isFinite(Number(f.prioridad))) return undefined
-  return { codigo: f.codigo.trim() || undefined, prioridad: Number(f.prioridad), accion: f.accion, condiciones: c }
-}
-
-const vacio: Formulario = { codigo: '', nombre: '', prioridad: '100', accion: 'RETENER', dominios: '', remitentes: '', simbolos: '', puntuacion: '', spf: '', dkim: '', dmarc: '' }
-const lista = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean)
-
-/** Solo se envian las condiciones rellenadas; el servidor valida el esquema cerrado y devuelve la forma canonica. */
-function condiciones(f: Formulario): CondicionesPolitica {
-  const c: CondicionesPolitica = {}
-  if (lista(f.dominios).length) c.dominiosDestino = lista(f.dominios)
-  if (lista(f.remitentes).length) c.remitentes = lista(f.remitentes)
-  if (lista(f.simbolos).length) c.simbolos = lista(f.simbolos)
-  if (f.puntuacion.trim()) c.puntuacionMinima = Number(f.puntuacion)
-  for (const k of AUTENTICACION) if (f[k]) c[k] = [f[k]]
-  return c
-}
-
-function aFormulario(p: PoliticaCorreo): Formulario {
-  const c = p.condiciones
-  return {
-    codigo: p.codigo, nombre: p.nombre, prioridad: String(p.prioridad), accion: p.accion, dominios: (c.dominiosDestino ?? []).join(', '),
-    remitentes: (c.remitentes ?? []).join(', '), simbolos: (c.simbolos ?? []).join(', '),
-    puntuacion: c.puntuacionMinima == null ? '' : String(c.puntuacionMinima), spf: c.spf?.[0] ?? '', dkim: c.dkim?.[0] ?? '', dmarc: c.dmarc?.[0] ?? '',
-  }
+function Tarjeta({ titulo, valor, detalle }: { titulo: string; valor: string; detalle?: string }) {
+  return (
+    <div className="rounded-lg border border-line px-3 py-2">
+      <p className="text-xs text-fg-muted">{titulo}</p>
+      <p className="text-lg font-semibold">{valor}</p>
+      {detalle && <p className="text-xs text-fg-muted">{detalle}</p>}
+    </div>
+  )
 }
 
 /**
- * Politicas de correo de una fuente CORREO. El estado mostrado es el del servidor: PENDIENTE hasta que el gateway confirma; versionVigente es la
- * version que el gateway aplica de verdad. Borradores: CORREO_POLITICAS_GESTIONAR; publicar y desactivar: CORREO_POLITICAS_PUBLICAR (el servidor lo exige).
+ * «Proteccion del correo» de una fuente CORREO. Todo sale del servidor: estado de la politica, sincronizacion, version que el gateway aplica de verdad.
+ * El interruptor NO publica por si solo: abre una confirmacion y solo entonces llama a publicar o desactivar. Una politica figura como aplicada
+ * unicamente si el gateway lo confirmo. Borradores: CORREO_POLITICAS_GESTIONAR; publicar y desactivar: CORREO_POLITICAS_PUBLICAR (el servidor lo exige).
  */
 export function PoliticasCorreoPanel({ fuente, puedeGestionar, puedePublicar }: { fuente: Fuente; puedeGestionar: boolean; puedePublicar: boolean }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const clave = ['fuentes', fuente.id, 'politicas']
   const politicas = useQuery({ queryKey: clave, queryFn: () => fuentesApi.politicas(fuente.id), retry: false })
-  const [form, setForm] = useState<Formulario>(vacio)
-  const [editando, setEditando] = useState<PoliticaCorreo | null>(null)
+  const [asistente, setAsistente] = useState<{ editar?: PoliticaCorreo; duplicar?: PoliticaCorreo } | null>(null)
+  const [probar, setProbar] = useState<{ candidata?: CandidataSimulacion } | null>(null)
+  const [cambio, setCambio] = useState<Cambio | null>(null)
   const [historial, setHistorial] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const despliegues = useQuery({ queryKey: [...clave, historial], queryFn: () => fuentesApi.desplieguesPolitica(fuente.id, historial!), enabled: historial != null })
   const refrescar = () => void qc.invalidateQueries({ queryKey: clave })
-  const guardar = useMutation({
-    mutationFn: () => {
-      const datos = { nombre: form.nombre.trim(), prioridad: Number(form.prioridad), accion: form.accion, condiciones: condiciones(form) }
-      return editando ? fuentesApi.actualizarPolitica(fuente.id, editando.id, datos) : fuentesApi.crearPolitica(fuente.id, { ...datos, codigo: form.codigo.trim() })
-    },
-    onSuccess: () => { setAviso(t('sources.policies.created')); setForm(vacio); setEditando(null); refrescar() },
+  const aplicar = useMutation({
+    mutationFn: (c: Cambio) => (c.tipo === 'desactivar' ? fuentesApi.desactivarPolitica(fuente.id, c.p.id) : fuentesApi.publicarPolitica(fuente.id, c.p.id)),
+    onSuccess: (_, c) => { setAviso(t(c.tipo === 'desactivar' ? 'sources.policies.deactivated' : 'sources.policies.published')); refrescar() },
+    onSettled: () => setCambio(null),
   })
-  const accion = useMutation({
-    mutationFn: (v: { id: string; tipo: 'publicar' | 'desactivar' }) =>
-      v.tipo === 'publicar' ? fuentesApi.publicarPolitica(fuente.id, v.id) : fuentesApi.desactivarPolitica(fuente.id, v.id),
-    onSuccess: (_, v) => { setAviso(t(v.tipo === 'publicar' ? 'sources.policies.published' : 'sources.policies.deactivated')); refrescar() },
-  })
-  const ocupado = guardar.isPending || accion.isPending
-  const fallo = guardar.error ?? accion.error ?? politicas.error
-  const set = (k: keyof Formulario) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value })
-  const enviar = (e: FormEvent) => { e.preventDefault(); setAviso(null); guardar.mutate() }
+  const lista = [...(politicas.data ?? [])].sort(ordenar)
+  const activas = lista.filter((p) => p.activaDeseada && p.estado !== 'INACTIVA')
+  const aplicadas = activas.filter((p) => p.sincronizacion === 'SINCRONIZADA')
+  const conError = lista.filter((p) => p.estado === 'ERROR' || p.sincronizacion === 'ERROR')
+  const ultima = lista.map((p) => p.aplicadaConfirmadaAt).filter((x): x is string => !!x).sort().at(-1)
+  const fallo = aplicar.error ?? politicas.error
+
+  const resumen = (p: PoliticaCorreo): string[] => {
+    const c = p.condiciones
+    return [
+      c.remitentes && t('sources.protect.criteria.senders', { v: c.remitentes.join(', ') }),
+      c.dominiosDestino && t('sources.protect.criteria.recipients', { v: c.dominiosDestino.join(', ') }),
+      c.simbolos && t('sources.protect.criteria.symbols', { v: c.simbolos.join(', ') }),
+      c.puntuacionMinima != null && t('sources.protect.criteria.score', { v: c.puntuacionMinima }),
+      ...AUTENTICACION.map((k) => c[k] && t(`sources.protect.criteria.${k}`, { v: c[k]!.join(', ') })),
+      c.adjuntosSha256 && t('sources.protect.criteria.attachments', { n: c.adjuntosSha256.length }),
+    ].filter((x): x is string => typeof x === 'string')
+  }
+  const cerrarMenu = (e: { currentTarget: HTMLElement }) => e.currentTarget.closest('details')?.removeAttribute('open')
 
   return (
-      <div className="space-y-4">
-        <p className="text-sm text-fg-muted">{t('sources.policies.help')}</p>
-        {fallo != null && <Alert tipo="error" referencia={mensajeDeError(fallo, t).referencia}>{mensajeDeError(fallo, t).texto}</Alert>}
-        {aviso && <Alert tipo="ok">{aviso}</Alert>}
-        {politicas.isPending && <p className="text-fg-muted" role="status">{t('common.loading')}</p>}
-        {politicas.data?.length === 0 && <p className="text-sm text-fg-muted">{t('sources.policies.empty')}</p>}
-        <Conflictos fuenteId={fuente.id} clave={clave} />
-        <ul className="space-y-2 text-sm">
-          {politicas.data?.map((p) => (
-            <li key={p.id} className="space-y-2 rounded-lg border border-line px-3 py-2">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <span>
-                  <span className="font-medium">{p.nombre}</span>{' · '}<span className="font-mono text-xs">{p.codigo}</span>{' · '}
-                  {t(`sources.policies.actions.${p.accion}`)}{' · '}{t('sources.policies.priority')} {p.prioridad}
-                  <span className="block text-xs text-fg-muted">
-                    {t(`sources.policies.states.${p.estado}`)}{' · '}<span className={p.sincronizacion === 'SINCRONIZADA' ? 'font-medium text-ok' : p.sincronizacion === 'DESINCRONIZADA' || p.sincronizacion === 'ERROR' ? 'font-medium text-danger' : ''}>{t(`sources.policies.sync.${p.sincronizacion}`)}</span>{' · '}{t('sources.policies.version', { version: p.version })}{' · '}
+    <div className="space-y-4">
+      <p className="text-sm text-fg-muted">{t('sources.policies.help')}</p>
+      {fallo != null && <Alert tipo="error" referencia={mensajeDeError(fallo, t).referencia}>{mensajeDeError(fallo, t).texto}</Alert>}
+      {aviso && <Alert tipo="ok">{aviso}</Alert>}
+      {politicas.isPending && <p className="text-fg-muted" role="status">{t('common.loading')}</p>}
+
+      {politicas.data && (
+        <section aria-label={t('sources.protect.summary.title')} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <Tarjeta titulo={t('sources.protect.summary.source')} valor={t(fuente.activa ? 'sources.protect.summary.sourceActive' : 'sources.protect.summary.sourceInactive')}
+            detalle={t('sources.protect.summary.sourceHelp')} />
+          <Tarjeta titulo={t('sources.protect.summary.policies')} valor={String(lista.length)} detalle={t('sources.protect.summary.policiesDetail', { activas: activas.length, inactivas: lista.length - activas.length })} />
+          <Tarjeta titulo={t('sources.protect.summary.applied')} valor={`${aplicadas.length}/${activas.length}`} detalle={t('sources.protect.summary.appliedDetail')} />
+          <Tarjeta titulo={t('sources.protect.summary.lastConfirm')} valor={ultima ? fechaHora(ultima) : t('sources.protect.summary.none')} />
+        </section>
+      )}
+      {conError.length > 0 && <Alert tipo="error">{t('sources.protect.summary.errors', { count: conError.length })}</Alert>}
+
+      <div className="flex flex-wrap justify-end gap-2">
+        {puedeGestionar && (
+          <>
+            <Button type="button" variante="secondary" onClick={() => setProbar({})}><FlaskConical className="size-4" aria-hidden />{t('sources.protect.test.open')}</Button>
+            <Button type="button" onClick={() => { setAviso(null); setAsistente({}) }}><Plus className="size-4" aria-hidden />{t('sources.protect.create')}</Button>
+          </>
+        )}
+      </div>
+
+      {politicas.data?.length === 0 && <p className="rounded-xl border border-dashed border-line py-8 text-center text-sm text-fg-muted">{t('sources.protect.empty')}</p>}
+      <Conflictos fuenteId={fuente.id} clave={clave} politicas={lista} />
+      {lista.length > 1 && <p className="text-xs text-fg-muted">{t('sources.protect.orderHelp')}</p>}
+
+      <ul className="space-y-2">
+        {lista.map((p, i) => {
+          const pendiente = p.estado === 'PENDIENTE'
+          const sinPublicar = p.estado === 'BORRADOR' && p.versionVigente != null
+          const criterios = resumen(p)
+          return (
+            <li key={p.id} className="space-y-2 rounded-lg border border-line px-3 py-3 text-sm">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <p>
+                    <span className="mr-2 rounded bg-surface-2 px-1.5 py-0.5 text-xs text-fg-muted">{t('sources.protect.order', { n: i + 1 })}</span>
+                    <span className="font-semibold">{p.nombre}</span>{' · '}<span className="font-medium">{t(`sources.protect.actionName.${p.accion}`)}</span>
+                  </p>
+                  <ul className="list-disc pl-5 text-fg-muted">{criterios.map((c) => <li key={c}>{c}</li>)}</ul>
+                  <p className="text-xs text-fg-muted">
+                    {t(`sources.policies.states.${p.estado}`)}{' · '}
+                    <span className={p.sincronizacion === 'SINCRONIZADA' ? 'font-medium text-ok' : p.sincronizacion === 'DESINCRONIZADA' || p.sincronizacion === 'ERROR' ? 'font-medium text-danger' : ''}>{t(`sources.policies.sync.${p.sincronizacion}`)}</span>{' · '}
+                    {t('sources.policies.version', { version: p.version })}{' · '}
                     {p.versionVigente != null ? t('sources.policies.inGateway', { version: p.versionVigente }) : t('sources.policies.notInGateway')}
-                    {p.aplicadaConfirmadaAt ? ` · ${fechaHora(p.aplicadaConfirmadaAt)}` : ''}
-                  </span>
-                  <span className="block break-all font-mono text-xs text-fg-muted">{JSON.stringify(p.condiciones)}</span>
-                </span>
-                <span className="flex flex-wrap gap-2">
-                  <Button type="button" variante="secondary" className="h-8 px-2" onClick={() => setHistorial(historial === p.id ? null : p.id)}>{t('sources.policies.history')}</Button>
+                    {p.aplicadaConfirmadaAt ? ` · ${t('sources.protect.confirmedAt', { fecha: fechaHora(p.aplicadaConfirmadaAt) })}` : ''}
+                  </p>
+                  {sinPublicar && <p className="text-xs font-medium text-warn">{t('sources.protect.pendingChanges')}</p>}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {puedePublicar ? (
+                    <Interruptor marcado={p.activaDeseada && p.estado !== 'INACTIVA'} etiqueta={`${t('sources.protect.switchLabel')}: ${p.nombre}`} disabled={pendiente || aplicar.isPending}
+                      texto={t(p.activaDeseada && p.estado !== 'INACTIVA' ? 'sources.protect.on' : 'sources.protect.off')}
+                      alCambiar={() => { setAviso(null); aplicar.reset(); setCambio({ p, tipo: p.activaDeseada && p.estado !== 'INACTIVA' ? 'desactivar' : 'activar' }) }} />
+                  ) : <span className="text-xs text-fg-muted">{t(p.activaDeseada && p.estado !== 'INACTIVA' ? 'sources.protect.on' : 'sources.protect.off')}</span>}
+                  {puedePublicar && (sinPublicar || p.estado === 'ERROR') && (
+                    <Button type="button" className="h-8 px-2" disabled={pendiente || aplicar.isPending}
+                      onClick={() => { setAviso(null); aplicar.reset(); setCambio({ p, tipo: 'publicar' }) }}>
+                      {t(p.estado === 'ERROR' ? 'sources.protect.retry' : 'sources.protect.publishChanges')}
+                    </Button>
+                  )}
                   {puedeGestionar && (
-                    <Button type="button" variante="secondary" className="h-8 px-2" disabled={ocupado || p.estado === 'PENDIENTE'}
-                      onClick={() => { setAviso(null); setEditando(p); setForm(aFormulario(p)) }}>{t('sources.policies.edit')}</Button>
+                    <Button type="button" variante="secondary" className="h-8 px-2" disabled={pendiente} title={pendiente ? t('sources.protect.lockedPending') : undefined}
+                      aria-label={`${t('sources.policies.edit')}: ${p.nombre}`} onClick={() => { setAviso(null); setAsistente({ editar: p }) }}>{t('sources.policies.edit')}</Button>
                   )}
-                  {puedePublicar && (
-                    <>
-                      <Button type="button" className="h-8 px-2" disabled={ocupado || p.estado === 'PENDIENTE'}
-                        onClick={() => { setAviso(null); accion.mutate({ id: p.id, tipo: 'publicar' }) }}>{t('sources.policies.publish')}</Button>
-                      <Button type="button" variante="danger" className="h-8 px-2" disabled={ocupado || p.estado === 'PENDIENTE' || p.estado === 'INACTIVA'}
-                        onClick={() => { setAviso(null); accion.mutate({ id: p.id, tipo: 'desactivar' }) }}>{t('sources.policies.deactivate')}</Button>
-                    </>
-                  )}
-                </span>
+                  <details className="relative">
+                    <summary className="flex h-8 cursor-pointer list-none items-center rounded-lg border border-line px-2 text-sm font-semibold hover:bg-surface-2" aria-label={`${t('sources.protect.more')}: ${p.nombre}`}>
+                      {t('sources.protect.more')}
+                    </summary>
+                    <div className="absolute right-0 z-10 mt-1 flex min-w-40 flex-col gap-1 rounded-lg border border-line bg-surface p-1 shadow-lg">
+                      {puedeGestionar && (
+                        <Button type="button" variante="ghost" className="h-8 justify-start px-2" aria-label={`${t('sources.protect.duplicate')}: ${p.nombre}`}
+                          onClick={(e) => { cerrarMenu(e); setAviso(null); setAsistente({ duplicar: p }) }}>{t('sources.protect.duplicate')}</Button>
+                      )}
+                      <Button type="button" variante="ghost" className="h-8 justify-start px-2" aria-label={`${t('sources.policies.history')}: ${p.nombre}`}
+                        onClick={(e) => { cerrarMenu(e); setHistorial(historial === p.id ? null : p.id) }}>{t('sources.policies.history')}</Button>
+                    </div>
+                  </details>
+                </div>
               </div>
               {historial === p.id && (
                 <ul className="space-y-1 border-t border-line pt-2 text-xs text-fg-muted">
@@ -140,45 +166,25 @@ export function PoliticasCorreoPanel({ fuente, puedeGestionar, puedePublicar }: 
                 </ul>
               )}
             </li>
-          ))}
-        </ul>
+          )
+        })}
+      </ul>
 
-        {puedeGestionar && (
-          <form onSubmit={enviar} noValidate className="space-y-3 border-t border-line pt-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field etiqueta={t('sources.policies.code')} value={form.codigo} maxLength={80} disabled={ocupado || editando != null} onChange={set('codigo')} />
-              <Field etiqueta={t('sources.policies.name')} value={form.nombre} maxLength={160} disabled={ocupado} onChange={set('nombre')} />
-              <Field etiqueta={t('sources.policies.priority')} type="number" min={1} max={100000} value={form.prioridad} disabled={ocupado}
-                ayuda={t('sources.policies.priorityHelp')} onChange={set('prioridad')} />
-              <div className="space-y-1.5">
-                <label htmlFor="pc-accion" className="block text-sm font-medium">{t('sources.policies.actionLabel')}</label>
-                <select id="pc-accion" className={select} value={form.accion} disabled={ocupado} onChange={set('accion')}>
-                  {ACCIONES_POLITICA.map((a) => <option key={a} value={a}>{t(`sources.policies.actions.${a}`)}</option>)}
-                </select>
-              </div>
-              <Field etiqueta={t('sources.policies.domains')} value={form.dominios} disabled={ocupado} ayuda={t('sources.policies.listHelp')} onChange={set('dominios')} />
-              <Field etiqueta={t('sources.policies.senders')} value={form.remitentes} disabled={ocupado} onChange={set('remitentes')} />
-              <Field etiqueta={t('sources.policies.symbols')} value={form.simbolos} disabled={ocupado} onChange={set('simbolos')} />
-              <Field etiqueta={t('sources.policies.minScore')} type="number" step="0.1" value={form.puntuacion} disabled={ocupado} onChange={set('puntuacion')} />
-              {AUTENTICACION.map((k) => (
-                <div key={k} className="space-y-1.5">
-                  <label htmlFor={`pc-${k}`} className="block text-sm font-medium">{t(`sources.policies.${k}`)}</label>
-                  <select id={`pc-${k}`} className={select} value={form[k]} disabled={ocupado} onChange={set(k)}>
-                    <option value="">{t('sources.policies.any')}</option>
-                    {RESULTADOS.map((r) => <option key={r} value={r}>{r}</option>)}
-                  </select>
-                </div>
-              ))}
-            </div>
-            <div className="flex flex-wrap justify-end gap-2">
-              {editando && <Button type="button" variante="secondary" disabled={ocupado} onClick={() => { setEditando(null); setForm(vacio) }}>{t('sources.policies.cancelEdit')}</Button>}
-              <Button type="submit" cargando={guardar.isPending} disabled={!form.nombre.trim() || (!editando && !form.codigo.trim())}>
-                {editando ? t('sources.policies.save') : t('sources.policies.create')}
-              </Button>
-            </div>
-          </form>
-        )}
-        <SimuladorPoliticas fuente={fuente} puedeGestionar={puedeGestionar} candidata={puedeGestionar ? candidata(form) : undefined} />
-      </div>
+      {cambio && (
+        <Modal titulo={t(`sources.protect.confirm.${{ activar: 'activate', desactivar: 'deactivate', publicar: 'publish' }[cambio.tipo]}Title`, { nombre: cambio.p.nombre })} ocupado={aplicar.isPending} alCerrar={() => setCambio(null)}>
+          <p className="text-sm">{t(cambio.tipo === 'desactivar' ? 'sources.protect.confirm.deactivate' : 'sources.protect.confirm.activate', { nombre: cambio.p.nombre })}</p>
+          {cambio.tipo !== 'desactivar' && <p className="text-sm text-fg-muted">{t(`sources.protect.effect.${cambio.p.accion}`)}</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variante="secondary" disabled={aplicar.isPending} onClick={() => setCambio(null)}>{t('sources.gw.cancel')}</Button>
+            <Button type="button" variante={cambio.tipo === 'desactivar' ? 'danger' : 'primary'} cargando={aplicar.isPending} onClick={() => aplicar.mutate(cambio)}>{t('sources.gw.confirm')}</Button>
+          </div>
+        </Modal>
+      )}
+      {asistente && (
+        <AsistentePolitica fuente={fuente} politicas={lista} editar={asistente.editar} duplicar={asistente.duplicar} puedePublicar={puedePublicar}
+          alProbar={(candidata) => setProbar({ candidata })} alCerrar={() => setAsistente(null)} alGuardar={(m) => { setAviso(m); refrescar() }} />
+      )}
+      {probar && <ProbarRegla fuente={fuente} politicas={lista} candidata={probar.candidata} alCerrar={() => setProbar(null)} />}
+    </div>
   )
 }

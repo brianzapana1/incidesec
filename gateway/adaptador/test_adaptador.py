@@ -666,6 +666,35 @@ class CerrojoTest(ConSpool):
         self.assertIsNotNone(segundo)  # liberado al terminar la primera
         segundo.close()
 
+class UserAgentTest(ConSpool):
+    """Cloudflare bloquea el User-Agent por defecto de urllib (403, error 1010): toda peticion tecnica lleva el propio, tambien las confirmaciones."""
+
+    URL = "https://incidesec.invalid/api/ingesta/correo"
+
+    def servidor(self, cuerpos):
+        vistos = []
+
+        def abrir(peticion, timeout):
+            vistos.append((peticion.get_method(), peticion.full_url.rsplit("/", 2)[-1], peticion.get_header("User-agent")))
+            return io.BytesIO(json.dumps(cuerpos.get((peticion.get_method(), peticion.full_url.rsplit("/", 2)[-1]), {})).encode())
+        return abrir, vistos
+
+    def test_enviar_politicas_y_ordenes_incluidas_las_confirmaciones_usan_el_user_agent_propio(self):
+        abrir, vistos = self.servidor({("GET", "politicas"): {"despliegues": [despliegue()]},
+                                       ("GET", "ordenes"): {"ordenes": [{"id": "11111111-1111-1111-1111-111111111111", "accion": "LIBERAR", "cola": "ABC123"}]}})
+        ad.encolar(self.spool, {"smtpQueueId": "Q1", "fase": "FILTRADO"})
+        ad.enviar(self.spool, self.URL, "k", abrir=abrir)
+        ad.sincronizar(self.spool / "politicas.json", self.URL, "k", abrir=abrir, ejecutar=lambda *a, **k: None, ordenes=[])
+        ad.ejecutar_ordenes(self.spool, self.URL, "k", abrir=abrir, ejecutar=lambda *a, **k: None)
+        metodos = {(m, u) for m, u, _ in vistos}
+        self.assertIn(("POST", "correo"), metodos)
+        self.assertIn(("GET", "politicas"), metodos)
+        self.assertIn(("POST", "resultado"), metodos)  # confirmacion de la politica
+        self.assertIn(("GET", "ordenes"), metodos)
+        self.assertTrue(all(ua == "IncideSec-Gateway/1.0" for _, _, ua in vistos), vistos)
+        self.assertNotIn("Python-urllib", {ua for _, _, ua in vistos})
+
+
 class AccesoCloudflareTest(ConSpool):
     """Service Token de Cloudflare Access: se agrega a las tres funciones (enviar, politicas, ordenes) sin sustituir la clave tecnica."""
 
