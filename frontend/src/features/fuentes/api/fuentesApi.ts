@@ -1,5 +1,5 @@
 import { peticion } from '@/shared/api/http'
-import type { ActualizarFuente, Capacidades, CrearFuente, CredencialSaliente, DatosPolitica, DesplieguePolitica, Fuente, PoliticaCorreo, PropositoCredencial, Sondeo, VerificacionGateway, VerificacionWazuh } from '../types'
+import type { ActualizarFuente, Capacidades, CandidataSimulacion, ConflictoPolitica, MensajeEjemplo, Simulacion, CrearFuente, CredencialSaliente, DatosPolitica, DesplieguePolitica, Fuente, PoliticaCorreo, PropositoCredencial, Sondeo, VerificacionGateway, VerificacionWazuh } from '../types'
 
 const base = '/api/integraciones/fuentes'
 const ruta = (id: string) => `${base}/${encodeURIComponent(id)}`
@@ -32,5 +32,8 @@ export const fuentesApi = {
     peticion<PoliticaCorreo>(`${ruta(id)}/politicas-correo/${encodeURIComponent(pid)}`, { metodo: 'PUT', cuerpo: d }),
   publicarPolitica: (id: string, pid: string) => peticion<PoliticaCorreo>(`${ruta(id)}/politicas-correo/${encodeURIComponent(pid)}/publicar`, { metodo: 'POST' }),
   desactivarPolitica: (id: string, pid: string) => peticion<PoliticaCorreo>(`${ruta(id)}/politicas-correo/${encodeURIComponent(pid)}/desactivar`, { metodo: 'POST' }),
+  simularPolitica: (id: string, d: { mensaje: MensajeEjemplo; candidata?: CandidataSimulacion }) =>
+    peticion<Simulacion>(`${ruta(id)}/politicas-correo/simular`, { metodo: 'POST', cuerpo: d }),
+  conflictosPoliticas: (id: string) => peticion<ConflictoPolitica[]>(`${ruta(id)}/politicas-correo/conflictos`),
   desplieguesPolitica: (id: string, pid: string) => peticion<DesplieguePolitica[]>(`${ruta(id)}/politicas-correo/${encodeURIComponent(pid)}/despliegues`),
 }

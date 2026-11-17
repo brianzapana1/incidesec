@@ -316,6 +316,25 @@ _DMARC = {"DMARC_POLICY_ALLOW": "PASS", "DMARC_POLICY_REJECT": "FAIL", "DMARC_PO
           "DMARC_POLICY_SOFTFAIL": "FAIL", "DMARC_NA": "NONE", "DMARC_DNSFAIL": "TEMPERROR", "DMARC_BAD_POLICY": "PERMERROR"}
 _SIMBOLO = re.compile(r"[A-Za-z0-9_.:-]{1,100}")
 _COLA = re.compile(r"[0-9A-Za-z]{6,20}")
+_POLITICA_VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}:[0-9]{1,9}")
+_POLITICA_ESTADOS = {"ACCION_SOLICITADA", "FALLO_APLICAR", "FALLO_APLICAR_DIFERIDO"}
+
+
+def politica_aplicada(simbolos: list[dict]) -> str | None:
+    """Motivo tecnico "POLITICA codigo:version ESTADO" del simbolo INCIDESEC_POLITICA del Lua, o None.
+
+    ESTADO es lo que IncideSec PIDIO a Rspamd (ACCION_SOLICITADA) o el fallo al pedirlo (FALLO_APLICAR*). No prueba retencion: la
+    accion efectiva la informa Postfix (milter-hold) como otro evento. Las opciones se reconocen por forma, no por posicion.
+    """
+    for s in simbolos:
+        if s["name"] != "INCIDESEC_POLITICA":
+            continue
+        opciones = [o for o in (s.get("options") or []) if isinstance(o, str)]
+        version = next((o for o in opciones if _POLITICA_VERSION.fullmatch(o)), None)
+        estado = next((o for o in opciones if o in _POLITICA_ESTADOS), None)
+        if version and estado:
+            return f"POLITICA {version} {estado}"
+    return None
 
 
 def traducir_rspamd(d: dict, ahora=lambda: datetime.now(timezone.utc)) -> list[dict]:
@@ -337,6 +356,8 @@ def traducir_rspamd(d: dict, ahora=lambda: datetime.now(timezone.utc)) -> list[d
         return next((v for k, v in tabla.items() if k in nombres), None)
 
     base = {"smtpQueueId": cola, "fase": "FILTRADO", "fechaEvento": ahora().strftime("%Y-%m-%dT%H:%M:%SZ"), "referenciaLog": f"rspamd {cola}"}
+    if motivo := politica_aplicada(simbolos):
+        base["motivoTecnico"] = motivo
     if "from" in d:  # ausente = desconocido (se omite); cadena vacia = rebote
         base["remitente"] = d["from"] or "<>"
     opcionales = {

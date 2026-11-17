@@ -450,11 +450,11 @@ La contraseña del usuario de prueba no se escribe a mano: la carpeta `2` la gen
 4. No añada `.postman/` ni `postman/` al repositorio: contienen exportaciones y datos personales.
 5. Esta actualización no ejecuta nada: la colección sigue **NO EJECUTADA** con Postman y con Newman.
 
-### 4.24 Políticas de correo del gateway (carpeta `8r`, 6 peticiones; D-GW-05, 2026-11-16; NO ejecutada)
+### 4.24 Políticas de correo del gateway (carpeta `8r`, 8 peticiones: 6 de 2026-11-16 y 2 nuevas de 2026-11-17, simular y conflictos; D-GW-05, D-GW-12; NO ejecutada)
 
 - **Precondición:** `FUENTES_LEER` para leer; `CORREO_POLITICAS_GESTIONAR` para crear y editar borradores; `CORREO_POLITICAS_PUBLICAR` para publicar y desactivar (ya no basta `FUENTES_GESTIONAR`, D-SEC-CORREO); `fuenteCorreoId` de una fuente CORREO activa; `claveApiPoliticas` de esa misma fuente (clave de ámbito POLITICAS, creada con `CORREO_POLITICAS_PUBLICAR`; carpeta `8j`). `claveApiColector` no sirve para el gateway de políticas. Sin gateway real nada pasa a APLICADA.
 - **Peticiones:** crear política (201 en BORRADOR, versión 1; 409 `POLITICA_DUPLICADA`; 400 `POLITICA_CORREO_INVALIDA`); listar (200; `versionVigente` es la que confirmó el gateway); publicar (200 PENDIENTE; 409 `DESPLIEGUE_EN_CURSO`); historial de despliegues (200); gateway tira despliegues pendientes con `claveApiPoliticas` (200; 401 sin clave); gateway confirma resultado (200; `FALLIDO` si la huella no coincide; 409 si ya tenía otro resultado).
-- **Endpoints:** `/api/integraciones/fuentes/{fuenteId}/politicas-correo` (GET, POST, PUT `/{id}`, POST `/{id}/publicar`, POST `/{id}/desactivar`, GET `/{id}/despliegues`) y `/api/ingesta/correo/politicas` (GET, POST `/{id}/resultado`).
+- **Endpoints:** `/api/integraciones/fuentes/{fuenteId}/politicas-correo` (GET, POST, PUT `/{id}`, POST `/{id}/publicar`, POST `/{id}/desactivar`, GET `/{id}/despliegues`), simular (POST `/simular`, `CORREO_POLITICAS_GESTIONAR`) y conflictos (GET `/conflictos`, `FUENTES_LEER`) y `/api/ingesta/correo/politicas` (GET, POST `/{id}/resultado`).
 - **Estado:** preparada, **NO EJECUTADA** con Postman ni Newman. Cifra de la colección el 2026-11-16 (primera parte): 317 peticiones en 30 carpetas; con `8s` (segunda parte) son **323 peticiones en 31 carpetas**. Hay que reimportar la colección. El script `gateway/rspamd/incidesec_politicas.lua` no está probado y la pantalla de políticas no se ha visto en navegador. Detalle técnico: `docs/estado/ESTADO_ACTUAL.md` §0.S5 y §0.S6.
 - **Pendiente en la colección JSON (no corregido por este documento):** la descripción de `8r` todavía cita `FUENTES_LEER/FUENTES_GESTIONAR` y el código `POLITICA_INVALIDA`; la correcta es la de esta sección.
 

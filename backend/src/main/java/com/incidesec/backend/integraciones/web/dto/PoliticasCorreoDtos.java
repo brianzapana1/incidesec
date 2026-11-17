@@ -1,9 +1,13 @@
 package com.incidesec.backend.integraciones.web.dto;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -31,7 +35,37 @@ public final class PoliticasCorreoDtos {
      */
     public record PoliticaResponse(UUID id, UUID fuenteId, String codigo, String nombre, String descripcion, int prioridad, JsonNode condiciones,
             String accion, boolean activaDeseada, String estado, int version, String hashConfiguracion, Instant aplicadaConfirmadaAt,
-            Integer versionVigente, Instant updatedAt) {
+            Integer versionVigente, Instant updatedAt, String sincronizacion) {
+    }
+
+    /**
+     * Mensaje de ejemplo de una SIMULACION. Los resultados SPF/DKIM/DMARC son los de {@code CorreoNormalizador.RESULTADOS}; los simbolos, nombres de Rspamd.
+     */
+    public record MensajeEjemplo(@Size(max = 20) List<@NotNull @Size(max = 320) String> destinatarios, @Size(max = 320) String remitente,
+            @Size(max = 50) List<@NotNull @Size(max = 100) String> simbolos, @DecimalMin("-1000") @DecimalMax("1000") BigDecimal puntuacion,
+            @Size(max = 12) String spf, @Size(max = 12) String dkim, @Size(max = 12) String dmarc,
+            @Size(max = 20) List<@NotNull @Size(max = 64) String> adjuntosSha256) {
+    }
+
+    /** Politica aun no guardada (o una edicion) que se prueba junto con las demas; sustituye a la de igual codigo si existe. */
+    public record CandidataSimulacion(@Size(max = 80) String codigo, @NotNull Integer prioridad, @NotNull JsonNode condiciones, @NotBlank String accion) {
+    }
+
+    public record SimularRequest(@NotNull @Valid MensajeEjemplo mensaje, @Valid CandidataSimulacion candidata) {
+    }
+
+    public record ReglaCoincidente(String codigo, int prioridad, String accion, boolean candidata) {
+    }
+
+    public record ConflictoPolitica(String tipo, String codigo, String conOtra) {
+    }
+
+    /**
+     * Resultado de una SIMULACION en IncideSec: tipo siempre SIMULACION y aplicadaEnGateway siempre false. No prueba que Postfix/Rspamd
+     * apliquen nada; solo que la definicion actual decidiria eso. coincidentes va en el orden de evaluacion del gateway (la primera gana).
+     */
+    public record SimulacionResponse(String tipo, boolean aplicadaEnGateway, String accionResultante, String codigoGanadora,
+            List<ReglaCoincidente> coincidentes, int evaluadas, List<String> advertencias) {
     }
 
     public record DespliegueResponse(UUID id, String tipo, String estado, Integer version, String hashNueva, String hashAnterior,

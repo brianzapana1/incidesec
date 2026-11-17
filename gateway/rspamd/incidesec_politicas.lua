@@ -13,7 +13,7 @@ ESTADO (2026-11-16): VALIDADO EN AZURE (Ubuntu 24.04.5, Postfix 3.8.6, Rspamd 4.
   (mensaje 8CB93406F8). PRECONDICION: la accion "quarantine" debe estar registrada en Rspamd (gateway/rspamd/local.d/actions.conf); sin ella
   set_pre_result lanza "unknown action quarantine" y el mensaje se entrego (mensaje EE6694054B). Sin validar aun: caso negativo, reload frente
   a restart, el resto de acciones, varios destinatarios. get_from('smtp'): se aceptan tabla unica y lista.
-]]]
+]]
 
 local rspamd_logger = require "rspamd_logger"
 local ucl = require "ucl"

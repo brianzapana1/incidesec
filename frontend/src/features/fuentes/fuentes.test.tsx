@@ -229,7 +229,7 @@ describe('fuentes de integración', () => {
   const politica = (extra = {}) => ({
     id: 'p-1', fuenteId: 'g-1', codigo: 'retener-gtube', nombre: 'Retener GTUBE', descripcion: null, prioridad: 10, condiciones: { simbolos: ['GTUBE'] },
     accion: 'RETENER', activaDeseada: true, estado: 'PENDIENTE', version: 2, hashConfiguracion: 'a'.repeat(64), aplicadaConfirmadaAt: null, versionVigente: 1,
-    updatedAt: '2026-11-16T15:00:00Z', ...extra,
+    updatedAt: '2026-11-16T15:00:00Z', sincronizacion: 'PENDIENTE', ...extra,
   })
   const correo = fuente({ id: 'g-1', tipo: 'CORREO', clave: 'gw', nombre: 'Gateway', modo: 'PUSH', endpointPublico: null, configuracion: {} })
 
@@ -281,5 +281,28 @@ describe('fuentes de integración', () => {
     const cuerpo = JSON.parse(String(api.llamadas.find((l) => l.clave === 'POST /api/integraciones/fuentes/g-1/politicas-correo')!.init.body))
     expect(cuerpo).toEqual({ codigo: 'retener-gtube', nombre: 'Retener GTUBE', prioridad: 100, accion: 'RETENER', condiciones: { simbolos: ['GTUBE'] } })
     expect(await within(d).findByText(/no aplicada en el gateway/)).toBeInTheDocument()
+  })
+
+  it('la pagina Politicas de correo muestra la sincronizacion, los conflictos y una simulacion rotulada como tal', async () => {
+    const { api, usuario, router } = await entrar(['FUENTES_LEER', 'CORREO_POLITICAS_GESTIONAR'], {
+      'GET /api/integraciones/fuentes': () => respuesta(200, [correo]),
+      'GET /api/integraciones/fuentes/g-1/politicas-correo': () => respuesta(200, [politica({ estado: 'BORRADOR', version: 2, versionVigente: 1, sincronizacion: 'DESINCRONIZADA' })]),
+      'GET /api/integraciones/fuentes/g-1/politicas-correo/conflictos': () => respuesta(200, [{ tipo: 'SOMBREADA', codigo: 'B', conOtra: 'A' }]),
+      'POST /api/integraciones/fuentes/g-1/politicas-correo/simular': () => respuesta(200, {
+        tipo: 'SIMULACION', aplicadaEnGateway: false, accionResultante: 'RETENER', codigoGanadora: 'retener-gtube',
+        coincidentes: [{ codigo: 'retener-gtube', prioridad: 100, accion: 'RETENER', candidata: false }], evaluadas: 1, advertencias: ['NO_SINCRONIZADA:retener-gtube'] }),
+    })
+    await router.navigate('/correo/politicas')
+    expect(await screen.findByRole('heading', { name: 'Políticas de correo' })).toBeInTheDocument()
+    expect(await screen.findByText(/Desincronizada: el gateway aplica otra versión/)).toBeInTheDocument()
+    expect(await screen.findByText(/«B» nunca decide: «A» se evalúa antes/)).toBeInTheDocument()
+    await usuario.type(screen.getByLabelText('Destinatarios'), 'brian@mayecy.com')
+    await usuario.click(screen.getByRole('button', { name: 'Simular' }))
+    expect(await screen.findByText(/SIMULACIÓN: no es la aplicación real/)).toBeInTheDocument()
+    expect(screen.getByText(/Decide la política «retener-gtube»/)).toBeInTheDocument()
+    expect(screen.getByText(/no está sincronizada/)).toBeInTheDocument()
+    const cuerpo = JSON.parse(String(api.llamadas.find((l) => l.clave.endsWith('/simular'))!.init.body))
+    expect(cuerpo.mensaje.destinatarios).toEqual(['brian@mayecy.com'])
+    expect(cuerpo.candidata).toBeUndefined()
   })
 })

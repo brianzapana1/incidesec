@@ -234,4 +234,52 @@ class PoliticasCorreoIT extends IntegracionBase {
         // codigo duplicado en la misma fuente
         web(post("/api/integraciones/fuentes/" + f1 + "/politicas-correo"), a1, politica("P1", "ENTREGAR")).andExpect(status().isConflict());
     }
+
+    @Test
+    void simularConflictosYSincronizacionSonSoloDeIncidesecYAisladosPorOrganizacion() throws Exception {
+        OrgPrueba org = crearOrg();
+        OrgPrueba otra = crearOrg();
+        Admin a = admin(org);
+        UUID f = fuente(org, "CORREO");
+        String base = "/api/integraciones/fuentes/" + f + "/politicas-correo";
+        String id = cuerpo(web(post(base), a, politica("retener-gt", "RETENER")).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.sincronizacion").value("NO_APLICADA"))).get("id").asString();
+        Map<String, Object> mensaje = Map.of("destinatarios", java.util.List.of("ana@ventas.lab.invalid"), "simbolos", java.util.List.of("GTUBE"), "puntuacion", 1.5);
+        // un borrador no esta activo: sin candidata la simulacion no encuentra politica
+        web(post(base + "/simular"), a, Map.of("mensaje", mensaje)).andExpect(status().isOk()).andExpect(jsonPath("$.tipo").value("SIMULACION"))
+                .andExpect(jsonPath("$.aplicadaEnGateway").value(false)).andExpect(jsonPath("$.accionResultante").value("SIN_POLITICA"));
+        // con la candidata (sin guardar) si decide, y se rotula como tal
+        web(post(base + "/simular"), a, Map.of("mensaje", mensaje, "candidata", Map.of("prioridad", 10, "accion", "RETENER",
+                "condiciones", Map.of("simbolos", java.util.List.of("GTUBE")))))
+                .andExpect(jsonPath("$.accionResultante").value("RETENER")).andExpect(jsonPath("$.coincidentes[0].candidata").value(true));
+        // publicada y confirmada por el gateway: SINCRONIZADA; la simulacion usa la politica real
+        web(post(base + "/" + id + "/publicar"), a, null).andExpect(status().isOk()).andExpect(jsonPath("$.sincronizacion").value("PENDIENTE"));
+        String clave = clave(a, f);
+        JsonNode pendiente = JSON.readTree(gw(get("/api/ingesta/correo/politicas"), clave, null).andReturn().getResponse().getContentAsString()).get("despliegues").get(0);
+        gw(post("/api/ingesta/correo/politicas/" + pendiente.get("id").asString() + "/resultado"), clave, Map.of("estado", "CONFIRMADO", "hashAplicado", pendiente.get("hash").asString()))
+                .andExpect(status().isOk());
+        web(get(base), a, null).andExpect(jsonPath("$[0].sincronizacion").value("SINCRONIZADA"));
+        web(post(base + "/simular"), a, Map.of("mensaje", mensaje)).andExpect(jsonPath("$.codigoGanadora").value("retener-gt"))
+                .andExpect(jsonPath("$.advertencias.length()").value(0));
+        // editar sin publicar: el gateway sigue con la version anterior -> DESINCRONIZADA, y la simulacion lo advierte
+        web(put(base + "/" + id), a, Map.of("nombre", "Retener GTUBE", "prioridad", 10, "accion", "ADVERTIR",
+                "condiciones", Map.of("simbolos", java.util.List.of("GTUBE")))).andExpect(jsonPath("$.sincronizacion").value("DESINCRONIZADA"));
+        web(post(base + "/simular"), a, Map.of("mensaje", mensaje)).andExpect(jsonPath("$.advertencias[0]").value("NO_SINCRONIZADA:retener-gt"));
+        // conflicto: una politica posterior que la anterior ya cubre por completo
+        web(post(base), a, Map.of("codigo", "otra", "nombre", "Otra", "prioridad", 50, "accion", "RECHAZAR",
+                "condiciones", Map.of("simbolos", java.util.List.of("GTUBE"), "spf", java.util.List.of("FAIL")))).andExpect(status().isCreated());
+        web(get(base + "/conflictos"), a, null).andExpect(jsonPath("$[0].tipo").value("SOMBREADA")).andExpect(jsonPath("$[0].codigo").value("otra"))
+                .andExpect(jsonPath("$[0].conOtra").value("retener-gt"));
+        // entradas invalidas: resultado SPF desconocido y accion desconocida de la candidata
+        web(post(base + "/simular"), a, Map.of("mensaje", Map.of("destinatarios", java.util.List.of("a@b.invalid"), "spf", "QUIZAS"))).andExpect(status().isBadRequest());
+        web(post(base + "/simular"), a, Map.of("mensaje", mensaje, "candidata", Map.of("prioridad", 1, "accion", "BORRAR",
+                "condiciones", Map.of("simbolos", java.util.List.of("GTUBE"))))).andExpect(status().isBadRequest());
+        java.util.List<String> conNulo = new java.util.ArrayList<>(); conNulo.add(null);
+        web(post(base + "/simular"), a, Map.of("mensaje", Map.of("destinatarios", conNulo))).andExpect(status().isBadRequest()); // null en una lista: 400, no 500
+        // permisos: leer no basta para simular; la otra organizacion no ve la fuente
+        web(post(base + "/simular"), admin(org, Permisos.FUENTES_LEER), Map.of("mensaje", mensaje)).andExpect(status().isForbidden());
+        Admin ajeno = admin(otra);
+        web(post(base + "/simular"), ajeno, Map.of("mensaje", mensaje)).andExpect(status().isNotFound());
+        web(get(base + "/conflictos"), ajeno, null).andExpect(status().isNotFound());
+    }
 }

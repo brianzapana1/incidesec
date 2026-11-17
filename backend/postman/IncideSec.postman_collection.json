@@ -11843,6 +11843,37 @@
           ]
         },
         {
+          "name": "Simular politicas con un mensaje de ejemplo (200 SIMULACION; aplicadaEnGateway false; 400 entrada invalida; 403 sin CORREO_POLITICAS_GESTIONAR)",
+          "request": {
+            "method": "POST",
+            "description": "SIMULACION en IncideSec con las mismas reglas del gateway: usa las politicas activas deseadas y, opcionalmente, una candidata sin guardar. NO prueba que Postfix/Rspamd apliquen nada.",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"mensaje\": {\n    \"destinatarios\": [\"brian.zapana@mayecy.com\"],\n    \"remitente\": \"externo@gmail.com\",\n    \"simbolos\": [\"GTUBE\"],\n    \"puntuacion\": 8.5,\n    \"spf\": \"FAIL\",\n    \"dmarc\": \"FAIL\"\n  },\n  \"candidata\": { \"prioridad\": 10, \"accion\": \"RETENER\", \"condiciones\": { \"simbolos\": [\"GTUBE\"] } }\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteCorreoId}}/politicas-correo/simular",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "integraciones", "fuentes", "{{fuenteCorreoId}}", "politicas-correo", "simular"]
+            },
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "type": "string", "value": "{{accessToken}}" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 SIMULACION no aplicada', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.tipo).to.eql('SIMULACION'); pm.expect(j.aplicadaEnGateway).to.eql(false); });"] } }]
+        },
+        {
+          "name": "Revisar conflictos entre politicas (200 lista; SOMBREADA, REDUNDANTE o PRIORIDAD_IGUAL)",
+          "request": {
+            "method": "GET",
+            "description": "Revision basica: politica ya cubierta por una anterior o misma prioridad con distinta accion. No detecta todos los solapamientos parciales.",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteCorreoId}}/politicas-correo/conflictos",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "integraciones", "fuentes", "{{fuenteCorreoId}}", "politicas-correo", "conflictos"]
+            },
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "type": "string", "value": "{{accessToken}}" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 lista', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.be.an('array'); });"] } }]
+        },
+        {
           "name": "Gateway: tirar despliegues pendientes (clave del colector; 200; 401 sin clave)",
           "request": {
             "method": "GET",

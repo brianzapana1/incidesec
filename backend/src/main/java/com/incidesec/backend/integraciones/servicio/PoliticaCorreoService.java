@@ -18,6 +18,10 @@ import com.incidesec.backend.integraciones.repositorio.PoliticaCorreoRepositorio
 import com.incidesec.backend.integraciones.repositorio.PoliticaCorreoRepositorio.Politica;
 import com.incidesec.backend.integraciones.servicio.IngestaService.ContextoFuente;
 import com.incidesec.backend.integraciones.web.dto.PoliticasCorreoDtos.ActualizarPoliticaRequest;
+import com.incidesec.backend.integraciones.web.dto.PoliticasCorreoDtos.ConflictoPolitica;
+import com.incidesec.backend.integraciones.web.dto.PoliticasCorreoDtos.ReglaCoincidente;
+import com.incidesec.backend.integraciones.web.dto.PoliticasCorreoDtos.SimulacionResponse;
+import com.incidesec.backend.integraciones.web.dto.PoliticasCorreoDtos.SimularRequest;
 import com.incidesec.backend.integraciones.web.dto.PoliticasCorreoDtos.CrearPoliticaRequest;
 import com.incidesec.backend.integraciones.web.dto.PoliticasCorreoDtos.DespliegueGateway;
 import com.incidesec.backend.integraciones.web.dto.PoliticasCorreoDtos.DespliegueResponse;
@@ -156,6 +160,73 @@ public class PoliticaCorreoService {
                 d.finalizadaAt(), d.error())).toList();
     }
 
+    // ---------------------------------------------------------------- simulacion y conflictos (solo IncideSec; no toca el gateway)
+
+    private static PoliticaCorreoSimulador.Regla regla(Politica p) {
+        return new PoliticaCorreoSimulador.Regla(p.codigo(), p.prioridad(), p.accion(), PoliticaCorreoValidador.leer(p.condiciones()));
+    }
+
+    private static String resultadoAuth(String v) {
+        if (v == null || v.isBlank()) return null;
+        String r = v.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!CorreoNormalizador.RESULTADOS.contains(r)) throw PoliticaCorreoValidador.invalida("Resultado SPF/DKIM/DMARC no valido.");
+        return r;
+    }
+
+    /**
+     * SIMULACION: evalua un mensaje de ejemplo contra las politicas que IncideSec quiere activas (activaDeseada) mas, opcionalmente, una candidata
+     * sin guardar. Usa la misma semantica que el Lua. Advierte si alguna activa no esta SINCRONIZADA: entonces el gateway puede decidir distinto.
+     */
+    @Transactional(readOnly = true)
+    public SimulacionResponse simular(UsuarioAutenticado actor, UUID fuenteId, SimularRequest req) {
+        UUID org = actor.organizacionId();
+        fuenteCorreo(org, fuenteId);
+        var m = req.mensaje();
+        var msg = new PoliticaCorreoSimulador.Mensaje(m.destinatarios() == null ? List.of() : m.destinatarios(), m.remitente(),
+                m.simbolos() == null ? List.of() : m.simbolos(), m.puntuacion(), resultadoAuth(m.spf()), resultadoAuth(m.dkim()), resultadoAuth(m.dmarc()),
+                m.adjuntosSha256() == null ? List.of() : m.adjuntosSha256());
+        List<String> avisos = new java.util.ArrayList<>();
+        var reglas = new java.util.ArrayList<PoliticaCorreoSimulador.Regla>();
+        String codigoCandidata = null;
+        var c = req.candidata();
+        if (c != null) {
+            String accion = PoliticaCorreoValidador.accion(c.accion());
+            var cond = PoliticaCorreoValidador.condiciones(c.condiciones());
+            PoliticaCorreoValidador.coherente(accion, cond);
+            codigoCandidata = c.codigo() == null || c.codigo().isBlank() ? "CANDIDATA" : PoliticaCorreoValidador.codigo(c.codigo());
+            reglas.add(new PoliticaCorreoSimulador.Regla(codigoCandidata, PoliticaCorreoValidador.prioridad(c.prioridad()), accion, cond));
+        }
+        for (Politica p : repo.listar(org, fuenteId)) {
+            if (!p.activaDeseada() || p.codigo().equals(codigoCandidata)) continue;
+            reglas.add(regla(p));
+            if (!sincronizacion(p).equals("SINCRONIZADA")) avisos.add("NO_SINCRONIZADA:" + p.codigo());
+        }
+        String candidata = codigoCandidata;
+        var coincidentes = PoliticaCorreoSimulador.coincidentes(reglas, msg).stream()
+                .map(r -> new ReglaCoincidente(r.codigo(), r.prioridad(), r.accion(), r.codigo().equals(candidata))).toList();
+        var ganadora = coincidentes.stream().findFirst();
+        return new SimulacionResponse("SIMULACION", false, ganadora.map(ReglaCoincidente::accion).orElse("SIN_POLITICA"),
+                ganadora.map(ReglaCoincidente::codigo).orElse(null), coincidentes, reglas.size(), avisos);
+    }
+
+    /** Revision de conflictos entre las politicas vigentes de la fuente y los borradores (todas salvo INACTIVA). */
+    @Transactional(readOnly = true)
+    public List<ConflictoPolitica> conflictos(UsuarioAutenticado actor, UUID fuenteId) {
+        fuenteCorreo(actor.organizacionId(), fuenteId);
+        var reglas = repo.listar(actor.organizacionId(), fuenteId).stream().filter(p -> !p.estado().equals("INACTIVA")).map(PoliticaCorreoService::regla).toList();
+        return PoliticaCorreoSimulador.conflictos(reglas).stream().map(x -> new ConflictoPolitica(x.tipo(), x.codigo(), x.conOtra())).toList();
+    }
+
+    /**
+     * Comparacion entre lo que IncideSec tiene hoy y lo que el gateway CONFIRMO: PENDIENTE, ERROR, NO_APLICADA (nunca confirmada o retirada),
+     * SINCRONIZADA (la version actual es la vigente en el gateway) o DESINCRONIZADA (el gateway aplica otra version, p. ej. tras editar sin publicar).
+     */
+    static String sincronizacion(Politica p) {
+        if (p.estado().equals("PENDIENTE") || p.estado().equals("ERROR")) return p.estado();
+        if (p.versionVigente() == null || p.estado().equals("INACTIVA")) return "NO_APLICADA";
+        return p.estado().equals("APLICADA") && p.versionVigente() == p.version() ? "SINCRONIZADA" : "DESINCRONIZADA";
+    }
+
     // ---------------------------------------------------------------- gateway (clave del colector)
 
     private void fuenteGateway(ContextoFuente ctx) {
@@ -208,7 +279,7 @@ public class PoliticaCorreoService {
 
     private static PoliticaResponse respuesta(Politica p) {
         return new PoliticaResponse(p.id(), p.fuenteId(), p.codigo(), p.nombre(), p.descripcion(), p.prioridad(), PoliticaCorreoValidador.leer(p.condiciones()),
-                p.accion(), p.activaDeseada(), p.estado(), p.version(), p.hash(), p.aplicadaConfirmadaAt(), p.versionVigente(), p.updatedAt());
+                p.accion(), p.activaDeseada(), p.estado(), p.version(), p.hash(), p.aplicadaConfirmadaAt(), p.versionVigente(), p.updatedAt(), sincronizacion(p));
     }
 
     static String sha256(String s) {

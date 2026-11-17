@@ -291,6 +291,20 @@ class RspamdTest(ConSpool):
         self.assertNotIn("accionSmtp", e)  # la propuesta de Rspamd no es la accion efectiva
         self.assertEqual([s["nombre"] for s in e["simbolosRspamd"]], ["R_SPF_FAIL", "R_DKIM_NA", "DMARC_POLICY_QUARANTINE"])
 
+    def test_politica_aplicada_se_informa_como_motivo_tecnico_sin_inventar_retencion(self):
+        for estado in ("ACCION_SOLICITADA", "FALLO_APLICAR"):
+            muestra = self.MUESTRA | {"symbols": [{"name": "INCIDESEC_POLITICA", "score": 0, "options": ["SMTP-06-HOLD:1", estado]}]}
+            e = ad.traducir_rspamd(muestra, ahora=AHORA)[0]
+            cumple_contrato(e)
+            self.assertEqual(e["motivoTecnico"], f"POLITICA SMTP-06-HOLD:1 {estado}")
+            self.assertNotIn("accionSmtp", e)
+        # opciones desordenadas se reconocen por forma; opciones raras o incompletas no producen motivo
+        orden = self.MUESTRA | {"symbols": [{"name": "INCIDESEC_POLITICA", "options": ["ACCION_SOLICITADA", "A:2"]}]}
+        self.assertEqual(ad.traducir_rspamd(orden, ahora=AHORA)[0]["motivoTecnico"], "POLITICA A:2 ACCION_SOLICITADA")
+        for opciones in (["A:2"], ["A:2", "OTRO"], ["x y:2", "FALLO_APLICAR"], None):
+            raro = self.MUESTRA | {"symbols": [{"name": "INCIDESEC_POLITICA", "options": opciones}]}
+            self.assertNotIn("motivoTecnico", ad.traducir_rspamd(raro, ahora=AHORA)[0])
+
     def test_sin_identificador_de_cola_no_se_informa_y_simbolos_como_diccionario(self):
         self.assertEqual(ad.traducir_rspamd({"from": "a@b.invalid"}), [])
         self.assertEqual(ad.traducir_rspamd({"qid": "../../etc/passwd"}), [])
@@ -650,6 +664,23 @@ class CerrojoTest(ConSpool):
         segundo = ad.tomar_cerrojo(archivo)
         self.assertIsNotNone(segundo)  # liberado al terminar la primera
         segundo.close()
+
+class LuaSintaxisTest(unittest.TestCase):
+    """Sin interprete Lua en Windows: detecta el defecto de Azure (`]]]` cierra el comentario largo y deja un `]` suelto,
+    "unexpected symbol near ']'" en rspamadm configtest). La prueba real es `rspamadm configtest` en Ubuntu."""
+
+    def test_los_comentarios_largos_cierran_sin_corchetes_sueltos(self):
+        from pathlib import Path
+        for nombre in ("incidesec_politicas.lua", "test_incidesec_politicas.lua"):
+            texto = (Path(__file__).resolve().parent.parent / "rspamd" / nombre).read_text(encoding="utf-8")
+            i = 0
+            while (a := texto.find("--[[", i)) != -1:
+                b = texto.find("]]", a + 4)
+                self.assertNotEqual(b, -1, f"{nombre}: comentario largo sin cerrar")
+                resto = texto[b + 2:].splitlines()[0].strip()
+                self.assertEqual(resto, "", f"{nombre}: texto tras el cierre del comentario: {resto!r}")
+                i = b + 2
+
 
 if __name__ == "__main__":
     unittest.main()

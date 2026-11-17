@@ -1,0 +1,22 @@
+{
+  "_nota": "Casos compartidos: los evalua PoliticaCorreoSimuladorTest (Java) y deben dar lo mismo en gateway/rspamd/incidesec_politicas.lua (Ubuntu). esperado = codigo de la politica que gana, o null.",
+  "politicas": [
+    { "codigo": "ALTA-RETENER", "prioridad": 10, "accion": "RETENER", "condiciones": { "puntuacionMinima": 6.0, "dmarc": ["FAIL"] } },
+    { "codigo": "ADVERTIR-SPF", "prioridad": 20, "accion": "ADVERTIR", "condiciones": { "spf": ["FAIL", "SOFTFAIL"] } },
+    { "codigo": "ENTREGAR-BANCO", "prioridad": 30, "accion": "ENTREGAR", "condiciones": { "remitentes": ["@banco.example"], "dmarc": ["PASS"] } },
+    { "codigo": "RECHAZAR-SIMBOLO", "prioridad": 5, "accion": "RECHAZAR", "condiciones": { "simbolos": ["GTUBE"], "dominiosDestino": ["mayecy.com"] } }
+  ],
+  "casos": [
+    { "nombre": "legitimo sin coincidencias", "mensaje": { "destinatarios": ["brian.zapana@mayecy.com"], "remitente": "ana@otro.example", "simbolos": [], "puntuacion": 1.0, "spf": "PASS", "dkim": "PASS", "dmarc": "PASS" }, "esperado": null },
+    { "nombre": "puntuacion alta y DMARC FAIL retiene", "mensaje": { "destinatarios": ["brian.zapana@mayecy.com"], "remitente": "x@y.example", "simbolos": [], "puntuacion": 7.5, "spf": "FAIL", "dkim": "NONE", "dmarc": "FAIL" }, "esperado": "ALTA-RETENER" },
+    { "nombre": "puntuacion exacta al minimo cumple", "mensaje": { "destinatarios": ["a@mayecy.com"], "remitente": "x@y.example", "simbolos": [], "puntuacion": 6.0, "spf": "PASS", "dmarc": "FAIL" }, "esperado": "ALTA-RETENER" },
+    { "nombre": "puntuacion alta pero DMARC PASS no retiene", "mensaje": { "destinatarios": ["a@mayecy.com"], "remitente": "x@y.example", "simbolos": [], "puntuacion": 9.0, "spf": "PASS", "dmarc": "PASS" }, "esperado": null },
+    { "nombre": "SPF FAIL advierte", "mensaje": { "destinatarios": ["a@mayecy.com"], "remitente": "x@y.example", "simbolos": [], "puntuacion": 2.0, "spf": "FAIL", "dmarc": "PASS" }, "esperado": "ADVERTIR-SPF" },
+    { "nombre": "gana la de menor prioridad numerica", "mensaje": { "destinatarios": ["a@mayecy.com"], "remitente": "x@y.example", "simbolos": [], "puntuacion": 8.0, "spf": "FAIL", "dmarc": "FAIL" }, "esperado": "ALTA-RETENER" },
+    { "nombre": "dominio del remitente con DMARC PASS entrega", "mensaje": { "destinatarios": ["a@mayecy.com"], "remitente": "Pagos@Banco.Example", "simbolos": [], "puntuacion": 0.0, "spf": "PASS", "dmarc": "PASS" }, "esperado": "ENTREGAR-BANCO" },
+    { "nombre": "remitente del banco sin DMARC PASS no entrega", "mensaje": { "destinatarios": ["a@mayecy.com"], "remitente": "pagos@banco.example", "simbolos": [], "puntuacion": 0.0, "spf": "PASS", "dmarc": "NONE" }, "esperado": null },
+    { "nombre": "simbolo y dominio destino rechazan", "mensaje": { "destinatarios": ["a@MAYECY.com", "b@otra.example"], "remitente": "x@y.example", "simbolos": ["GTUBE"], "puntuacion": 1.0, "spf": "PASS", "dmarc": "PASS" }, "esperado": "RECHAZAR-SIMBOLO" },
+    { "nombre": "simbolo sin dominio destino no rechaza", "mensaje": { "destinatarios": ["b@otra.example"], "remitente": "x@y.example", "simbolos": ["GTUBE"], "puntuacion": 1.0, "spf": "PASS", "dmarc": "PASS" }, "esperado": null },
+    { "nombre": "resultado ausente no cumple una condicion", "mensaje": { "destinatarios": ["a@mayecy.com"], "remitente": "x@y.example", "simbolos": [], "puntuacion": 0.0 }, "esperado": null }
+  ]
+}

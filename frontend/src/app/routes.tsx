@@ -7,6 +7,7 @@ import CuentaSeguridadPage from '@/features/cuenta/pages/CuentaSeguridadPage'
 import SeguridadPage from '@/features/seguridad/pages/SeguridadPage'
 import OrganizacionPage from '@/features/organizacion/pages/OrganizacionPage'
 import FuentesPage from '@/features/fuentes/pages/FuentesPage'
+import PoliticasCorreoPage from '@/features/fuentes/pages/PoliticasCorreoPage'
 import RetenidosPage from '@/features/correo/pages/RetenidosPage'
 import AgentesPage from '@/features/agentes/pages/AgentesPage'
 import SenalDetailPage from '@/features/senales/pages/SenalDetailPage'
@@ -47,6 +48,7 @@ export const rutas: RouteObject[] = [
           { path: 'senales/:id', element: <RequirePermission permiso="SENALES_LEER"><SenalDetailPage /></RequirePermission> },
           { path: 'correo/retenidos', element: <RequirePermission permiso="SENALES_LEER"><RetenidosPage /></RequirePermission> },
           { path: 'integraciones/fuentes', element: <RequirePermission permiso="FUENTES_LEER"><FuentesPage /></RequirePermission> },
+          { path: 'correo/politicas', element: <RequirePermission permiso="FUENTES_LEER"><PoliticasCorreoPage /></RequirePermission> },
           { path: 'integraciones/agentes', element: <RequirePermission permiso="AGENTES_LEER"><AgentesPage /></RequirePermission> },
           { path: 'riesgos', element: <RequirePermission permiso="RIESGOS_LEER"><RiesgosPage /></RequirePermission> },
           { path: 'asistente', element: <RequirePermission permiso="IA_USAR"><RequirePermission permiso="INCIDENTES_LEER"><ChatPage /></RequirePermission></RequirePermission> },

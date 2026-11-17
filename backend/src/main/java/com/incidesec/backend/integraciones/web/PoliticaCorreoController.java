@@ -17,9 +17,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.incidesec.backend.integraciones.servicio.PoliticaCorreoService;
 import com.incidesec.backend.integraciones.web.dto.PoliticasCorreoDtos.ActualizarPoliticaRequest;
+import com.incidesec.backend.integraciones.web.dto.PoliticasCorreoDtos.ConflictoPolitica;
 import com.incidesec.backend.integraciones.web.dto.PoliticasCorreoDtos.CrearPoliticaRequest;
 import com.incidesec.backend.integraciones.web.dto.PoliticasCorreoDtos.DespliegueResponse;
 import com.incidesec.backend.integraciones.web.dto.PoliticasCorreoDtos.PoliticaResponse;
+import com.incidesec.backend.integraciones.web.dto.PoliticasCorreoDtos.SimulacionResponse;
+import com.incidesec.backend.integraciones.web.dto.PoliticasCorreoDtos.SimularRequest;
 import com.incidesec.backend.seguridad.seguridad.UsuarioAutenticado;
 
 import jakarta.validation.Valid;
@@ -65,6 +68,19 @@ public class PoliticaCorreoController {
     @PreAuthorize("hasAuthority('PERM_CORREO_POLITICAS_PUBLICAR')")
     public PoliticaResponse desactivar(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID fuenteId, @PathVariable UUID id) {
         return servicio.desactivar(actor, fuenteId, id);
+    }
+
+    /** SIMULACION: no aplica nada en el gateway. Usa el permiso de gestionar borradores. */
+    @PostMapping("/simular")
+    @PreAuthorize("hasAuthority('PERM_CORREO_POLITICAS_GESTIONAR')")
+    public SimulacionResponse simular(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID fuenteId, @Valid @RequestBody SimularRequest req) {
+        return servicio.simular(actor, fuenteId, req);
+    }
+
+    @GetMapping("/conflictos")
+    @PreAuthorize("hasAuthority('PERM_FUENTES_LEER')")
+    public List<ConflictoPolitica> conflictos(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID fuenteId) {
+        return servicio.conflictos(actor, fuenteId);
     }
 
     @GetMapping("/{id}/despliegues")

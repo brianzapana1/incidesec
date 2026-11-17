@@ -261,4 +261,22 @@ Fase A (2026-11-16; commits `fa96036`, `29a5a40`, `3138f62` y `0123aa3`; IMPLEME
 
 Preparación de SMTP-06A (2026-11-16, sin commit; D-GW-10): el adaptador confirma una política como `CONFIRMADO` solo si el registro de Rspamd (`/var/log/rspamd/rspamd.log`) prueba que el módulo Lua cargó exactamente las políticas esperadas, con sus versiones; si no, restaura el archivo anterior y confirma `FALLIDO` (`CARGA_DISTINTA` o `CARGA_NO_VERIFICABLE`). El módulo Lua valida cada política al cargar, omite las activas inválidas con aviso y evalúa cada política con `pcall`. Qué está confirmado, qué no y el flujo completo: `docs/aprendizaje/gateway/FLUJO_POSTFIX_MILTER_RSPAMD_LUA.md`. Prueba manual en la VM (NO EJECUTADA): `docs/integraciones/PRUEBA_MANUAL_LUA_HOLD_UBUNTU.md` (v2). Lo no confirmado: carga automática de `lua.local.d`, `set_pre_result` desde postfiltro, `quarantine` como HOLD y el efecto de `reload` sobre el módulo.
 
-Enlaces: `02_backend/` (módulos integraciones y señales), `06_WAZUH.md`, `05_BASE_DE_DATOS.md`, `docs/estado/ESTADO_ACTUAL.md` §0.S6, `docs/academico/MATRIZ_TRAZABILIDAD.md`.
+## 17. Políticas de correo: simulador, conflictos, sincronización y corrección del Lua (2026-11-17, sin commit)
+
+**Estado: IMPLEMENTADO y PROBADO AUTOMÁTICAMENTE en backend y adaptador; el Lua corregido NO VALIDADO en Rspamd. Decisión D-GW-12.** Detalle y cifras en `docs/estado/ESTADO_ACTUAL.md` §0.S13.
+
+- **Lua (`gateway/rspamd/incidesec_politicas.lua`, línea 16):** el cierre del comentario largo pasa de `]]]` a `]]`. El `]` sobrante causaba `unexpected symbol near ']'` en `rspamadm configtest` en la VM de Azure (defecto introducido en `47f228f`). Procedimiento de prueba en Ubuntu: `docs/pruebas/2026-11-17/PROCEDIMIENTO_CORRECCION_LUA_UBUNTU.md`. `LuaSintaxisTest` (`gateway/adaptador/test_adaptador.py`) solo comprueba el texto; no sustituye a `rspamadm configtest`. La cabecera del Lua sigue citando la validación en Azure de la versión anterior.
+- **Simulador (`PoliticaCorreoSimulador`, sin BD):** evalúa un mensaje contra las políticas: cumple, coincidentes, primera (la que gana) y conflictos (`SOMBREADA`, `REDUNDANTE`, `PRIORIDAD_IGUAL`).
+- **Servicio (`PoliticaCorreoService`):** `simular`, `conflictos` y `sincronizacion` (`NO_APLICADA`, `PENDIENTE`, `ERROR`, `SINCRONIZADA`, `DESINCRONIZADA`); el campo `sincronizacion` viaja en `PoliticaResponse`. La simulación siempre responde tipo `SIMULACION` y `aplicadaEnGateway=false`.
+- **Endpoints:** `POST /api/integraciones/fuentes/{id}/politicas-correo/simular` (`CORREO_POLITICAS_GESTIONAR`) y `GET /api/integraciones/fuentes/{id}/politicas-correo/conflictos` (`FUENTES_LEER`). Controlador: `PoliticaCorreoController`.
+- **Paridad Java-Lua:** `backend/src/test/resources/politicas/casos-paridad.json` (11 casos). Los evalúa `PoliticaCorreoSimuladorTest` (Java) y deben dar lo mismo con el Lua en Ubuntu. Esa comparación Lua NO EJECUTADA.
+- **Adaptador (`incidesec_adaptador.py`, `politica_aplicada()`):** lee las opciones del símbolo `INCIDESEC_POLITICA` (`codigo:version` y `ACCION_SOLICITADA`, `FALLO_APLICAR` o `FALLO_APLICAR_DIFERIDO`) y las envía en `motivoTecnico` como `POLITICA codigo:version ESTADO` del evento FILTRADO. No prueba que el mensaje quedara retenido: la retención efectiva la informa Postfix (`milter-hold`).
+- **Frontend:** `/correo/politicas` con `PoliticasCorreoPanel` (el diálogo `PoliticasCorreoDialog` lo envuelve), `SimuladorPoliticas`, conflictos y estado de sincronización.
+
+Pruebas reales (2026-11-17): `mvn test` 385 OK; `PoliticasCorreoIT` 5/5 contra `Incidesec_test`; `PoliticaCorreoSimuladorTest` 8/8; `test_adaptador.py` 44 OK y 3 omitidas en Windows; `tsc` y `lint` limpios; `pnpm test` 339 OK + 1 nueva (`fuentes.test.tsx` 18/18).
+
+NO EJECUTADO: Lua en Rspamd y `rspamadm configtest`; comparación de paridad en Ubuntu; `EmpaquetadoIT`; `probar-arranque.ps1`; `iniciar-demo.ps1` (solo análisis de sintaxis); Newman; pruebas en Ubuntu o Azure.
+
+Pendiente: validar el Lua corregido en Ubuntu/Azure (`configtest`, `reload`, caso negativo); Dovecot y Nivel 2 (diseño en `docs/arquitectura/NIVEL2_BUZONES_Y_DESTINOS_SMTP.md`, sin ejecutar); MX de `mayecy.com`; registro A de `mx1` ausente.
+
+Enlaces: `02_backend/` (módulos integraciones y señales), `06_WAZUH.md`, `05_BASE_DE_DATOS.md`, `docs/estado/ESTADO_ACTUAL.md` §0.S6 y §0.S13, `docs/academico/MATRIZ_TRAZABILIDAD.md`.

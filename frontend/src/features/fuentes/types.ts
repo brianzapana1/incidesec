@@ -47,6 +47,39 @@ export interface PoliticaCorreo {
   aplicadaConfirmadaAt: string | null
   versionVigente: number | null
   updatedAt: string
+  sincronizacion: Sincronizacion
+}
+/** PENDIENTE/ERROR: ultimo despliegue; NO_APLICADA: nunca confirmada o retirada; SINCRONIZADA: la version actual es la que aplica el gateway; DESINCRONIZADA: el gateway aplica otra. */
+export type Sincronizacion = 'PENDIENTE' | 'ERROR' | 'NO_APLICADA' | 'SINCRONIZADA' | 'DESINCRONIZADA'
+/** POST .../politicas-correo/simular: siempre una SIMULACION; aplicadaEnGateway es false. */
+export interface MensajeEjemplo {
+  destinatarios: string[]
+  remitente?: string
+  simbolos: string[]
+  puntuacion?: number
+  spf?: string
+  dkim?: string
+  dmarc?: string
+}
+export interface CandidataSimulacion {
+  codigo?: string
+  prioridad: number
+  accion: AccionPolitica
+  condiciones: CondicionesPolitica
+}
+export interface Simulacion {
+  tipo: 'SIMULACION'
+  aplicadaEnGateway: false
+  accionResultante: AccionPolitica | 'SIN_POLITICA'
+  codigoGanadora: string | null
+  coincidentes: { codigo: string; prioridad: number; accion: AccionPolitica; candidata: boolean }[]
+  evaluadas: number
+  advertencias: string[]
+}
+export interface ConflictoPolitica {
+  tipo: 'SOMBREADA' | 'REDUNDANTE' | 'PRIORIDAD_IGUAL'
+  codigo: string
+  conOtra: string
 }
 export interface DatosPolitica {
   nombre: string
