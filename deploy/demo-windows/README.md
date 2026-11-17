@@ -38,8 +38,8 @@ Nunca se publican: 8080 (backend), 5432 (PostgreSQL), 5173 (Vite), 11434 (Ollama
    - `cd frontend; pnpm build; cd ..`
 2. **Base nueva** (una vez): `.\deploy\demo-windows\preparar-bd.ps1 -UsuarioAdmin postgres`. Pide la contraseña de `postgres` oculta. Crea `incidesec_staging`; no toca `Incidesec_test` ni `incidesec_dev`.
 3. **SUPERADMIN** (una vez): `.\deploy\demo-windows\iniciar-demo.ps1 -Smtp -BootstrapSuperadmin`. Cuando el registro diga `SUPERADMIN inicial creado`, detener con Ctrl+C. Detalle: `docs/sql/BASE DE DATOS FINAL 48 TABLAS/03_BOOTSTRAP_SUPERADMIN.md`.
-4. **Servicio:** `.\deploy\demo-windows\iniciar-demo.ps1 -Smtp` (ventana 1).
-5. **Caddy** (instalar `winget install CaddyServer.Caddy` o el binario oficial; ventana 2):
+4. **Servicio:** `.\deploy\demo-windows\iniciar-demo.ps1 -Smtp` (ventana 1). Si el puerto 8088 está libre, este script arranca Caddy él mismo (con `frontend\dist`) y lo detiene al salir. Requiere `frontend\dist` (`pnpm build`) y `caddy.exe` instalado; si falta, avisa y `app.mayecy.com` dará 502. **NO EJECUTADO** en la última revisión (2026-11-17; solo sintaxis).
+5. **Caddy manual** (solo si se quiere separar Caddy del script; instalar `winget install CaddyServer.Caddy` o el binario oficial; ventana 2; no ejecutar a la vez que el arranque automático):
    `$env:INCIDESEC_FRONTEND_DIST = "$PWD\frontend\dist"; caddy run --config deploy\demo-windows\Caddyfile`
    Comprobar: `curl.exe -I http://127.0.0.1:8088/` (200 con CSP) y `curl.exe http://127.0.0.1:8088/api/auth/me` (401).
 6. **Cloudflare Tunnel** (instalar `winget install Cloudflare.cloudflared`; ventana 3):
@@ -65,6 +65,7 @@ Nunca se publican: 8080 (backend), 5432 (PostgreSQL), 5173 (Vite), 11434 (Ollama
 - **Implementado y probado en laboratorio o en base temporal** (no todavía en la demo): login por dominio, correo y contraseña; MFA TOTP; SUPERADMIN y alta de organizaciones por invitación; incidentes, evidencias, riesgo, auditoría, señales y fuentes (sin datos reales). OTP por correo con `-Smtp`: **NO EJECUTADO** en la demo.
 - **Access es solo el perímetro:** el backend no valida el JWT de Cloudflare Access. Si se borra la aplicación de Access, queda expuesto el login de IncideSec, protegido solo por contraseña y MFA. Hay que comprobar el paso 7 antes y después de cada cambio en Cloudflare.
 - **Puerto:** `Caddyfile` reenvía a `127.0.0.1:8080`. Si se usa `iniciar-demo.ps1 -Puerto` con otro valor, hay que editar el `Caddyfile` (si no, 502).
+- **502 en `app.mayecy.com` (diagnóstico):** Cloudflare llega, pero Caddy no responde. Comprobar `Get-NetTCPConnection -LocalPort 8088 -State Listen` (Caddy) y `-LocalPort 8080` (backend). Caddy `validate` OK no prueba que esté en ejecución. Causa del 2026-11-17: Caddy apagado.
 - **Apagado:** asistente LLM (Nexo con Qwen), clasificador de IA, sondeo Wazuh, avisos por correo.
   - El LLM podría encenderse porque Ollama está en el mismo PC (loopback), pero no se ensayó a través del túnel: decisión posterior.
 - **No se demuestra:** Wazuh real, Postfix/Rspamd con IncideSec y correo entrante real.

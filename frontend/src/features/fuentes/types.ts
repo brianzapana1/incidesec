@@ -159,6 +159,30 @@ export interface CredencialSaliente {
   revocadaAt: string | null
 }
 
+export type AmbitoCredencial = 'INGESTA' | 'POLITICAS' | 'ORDENES'
+/** GET /api/integraciones/fuentes/{id}/credenciales: claves del GATEWAY (no Wazuh). Nunca lleva el secreto ni su huella. */
+export interface CredencialGateway {
+  id: string
+  fuenteId: string
+  identificadorPublico: string
+  estado: 'ACTIVA' | 'REVOCADA'
+  vigente: boolean
+  creadaAt: string
+  expiraAt: string | null
+  revocadaAt: string | null
+  ultimoUsoAt: string | null
+  ambito: AmbitoCredencial
+}
+/** Respuesta de crear/rotar: claveApi viaja UNA sola vez; solo vive en memoria del dialogo. */
+export interface CredencialGatewayCreada {
+  id: string
+  identificadorPublico: string
+  claveApi: string
+  expiraAt: string | null
+  aviso: string
+  ambito: AmbitoCredencial
+}
+
 export type EstadoPaso = 'OK' | 'FALLO' | 'OMITIDO'
 export interface Paso {
   paso: string

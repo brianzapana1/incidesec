@@ -226,6 +226,82 @@ describe('fuentes de integración', () => {
     expect(within(d).getByLabelText('Contraseña del usuario de servicio')).toHaveAttribute('autocomplete', 'new-password')
   })
 
+  const credGw = (extra = {}) => ({
+    id: 'k-1', fuenteId: 'g-1', identificadorPublico: 'ABCDEFGHIJKLMNOPQRSTUVWX', estado: 'ACTIVA', vigente: true, creadaAt: '2026-11-17T15:00:00Z', creadaPor: 'u-1',
+    expiraAt: '2027-02-15T15:00:00Z', revocadaAt: null, revocadaPor: null, ultimoUsoAt: null, ambito: 'INGESTA', ...extra,
+  })
+  const gwCorreo = fuente({ id: 'g-1', tipo: 'CORREO', clave: 'gw', nombre: 'Gateway', modo: 'PUSH', endpointPublico: null, configuracion: {} })
+  const TODOS = ['FUENTES_LEER', 'FUENTES_GESTIONAR', 'CORREO_POLITICAS_PUBLICAR', 'CORREO_LIBERAR_APROBAR']
+  const RUTA_GW = 'POST /api/integraciones/fuentes/g-1/credenciales'
+
+  it('claves del gateway: genera con reautenticacion, muestra la clave una sola vez, oculta y sin guardarla en el navegador', async () => {
+    let lista: unknown[] = [credGw()]
+    const { api, usuario } = await entrar(TODOS, {
+      'GET /api/integraciones/fuentes': () => respuesta(200, [gwCorreo]),
+      'GET /api/integraciones/fuentes/g-1/credenciales': () => respuesta(200, lista),
+      [RUTA_GW]: () => {
+        lista = [...lista, credGw({ id: 'k-2', ambito: 'POLITICAS', identificadorPublico: 'ZZZZZZZZZZZZZZZZZZZZZZZZ' })]
+        return respuesta(201, { id: 'k-2', fuenteId: 'g-1', identificadorPublico: 'ZZZZZZZZZZZZZZZZZZZZZZZZ', claveApi: 'isc_SINTETICA.no-es-una-clave-real', expiraAt: null, aviso: 'x', ambito: 'POLITICAS' })
+      },
+    })
+    await usuario.click(await screen.findByRole('button', { name: 'Claves del gateway: gw' }))
+    const d = await screen.findByRole('dialog')
+    expect(await within(d).findByText('ABCDEFGHIJKLMNOPQRSTUVWX')).toBeInTheDocument()
+    // INGESTA ya tiene clave vigente: no hay boton Generar para ese ambito (no se sobrescribe)
+    expect(within(d).queryByRole('button', { name: 'Generar: Colector (envío de eventos)' })).not.toBeInTheDocument()
+    await usuario.click(within(d).getByRole('button', { name: 'Generar: Políticas (descarga y confirmación)' }))
+    expect(within(d).getByRole('button', { name: 'Confirmar' })).toBeDisabled() // sin contrasena actual no se envia
+    await usuario.type(within(d).getByLabelText('Su contraseña actual (confirmación)'), 'Secreta-123')
+    await usuario.click(within(d).getByRole('button', { name: 'Confirmar' }))
+    await waitFor(() => expect(api.cuenta(RUTA_GW)).toBe(1))
+    const cuerpo = JSON.parse(String(api.llamadas.find((l) => l.clave === RUTA_GW)!.init.body))
+    expect(cuerpo).toEqual({ passwordActual: 'Secreta-123', ambito: 'POLITICAS', expiraEnDias: 90 })
+    const campo = await within(d).findByDisplayValue('isc_SINTETICA.no-es-una-clave-real')
+    expect(campo).toHaveAttribute('type', 'password') // oculta por defecto
+    expect(within(d).queryByLabelText('Su contraseña actual (confirmación)')).not.toBeInTheDocument() // el formulario se cierra y la contrasena se descarta
+    await usuario.click(within(d).getByRole('button', { name: 'Copiar' }))
+    expect(await within(d).findByRole('button', { name: 'Copiada' })).toBeInTheDocument()
+    expect(JSON.stringify(window.localStorage) + JSON.stringify(window.sessionStorage)).not.toContain('isc_SINTETICA')
+    await usuario.click(within(d).getAllByRole('button', { name: 'Cerrar' }).at(-1)!)
+    expect(screen.queryByDisplayValue('isc_SINTETICA.no-es-una-clave-real')).not.toBeInTheDocument()
+  })
+
+  it('claves del gateway: GATEWAY_YA_REGISTRADO se explica sin rotar nada y sin permisos extra el boton queda bloqueado', async () => {
+    const { api, usuario } = await entrar(['FUENTES_LEER', 'FUENTES_GESTIONAR', 'CORREO_POLITICAS_PUBLICAR'], {
+      'GET /api/integraciones/fuentes': () => respuesta(200, [gwCorreo]),
+      'GET /api/integraciones/fuentes/g-1/credenciales': () => respuesta(200, []),
+      [RUTA_GW]: () => respuesta(409, { codigo: 'GATEWAY_YA_REGISTRADO', mensaje: 'x' }),
+    })
+    await usuario.click(await screen.findByRole('button', { name: 'Claves del gateway: gw' }))
+    const d = await screen.findByRole('dialog')
+    // falta CORREO_LIBERAR_APROBAR: la clave de ORDENES no se puede generar desde esta cuenta
+    expect(await within(d).findByRole('button', { name: 'Generar: Órdenes (liberar o retener)' })).toBeDisabled()
+    await usuario.click(within(d).getByRole('button', { name: 'Generar: Colector (envío de eventos)' }))
+    await usuario.type(within(d).getByLabelText('Su contraseña actual (confirmación)'), 'Secreta-123')
+    await usuario.click(within(d).getByRole('button', { name: 'Confirmar' }))
+    expect(await within(d).findByText(/ya tiene un gateway con una clave vigente/)).toBeInTheDocument()
+    expect(api.cuenta(RUTA_GW)).toBe(1)
+    expect(api.llamadas.some((l) => l.clave.includes('/rotar') || l.clave.includes('/revocar'))).toBe(false)
+  })
+
+  it('claves del gateway: revocar exige confirmacion explicita y contrasena, y usa el endpoint de la credencial', async () => {
+    let lista: unknown[] = [credGw({ ambito: 'ORDENES' })]
+    const { api, usuario } = await entrar(TODOS, {
+      'GET /api/integraciones/fuentes': () => respuesta(200, [gwCorreo]),
+      'GET /api/integraciones/fuentes/g-1/credenciales': () => respuesta(200, lista),
+      'POST /api/integraciones/fuentes/g-1/credenciales/k-1/revocar': () => { lista = [credGw({ ambito: 'ORDENES', estado: 'REVOCADA', vigente: false })]; return respuesta(200, lista[0]) },
+    })
+    await usuario.click(await screen.findByRole('button', { name: 'Claves del gateway: gw' }))
+    const d = await screen.findByRole('dialog')
+    await usuario.click(await within(d).findByRole('button', { name: 'Revocar: ABCDEFGHIJKLMNOPQRSTUVWX' }))
+    expect(api.cuenta('POST /api/integraciones/fuentes/g-1/credenciales/k-1/revocar')).toBe(0) // pedir confirmacion no revoca
+    expect(within(d).getByText(/dejará de poder usar esa función de inmediato/)).toBeInTheDocument()
+    await usuario.type(within(d).getByLabelText('Su contraseña actual (confirmación)'), 'Secreta-123')
+    await usuario.click(within(d).getByRole('button', { name: 'Confirmar' }))
+    expect(await within(d).findByText('Clave revocada.')).toBeInTheDocument()
+    expect(JSON.parse(String(api.llamadas.find((l) => l.clave.endsWith('/revocar'))!.init.body))).toEqual({ passwordActual: 'Secreta-123' })
+  })
+
   const politica = (extra = {}) => ({
     id: 'p-1', fuenteId: 'g-1', codigo: 'retener-gtube', nombre: 'Retener GTUBE', descripcion: null, prioridad: 10, condiciones: { simbolos: ['GTUBE'] },
     accion: 'RETENER', activaDeseada: true, estado: 'PENDIENTE', version: 2, hashConfiguracion: 'a'.repeat(64), aplicadaConfirmadaAt: null, versionVigente: 1,

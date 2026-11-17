@@ -313,7 +313,7 @@ flowchart TD
 El chat exige además `INCIDENTES_LEER` (ruta `/asistente` y backend). Los reintentos automáticos se desactivan para 4xx, 503 y 504 (cada intento cuenta en el límite del servidor). Al desmontar el hilo se aborta la petición para que una respuesta no caiga en otra conversación. Ver [`09_NEXO.md`](./09_NEXO.md).
 
 ### 9.6 Gestión de fuentes
-Archivos: `fuentes/pages/FuentesPage.tsx`, `components/{FuenteFormDialog,CredencialesDialog,VerificacionPanel}.tsx`, `hooks/useFuentes.ts`, `api/fuentesApi.ts`.
+Archivos: `fuentes/pages/FuentesPage.tsx`, `components/{FuenteFormDialog,CredencialesDialog,CredencialesGatewayDialog,VerificacionPanel}.tsx`, `hooks/useFuentes.ts`, `api/fuentesApi.ts`. `CredencialesGatewayDialog` (solo fuentes CORREO) gestiona las claves del gateway (INGESTA, POLITICAS, ORDENES) sobre `/api/integraciones/fuentes/{id}/credenciales`; la clave se muestra una vez y solo en memoria.
 
 ```mermaid
 flowchart TD

@@ -42,7 +42,7 @@ http://:8088 {
 	}
 
 	handle {
-		root * {$INCIDESEC_FRONTEND_DIST}
+		root * "{$INCIDESEC_FRONTEND_DIST}"
 		try_files {path} /index.html
 		file_server
 	}

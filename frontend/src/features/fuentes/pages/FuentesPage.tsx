@@ -7,6 +7,7 @@ import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { CredencialesDialog } from '../components/CredencialesDialog'
+import { CredencialesGatewayDialog } from '../components/CredencialesGatewayDialog'
 import { FuenteFormDialog } from '../components/FuenteFormDialog'
 import { PoliticasCorreoDialog } from '../components/PoliticasCorreoDialog'
 import { GuiaPreparacion, PanelGateway, PanelWazuh } from '../components/VerificacionPanel'
@@ -24,6 +25,7 @@ export default function FuentesPage() {
   const [aviso, setAviso] = useState<string | null>(null)
   const [credenciales, setCredenciales] = useState<Fuente | null>(null)
   const [politicas, setPoliticas] = useState<Fuente | null>(null)
+  const [clavesGw, setClavesGw] = useState<Fuente | null>(null)
   const [falloAccion, setFalloAccion] = useState<unknown>(null)
   const capacidades = useCapacidades()
   const sondear = useSondear()
@@ -180,6 +182,11 @@ export default function FuentesPage() {
                             <ShieldCheck className="size-4" aria-hidden />{t('sources.verify.action')}
                           </Button>
                         )}
+                        {f.tipo === 'CORREO' && (
+                          <Button variante="secondary" aria-label={`${t('sources.gw.action')}: ${f.clave}`} disabled={pendiente} onClick={() => setClavesGw(f)}>
+                            {t('sources.gw.action')}
+                          </Button>
+                        )}
                         {f.tipo === 'WAZUH' && (
                           <Button variante="secondary" aria-label={`${t('sources.creds.action')}: ${f.clave}`} disabled={pendiente} onClick={() => setCredenciales(f)}>
                             {t('sources.creds.action')}
@@ -221,6 +228,8 @@ export default function FuentesPage() {
       </section>
 
       {credenciales && <CredencialesDialog fuente={credenciales} alCerrar={() => setCredenciales(null)} />}
+      {clavesGw && <CredencialesGatewayDialog fuente={clavesGw} puedeGestionar={tienePermiso('FUENTES_GESTIONAR')} puedePublicar={tienePermiso('CORREO_POLITICAS_PUBLICAR')}
+        puedeAprobar={tienePermiso('CORREO_LIBERAR_APROBAR')} alCerrar={() => setClavesGw(null)} />}
       {politicas && <PoliticasCorreoDialog fuente={politicas} puedeGestionar={tienePermiso('CORREO_POLITICAS_GESTIONAR')}
         puedePublicar={tienePermiso('CORREO_POLITICAS_PUBLICAR')} alCerrar={() => setPoliticas(null)} />}
       {dialogo && <FuenteFormDialog fuente={dialogo.fuente} alCerrar={() => setDialogo(null)} alGuardar={() => setAviso(t(dialogo.fuente ? 'sources.form.updated' : 'sources.form.created'))} />}

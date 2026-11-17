@@ -109,6 +109,22 @@ $motivo = Test-JarEjecutable $Jar
 if ($motivo) { throw "JAR no ejecutable ($motivo): $Jar (mvn -B -ntp -f backend\pom.xml -Dincidesec.build.dir=%LOCALAPPDATA%\IncideSec\build-aislado -DskipTests package)" }
 $jarEjecucion = Copiar-JarDeEjecucion $Jar
 
+# Caddy (127.0.0.1:8088) es el origen del tunel: sin el, Cloudflare responde 502 aunque el backend este vivo. Si 8088 ya esta ocupado
+# se respeta (otro Caddy ya sirve); si no, se arranca aqui con el frontend ya compilado y se detiene al salir.
+$caddy = $null
+$dist = Join-Path $repo 'frontend\dist'
+if (-not (Get-NetTCPConnection -LocalPort 8088 -State Listen -ErrorAction SilentlyContinue)) {
+    $exeCaddy = (Get-Command caddy -ErrorAction SilentlyContinue).Source
+    if (-not $exeCaddy) { $exeCaddy = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\caddy.exe' }
+    if (-not (Test-Path (Join-Path $dist 'index.html'))) { Write-Host '   Caddy NO arrancado: falta frontend\dist (cd frontend; pnpm build). app.mayecy.com dara 502.' -ForegroundColor Yellow }
+    elseif (-not (Test-Path $exeCaddy)) { Write-Host '   Caddy NO arrancado: no se encuentra caddy.exe. app.mayecy.com dara 502.' -ForegroundColor Yellow }
+    else {
+        $env:INCIDESEC_FRONTEND_DIST = $dist
+        $caddy = Start-Process $exeCaddy -ArgumentList 'run', '--config', (Join-Path $PSScriptRoot 'Caddyfile') -WindowStyle Hidden -PassThru
+        Write-Host '   Caddy arrancado en 127.0.0.1:8088 (sirve frontend\dist y proxy de /api al backend).'
+    }
+} else { Write-Host '   Caddy: 8088 ya esta en uso, se conserva.' }
+
 # Variables SOLO en este proceso de PowerShell y en el hijo Java; se retiran al terminar.
 try {
     foreach ($k in $vars.Keys) { Set-Item "Env:$k" $vars[$k] }
@@ -117,4 +133,6 @@ try {
     if ($LASTEXITCODE -ne 0) { Write-Host "Java termino con codigo $LASTEXITCODE (revise las lineas anteriores)." -ForegroundColor Red }
 } finally {
     foreach ($k in $vars.Keys) { Remove-Item "Env:$k" -ErrorAction SilentlyContinue }
+    Remove-Item Env:INCIDESEC_FRONTEND_DIST -ErrorAction SilentlyContinue
+    if ($caddy -and -not $caddy.HasExited) { Stop-Process -Id $caddy.Id -Force -ErrorAction SilentlyContinue }
 }
