@@ -17,7 +17,7 @@ export function Conflictos({ fuenteId, clave, politicas }: { fuenteId: string; c
   const { t } = useTranslation()
   const q = useQuery({ queryKey: [...clave, 'conflictos'], queryFn: () => fuentesApi.conflictosPoliticas(fuenteId), retry: false })
   if (q.isPending) return null
-  if (q.isError) return <Alert tipo="info">{t('sources.protect.conflictsUnavailable')}</Alert>
+  if (q.isError) return <Alert tipo="error" referencia={mensajeDeError(q.error, t).referencia}>{t('sources.protect.conflictsUnavailable')} {mensajeDeError(q.error, t).texto}</Alert>
   const nombre = (codigo: string) => politicas.find((p) => p.codigo === codigo)?.nombre ?? codigo
   if (q.data.length === 0) return null
   return (

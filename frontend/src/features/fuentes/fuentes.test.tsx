@@ -328,7 +328,7 @@ describe('fuentes de integración', () => {
     })
     await usuario.click(await screen.findByRole('button', { name: 'Políticas de correo: gw' }))
     const d = await screen.findByRole('dialog')
-    expect(await within(d).findByText(/Pendiente de confirmar por el gateway/)).toBeInTheDocument()
+    expect(await within(d).findByText(/Sincronizando: pendiente de confirmar por el gateway/)).toBeInTheDocument()
     expect(within(d).getByText(/en el gateway: versión 1/)).toBeInTheDocument()
     expect(within(d).queryByText(/Aplicada \(confirmada\)/)).not.toBeInTheDocument()
     expect(within(d).queryByRole('switch')).not.toBeInTheDocument() // sin CORREO_POLITICAS_PUBLICAR
@@ -397,7 +397,7 @@ describe('fuentes de integración', () => {
     await usuario.click(within(d).getByRole('button', { name: 'Confirmar y publicar' }))
     expect(await screen.findByText(/falta la confirmación del gateway/)).toBeInTheDocument()
     expect(api.cuenta(POST_POL + '/p-1/publicar')).toBe(1)
-    expect(await screen.findByText(/Pendiente de confirmar por el gateway/)).toBeInTheDocument()
+    expect(await screen.findByText(/Sincronizando: pendiente de confirmar por el gateway/)).toBeInTheDocument()
     expect(screen.queryByText(/Aplicada \(confirmada\)/)).not.toBeInTheDocument()
   })
 
@@ -422,9 +422,12 @@ describe('fuentes de integración', () => {
   it('una politica con error en el gateway muestra el fallo real y permite reintentar la publicacion', async () => {
     const { api, usuario } = await pagina(TODO, {
       [RUTA_POL]: () => respuesta(200, [politica({ estado: 'ERROR', sincronizacion: 'ERROR', version: 2, versionVigente: null })]),
+      ['GET /api/integraciones/fuentes/g-1/politicas-correo/p-1/despliegues']: () => respuesta(200, [{ id: 'd-1', tipo: 'PUBLICAR', estado: 'FALLIDO', version: 2, solicitadaAt: '2026-11-17T20:00:00Z', finalizadaAt: '2026-11-17T20:00:09Z', error: 'CARGA_DISTINTA' }]),
       [POST_POL + '/p-1/publicar']: () => respuesta(200, politica({ estado: 'PENDIENTE', sincronizacion: 'PENDIENTE' })),
     })
     expect(await screen.findByText(/no se pudo aplicar en el gateway/)).toBeInTheDocument()
+    expect(await screen.findByText(/Rspamd no cargó exactamente las políticas esperadas/)).toBeInTheDocument() // error REAL informado por el gateway
+    expect(screen.getByText('CARGA_DISTINTA')).toBeInTheDocument()
     expect(screen.getAllByText(/El gateway no pudo aplicarla/).length).toBeGreaterThan(0)
     await usuario.click(await screen.findByRole('button', { name: 'Reintentar publicación' }))
     await usuario.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Confirmar' }))
@@ -473,5 +476,23 @@ describe('fuentes de integración', () => {
     await usuario.click(within(p).getByRole('button', { name: 'Simular' }))
     expect(await within(p).findByText('Se rechazaría')).toBeInTheDocument()
     expect(cuerpoDe(api, POST_POL + '/simular').candidata).toMatchObject({ prioridad: 100, accion: 'RECHAZAR', condiciones: { remitentes: ['@spam.example'] } })
+  })
+
+  it('si el servidor no informa la sincronizacion se muestra como desconocida, nunca como texto interno sin traducir', async () => {
+    const { sincronizacion: _omitida, ...sinSync } = politica({ estado: 'APLICADA', versionVigente: 2 })
+    void _omitida
+    await pagina(GESTION, { [RUTA_POL]: () => respuesta(200, [sinSync]), 'GET /api/integraciones/fuentes/g-1/politicas-correo/conflictos': () => respuesta(200, []) })
+    expect(await screen.findByText(/Sincronización desconocida/)).toBeInTheDocument()
+    expect(screen.queryByText(/sync\.undefined|policies\.sync/)).not.toBeInTheDocument()
+  })
+
+  it('si falla la revision de conflictos se muestra el error real y no un exito ficticio', async () => {
+    await pagina(GESTION, {
+      [RUTA_POL]: () => respuesta(200, [politica({ estado: 'APLICADA', sincronizacion: 'SINCRONIZADA', versionVigente: 2 })]),
+      'GET /api/integraciones/fuentes/g-1/politicas-correo/conflictos': () => respuesta(404, { codigo: 'NO_ENCONTRADO', mensaje: 'x' }),
+    })
+    const alerta = await screen.findByText(/No se pudo revisar si hay conflictos entre políticas\./)
+    expect(alerta.closest('[role="alert"]')).not.toBeNull()
+    expect(screen.queryByText(/Sin conflictos/)).not.toBeInTheDocument()
   })
 })

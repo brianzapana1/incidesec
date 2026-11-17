@@ -666,6 +666,84 @@ class CerrojoTest(ConSpool):
         self.assertIsNotNone(segundo)  # liberado al terminar la primera
         segundo.close()
 
+@unittest.skipIf(os.name == "nt", "permisos POSIX: se ejecutan en Linux (Ubuntu del gateway)")
+class PermisosPoliticasTest(ConSpool):
+    """Rspamd corre con otro usuario: el archivo de politicas debe quedar legible para su grupo en CADA version, sin chmod/chgrp manuales."""
+
+    def setUp(self):
+        import grp
+        super().setUp()
+        self.gid = os.getgid()
+        self.grupo = grp.getgrgid(self.gid).gr_name  # el grupo propio hace de "grupo de Rspamd" en la prueba
+
+    def sync_g(self, servidor, ordenes=None):
+        return ad.sincronizar(self.archivo, self.URL, "clave", abrir=servidor, ejecutar=ordenes or Ordenes(),
+                              ordenes=[["rspamadm", "configtest"], ["sudo", "-n", "systemctl", "reload", "rspamd"]],
+                              registro_rspamd=None, espera_carga=0, dormir=lambda _: None, grupo_lectura=self.grupo)
+
+    def test_cada_version_nace_0640_con_el_grupo_aunque_el_umask_sea_estricto(self):
+        antes = os.umask(0o077)
+        try:
+            self.assertEqual(self.sync_g(IncideSecPoliticas(despliegue()))["confirmados"], 1)
+            self.assertEqual(self.sync_g(IncideSecPoliticas(despliegue(version=2)))["confirmados"], 1)  # reemplazo atomico: conserva modo y grupo
+        finally:
+            os.umask(antes)
+        st = self.archivo.stat()
+        self.assertEqual(st.st_mode & 0o777, 0o640)
+        self.assertEqual(st.st_gid, self.gid)
+        self.assertFalse((self.spool / "politicas.json.tmp").exists())
+
+    def test_un_archivo_previo_con_modo_incorrecto_se_repara_sin_cambiar_su_contenido(self):
+        self.sync_g(IncideSecPoliticas(despliegue()))
+        contenido = self.archivo.read_text()
+        os.chmod(self.archivo, 0o600)
+        os.chmod(self.archivo.parent, 0o755)
+        r = self.sync_g(IncideSecPoliticas(despliegue()))  # misma huella: confirmacion perdida
+        self.assertEqual((r["confirmados"], r["fallidos"]), (1, 0))
+        self.assertEqual(self.archivo.stat().st_mode & 0o777, 0o640)
+        self.assertEqual(self.archivo.read_text(), contenido)
+
+    def test_lectura_rspamd_rechaza_lo_que_el_grupo_no_puede_leer_y_lo_que_otros_pueden_escribir(self):
+        self.sync_g(IncideSecPoliticas(despliegue()))
+        self.assertIsNone(ad.lectura_rspamd(self.archivo, self.grupo))
+        os.chmod(self.archivo, 0o600)
+        self.assertEqual(ad.lectura_rspamd(self.archivo, self.grupo), "PERMISOS_RSPAMD")
+        os.chmod(self.archivo, 0o666)
+        self.assertEqual(ad.lectura_rspamd(self.archivo, self.grupo), "PERMISOS_ESCRITURA_AJENA")  # nunca 777
+        os.chmod(self.archivo, 0o640)
+        os.chmod(self.archivo.parent, 0o700)
+        self.assertEqual(ad.lectura_rspamd(self.archivo, self.grupo), "PERMISOS_RSPAMD")  # el directorio no deja pasar al grupo
+        os.chmod(self.archivo.parent, 0o755)
+        self.assertEqual(ad.lectura_rspamd(self.archivo, "grupo-que-no-existe-xyz"), "GRUPO_RSPAMD_INEXISTENTE")
+
+    def test_si_rspamd_no_puede_leer_no_se_confirma_y_se_restaura(self):
+        self.sync_g(IncideSecPoliticas(despliegue()))
+        antes = self.archivo.read_text()
+        os.chmod(self.archivo.parent, 0o700)  # el directorio no deja entrar al grupo, aunque el archivo si sea legible
+        s = IncideSecPoliticas(despliegue(version=2))
+        self.assertEqual(self.sync_g(s)["fallidos"], 1)
+        self.assertEqual(s.confirmaciones[0][1], {"estado": "FALLIDO", "error": "PERMISOS_RSPAMD"})
+        self.assertEqual(self.archivo.read_text(), antes)
+
+    def test_dos_vueltas_a_la_vez_no_se_pisan(self):
+        cerrojo = ad.tomar_cerrojo(self.spool / "politicas.lock")
+        try:
+            r = ad.sincronizar_exclusivo(self.archivo, self.URL, "clave", self.spool / "politicas.lock", abrir=IncideSecPoliticas(despliegue()), ejecutar=Ordenes())
+        finally:
+            cerrojo.close()
+        self.assertEqual((r["omitida"], r["confirmados"]), ("YA_EN_EJECUCION", 0))
+        self.assertFalse(self.archivo.exists())
+
+
+class EscrituraAtomicaTest(ConSpool):
+    def test_escribir_con_modo_y_grupo_reemplaza_sin_dejar_temporales(self):
+        destino = self.spool / "x.json"
+        ad._escribir(destino, "uno", 0o640, os.getgid() if hasattr(os, "getgid") else None)
+        ad._escribir(destino, "dos", 0o640, None)
+        self.assertEqual(destino.read_text(), "dos")
+        self.assertEqual(sorted(p.name for p in self.spool.iterdir() if p.name.startswith("x")), ["x.json"])
+
+
 class UserAgentTest(ConSpool):
     """Cloudflare bloquea el User-Agent por defecto de urllib (403, error 1010): toda peticion tecnica lleva el propio, tambien las confirmaciones."""
 

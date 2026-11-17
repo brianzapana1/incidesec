@@ -77,14 +77,80 @@ def sanear(e: dict) -> dict:
 
 # ---------------------------------------------------------------- cola en disco
 
-def _escribir(destino: Path, texto: str) -> None:
-    """Escritura atomica y persistente: tras un corte no queda un archivo a medias."""
+def _escribir(destino: Path, texto: str, modo: int | None = None, gid: int | None = None) -> None:
+    """Escritura atomica y persistente: tras un corte no queda un archivo a medias.
+
+    Con `modo` (y `gid`) el archivo TEMPORAL nace ya con ese modo y grupo, antes del reemplazo: `os.replace` conserva los del temporal, asi que
+    cada version nueva queda legible para quien debe leerla (p. ej. Rspamd) sin chmod/chgrp manuales. fchmod evita que el umask quite el bit de
+    grupo. Si el servicio no pertenece a `gid`, fchown falla y el archivo hereda el grupo del directorio (setgid, lo prepara el instalador);
+    lectura_rspamd() lo comprueba despues y no se confirma nada sin ella.
+    """
     tmp = destino.with_name(destino.name + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
+    if modo is None and gid is None:
+        f = open(tmp, "w", encoding="utf-8")
+    else:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, modo if modo is not None else 0o600)
+        try:
+            if modo is not None and hasattr(os, "fchmod"):
+                os.fchmod(fd, modo)
+            if gid is not None and hasattr(os, "fchown"):
+                try:
+                    os.fchown(fd, -1, gid)
+                except OSError:
+                    pass
+        except BaseException:
+            os.close(fd)
+            raise
+        f = os.fdopen(fd, "w", encoding="utf-8")
+    with f:
         f.write(texto)
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, destino)
+
+
+def lectura_rspamd(archivo: Path, grupo: str) -> str | None:
+    """None si el proceso de Rspamd (grupo `grupo`, p. ej. _rspamd) puede LEER `archivo`: lectura del archivo y paso por todos sus directorios.
+
+    Mira propietario, grupo y modo (no concede nada). Rechaza un archivo que otros puedan ESCRIBIR: quien lo escriba controla las politicas.
+    Fuera de Linux (sin modulo grp) no comprueba. Motivos: GRUPO_RSPAMD_INEXISTENTE, PERMISOS_RSPAMD, PERMISOS_ESCRITURA_AJENA.
+    """
+    try:
+        import grp
+    except ImportError:
+        return None
+    try:
+        gid = grp.getgrnam(grupo).gr_gid
+    except KeyError:
+        return "GRUPO_RSPAMD_INEXISTENTE"
+    try:
+        st = archivo.stat()
+        if st.st_mode & 0o022:
+            return "PERMISOS_ESCRITURA_AJENA"
+        if not ((st.st_gid == gid and st.st_mode & 0o040) or st.st_mode & 0o004):
+            return "PERMISOS_RSPAMD"
+        for d in archivo.resolve().parents:
+            m = d.stat()
+            if not ((m.st_gid == gid and m.st_mode & 0o010) or m.st_mode & 0o001):
+                return "PERMISOS_RSPAMD"
+    except OSError:
+        return "PERMISOS_RSPAMD"
+    return None
+
+
+def _PERMISOS_POLITICAS(grupo: str | None) -> tuple:
+    """(modo, gid) del archivo de politicas: 0640 para el propietario (escribe) y el grupo de Rspamd (lee); nada para el resto."""
+    return (0o640, gid_de(grupo)) if grupo else (None, None)
+
+
+def gid_de(grupo: str | None) -> int | None:
+    if not grupo:
+        return None
+    try:
+        import grp
+        return grp.getgrnam(grupo).gr_gid
+    except (ImportError, KeyError):
+        return None
 
 
 def encolar(spool: Path, evento: dict) -> Path:
@@ -524,7 +590,7 @@ def _ejecutar_ordenes(ordenes, ejecutar) -> str | None:
 
 def sincronizar(archivo: Path, url: str, clave: str, ordenes=None, timeout: float = 15, abrir=_ABRIR, ejecutar=None,
                 registro_rspamd: Path | None = None, espera_carga: float = 10.0, dormir=time.sleep,
-                comando_acciones: list | None = None) -> dict:
+                comando_acciones: list | None = None, grupo_lectura: str | None = None) -> dict:
     """Tira los despliegues pendientes de esta fuente, los instala uno a uno en `archivo` (lo lee el modulo Lua de Rspamd) y confirma.
 
     Instalar = escribir el archivo, comprobar la configuracion de Rspamd, recargarlo y (si se indica `registro_rspamd`) comprobar en su registro
@@ -545,6 +611,9 @@ def sincronizar(archivo: Path, url: str, clave: str, ordenes=None, timeout: floa
             return json.loads(r.read() or b"{}")
 
     def verificar(politicas):
+        # Rspamd corre con otro usuario: si no puede leer el archivo, carga 0 politicas y la recarga "correcta" no lo delata
+        if grupo_lectura and (e := lectura_rspamd(archivo, grupo_lectura)):
+            return e
         # una politica RETENER activa solo es aplicable si Rspamd conoce la accion quarantine; si no, FALLIDO (no se confirma lo que no retendria)
         if comando_acciones and any(p["config"]["accion"] == "RETENER" and p["config"]["activa"] for p in politicas.values()):
             fallo = accion_quarantine_registrada(ejecutar, comando_acciones)
@@ -591,6 +660,9 @@ def sincronizar(archivo: Path, url: str, clave: str, ordenes=None, timeout: floa
         if (d["tipo"] == "PUBLICAR" and actual and actual.get("hash") == d["hash"]) or (d["tipo"] == "DESACTIVAR" and actual is None):
             # ya esta en el archivo (confirmacion perdida o caida antes de recargar): se recarga igualmente para no confirmar algo que
             # Rspamd quiza aun no aplica (auditoria 2026-11-16, ALTO-3)
+            if grupo_lectura and lectura_rspamd(archivo, grupo_lectura):
+                # archivo de una instalacion anterior con otro modo/grupo: se reescribe el MISMO contenido con el modo y grupo correctos
+                _escribir(archivo, archivo.read_text("utf-8"), *_PERMISOS_POLITICAS(grupo_lectura))
             fallo = _ejecutar_ordenes(ordenes, ejecutar) or verificar(vigentes["politicas"])
             confirmar(d, "FALLIDO", fallo) if fallo else confirmar(d, "CONFIRMADO")
             continue
@@ -601,13 +673,13 @@ def sincronizar(archivo: Path, url: str, clave: str, ordenes=None, timeout: floa
             nuevo["politicas"].pop(pid, None)
         anterior = archivo.read_text("utf-8") if archivo.exists() else None
         archivo.parent.mkdir(parents=True, exist_ok=True)
-        _escribir(archivo, json.dumps(nuevo, ensure_ascii=False, sort_keys=True))
+        _escribir(archivo, json.dumps(nuevo, ensure_ascii=False, sort_keys=True), *_PERMISOS_POLITICAS(grupo_lectura))
         fallo = _ejecutar_ordenes(ordenes, ejecutar) or verificar(nuevo["politicas"])
         if fallo:
             if anterior is None:
                 archivo.unlink(missing_ok=True)
             else:
-                _escribir(archivo, anterior)
+                _escribir(archivo, anterior, *_PERMISOS_POLITICAS(grupo_lectura))
             _ejecutar_ordenes(ordenes, ejecutar)  # mejor esfuerzo: Rspamd vuelve a la configuracion anterior
             confirmar(d, "FALLIDO", fallo)
         else:
@@ -744,6 +816,18 @@ def tomar_cerrojo(archivo: Path):
     return f
 
 
+def sincronizar_exclusivo(archivo: Path, url: str, clave: str, bloqueo: Path, **kw) -> dict:
+    """sincronizar bajo el cerrojo de una sola instancia: dos vueltas a la vez podrian pisar el archivo de politicas y confirmar a ciegas."""
+    cerrojo = tomar_cerrojo(bloqueo)
+    if cerrojo is None:
+        return {"confirmados": 0, "fallidos": 0, "error": None, "omitida": "YA_EN_EJECUCION"}
+    try:
+        return sincronizar(archivo, url, clave, **kw)
+    finally:
+        if cerrojo is not True:
+            cerrojo.close()
+
+
 def ejecutar_ordenes_exclusivo(spool: Path, url: str, clave: str, **kw) -> dict:
     """ejecutar_ordenes bajo el cerrojo de una sola instancia: si otro proceso `ordenes` esta en curso, no ejecuta nada y lo informa."""
     cerrojo = tomar_cerrojo(spool / "ordenes.lock")
@@ -766,6 +850,8 @@ def main(argv=None) -> int:
     p.add_argument("--politicas", default="/var/lib/incidesec-adaptador/politicas.json", help="archivo que lee el modulo Lua de Rspamd")
     p.add_argument("--registro-rspamd", default="/var/log/rspamd/rspamd.log",
                    help="registro de Rspamd donde se comprueba la carga del modulo Lua tras recargar (cadena vacia: no comprobar; NO recomendado)")
+    p.add_argument("--grupo-rspamd", default="_rspamd",
+                   help="grupo del proceso de Rspamd: el archivo de politicas queda 0640 con ese grupo y se comprueba que puede leerlo (vacio: no comprobar)")
     a = p.parse_args(argv)
     spool = Path(a.spool)
     if a.orden == "postfix":
@@ -789,8 +875,8 @@ def main(argv=None) -> int:
         print("INCIDESEC_CF_ACCESS_CLIENT_ID e INCIDESEC_CF_ACCESS_CLIENT_SECRET: se necesitan los dos, con valores validos", file=sys.stderr)
         return 2
     if a.orden == "politicas":
-        res = sincronizar(Path(a.politicas), url, clave, registro_rspamd=Path(a.registro_rspamd) if a.registro_rspamd else None,
-                          comando_acciones=COMANDO_ACCIONES)
+        res = sincronizar_exclusivo(Path(a.politicas), url, clave, spool / "politicas.lock", registro_rspamd=Path(a.registro_rspamd) if a.registro_rspamd else None,
+                                    comando_acciones=COMANDO_ACCIONES, grupo_lectura=a.grupo_rspamd or None)
     elif a.orden == "ordenes":
         res = ejecutar_ordenes_exclusivo(spool, url, clave)
     else:

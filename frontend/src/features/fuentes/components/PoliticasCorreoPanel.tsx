@@ -17,6 +17,25 @@ type Cambio = { p: PoliticaCorreo; tipo: 'activar' | 'desactivar' | 'publicar' }
 const AUTENTICACION = ['spf', 'dkim', 'dmarc'] as const
 const ordenar = (a: PoliticaCorreo, b: PoliticaCorreo) => a.prioridad - b.prioridad || (a.codigo < b.codigo ? -1 : a.codigo > b.codigo ? 1 : 0)
 
+/** Codigo que el gateway informo al fallar un despliegue (p. ej. CARGA_DISTINTA, FALLO:rspamadm configtest) en lenguaje comprensible. */
+function ErrorGateway({ fuenteId, p }: { fuenteId: string; p: PoliticaCorreo }) {
+  const { t, i18n } = useTranslation()
+  const q = useQuery({ queryKey: ['fuentes', fuenteId, 'politicas', p.id, 'ultimo-error'], queryFn: () => fuentesApi.desplieguesPolitica(fuenteId, p.id), retry: false })
+  const d = q.data?.filter((x) => x.estado === 'FALLIDO').sort((a, b) => b.solicitadaAt.localeCompare(a.solicitadaAt))[0]
+  if (!d?.error) return null
+  const [base, ...resto] = d.error.split(':')
+  const detalle = resto.join(':').trim()
+  const clave = `sources.protect.gwError.${base}`
+  const texto = i18n.exists(clave) ? t(clave, { cmd: detalle }) : t('sources.protect.gwError.other', { codigo: d.error })
+  return (
+    <div role="alert" className="rounded-lg border border-danger/40 bg-danger-bg px-3 py-2 text-xs text-danger">
+      <p className="font-medium">{t('sources.protect.gwError.title')}: <span className="font-mono">{d.error}</span> · {t('sources.policies.version', { version: d.version })}</p>
+      <p>{texto}</p>
+      <p className="text-fg-muted">{t('sources.protect.gwError.retryHint')}</p>
+    </div>
+  )
+}
+
 function Tarjeta({ titulo, valor, detalle }: { titulo: string; valor: string; detalle?: string }) {
   return (
     <div className="rounded-lg border border-line px-3 py-2">
@@ -36,7 +55,9 @@ export function PoliticasCorreoPanel({ fuente, puedeGestionar, puedePublicar }: 
   const { t } = useTranslation()
   const qc = useQueryClient()
   const clave = ['fuentes', fuente.id, 'politicas']
-  const politicas = useQuery({ queryKey: clave, queryFn: () => fuentesApi.politicas(fuente.id), retry: false })
+  // mientras alguna politica espera al gateway se relee sola: el cambio a Aplicada o Error aparece sin recargar
+  const politicas = useQuery({ queryKey: clave, queryFn: () => fuentesApi.politicas(fuente.id), retry: false,
+    refetchInterval: (q) => (q.state.data?.some((p) => p.estado === 'PENDIENTE') ? 5000 : false) })
   const [asistente, setAsistente] = useState<{ editar?: PoliticaCorreo; duplicar?: PoliticaCorreo } | null>(null)
   const [probar, setProbar] = useState<{ candidata?: CandidataSimulacion } | null>(null)
   const [cambio, setCambio] = useState<Cambio | null>(null)
@@ -116,12 +137,13 @@ export function PoliticasCorreoPanel({ fuente, puedeGestionar, puedePublicar }: 
                   <ul className="list-disc pl-5 text-fg-muted">{criterios.map((c) => <li key={c}>{c}</li>)}</ul>
                   <p className="text-xs text-fg-muted">
                     {t(`sources.policies.states.${p.estado}`)}{' · '}
-                    <span className={p.sincronizacion === 'SINCRONIZADA' ? 'font-medium text-ok' : p.sincronizacion === 'DESINCRONIZADA' || p.sincronizacion === 'ERROR' ? 'font-medium text-danger' : ''}>{t(`sources.policies.sync.${p.sincronizacion}`)}</span>{' · '}
+                    <span className={p.sincronizacion === 'SINCRONIZADA' ? 'font-medium text-ok' : p.sincronizacion === 'DESINCRONIZADA' || p.sincronizacion === 'ERROR' || !p.sincronizacion ? 'font-medium text-danger' : ''}>{t(`sources.policies.sync.${p.sincronizacion ?? 'DESCONOCIDA'}`)}</span>{' · '}
                     {t('sources.policies.version', { version: p.version })}{' · '}
                     {p.versionVigente != null ? t('sources.policies.inGateway', { version: p.versionVigente }) : t('sources.policies.notInGateway')}
                     {p.aplicadaConfirmadaAt ? ` · ${t('sources.protect.confirmedAt', { fecha: fechaHora(p.aplicadaConfirmadaAt) })}` : ''}
                   </p>
                   {sinPublicar && <p className="text-xs font-medium text-warn">{t('sources.protect.pendingChanges')}</p>}
+                  {(p.estado === 'ERROR' || p.sincronizacion === 'ERROR') && <ErrorGateway fuenteId={fuente.id} p={p} />}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {puedePublicar ? (

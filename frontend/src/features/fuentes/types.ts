@@ -47,7 +47,8 @@ export interface PoliticaCorreo {
   aplicadaConfirmadaAt: string | null
   versionVigente: number | null
   updatedAt: string
-  sincronizacion: Sincronizacion
+  /** Ausente solo si el backend es anterior a esta version: la interfaz lo muestra como DESCONOCIDA, no lo inventa. */
+  sincronizacion?: Sincronizacion
 }
 /** PENDIENTE/ERROR: ultimo despliegue; NO_APLICADA: nunca confirmada o retirada; SINCRONIZADA: la version actual es la que aplica el gateway; DESINCRONIZADA: el gateway aplica otra. */
 export type Sincronizacion = 'PENDIENTE' | 'ERROR' | 'NO_APLICADA' | 'SINCRONIZADA' | 'DESINCRONIZADA'
