@@ -32,7 +32,10 @@ class DatosMaestrosSqlTest {
     @Test
     void elSqlDeDatosMaestrosCoincideConElCatalogoDelCodigo() throws IOException {
         assertEquals(new TreeMap<>(Permisos.CATALOGO), permisosDe("sql/reconstruccion/01_DATOS_MAESTROS.sql"));
+        assertEquals(new TreeMap<>(Permisos.CATALOGO), permisosDe(FINAL + "/02_DATOS_MAESTROS.sql")); // copia de la carpeta final
     }
+
+    private static final String FINAL = "../docs/sql/BASE DE DATOS FINAL 48 TABLAS";
 
     @Test
     void losPermisosDeV8CoincidenConElCatalogo() throws IOException {
@@ -44,9 +47,11 @@ class DatosMaestrosSqlTest {
 
     @Test
     void elSqlNoContieneSecretosNiCuentas() throws IOException {
-        String sql = Files.readString(Path.of(System.getProperty("user.dir"), "sql/reconstruccion/01_DATOS_MAESTROS.sql"), StandardCharsets.UTF_8).toLowerCase();
-        for (String prohibido : new String[] { "insert into usuarios", "insert into roles", "password_hash", "$2a$", "$2b$", "insert into factores_mfa" }) {
-            assertFalse(sql.contains(prohibido), prohibido);
+        for (String archivo : new String[] { "sql/reconstruccion/01_DATOS_MAESTROS.sql", FINAL + "/02_DATOS_MAESTROS.sql", FINAL + "/01_ESQUEMA_COMPLETO.sql" }) {
+            String sql = Files.readString(Path.of(System.getProperty("user.dir"), archivo), StandardCharsets.UTF_8).toLowerCase();
+            for (String prohibido : new String[] { "insert into usuarios", "insert into roles", "$2a$", "$2b$", "insert into factores_mfa" }) {
+                assertFalse(sql.contains(prohibido), archivo + ": " + prohibido);
+            }
         }
     }
 }

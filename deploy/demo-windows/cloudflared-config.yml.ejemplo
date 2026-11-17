@@ -1,0 +1,10 @@
+# Copiar a %USERPROFILE%\.cloudflared\config.yml (FUERA del repositorio) y reemplazar <ID_DEL_TUNEL>.
+# El archivo de credenciales <ID_DEL_TUNEL>.json lo crea "cloudflared tunnel create"; nunca se versiona.
+tunnel: <ID_DEL_TUNEL>
+credentials-file: C:\Users\<usuario>\.cloudflared\<ID_DEL_TUNEL>.json
+
+ingress:
+  # Solo el origen unico de Caddy. Nunca 8080 (backend), 5432 (PostgreSQL), 5173 (Vite), 11434 (Ollama), 8090 (IA), Wazuh ni SMTP.
+  - hostname: demo.incidesec.mayecy.com
+    service: http://127.0.0.1:8088
+  - service: http_status:404

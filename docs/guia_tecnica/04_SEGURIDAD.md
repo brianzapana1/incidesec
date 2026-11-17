@@ -108,7 +108,7 @@ Login (arriba), MFA (5 intentos, 3 reenvíos, 30 s entre reenvíos), colector (1
 |---|---|---|
 | Sesión opaca, cookie, CSRF, Origin | Implementado y probado (`SesionCookieIT`, `SesionesIT`) | Cookie `__Host-` bajo HTTPS real (Caddy nunca ejecutado) |
 | RBAC y aislamiento | Implementado y probado (varias `*IT`) | Auditoría independiente con datos de dos organizaciones reales |
-| MFA | Implementado, apagado por defecto | Decisión y habilitación en producción; SMTP real |
+| MFA | Implementado, apagado por defecto. TOTP solo en `test`, o en `staging` con `totp-autorizado-staging=true`, cookie `Secure` y sin modo local (`GuardiaTotpLaboratorio`, 3/3 unitarias; arranque del JAR con TOTP autorizado en base temporal, 2026-11-16) | Decisión y habilitación en producción; SMTP real; TOTP del SUPERADMIN con teléfono real NO EJECUTADO; demo publicada NO EJECUTADA (D-SEC-MFA-STAGING) |
 | Cifrado de credenciales V7 | Implementado y probado | Respaldo de la clave; disparador de `recifrarPendientes()` (hoy solo en una prueba) |
 | Límites de frecuencia | Implementado en memoria | Límite compartido para varias réplicas |
 | Auditoría | Implementado | Retención, secuencia con varias réplicas |

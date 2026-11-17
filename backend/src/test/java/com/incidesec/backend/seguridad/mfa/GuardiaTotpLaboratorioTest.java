@@ -27,4 +27,25 @@ class GuardiaTotpLaboratorioTest {
         assertThrows(IllegalStateException.class, () -> new GuardiaTotpLaboratorio(prod, true));
         assertDoesNotThrow(() -> new GuardiaTotpLaboratorio(prod, false));
     }
+
+    @Test
+    void stagingSoloConAutorizacionExplicitaCookieSecureYSinModoLocal() {
+        MockEnvironment staging = new MockEnvironment();
+        staging.setActiveProfiles("staging");
+        assertThrows(IllegalStateException.class, () -> new GuardiaTotpLaboratorio(staging, true)); // sin autorizacion
+        staging.setProperty("incidesec.seguridad.mfa.totp-autorizado-staging", "true");
+        assertDoesNotThrow(() -> new GuardiaTotpLaboratorio(staging, true));
+        staging.setProperty("incidesec.sesion.cookie.secure", "false");
+        assertThrows(IllegalStateException.class, () -> new GuardiaTotpLaboratorio(staging, true));
+        staging.setProperty("incidesec.sesion.cookie.secure", "true");
+        staging.setProperty("incidesec.sesion.modo-local", "true");
+        assertThrows(IllegalStateException.class, () -> new GuardiaTotpLaboratorio(staging, true));
+        MockEnvironment ambos = new MockEnvironment(); // test + staging nunca (aunque TOTP este apagado)
+        ambos.setActiveProfiles("test", "staging");
+        assertThrows(IllegalStateException.class, () -> new GuardiaTotpLaboratorio(ambos, false));
+        MockEnvironment prod = new MockEnvironment(); // la autorizacion no vale fuera de staging
+        prod.setActiveProfiles("prod");
+        prod.setProperty("incidesec.seguridad.mfa.totp-autorizado-staging", "true");
+        assertThrows(IllegalStateException.class, () -> new GuardiaTotpLaboratorio(prod, true));
+    }
 }

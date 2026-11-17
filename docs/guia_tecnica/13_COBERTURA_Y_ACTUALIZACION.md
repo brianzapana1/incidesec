@@ -39,6 +39,7 @@ Método: cada documento lo redactó un agente de lectura de código con instrucc
 14. **Diccionario y DER (2026-11-16)**: `DICCIONARIO_DATOS_47_TABLAS.md` y `der/` siguen en 47 tablas. La adenda V8 del diccionario es manual (leída del DDL), no generada del catálogo; el DER no está regenerado.
 15. **Órdenes de correo (2026-11-16)**: `EJECUTADA` significa que Postfix aceptó `postsuper`, no entrega; las órdenes APROBADAS no tienen expiración ni cancelación (decisión pendiente).
 16. **`reconstruir-bd.ps1`**: `PgBin` tiene por defecto `D:\Program Files\bin` (ruta de un equipo concreto); se puede cambiar con `-PgBin`.
+17. **Carpeta SQL final de 48 tablas (2026-11-16)**: la reconstrucción con `-CarpetaFinal` no falla ante diferencias de catálogo frente a `Incidesec_test` (124 líneas = 62 pares: 60 reescrituras `ARRAY[...]` de `pg_dump`, equivalentes; 2 funciones de V7 con CR en el origen, md5 coincidente sin CR). Sin lista de diferencias permitidas (hallazgo 8 de la auditoría). Detalle: `docs/pruebas/2026-11-16/INFORME_DEMO_TUTORES_Y_SQL_FINAL.md`.
 
 ## 3. Guía de actualización futura
 

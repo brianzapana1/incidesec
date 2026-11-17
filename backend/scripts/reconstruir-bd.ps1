@@ -18,7 +18,8 @@
   build aislado (mvn -Dincidesec.build.dir=%LOCALAPPDATA%\IncideSec\build-aislado -DskipTests package) o -Jar.
   Uso (desde backend\):  .\scripts\reconstruir-bd.ps1 [-Puerto 18082] [-Conservar] [-SinJar]
 #>
-param([string]$PgBin = 'D:\Program Files\bin', [int]$Puerto = 18082, [switch]$Conservar, [switch]$SinJar, [string]$Jar)
+#  -CarpetaFinal: en el paso 2 aplica docs\sql\BASE DE DATOS FINAL 48 TABLAS\01_ESQUEMA_COMPLETO.sql y 02_DATOS_MAESTROS.sql (en lugar de 47 + V8 + maestros).
+param([string]$PgBin = 'D:\Program Files\bin', [int]$Puerto = 18082, [switch]$Conservar, [switch]$SinJar, [string]$Jar, [switch]$CarpetaFinal)
 $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent
 $repo = Split-Path $backend -Parent
@@ -69,10 +70,17 @@ try {
     Ok "creada $base (OID $oid); PostgreSQL $(Sql $base 'SHOW server_version')"
 
     Linea "== 2. Esquema y datos maestros"
-    Ok ("esquema 47: " + (Archivo $base (Join-Path $repo 'docs\sql\IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql')))
-    Ok ("V8: " + (Archivo $base (Join-Path $backend 'sql\propuestas\V8__control_gateway_correo.sql')))
-    Ok ("datos maestros: " + (Archivo $base (Join-Path $backend 'sql\reconstruccion\01_DATOS_MAESTROS.sql')))
-    Ok ("datos maestros repetidos (idempotente): " + (Archivo $base (Join-Path $backend 'sql\reconstruccion\01_DATOS_MAESTROS.sql')))
+    if ($CarpetaFinal) {
+        $final = Join-Path $repo 'docs\sql\BASE DE DATOS FINAL 48 TABLAS'
+        $maestros = Join-Path $final '02_DATOS_MAESTROS.sql'
+        Ok ("esquema completo 48 (carpeta final): " + (Archivo $base (Join-Path $final '01_ESQUEMA_COMPLETO.sql')))
+    } else {
+        $maestros = Join-Path $backend 'sql\reconstruccion\01_DATOS_MAESTROS.sql'
+        Ok ("esquema 47: " + (Archivo $base (Join-Path $repo 'docs\sql\IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql')))
+        Ok ("V8: " + (Archivo $base (Join-Path $backend 'sql\propuestas\V8__control_gateway_correo.sql')))
+    }
+    Ok ("datos maestros: " + (Archivo $base $maestros))
+    Ok ("datos maestros repetidos (idempotente): " + (Archivo $base $maestros))
 
     Linea "== 3. Catalogo e integridad"
     $cat = Sql $base $CATALOGO

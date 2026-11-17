@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Crea la base NUEVA incidesec_staging (Esquema Academico 1.0, 47 tablas) y el rol de privilegios minimos incidesec_app.
+# Crea la base NUEVA incidesec_staging (esquema completo de 48 tablas + datos maestros) y el rol de privilegios minimos incidesec_app.
 # Ejecutar UNA vez en el VPS, desde deploy/staging, con el contenedor db en marcha:  ./preparar-bd.sh
 # Lee contrasenas de .env (nunca de la linea de comandos). Aborta si la base ya existe (no es una migracion ni toca datos existentes).
 set -euo pipefail
@@ -13,7 +13,9 @@ if "${PSQL[@]}" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='incid
 fi
 "${PSQL[@]}" -d postgres -c "CREATE DATABASE incidesec_staging"
 docker compose exec -T -e PGPASSWORD="$PG_SUPERUSUARIO_PASSWORD" db psql -X -v ON_ERROR_STOP=1 -U "$PG_SUPERUSUARIO" -d incidesec_staging \
-  < ../../docs/sql/IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql
+  < '../../docs/sql/BASE DE DATOS FINAL 48 TABLAS/01_ESQUEMA_COMPLETO.sql'
+docker compose exec -T -e PGPASSWORD="$PG_SUPERUSUARIO_PASSWORD" db psql -X -v ON_ERROR_STOP=1 -U "$PG_SUPERUSUARIO" -d incidesec_staging \
+  < '../../docs/sql/BASE DE DATOS FINAL 48 TABLAS/02_DATOS_MAESTROS.sql'
 
 # Rol de la aplicacion (contrasena por variable psql, no en el texto del comando ni en el historial)
 "${PSQL[@]}" -d incidesec_staging -v app_pwd="$INCIDESEC_APP_PASSWORD" <<'SQL'
@@ -36,5 +38,5 @@ CREATE TRIGGER trg_proteger_auditoria_truncate BEFORE TRUNCATE ON eventos_audito
   FOR EACH STATEMENT EXECUTE FUNCTION fn_impedir_modificacion_historial();
 SELECT current_database() AS base, (SELECT count(*) FROM pg_tables WHERE schemaname = 'public') AS tablas;
 SQL
-echo "OK: incidesec_staging creada (47 tablas) y rol incidesec_app con privilegios minimos."
+echo "OK: incidesec_staging creada (48 tablas, 36 permisos) y rol incidesec_app con privilegios minimos."
 echo "Siguiente: arranque UNICO de bootstrap con el rol propietario (docs/despliegue/GUIA_STAGING_PRIVADO.md, paso 5)."

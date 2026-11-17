@@ -161,7 +161,7 @@ Reserva de evidencias para 3.4.4, 3.5, 3.6 y 3.8 de `REFERENCIA_ACADEMICA_INCIDE
 | 3.8 Desarrollo del prototipo | Colector por API y correo con claves de API (D6); agentes Wazuh con V5 aplicada (backend); fichas de anotación de IA sin etiquetas; sin pantalla de credenciales ni de agentes | I (backend); IA integrada con Spring Boot y probada con datos sintéticos; sin modelo validado ni métricas | D-C2-05, D-DB-41, D-IA-11 a D-IA-16 (`INFORME_HITO_IA_INTEGRAL.md`); `INFORME_CIERRE_HITO_D.md` §1 |
 
 **Respaldo por apartado del hito 2026-11-12 (MFA, permisos, LLM real y agentes):**
-- **3.4 (diseño):** `docs/despliegue/MFA_STAGING.md` (diseño de staging, no implementado); `docs/ia/CHAT_LLM_RAG.md` §1 y §3 (flujo y controles del asistente); `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` §2.3 (arranque con TOTP y LLM).
+- **3.4 (diseño):** `docs/despliegue/MFA_STAGING.md` (diseño de staging; implementado su guardia TOTP el 2026-11-16, ver bloque siguiente); `docs/ia/CHAT_LLM_RAG.md` §1 y §3 (flujo y controles del asistente); `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` §2.3 (arranque con TOTP y LLM).
 - **3.6 (validación):** `docs/pruebas/2026-11-12/INFORME_HITO_MFA_PERMISOS_LLM.md` §1 a §7 (cifras de MFA, permisos, LLM, regresión y auditoría).
 - **3.8 (prototipo):** el mismo informe §4 (asistente flotante y agentes Wazuh) y `docs/arquitectura/GUIA_COMPLETA_MODULO_IA.md` §17.
 - Ningún apartado de este hito se declara VALIDADO: el teléfono físico, la evaluación de fidelidad del LLM y el uso con personas no están ejecutados.
@@ -184,6 +184,12 @@ Reserva de evidencias para 3.4.4, 3.5, 3.6 y 3.8 de `REFERENCIA_ACADEMICA_INCIDE
 - **3.4 (diseño):** `docs/ia/CHAT_LLM_RAG.md` §10 (modos, divulgación, respuesta en vivo); `docs/despliegue/NUBE_INCIDESEC_LLM_GO_NOGO.md` (alternativas de nube; GO/NO-GO = NO-GO).
 - **3.6 (validación):** corrida final comunicada y con informe: unitarias 331/331; integración 377/377 (incluye `ChatEnVivoRealIT` 1/1 con Qwen real); arranque VERIFICADO; pytest 105/105; Vitest 310/310; Playwright 22 passed, 8 skipped (las omitidas no cuentan), 0 failed. **No validado:** la calidad de las respuestas (batería E1 a E7 con evaluación humana PENDIENTE), la ficha del producto (texto base) y el clasificador multiclase. Caddy no ensayado.
 - **3.8 (prototipo):** respuesta en vivo en el chat (D-IA-33); modo CUENTA, ficha del producto y divulgación decidida por el servidor (D-IA-34, D-IA-36); explicación del clasificador sin pesos (D-IA-35). Ninguno está VALIDADO.
+
+**Respaldo por apartado del hito 2026-11-16 (demo segura para tutores, TOTP autorizado en staging y carpeta SQL final de 48 tablas; SIN COMMIT al redactar):** estado en `docs/estado/ESTADO_ACTUAL.md` §0.S12; informe `docs/pruebas/2026-11-16/INFORME_DEMO_TUTORES_Y_SQL_FINAL.md`.
+- **3.4 (diseño):** `deploy/demo-windows/README.md` (demo desde el PC con Cloudflare Tunnel y Access; D-DEP-07; hosting gratuito evaluado y no elegido); `docs/sql/BASE DE DATOS FINAL 48 TABLAS/README_INSTALACION.md` (instalación de la base final; criterios para congelar la línea base en §8).
+- **3.6 (validación):** `mvn test` 377/377; `GuardiaTotpLaboratorioTest` 3/3; `DatosMaestrosSqlTest` 3/3; `EmpaquetadoIT` 3/3; `probar-arranque.ps1 -Jar` con ARRANQUE VERIFICADO; reconstrucción desde cero con `reconstruir-bd.ps1 -CarpetaFinal` verificada en base desechable (catálogo 48/566/121/150/30/11; login, aislamiento y bootstrap repetido por HTTP). Suite completa de integración NO EJECUTADA. **NO EJECUTADOS:** Caddy, `cloudflared`, Cloudflare Access, DNS y URL pública; `preparar-bd.ps1`; `06_ROL_APLICACION.sql`; login TOTP del SUPERADMIN con teléfono; OTP por correo en la demo; `04_DATOS_DEMO_3_EMPRESAS.sql` (PENDIENTE).
+- **3.8 (prototipo):** demo desde el PC preparada (sin publicar); TOTP autorizado en staging (D-SEC-MFA-STAGING). Ninguno está VALIDADO; la demo no tiene usuarios ni evaluación con tutores.
+
 ## 3. Decisiones pendientes
 
 | Tema | Por qué importa | Qué hace falta |

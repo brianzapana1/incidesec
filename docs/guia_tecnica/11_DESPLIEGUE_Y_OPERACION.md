@@ -13,7 +13,8 @@ Explicar cómo se arranca IncideSec hoy (laboratorio local), cómo está prepara
 | Desarrollo (`dev`) | `incidesec_dev` | `backend\scripts\iniciar.cmd dev` | Solo arranque/lectura; no se escribe en ella |
 | Laboratorio (`lab`) | `Incidesec_test` | `backend\scripts\iniciar.cmd lab [-Bootstrap] [-Correo] [-SinTotp] [-SinLlm]` | Operativo; TOTP habilitado y LLM si Ollama local tiene el modelo |
 | Pruebas | `Incidesec_test` | `mvn -B -ntp verify -Pintegracion` | Guardas `GuardiaBdPruebas` y `PerfilTestGuard` |
-| Staging privado | `incidesec_staging` (base nueva) | `deploy/staging/docker-compose.yml` | **Preparado, nunca ejecutado en un servidor** |
+| Staging privado | `incidesec_staging` (base nueva) | `deploy/staging/docker-compose.yml` | **Preparado, nunca ejecutado en un servidor**. Desde el 2026-11-16 su base se crea con la carpeta final de 48 tablas |
+| Demo para tutores desde el PC | `incidesec_staging` (base nueva, creada por `preparar-bd.ps1`) | `deploy/demo-windows/iniciar-demo.ps1` (perfil `staging` en 127.0.0.1, Caddy, Cloudflare Tunnel y Access) | **Preparada, NO publicada**: Caddy, `cloudflared`, Access y DNS sin ejecutar (2026-11-16, D-DEP-07) |
 | Producción | no existe | — | NO-GO |
 
 ## 3. Arranque local
@@ -47,7 +48,8 @@ flowchart TD
 - Un único origen HTTPS: Caddy sirve el frontend y reenvía `/api`. Cabeceras en el `Caddyfile`: HSTS, `X-Content-Type-Options`, `X-Frame-Options: DENY`, CSP restrictiva, `Referrer-Policy`, sin cabecera `Server`; límite de cuerpo de 12 MB en `/api`; sin compresión ni búfer para el NDJSON del asistente.
 - PostgreSQL e IA no publican puertos (red `interna`); registros con rotación (10 MB × 5).
 - Secretos: `.env` junto al compose (de `.env.ejemplo`, nunca versionado); SMTP solo si existe `.env.smtp`.
-- `preparar-bd.sh` crea la base y los roles (rol de aplicación `incidesec_app` de privilegios mínimos); `BootstrapRunner` solo acepta `Incidesec_test` o `incidesec_staging`.
+- `preparar-bd.sh` crea la base y los roles (rol de aplicación `incidesec_app` de privilegios mínimos) con 01 y 02 de `docs/sql/BASE DE DATOS FINAL 48 TABLAS/` (48 tablas, 36 permisos; **sin ensayar en servidor**; pasa la contraseña por argumentos: hallazgo abierto); `BootstrapRunner` solo acepta `Incidesec_test` o `incidesec_staging`.
+- Demo para tutores desde el PC (`deploy/demo-windows/`, D-DEP-07): `preparar-bd.ps1` (base y rol `incidesec_app` con contraseña aleatoria en DPAPI, falla si 05 da FALLA), `iniciar-demo.ps1` (perfil `staging` en 127.0.0.1, TOTP autorizado con D-SEC-MFA-STAGING, `internal-proxies` solo loopback), `Caddyfile` (127.0.0.1:8088, mismas cabeceras que staging) y `cloudflared-config.yml.ejemplo`. Procedimiento y hosting evaluado: `deploy/demo-windows/README.md`. Access es solo perímetro: el backend no valida `Cf-Access-Jwt-Assertion` (hallazgo abierto 4).
 - `respaldo.sh`: volcado, SHA-256, `pg_restore --list`, 14 copias. Verificado solo el listado de un respaldo de `Incidesec_test`.
 - Procedimiento: [`GUIA_STAGING_PRIVADO.md`](../despliegue/GUIA_STAGING_PRIVADO.md); preparación: [`PREPARACION_PRODUCCION.md`](../despliegue/PREPARACION_PRODUCCION.md).
 
@@ -74,4 +76,4 @@ Variables de entorno de sesión para secretos (BD, `INCIDESEC_MFA_SECRET`, SMTP,
 
 ## 8. Estado real, limitaciones y próximos pasos
 
-Bloqueantes registrados (matriz, filas 2b, 5, 6, 13, 14, 16): base de producción inexistente, HTTPS/servidor sin ensayar, segundo factor apagado fuera del laboratorio, respaldo sin restauración probada ni copia externa, sin observabilidad, integración Wazuh real sin E2E. Pendientes: retención de datos, límites de frecuencia por instancia (en memoria), procedimiento de recuperación sin ensayar, remoto para CI. Criterio de cierre: cada fila de la matriz con evidencia en un servidor real.
+Bloqueantes registrados (matriz, filas 2b, 5, 6, 13, 14, 16): base de producción inexistente, HTTPS/servidor sin ensayar, segundo factor apagado fuera del laboratorio, respaldo sin restauración probada ni copia externa, sin observabilidad, integración Wazuh real sin E2E. Estado del 2026-11-16 (demo y SQL, sin ejecución en servidor): reconstrucción desde cero de la carpeta final de 48 tablas verificada en base desechable; demo para tutores NO publicada (falta Caddy, `cloudflared`, Access y DNS, decisión del estudiante); datos de demo de 3 empresas PENDIENTES; `reconstruir-bd.ps1` no falla ante diferencias de catálogo (sin lista permitida). Detalle: `docs/pruebas/2026-11-16/INFORME_DEMO_TUTORES_Y_SQL_FINAL.md`. Pendientes: retención de datos, límites de frecuencia por instancia (en memoria), procedimiento de recuperación sin ensayar, remoto para CI. Criterio de cierre: cada fila de la matriz con evidencia en un servidor real.
