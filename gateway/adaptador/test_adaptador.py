@@ -670,9 +670,13 @@ class CerrojoTest(ConSpool):
 class PermisosPoliticasTest(ConSpool):
     """Rspamd corre con otro usuario: el archivo de politicas debe quedar legible para su grupo en CADA version, sin chmod/chgrp manuales."""
 
+    URL = "https://incidesec.invalid/api/ingesta/correo"
+
     def setUp(self):
         import grp
         super().setUp()
+        self.archivo = self.spool / "politicas.json"
+        os.chmod(self.spool, 0o750)  # mkdtemp crea 0700: el grupo debe poder entrar, como en /var/lib/incidesec-adaptador (2750)
         self.gid = os.getgid()
         self.grupo = grp.getgrgid(self.gid).gr_name  # el grupo propio hace de "grupo de Rspamd" en la prueba
 
@@ -831,10 +835,21 @@ class LuaSintaxisTest(unittest.TestCase):
     """Sin interprete Lua en Windows: detecta el defecto de Azure (`]]]` cierra el comentario largo y deja un `]` suelto,
     "unexpected symbol near ']'" en rspamadm configtest). La prueba real es `rspamadm configtest` en Ubuntu."""
 
-    def test_los_comentarios_largos_cierran_sin_corchetes_sueltos(self):
+    @staticmethod
+    def buscar(nombre):
+        """Distribucion del repositorio (gateway/rspamd) o despliegue plano de pruebas (el .lua junto a este archivo, p. ej. ~/incidesec-stage)."""
         from pathlib import Path
+        aqui = Path(__file__).resolve().parent
+        return next((c for c in (aqui.parent / "rspamd" / nombre, aqui / nombre) if c.is_file()), None)
+
+    def test_los_comentarios_largos_cierran_sin_corchetes_sueltos(self):
+        principal = self.buscar("incidesec_politicas.lua")
+        self.assertIsNotNone(principal, "falta incidesec_politicas.lua: junto a test_adaptador.py o en ../rspamd (ver docs/pruebas/2026-11-17/PROCEDIMIENTO_SINCRONIZACION_AUTOMATICA_POLITICAS.md, paquete de pruebas)")
         for nombre in ("incidesec_politicas.lua", "test_incidesec_politicas.lua"):
-            texto = (Path(__file__).resolve().parent.parent / "rspamd" / nombre).read_text(encoding="utf-8")
+            ruta = self.buscar(nombre)
+            if ruta is None:  # el Lua de prueba es opcional en el paquete plano
+                continue
+            texto = ruta.read_text(encoding="utf-8")
             i = 0
             while (a := texto.find("--[[", i)) != -1:
                 b = texto.find("]]", a + 4)

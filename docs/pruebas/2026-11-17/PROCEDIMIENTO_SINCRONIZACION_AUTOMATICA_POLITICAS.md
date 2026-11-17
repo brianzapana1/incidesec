@@ -21,12 +21,21 @@ sudo bash instalar-politicas.sh ~/incidesec-stage/incidesec_adaptador.py
 ```
 El script no imprime secretos: solo verifica por nombre que `/etc/incidesec-adaptador.env` define `INCIDESEC_URL`, `INCIDESEC_CLAVE_POLITICAS` y las dos variables de Cloudflare. Instala usuario `incidesec-adaptador`, directorios, sudoers (solo `systemctl reload rspamd`), servicio y temporizador, y deja `enable --now`. Es idempotente y repara los permisos del `politicas.json` ya existente sin cambiar su contenido.
 
-## 2. Pruebas del adaptador en Linux (una vez; sin instalar nada)
-Copie también `gateway/adaptador/test_adaptador.py` a `~/incidesec-stage/` (junto al adaptador) y ejecute:
-```bash
-cd ~/incidesec-stage && sed -i 's/\r$//' test_adaptador.py && python3 -m unittest -v test_adaptador 2>&1 | tail -15
+## 2. Paquete de pruebas y permisos del servicio en Linux (sin instalar nada)
+Las pruebas viven en un directorio **plano** de la VM (`~/incidesec-stage`): adaptador, pruebas y los dos `.lua` que revisa `LuaSintaxisTest` van juntos. Desde Windows (raíz del repo):
+```powershell
+.\gateway\scripts\empaquetar-pruebas-linux.ps1        # crea %TEMP%\incidesec-pruebas-gateway.tgz (sin secretos)
+scp $env:TEMP\incidesec-pruebas-gateway.tgz azureuser@57.156.57.102:~/
 ```
-Debe terminar en `OK` y las 5 pruebas de `PermisosPoliticasTest` deben figurar como `ok`, no `skipped`.
+En la VM:
+```bash
+mkdir -p ~/incidesec-stage && tar -xzf ~/incidesec-pruebas-gateway.tgz -C ~/incidesec-stage && cd ~/incidesec-stage
+sed -i 's/\r$//' *.py *.sh *.lua
+python3 -m unittest -v test_adaptador 2>&1 | tail -15      # OK; las 5 de PermisosPoliticasTest y LuaSintaxisTest en "ok", no "skipped"
+sudo bash comprobar-permisos-servicio.sh                    # permisos REALES del usuario del servicio, con las restricciones de la unidad
+```
+Si actualiza el adaptador instalado: `sudo bash instalar-politicas.sh ~/incidesec-stage/incidesec_adaptador.py` (idempotente; guarda copia `.previo`).
+`comprobar-permisos-servicio.sh` no modifica nada: ejecuta `configtest`, `configdump actions`, lectura del registro, `sudo -l` de la recarga (sin ejecutarla), escritura en `/var/lib` y spool y lectura de `_rspamd` sobre `politicas.json`, todo con `systemd-run` y el mismo usuario y sandbox que la unidad. Los «Permission denied» sobre archivos internos de `/var/lib/rspamd` son avisos de `configtest` sin root; lo que importa es su **código de salida 0** (`OK rspamadm configtest`). Si ese código fuera distinto de 0, no publique: avíseme con la salida y se corrige el comando de comprobación.
 
 ## 3. Comprobar que queda automático
 ```bash

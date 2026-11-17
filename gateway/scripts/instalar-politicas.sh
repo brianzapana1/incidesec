@@ -62,7 +62,7 @@ if ! runuser -u "$USUARIO" -- test -r "$REGISTRO"; then
   EXTRA="SupplementaryGroups=$G"
   echo "   el servicio entrara con el grupo $G (solo lectura del registro)"
 fi
-runuser -u "$USUARIO" -- rspamadm configtest >/dev/null || echo "   AVISO: rspamadm configtest falla para $USUARIO; la sincronizacion confirmara FALLIDO hasta resolverlo"
+runuser -u "$USUARIO" -- rspamadm configtest >/dev/null 2>&1 || echo "   AVISO: rspamadm configtest falla para $USUARIO; la sincronizacion confirmara FALLIDO hasta resolverlo"
 
 echo "7/8 Unidades systemd"
 cat > /etc/systemd/system/incidesec-politicas.service <<EOF
