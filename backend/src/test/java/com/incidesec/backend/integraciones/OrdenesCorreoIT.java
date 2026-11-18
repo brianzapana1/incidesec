@@ -156,9 +156,17 @@ class OrdenesCorreoIT extends IntegracionBase {
         // doble liberacion
         web(post("/api/correo/senales/" + senal + "/liberar"), ambos, Map.of("motivo", "de nuevo")).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("YA_LIBERADO"));
+        // liberar de HOLD no es entregar: sin evento de entrega no hay estado de entrega
+        web(get("/api/correo/ordenes?senalId=" + senal), solicita, null).andExpect(jsonPath("$[0].entrega").doesNotExist());
+        // Postfix informa primero un diferido (status=deferred -> estadoRelay PENDIENTE): se muestra DIFERIDO, nunca entregado
+        correo.ingerir(new ContextoFuente(org.id(), f), new LoteCorreoRequest(null, List.of(new EventoCorreo(cola, null, null, null, "d@lab.invalid",
+                null, "ENTREGA", Instant.now().minusSeconds(5), null, null, null, null, null, null, "DIFERIR", 450, "PENDIENTE", "status=deferred dsn=4.4.1", null, null, null))));
+        web(get("/api/correo/ordenes?senalId=" + senal), solicita, null).andExpect(jsonPath("$[0].entrega").value("DIFERIDO"))
+                .andExpect(jsonPath("$[0].entregaConfirmada").value(false));
         // la entrega real llega despues como evento del gateway
         entrega(org, f, cola, Instant.now());
-        web(get("/api/correo/ordenes?senalId=" + senal), solicita, null).andExpect(jsonPath("$[0].entregaConfirmada").value(true));
+        web(get("/api/correo/ordenes?senalId=" + senal), solicita, null).andExpect(jsonPath("$[0].entregaConfirmada").value(true))
+                .andExpect(jsonPath("$[0].entrega").value("ENTREGADO"));
         // historial auditable en la senal
         assertEquals(List.of("CORREO_LIBERACION_SOLICITADA", "CORREO_LIBERACION_APROBADA", "CORREO_ORDEN_EJECUTADA"), jdbc.queryForList(
                 "SELECT accion FROM eventos_auditoria WHERE organizacion_id = ? AND entidad = 'senal' AND entidad_id = ? ORDER BY creado_at, id", String.class, org.id(), senal));

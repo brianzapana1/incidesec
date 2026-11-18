@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Instalacion INICIAL (una sola vez) de la INGESTA de correo: los eventos reales de Postfix y Rspamd llegan solos a IncideSec.
-# Uso (en la VM, DESPUES de instalar-politicas.sh):  sudo bash instalar-ingesta.sh
+# Uso (en la VM, DESPUES de instalar-politicas.sh):  sudo bash instalar-ingesta.sh [/ruta/del/paquete/incidesec_adaptador.py]
 # Instala tres servicios del usuario `incidesec-adaptador` y un temporizador. NO instala `ordenes`: no libera, retiene ni borra mensajes.
 # No instala paquetes. No lee ni imprime secretos: solo comprueba POR NOMBRE que /etc/incidesec-adaptador.env define INCIDESEC_CLAVE_COLECTOR.
 # Idempotente. Reversa al final del archivo.
@@ -19,6 +19,19 @@ id "$USUARIO" >/dev/null 2>&1 || fallo "no existe $USUARIO: ejecute antes instal
 [ -f "$ADAPTADOR" ] || fallo "falta $ADAPTADOR: ejecute antes instalar-politicas.sh"
 [ -d "$SPOOL" ] || fallo "falta $SPOOL: ejecute antes instalar-politicas.sh"
 
+# Adaptador: si se pasa la ruta del paquete (recomendado) se instala la MISMA version que este script (copia previa con fecha);
+# sin argumento se exige que el instalado ya traiga el seguimiento persistente (una version antigua no lo tiene).
+if [ $# -ge 1 ]; then
+  [ -f "$1" ] || fallo "no existe $1"
+  if ! cmp -s "$1" "$ADAPTADOR"; then
+    cp -a "$ADAPTADOR" "$ADAPTADOR.$(date +%Y%m%d-%H%M%S).previo"
+    install -o root -g root -m 0644 "$1" "$ADAPTADOR"
+    echo "   adaptador actualizado desde $1"
+  fi
+fi
+grep -q "def seguir_registro" "$ADAPTADOR" || fallo "$ADAPTADOR es una version antigua (sin seguimiento persistente): vuelva a ejecutar  sudo bash $0 /ruta/al/paquete/incidesec_adaptador.py"
+echo "   adaptador instalado: sha256=$(sha256sum "$ADAPTADOR" | cut -d' ' -f1)"
+
 echo "1/6 Entorno: solo nombres de variables"
 for v in INCIDESEC_URL INCIDESEC_CLAVE_COLECTOR INCIDESEC_CF_ACCESS_CLIENT_ID INCIDESEC_CF_ACCESS_CLIENT_SECRET; do
   grep -qE "^${v}=.+" "$ENTORNO" || fallo "falta $v en $ENTORNO (la clave INGESTA se genera en React: Fuentes > Claves del gateway; peguela con read -rs, nunca en el chat)"
@@ -29,7 +42,8 @@ echo "2/6 Registro de Postfix ($REGISTRO)"
 GRUPO_LOG=$(stat -c %G "$REGISTRO")
 [ -n "$GRUPO_LOG" ] && [ "$GRUPO_LOG" != "UNKNOWN" ] || fallo "no se pudo determinar el grupo de $REGISTRO"
 echo "   grupo de lectura del registro: $GRUPO_LOG (el servicio entra con ese grupo, solo lectura)"
-systemd-run --quiet --wait --pipe -p "User=$USUARIO" -p "SupplementaryGroups=$GRUPO_LOG" test -r "$REGISTRO" \n  || fallo "el grupo $GRUPO_LOG no puede leer $REGISTRO"
+systemd-run --quiet --wait --pipe -p "User=$USUARIO" -p "SupplementaryGroups=$GRUPO_LOG" test -r "$REGISTRO" \
+  || fallo "el grupo $GRUPO_LOG no puede leer $REGISTRO"
 
 echo "3/6 Unidades systemd (endurecidas: NoNewPrivileges, sistema de archivos de solo lectura salvo el spool)"
 COMUN="User=$USUARIO

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+﻿import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { LOGIN_OK, montar, perfilDe, respuesta, simularApi, type Rutas } from '@/test/helpers'
@@ -33,9 +33,9 @@ describe('correo retenido', () => {
       'GET /api/correo/retenidos': () => respuesta(200, [retenido()]),
       'GET /api/correo/ordenes': () => respuesta(200, [orden()]),
     })
-    expect(await screen.findByText('497B4405AE', { selector: 'td' })).toBeInTheDocument()
+    expect((await screen.findAllByText('497B4405AE', { selector: 'li span' })).length).toBeGreaterThan(0)
     expect(screen.getByText(/Contenido oculto/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Solicitar liberación' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Liberar correo' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Aprobar' })).not.toBeInTheDocument()
   })
 
@@ -59,8 +59,8 @@ describe('correo retenido', () => {
       'GET /api/correo/retenidos': () => respuesta(200, []),
       'GET /api/correo/ordenes': () => respuesta(200, [orden({ estado: 'EJECUTADA', resultadoCodigo: 'LIBERADA' }), orden({ id: 'o-2', estado: 'EJECUTADA', entregaConfirmada: true })]),
     })
-    expect(await screen.findByText(/Liberado en Postfix; entrega aún no informada/)).toBeInTheDocument()
-    expect(screen.getAllByText(/Entrega confirmada por el gateway/)).toHaveLength(1)
+    expect(await screen.findByText(/Liberado de HOLD. Entrega al buzón aún no confirmada/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Entregado al buzón \(confirmado por Postfix\)/)).toHaveLength(1)
   })
 
   it('solicitar liberacion exige motivo y envia solo el motivo', async () => {
@@ -69,7 +69,7 @@ describe('correo retenido', () => {
       'GET /api/correo/ordenes': () => respuesta(200, []),
       'POST /api/correo/senales/s-1/liberar': () => respuesta(201, orden()),
     })
-    await usuario.click(await screen.findByRole('button', { name: 'Solicitar liberación' }))
+    await usuario.click(await screen.findByRole('button', { name: 'Liberar correo' }))
     const d = await screen.findByRole('dialog')
     await usuario.click(within(d).getByRole('button', { name: 'Confirmar' }))
     expect(api.llamadas.some((l) => l.clave === 'POST /api/correo/senales/s-1/liberar')).toBe(false) // sin motivo no se envia
@@ -90,6 +90,101 @@ describe('correo retenido', () => {
     await usuario.click(within(d).getByRole('button', { name: 'Confirmar' }))
     expect(await within(d).findByText(/una persona distinta de quien la pidió/)).toBeInTheDocument()
   })
+  it('muestra la fase real tras liberar: diferido, entrega fallida y entregado, sin confundir liberar de HOLD con entregar', async () => {
+    await entrar(['SENALES_LEER'], {
+      'GET /api/correo/retenidos': () => respuesta(200, []),
+      'GET /api/correo/ordenes': () => respuesta(200, [
+        orden({ id: 'a', estado: 'APROBADA' }), orden({ id: 'b', estado: 'EN_PROCESO', atascada: true }),
+        orden({ id: 'c', estado: 'EJECUTADA', entrega: 'DIFERIDO' }), orden({ id: 'd', estado: 'EJECUTADA', entrega: 'FALLIDO' }),
+        orden({ id: 'e', estado: 'EJECUTADA', entrega: 'ENTREGADO', entregaConfirmada: true }), orden({ id: 'f', estado: 'FALLIDA', resultadoCodigo: 'NO_EN_HOLD' }),
+        orden({ id: 'g', estado: 'CANCELADA', resultadoCodigo: 'EXPIRADA' }),
+      ]),
+    })
+    expect(await screen.findByText('Aprobada: esperando que el gateway la tome')).toBeInTheDocument()
+    expect(screen.getByText('Ejecutando en el gateway')).toBeInTheDocument()
+    expect(screen.getByText(/no confirma desde hace más de 30 minutos/)).toBeInTheDocument()
+    expect(screen.getByText('Liberado de HOLD. Entrega diferida: Postfix reintentará')).toBeInTheDocument()
+    expect(screen.getByText('Liberado de HOLD, pero la entrega falló o rebotó')).toBeInTheDocument()
+    expect(screen.getAllByText('Entregado al buzón (confirmado por Postfix)')).toHaveLength(1)
+    expect(screen.getByText('Fallida en el gateway (NO_EN_HOLD)')).toBeInTheDocument()
+    expect(screen.getByText('Vencida sin ejecutarse')).toBeInTheDocument()
+  })
+
+  it('no usa tablas anchas ni scroll horizontal: tarjetas que se ajustan al ancho', async () => {
+    const { container } = await entrar(['SENALES_LEER'], {
+      'GET /api/correo/retenidos': () => respuesta(200, [retenido()]),
+      'GET /api/correo/ordenes': () => respuesta(200, []),
+    })
+    await screen.findByText('497B4405AE', { selector: 'li span' })
+    expect(container.querySelector('table')).toBeNull()
+    expect(container.querySelector('.overflow-x-auto')).toBeNull()
+  })
+
+  it('el boton Liberar correo pide confirmacion con aviso y motivo obligatorio', async () => {
+    const { usuario } = await entrar(['SENALES_LEER', 'CORREO_LIBERAR_SOLICITAR'], {
+      'GET /api/correo/retenidos': () => respuesta(200, [retenido()]),
+      'GET /api/correo/ordenes': () => respuesta(200, []),
+    })
+    await usuario.click(await screen.findByRole('button', { name: 'Liberar correo' }))
+    const d = await screen.findByRole('dialog')
+    expect(within(d).getByText(/«liberado» no significa «entregado»/)).toBeInTheDocument()
+    await usuario.click(within(d).getByRole('button', { name: 'Confirmar' }))
+    expect(within(d).getByLabelText('Motivo')).toBeInvalid() // sin motivo no se envia
+  })
+
+  describe('visor seguro del mensaje', () => {
+    const contenido = { cabeceras: { subject: 'Verifique su cuenta', from: 'Soporte <s@lab.invalid>' }, texto: 'Entre en https://banco-falso.invalid/login',
+      html: '<p>Hola</p><script>alert(1)</script><img src="https://track.invalid/p.gif">', urls: ['https://banco-falso.invalid/login'],
+      adjuntos: [{ nombre: 'factura.zip', tipo: 'application/zip', tamano: 10 }], truncado: false }
+    const base = { 'GET /api/correo/retenidos': () => respuesta(200, [retenido({ remitente: 'a@lab.invalid', destinatario: 'b@lab.invalid', asunto: 'x' })]), 'GET /api/correo/ordenes': () => respuesta(200, []) }
+
+    it('sin SENALES_LEER_CONTENIDO no ofrece ver el mensaje', async () => {
+      await entrar(['SENALES_LEER'], base)
+      await screen.findByText('497B4405AE', { selector: 'li span' })
+      expect(screen.queryByRole('button', { name: 'Ver mensaje' })).not.toBeInTheDocument()
+    })
+
+    it('pide el contenido, muestra texto, URLs sin enlace y adjuntos sin descarga; el HTML solo aislado y a peticion', async () => {
+      const { usuario } = await entrar(['SENALES_LEER', 'SENALES_LEER_CONTENIDO'], {
+        ...base,
+        'POST /api/correo/senales/s-1/contenido': () => respuesta(202, { id: 'c-1', senalId: 's-1', estado: 'PENDIENTE', codigo: null, expiraAt: '2026-11-17T10:00:00Z', contenido: null }),
+        'GET /api/correo/contenido/c-1': () => respuesta(200, { id: 'c-1', senalId: 's-1', estado: 'LISTO', codigo: 'LEIDO', expiraAt: '2026-11-17T10:05:00Z', contenido }),
+      })
+      await usuario.click(await screen.findByRole('button', { name: 'Ver mensaje' }))
+      const d = await screen.findByRole('dialog')
+      expect(await within(d).findByText('Entre en https://banco-falso.invalid/login')).toBeInTheDocument()
+      expect(within(d).getByText('Verifique su cuenta')).toBeInTheDocument()
+      expect(within(d).getByText('https://banco-falso.invalid/login', { selector: 'code' })).toBeInTheDocument()
+      expect(within(d).queryByRole('link')).not.toBeInTheDocument() // las URLs nunca son enlaces
+      expect(within(d).getByText('factura.zip')).toBeInTheDocument()
+      expect(within(d).queryByRole('button', { name: /descargar/i })).not.toBeInTheDocument()
+      expect(d.querySelector('iframe')).toBeNull() // el HTML no se carga hasta pedirlo
+      await usuario.click(within(d).getByRole('button', { name: 'Mostrar el HTML aislado' }))
+      const marco = d.querySelector('iframe')!
+      expect(marco.getAttribute('sandbox')).toBe('') // sin scripts, sin mismo origen, sin formularios
+      const doc = marco.getAttribute('srcdoc') ?? ''
+      expect(doc).toContain("default-src 'none'")
+      expect(doc).not.toMatch(/<script|track\.invalid|<img/)
+    })
+
+    it('muestra el motivo real cuando el gateway no pudo leer el mensaje y permite volver a pedirlo', async () => {
+      let pedidos = 0
+      const error = (id: string) => () => respuesta(200, { id, senalId: 's-1', estado: 'ERROR', codigo: 'NO_EN_COLA', expiraAt: '2026-11-17T10:05:00Z', contenido: null })
+      const { usuario } = await entrar(['SENALES_LEER', 'SENALES_LEER_CONTENIDO'], {
+        ...base,
+        'POST /api/correo/senales/s-1/contenido': () => { pedidos++; return respuesta(202, { id: `c-${pedidos}`, senalId: 's-1', estado: 'PENDIENTE', codigo: null, expiraAt: '2026-11-17T10:00:00Z', contenido: null }) },
+        'GET /api/correo/contenido/c-1': error('c-1'),
+        'GET /api/correo/contenido/c-2': error('c-2'),
+      })
+      await usuario.click(await screen.findByRole('button', { name: 'Ver mensaje' }))
+      const d = await screen.findByRole('dialog')
+      expect(await within(d).findByText('El mensaje ya no está en la cola de Postfix.')).toBeInTheDocument()
+      await usuario.click(within(d).getByRole('button', { name: 'Volver a pedir' }))
+      await within(d).findByText('El mensaje ya no está en la cola de Postfix.')
+      expect(pedidos).toBe(2)
+    })
+  })
+
   describe('cancelar orden', () => {
     const base = { 'GET /api/correo/retenidos': () => respuesta(200, []) }
     const abrir = async (usuario: ReturnType<typeof userEvent.setup>, motivo = 'ya no aplica') => {

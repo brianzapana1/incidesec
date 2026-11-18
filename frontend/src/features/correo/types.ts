@@ -19,6 +19,9 @@ export interface OrdenCorreo {
   resultadoCodigo: string | null
   finalizadaAt: string | null
   entregaConfirmada: boolean
+  /** Ultimo evento de entrega de Postfix tras liberar: ENTREGADO, DIFERIDO o FALLIDO; null si aun no informo ninguno. */
+  entrega?: 'ENTREGADO' | 'DIFERIDO' | 'FALLIDO' | null
+  atascada?: boolean
 }
 
 /** remitente, destinatario y asunto llegan null sin SENALES_LEER_CONTENIDO. */
@@ -42,4 +45,24 @@ export interface RetenidoCorreo {
   motivoTecnico: string | null
   /** Politica de IncideSec que Rspamd aplico, como «POLITICA codigo:version ESTADO» (solo si el gateway la informo). */
   politica: string | null
+}
+
+/** Contratos de ContenidoCorreoDtos.java (D). TODO el contenido es NO CONFIABLE: se muestra como texto o aislado, nunca se navega ni se descarga. */
+export interface AdjuntoCorreo { nombre: string; tipo: string | null; tamano: number }
+export interface ContenidoCorreo {
+  cabeceras: Record<string, string>
+  texto: string | null
+  html: string | null
+  urls: string[]
+  adjuntos: AdjuntoCorreo[]
+  truncado: boolean
+}
+export type EstadoContenido = 'PENDIENTE' | 'EN_PROCESO' | 'LISTO' | 'ERROR'
+export interface SolicitudContenido {
+  id: string
+  senalId: string
+  estado: EstadoContenido
+  codigo: string | null
+  expiraAt: string
+  contenido: ContenidoCorreo | null
 }

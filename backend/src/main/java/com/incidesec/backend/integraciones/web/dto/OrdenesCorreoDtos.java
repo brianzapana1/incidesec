@@ -32,11 +32,13 @@ public final class OrdenesCorreoDtos {
      * estado: SOLICITADA, APROBADA, EN_PROCESO (entregada al gateway), EJECUTADA (Postfix acepto la orden), FALLIDA, RECHAZADA.
      * entregaConfirmada: el gateway informo despues una entrega real (status=sent); EJECUTADA sola NO significa entregado.
      * atascada: EN_PROCESO que el gateway tomo hace mas de 30 min y no confirma (se reconcilia a mano; nunca se cancela sola).
+     * entrega: ENTREGADO (status=sent), DIFERIDO (status=deferred: Postfix reintenta) o FALLIDO (rebotado/expirado), solo de una LIBERAR EJECUTADA y
+     * segun el ULTIMO evento de entrega del registro de Postfix; null = aun no informado. Liberar de HOLD (EJECUTADA) nunca implica entrega.
      * Vencida = CANCELADA con resultadoCodigo EXPIRADA (no existe un estado EXPIRADA).
      */
     public record OrdenResponse(UUID id, UUID senalId, UUID fuenteId, String tipo, String smtpQueueId, String estado, String motivo, UUID solicitadaPor,
             Instant solicitadaAt, UUID decididaPor, Instant decididaAt, String motivoDecision, Instant tomadaAt, String resultadoCodigo,
-            Instant finalizadaAt, boolean entregaConfirmada, boolean atascada) {
+            Instant finalizadaAt, boolean entregaConfirmada, boolean atascada, String entrega) {
     }
 
     /** remitente, destinatario y asunto solo con SENALES_LEER_CONTENIDO. */

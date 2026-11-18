@@ -9,30 +9,44 @@ import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { correoApi } from '../api/correoApi'
+import { VisorCorreoDialog } from '../components/VisorCorreoDialog'
+import { faseAbierta, faseLiberacion, tonoDeFase } from '../lib/faseLiberacion'
 import type { OrdenCorreo, RetenidoCorreo } from '../types'
 
 type Accion = { tipo: 'liberar'; r: RetenidoCorreo } | { tipo: 'aprobar' | 'rechazar' | 'cancelar'; o: OrdenCorreo }
 
+const COLOR = { ok: 'text-ok', warn: 'text-warn', danger: 'text-danger', neutro: 'text-fg' } as const
+
 /**
- * Correos retenidos por el gateway y ordenes de liberacion o retencion (H-13). El estado mostrado es el del servidor: una orden EJECUTADA
- * dice que Postfix acepto `postsuper`; solo «entrega confirmada» afirma que el correo llego. Los botones se ocultan sin permiso, pero quien
- * decide es el backend (403/409 se muestran tal cual).
+ * Correos retenidos y ordenes de liberacion o retencion (H-13). El estado es el del servidor y se refresca solo mientras algo siga pendiente:
+ * «liberado de HOLD» (Postfix acepto postsuper) NO es «entregado» (evento status=sent del registro de Postfix). Los botones se ocultan sin
+ * permiso, pero quien decide es el backend (403/409 se muestran tal cual). Sin tablas anchas: tarjetas que se ajustan al ancho disponible.
  */
 export default function RetenidosPage() {
   const { t } = useTranslation()
   const { tienePermiso } = useAuth()
   const qc = useQueryClient()
-  const retenidos = useQuery({ queryKey: ['correo', 'retenidos'], queryFn: correoApi.retenidos })
-  const ordenes = useQuery({ queryKey: ['correo', 'ordenes'], queryFn: () => correoApi.ordenes() })
   const [accion, setAccion] = useState<Accion | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
+  const [ver, setVer] = useState<RetenidoCorreo | null>(null)
+  const ordenes = useQuery({
+    queryKey: ['correo', 'ordenes'], queryFn: () => correoApi.ordenes(),
+    // 4 s con algo en curso (aprobar, ejecutar, entregar); 20 s en reposo para ver mensajes nuevos
+    refetchInterval: (q) => (q.state.data?.some((o) => faseAbierta(faseLiberacion(o))) ? 4000 : 20000),
+  })
+  const retenidos = useQuery({
+    queryKey: ['correo', 'retenidos'], queryFn: correoApi.retenidos,
+    refetchInterval: () => (ordenes.data?.some((o) => faseAbierta(faseLiberacion(o))) ? 4000 : 20000),
+  })
   const puedeSolicitar = tienePermiso('CORREO_LIBERAR_SOLICITAR')
   const puedeAprobar = tienePermiso('CORREO_LIBERAR_APROBAR')
   const puedeRetener = tienePermiso('CORREO_RETENER')
+  const puedeVerContenido = tienePermiso('SENALES_LEER_CONTENIDO')
   const puedeCancelar = (o: OrdenCorreo) =>
     ['SOLICITADA', 'APROBADA'].includes(o.estado) && (o.tipo === 'RETENER' ? puedeRetener : puedeSolicitar || puedeAprobar)
   const refrescar = () => void qc.invalidateQueries({ queryKey: ['correo'] })
   const fallo = retenidos.error ?? ordenes.error
+  const ordenDe = (r: RetenidoCorreo) => ordenes.data?.find((o) => o.id === r.ordenId) ?? null
 
   const confirmar = async (motivo: string) => {
     if (!accion) return
@@ -42,6 +56,17 @@ export default function RetenidosPage() {
     else await correoApi.rechazar(accion.o.id, motivo)
     setAviso(t(`mail.done.${accion.tipo}`))
     refrescar()
+  }
+
+  const fase = (o: OrdenCorreo) => {
+    const f = faseLiberacion(o)
+    if (!f) return <span>{t(`mail.states.${o.estado}`)}</span>
+    return (
+      <span className={`block font-medium ${COLOR[tonoDeFase(f)]}`}>
+        {t(`mail.flow.${f}`, { codigo: o.resultadoCodigo ?? '' })}
+        {o.atascada && <span className="block text-xs font-normal text-warn">{t('mail.flow.stuck')}</span>}
+      </span>
+    )
   }
 
   return (
@@ -60,52 +85,49 @@ export default function RetenidosPage() {
         <h2 id="rt-titulo" className="text-lg font-semibold">{t('mail.held')}</h2>
         {retenidos.isPending && <p className="text-fg-muted" role="status">{t('common.loading')}</p>}
         {retenidos.data?.length === 0 && <p className="text-sm text-fg-muted">{t('mail.noHeld')}</p>}
-        {retenidos.data && retenidos.data.length > 0 && (
-          <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-            <table className="w-full min-w-[52rem] text-left text-sm">
-              <thead className="border-b border-line text-fg-muted">
-                <tr>
-                  <th scope="col" className="px-4 py-3 font-medium">{t('mail.date')}</th>
-                  <th scope="col" className="px-4 py-3 font-medium">{t('mail.queue')}</th>
-                  <th scope="col" className="px-4 py-3 font-medium">{t('mail.message')}</th>
-                  <th scope="col" className="px-4 py-3 font-medium">{t('mail.rspamd')}</th>
-                  <th scope="col" className="px-4 py-3 font-medium">{t('mail.order')}</th>
-                  <th scope="col" className="px-4 py-3"><span className="sr-only">{t('mail.actions')}</span></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {retenidos.data.map((r) => (
-                  <tr key={r.senalId}>
-                    <td className="whitespace-nowrap px-4 py-3">{fechaHora(r.fechaEvento)}</td>
-                    <td className="px-4 py-3 font-mono text-xs">{r.smtpQueueId}{r.fuenteNombre && <span className="block font-sans text-fg-muted">{r.fuenteNombre}</span>}</td>
-                    <td className="max-w-xs px-4 py-3">
-                      {r.remitente || r.destinatario || r.asunto
-                        ? <span className="block truncate" title={`${r.remitente ?? ''} → ${r.destinatario ?? ''}`}>{r.remitente ?? '—'} → {r.destinatario ?? '—'}<span className="block truncate text-fg-muted">{r.asunto ?? ''}</span></span>
-                        : <span className="text-fg-muted">{t('mail.hiddenContent')}</span>}
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      <span className="block whitespace-nowrap"><span className="text-fg-muted">{t('mail.rspamdProposed')}:</span> {r.accionRspamd ?? '—'}{r.puntuacionRspamd != null ? ` · ${r.puntuacionRspamd}` : ''}</span>
-                      <span className="block whitespace-nowrap"><span className="text-fg-muted">{t('mail.postfixHeld')}:</span> {t('mail.heldYes')}{r.motivoTecnico ? ` (${r.motivoTecnico})` : ''}</span>
-                      {r.politica && <span className="block break-all"><span className="text-fg-muted">{t('mail.policyApplied')}:</span> {r.politica.replace(/^POLITICA /, '')}</span>}
-                    </td>
-                    <td className="px-4 py-3">
-                      {r.ordenEstado ? t(`mail.states.${r.ordenEstado}`) : t('mail.noOrder')}
-                      {r.entregaConfirmada && <span className="block text-xs font-medium text-ok">{t('mail.delivered')}</span>}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">
-                      <div className="flex justify-end gap-2">
-                        <Link className="text-sm underline" to={`/senales/${r.senalId}`}>{t('mail.signal')}</Link>
-                        {puedeSolicitar && !r.entregaConfirmada && !(r.ordenTipo === 'LIBERAR' && ['SOLICITADA', 'APROBADA', 'EN_PROCESO', 'EJECUTADA'].includes(r.ordenEstado ?? '')) && (
-                          <Button variante="secondary" className="h-8 px-2" onClick={() => { setAviso(null); setAccion({ tipo: 'liberar', r }) }}>{t('mail.requestRelease')}</Button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <ul className="grid gap-3">
+          {retenidos.data?.map((r) => {
+            const o = ordenDe(r)
+            const f = o ? faseLiberacion(o) : null
+            const yaPedida = r.ordenTipo === 'LIBERAR' && ['SOLICITADA', 'APROBADA', 'EN_PROCESO', 'EJECUTADA'].includes(r.ordenEstado ?? '')
+            return (
+              <li key={r.senalId} className="min-w-0 rounded-xl border border-line bg-surface p-4">
+                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+                  <div className="min-w-0">
+                    <span className="font-mono text-sm font-semibold">{r.smtpQueueId}</span>
+                    {r.fuenteNombre && <span className="ml-2 text-sm text-fg-muted">{r.fuenteNombre}</span>}
+                  </div>
+                  <span className="whitespace-nowrap text-sm text-fg-muted">{fechaHora(r.fechaEvento)}</span>
+                </div>
+                <p className="mt-2 break-words text-sm">
+                  {r.remitente || r.destinatario || r.asunto
+                    ? <><span title={`${r.remitente ?? ''} → ${r.destinatario ?? ''}`}>{r.remitente ?? '—'} → {r.destinatario ?? '—'}</span>
+                      <span className="block text-fg-muted">{r.asunto ?? ''}</span></>
+                    : <span className="text-fg-muted">{t('mail.hiddenContent')}</span>}
+                </p>
+                <div className="mt-3 grid gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
+                  <span className="block"><span className="text-fg-muted">{t('mail.rspamdProposed')}:</span> {r.accionRspamd ?? '—'}{r.puntuacionRspamd != null ? ` · ${r.puntuacionRspamd}` : ''}</span>
+                  <span className="block"><span className="text-fg-muted">{t('mail.postfixHeld')}:</span> {t('mail.heldYes')}{r.motivoTecnico ? ` (${r.motivoTecnico})` : ''}</span>
+                  {r.politica && <span className="block break-all sm:col-span-2"><span className="text-fg-muted">{t('mail.policyApplied')}:</span> {r.politica.replace(/^POLITICA /, '')}</span>}
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+                  <div className="min-w-0 text-sm" aria-live="polite">
+                    {o ? fase(o) : r.ordenEstado ? t(`mail.states.${r.ordenEstado}`) : <span className="text-fg-muted">{t('mail.noOrder')}</span>}
+                    {!o && r.entregaConfirmada && <span className="block text-xs font-medium text-ok">{t('mail.delivered')}</span>}
+                    {o && faseAbierta(f) && <span className="block text-xs text-fg-muted">{t('mail.autoRefresh')}</span>}
+                  </div>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <Link className="inline-flex h-8 items-center px-1 text-sm underline" to={`/senales/${r.senalId}`}>{t('mail.signal')}</Link>
+                    {puedeVerContenido && <Button variante="secondary" className="h-8 px-2" onClick={() => setVer(r)}>{t('mail.viewer.open')}</Button>}
+                    {puedeSolicitar && !r.entregaConfirmada && !yaPedida && (
+                      <Button className="h-8 px-2" onClick={() => { setAviso(null); setAccion({ tipo: 'liberar', r }) }}>{t('mail.requestRelease')}</Button>
+                    )}
+                  </div>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
       </section>
 
       <section aria-labelledby="or-titulo" className="space-y-2">
@@ -115,14 +137,9 @@ export default function RetenidosPage() {
         <ul className="space-y-2 text-sm">
           {ordenes.data?.map((o) => (
             <li key={o.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-line px-3 py-2">
-              <span>
+              <span className="min-w-0 break-words">
                 <span className="font-medium">{t(`mail.types.${o.tipo}`)}</span>{' · '}<span className="font-mono text-xs">{o.smtpQueueId}</span>{' · '}
-                {t(`mail.states.${o.estado}`)}
-                {o.estado === 'EJECUTADA' && o.tipo === 'LIBERAR' && (
-                  <span className={o.entregaConfirmada ? 'block text-xs font-medium text-ok' : 'block text-xs text-fg-muted'}>
-                    {o.entregaConfirmada ? t('mail.delivered') : t('mail.deliveryPending')}
-                  </span>
-                )}
+                {fase(o)}
                 <span className="block text-xs text-fg-muted">
                   {t('mail.requestedAt', { fecha: fechaHora(o.solicitadaAt) })} · {o.motivo}
                   {o.resultadoCodigo ? ` · ${t('mail.result', { codigo: o.resultadoCodigo })}` : ''}
@@ -146,8 +163,11 @@ export default function RetenidosPage() {
 
       {accion && (
         <MotivoDialog titulo={t(`mail.dialog.${accion.tipo}`)} etiqueta={t('mail.reason')} obligatorio={accion.tipo !== 'aprobar'}
-          confirmar={t('mail.confirm')} onConfirmar={confirmar} alCerrar={() => setAccion(null)} />
+          confirmar={t('mail.confirm')} onConfirmar={confirmar} alCerrar={() => setAccion(null)}>
+          {accion.tipo === 'liberar' && <Alert tipo="info">{t('mail.releaseWarning', { cola: accion.r.smtpQueueId })}</Alert>}
+        </MotivoDialog>
       )}
+      {ver && <VisorCorreoDialog retenido={ver} alCerrar={() => setVer(null)} />}
     </div>
   )
 }

@@ -79,6 +79,20 @@ public class OrdenCorreoRepositorio {
                 """, Boolean.class, org, fuenteId, cola, destinatario, java.sql.Timestamp.from(desde)));
     }
 
+    /**
+     * Ultimo resultado de ENTREGA que el gateway informo para esa cola y destinatario desde {@code desde}: ENTREGADO (status=sent), DIFERIDO
+     * (status=deferred, Postfix reintenta) o FALLIDO (bounced o expired). null = aun no informo ninguno. Es evidencia del registro de Postfix, no de la orden.
+     */
+    public String entregaDespues(UUID org, UUID fuenteId, String cola, String destinatario, Instant desde) {
+        return jdbc.query("""
+                SELECT c.estado_relay FROM senales_correo c JOIN senales s ON s.organizacion_id = c.organizacion_id AND s.id = c.senal_id
+                 WHERE c.organizacion_id = ? AND c.fuente_id = ? AND c.smtp_queue_id = ? AND c.destinatario IS NOT DISTINCT FROM ?
+                   AND c.estado_relay IN ('ENTREGADO', 'PENDIENTE', 'FALLIDO') AND s.fecha_evento >= ?
+                 ORDER BY s.fecha_evento DESC, s.id DESC LIMIT 1
+                """, (rs, i) -> switch (rs.getString(1)) { case "ENTREGADO" -> "ENTREGADO"; case "PENDIENTE" -> "DIFERIDO"; default -> "FALLIDO"; },
+                org, fuenteId, cola, destinatario, java.sql.Timestamp.from(desde)).stream().findFirst().orElse(null);
+    }
+
     public boolean liberacionEjecutada(UUID org, UUID senalId) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT EXISTS (SELECT 1 FROM ordenes_correo WHERE organizacion_id = ? AND senal_id = ? AND tipo = 'LIBERAR' AND estado = 'EJECUTADA')",

@@ -927,5 +927,131 @@ class LuaSintaxisTest(unittest.TestCase):
                 i = b + 2
 
 
+# ---------------------------------------------------------------- contenido bajo demanda (D)
+
+def postcat_de(mime: str, cola="497B4405AE") -> bytes:
+    """Salida con la forma de `postcat -q`: registros de sobre, contenido del mensaje y cabeceras extraidas."""
+    return (f"*** ENVELOPE RECORDS hold/{cola} ***\nmessage_size:           1234\nsender: r@lab.invalid\nrecipient: d@lab.invalid\n"
+            f"*** MESSAGE CONTENTS hold/{cola} ***\n{mime}\n*** HEADER EXTRACTED ***\n*** MESSAGE FILE END hold/{cola} ***\n").encode()
+
+
+MIME = ("From: Soporte <soporte@lab.invalid>\nTo: d@lab.invalid\nSubject: Verifique su cuenta\nDate: Tue, 17 Nov 2026 10:00:00 +0000\n"
+        "Message-ID: <abc@lab.invalid>\nReceived: from a.lab.invalid by b.lab.invalid\nX-Secreto-Interno: no-debe-salir\n"
+        "MIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=\"B\"\n\n"
+        "--B\nContent-Type: text/plain; charset=utf-8\n\nEntre en https://banco-falso.invalid/login ahora.\n"
+        "--B\nContent-Type: text/html; charset=utf-8\n\n<p>Hola <a href=\"https://otro.invalid/x\">https://banco.invalid</a><script>alert(1)</script></p>\n"
+        "--B\nContent-Type: application/zip\nContent-Disposition: attachment; filename=\"factura.zip\"\n"
+        "Content-Transfer-Encoding: base64\n\nUEsDBAoAAAAA\n--B--\n")
+
+
+class PostcatGateway:
+    """Doble de subprocess.run: `postqueue -j` y el envoltorio incidesec-postcat."""
+
+    def __init__(self, cola=None, salida=b"", postcat=0):
+        self.cola, self.salida, self.postcat, self.llamadas = cola if cola is not None else [en_cola()], salida, postcat, []
+
+    def __call__(self, orden, **_):
+        self.llamadas.append(orden)
+        if orden[:2] == ["postqueue", "-j"]:
+            return type("R", (), {"returncode": 0, "stdout": "\n".join(json.dumps(m) for m in self.cola).encode()})()
+        return type("R", (), {"returncode": self.postcat, "stdout": self.salida})()
+
+    def lecturas(self):
+        return [c for c in self.llamadas if c[:3] == ["sudo", "-n", "/usr/local/sbin/incidesec-postcat"]]
+
+
+class IncideSecContenido:
+    def __init__(self, *solicitudes, error_get=None):
+        self.solicitudes, self.resultados, self.error_get = list(solicitudes), [], error_get
+
+    def __call__(self, peticion, timeout):
+        assert peticion.get_header("X-incidesec-api-key") == "clave"
+        if peticion.get_method() == "GET":
+            if self.error_get:
+                raise urllib.error.HTTPError(peticion.full_url, self.error_get, "x", {}, None)
+            return io.BytesIO(json.dumps({"solicitudes": self.solicitudes}).encode())
+        self.resultados.append((peticion.full_url.rsplit("/", 1)[-1], json.loads(peticion.data)))
+        return io.BytesIO(b"")
+
+
+def pedido(cola="497B4405AE", dest="d@lab.invalid", oid=OID):
+    return {"id": oid, "smtpQueueId": cola, "destinatario": dest}
+
+
+class ContenidoTest(ConSpool):
+    URL = "https://incidesec.invalid/api/ingesta/correo"
+
+    def run_(self, servidor, gateway):
+        return ad.ejecutar_contenido(self.URL, "clave", abrir=servidor, ejecutar=gateway)
+
+    def test_lee_cabeceras_texto_html_urls_y_solo_metadatos_de_adjuntos(self):
+        s, g = IncideSecContenido(pedido()), PostcatGateway(salida=postcat_de(MIME))
+        self.assertEqual(self.run_(s, g), {"leidos": 1, "fallidos": 0, "error": None})
+        self.assertEqual(g.lecturas(), [["sudo", "-n", "/usr/local/sbin/incidesec-postcat", "497B4405AE"]])
+        oid, cuerpo = s.resultados[0]
+        self.assertEqual((oid, cuerpo["estado"], cuerpo["codigo"]), (OID, "LISTO", "LEIDO"))
+        c = cuerpo["contenido"]
+        self.assertEqual(c["cabeceras"]["subject"], "Verifique su cuenta")
+        self.assertIn("received", c["cabeceras"])
+        self.assertNotIn("x-secreto-interno", c["cabeceras"])  # lista blanca: no se reenvian todas las cabeceras
+        self.assertIn("banco-falso.invalid/login", c["texto"])
+        self.assertIn("<script>", c["html"])  # el adaptador NO sanea el HTML: es contenido no confiable y la pantalla lo aisla
+        self.assertEqual(c["urls"], ["https://banco-falso.invalid/login", "https://otro.invalid/x", "https://banco.invalid"])
+        self.assertEqual([(a["nombre"], a["tipo"]) for a in c["adjuntos"]], [("factura.zip", "application/zip")])
+        self.assertGreater(c["adjuntos"][0]["tamano"], 0)
+        self.assertNotIn("UEsDBAoAAAAA", json.dumps(c))  # jamas el contenido de un adjunto
+        self.assertFalse(c["truncado"])
+
+    def test_no_persiste_el_contenido_en_el_spool(self):
+        antes = sorted(p.name for p in self.spool.rglob("*"))
+        self.run_(IncideSecContenido(pedido()), PostcatGateway(salida=postcat_de(MIME)))
+        self.assertEqual(sorted(p.name for p in self.spool.rglob("*")), antes)
+
+    def test_no_lee_si_la_cola_no_existe_o_es_otro_mensaje_o_la_orden_es_invalida(self):
+        casos = [(pedido(), [], "NO_EN_COLA"), (pedido(dest="otro@lab.invalid"), [en_cola()], "MENSAJE_DISTINTO"),  # cola reutilizada
+                 (pedido(cola="ALL"), [en_cola(cola="ALL")], "ORDEN_INVALIDA"), (pedido(cola="497B4405AE -x"), [], "ORDEN_INVALIDA"),
+                 (pedido(cola="../etc/passwd"), [], "ORDEN_INVALIDA")]
+        for p, cola, codigo in casos:
+            with self.subTest(codigo=codigo, p=p):
+                s, g = IncideSecContenido(p), PostcatGateway(cola=cola, salida=postcat_de(MIME))
+                self.assertEqual(self.run_(s, g)["fallidos"], 1)
+                self.assertEqual(s.resultados[0][1], {"estado": "ERROR", "codigo": codigo})
+                self.assertEqual(g.lecturas(), [])  # nunca se invoco la lectura privilegiada
+
+    def test_errores_de_postcat_y_formato_desconocido(self):
+        s, g = IncideSecContenido(pedido()), PostcatGateway(salida=postcat_de(MIME), postcat=1)
+        self.run_(s, g)
+        self.assertEqual(s.resultados[0][1], {"estado": "ERROR", "codigo": "FALLO_POSTCAT"})
+        s, g = IncideSecContenido(pedido()), PostcatGateway(salida=b"salida inesperada\n")
+        self.run_(s, g)
+        self.assertEqual(s.resultados[0][1], {"estado": "ERROR", "codigo": "FORMATO_POSTCAT_DESCONOCIDO"})
+
+    def test_acota_tamanos_y_limpia_caracteres_de_control(self):
+        grande = "From: a@lab.invalid\nSubject: x\x07y\nContent-Type: text/plain\n\n" + ("a" * (ad.MAX_TEXTO + 50)) + "\x00fin"
+        s, g = IncideSecContenido(pedido()), PostcatGateway(salida=postcat_de(grande))
+        self.run_(s, g)
+        c = s.resultados[0][1]["contenido"]
+        self.assertEqual(len(c["texto"]), ad.MAX_TEXTO)
+        self.assertTrue(c["truncado"])
+        self.assertNotIn("\x00", c["texto"])
+        self.assertNotIn("\x07", c["cabeceras"]["subject"])
+        muchos = "From: a@lab.invalid\nContent-Type: text/plain\n\n" + " ".join(f"https://u{i}.invalid/" for i in range(ad.MAX_URLS + 20))
+        s, g = IncideSecContenido(pedido()), PostcatGateway(salida=postcat_de(muchos))
+        self.run_(s, g)
+        c = s.resultados[0][1]["contenido"]
+        self.assertEqual(len(c["urls"]), ad.MAX_URLS)
+        self.assertTrue(c["truncado"])
+
+    def test_http_error_en_la_consulta_se_informa_sin_leer_nada(self):
+        g = PostcatGateway(salida=postcat_de(MIME))
+        self.assertEqual(self.run_(IncideSecContenido(pedido(), error_get=403), g)["error"], "HTTP_403")
+        self.assertEqual(g.llamadas, [])
+
+    def test_ignora_solicitudes_sin_id_valido(self):
+        s, g = IncideSecContenido(pedido(oid="no-es-uuid"), {"smtpQueueId": "497B4405AE"}), PostcatGateway(salida=postcat_de(MIME))
+        self.assertEqual(self.run_(s, g)["leidos"], 0)
+        self.assertEqual(s.resultados, [])
+
+
 if __name__ == "__main__":
     unittest.main()

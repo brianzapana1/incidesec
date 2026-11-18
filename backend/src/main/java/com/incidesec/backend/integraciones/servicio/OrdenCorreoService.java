@@ -247,9 +247,9 @@ public class OrdenCorreoService {
     }
 
     private OrdenResponse respuesta(UUID org, Orden o) {
-        boolean entregado = o.tipo().equals("LIBERAR") && o.estado().equals("EJECUTADA") && o.finalizadaAt() != null
-                && repo.entregado(org, o.fuenteId(), o.smtpQueueId(), o.destinatario(), o.finalizadaAt().minusSeconds(120));
+        String entrega = o.tipo().equals("LIBERAR") && o.estado().equals("EJECUTADA") && o.finalizadaAt() != null
+                ? repo.entregaDespues(org, o.fuenteId(), o.smtpQueueId(), o.destinatario(), o.finalizadaAt().minusSeconds(120)) : null;
         return new OrdenResponse(o.id(), o.senalId(), o.fuenteId(), o.tipo(), o.smtpQueueId(), o.estado(), o.motivo(), o.solicitadaPor(), o.solicitadaAt(),
-                o.decididaPor(), o.decididaAt(), o.motivoDecision(), o.tomadaAt(), o.resultadoCodigo(), o.finalizadaAt(), entregado, atascada(o));
+                o.decididaPor(), o.decididaAt(), o.motivoDecision(), o.tomadaAt(), o.resultadoCodigo(), o.finalizadaAt(), "ENTREGADO".equals(entrega), atascada(o), entrega);
     }
 }

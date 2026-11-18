@@ -15,7 +15,9 @@ Solo biblioteca estandar (Python 3.11+; Ubuntu 24.04 trae 3.12). Subcomandos:
   politicas  tira de IncideSec las politicas publicadas, comprueba su huella, las instala para Rspamd y confirma el resultado real
              (parte 2, D-GW-05). Solo ejecuta las ordenes fijas de ORDENES_APLICAR; nunca una orden recibida de la API.
   ordenes    tira las ordenes aprobadas de retener o liberar UN mensaje (H-13), comprueba la cola real con `postqueue -j` y ejecuta
-             solo el envoltorio incidesec-postsuper sobre esa cola. Clave propia (INCIDESEC_CLAVE_ORDENES).
+             solo el envoltorio incidesec-postsuper sobre esa cola. Ademas atiende las consultas de CONTENIDO de un retenido (D): lee
+             esa cola con el envoltorio incidesec-postcat (solo lectura) y devuelve cabeceras, texto, HTML, URLs y metadatos de adjuntos.
+             Clave propia (INCIDESEC_CLAVE_ORDENES).
 
 Estado: PROBADO con muestras sinteticas (test_adaptador.py). NO VALIDADO con Postfix ni Rspamd reales:
 los formatos de registro y de metadata_exporter deben comprobarse en el laboratorio.
@@ -916,6 +918,177 @@ def ejecutar_ordenes_exclusivo(spool: Path, url: str, clave: str, **kw) -> dict:
             cerrojo.close()
 
 
+# ---------------------------------------------------------------- contenido bajo demanda (D: ver UN correo retenido)
+
+# Unica lectura privilegiada: un envoltorio de root (gateway/scripts/incidesec-postcat) que valida la cola y solo ejecuta `postcat -q <cola>`
+# (lectura; nunca modifica la cola) con la salida acotada. sudoers autoriza ese archivo y nada mas.
+ORDEN_POSTCAT = ["sudo", "-n", "/usr/local/sbin/incidesec-postcat"]
+MAX_LECTURA = 2 * 1024 * 1024
+MAX_TEXTO = 200_000       # ContenidoCorreoDtos.MAX_TEXTO
+MAX_HTML = 400_000        # ContenidoCorreoDtos.MAX_HTML
+MAX_URLS, MAX_ADJUNTOS, MAX_PARTES = 200, 50, 300
+MAX_CUERPO_JSON = 1_800_000  # el canal del gateway acepta 2 MiB (ColectorSecurityConfig.MAX_CUERPO_BYTES)
+_CABECERAS_VISIBLES = ("from", "to", "cc", "reply-to", "return-path", "sender", "subject", "date", "message-id", "received-spf",
+                       "authentication-results", "x-mailer", "user-agent", "content-type", "mime-version", "x-originating-ip")
+_URL = re.compile(r"https?://[^\s<>\"'()\[\]{}\\]+", re.IGNORECASE)
+_CONTROL_TEXTO = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_CONTROL_LINEA = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def cuerpo_de_postcat(salida: bytes) -> bytes | None:
+    """Mensaje tal como lo guardo Postfix: lo que hay entre `*** MESSAGE CONTENTS` y `*** HEADER EXTRACTED` de `postcat -q`. None si no hay marca."""
+    dentro, res = False, []
+    for linea in salida.split(b"\n"):
+        if linea.startswith(b"*** MESSAGE CONTENTS"):
+            dentro = True
+            continue
+        if dentro and (linea.startswith(b"*** HEADER EXTRACTED") or linea.startswith(b"*** MESSAGE FILE END")):
+            break
+        if dentro:
+            res.append(linea)
+    return b"\n".join(res) if dentro else None
+
+
+def _linea(v, tope: int) -> str:
+    return _CONTROL_LINEA.sub(" ", str(v))[:tope]
+
+
+def _texto_de_parte(p) -> str:
+    datos = p.get_payload(decode=True) or b""
+    try:
+        return datos.decode(p.get_content_charset() or "utf-8", errors="replace")
+    except LookupError:  # charset declarado inexistente
+        return datos.decode("utf-8", errors="replace")
+
+
+def analizar_mensaje(crudo: bytes) -> dict:
+    """Extrae del mensaje solo lo que la pantalla muestra: cabeceras de una lista blanca, texto, HTML, URLs (texto) y METADATOS de adjuntos.
+    Nunca devuelve el contenido de un adjunto ni lo ejecuta. Todo tamano esta acotado; el resultado es NO CONFIABLE para quien lo reciba."""
+    import email
+    from email import policy
+    msg = email.message_from_bytes(crudo, policy=policy.compat32)
+    cabeceras = {}
+    for nombre in _CABECERAS_VISIBLES:
+        valores = msg.get_all(nombre) or []
+        if valores:
+            cabeceras[nombre] = _linea(" | ".join(str(v) for v in valores[:3]), 2000)
+    recibidas = msg.get_all("received") or []
+    if recibidas:
+        cabeceras["received"] = _linea(" | ".join(str(v) for v in recibidas[:5]), 2000)
+    texto = html = None
+    adjuntos, truncado = [], False
+    for n, p in enumerate(msg.walk()):
+        if n >= MAX_PARTES:
+            truncado = True
+            break
+        if p.is_multipart():
+            continue
+        tipo = p.get_content_type()
+        nombre = p.get_filename()
+        if nombre or (p.get("content-disposition") or "").lower().startswith("attachment"):
+            if len(adjuntos) < MAX_ADJUNTOS:
+                adjuntos.append({"nombre": _linea(nombre or "(sin nombre)", 255) or "(sin nombre)", "tipo": _linea(tipo, 120),
+                                 "tamano": len(p.get_payload(decode=True) or b"")})
+            else:
+                truncado = True
+        elif tipo == "text/plain" and texto is None:
+            texto = _texto_de_parte(p)
+        elif tipo == "text/html" and html is None:
+            html = _texto_de_parte(p)
+    texto = _CONTROL_TEXTO.sub("", texto or "")
+    html = _CONTROL_TEXTO.sub("", html or "")
+    urls, vistas = [], set()
+    for fuente in (texto, html):
+        for u in _URL.findall(fuente):
+            u = _linea(u.rstrip(".,;:!?"), 2000)
+            if u and u not in vistas:
+                vistas.add(u)
+                urls.append(u)
+    if len(urls) > MAX_URLS:
+        urls, truncado = urls[:MAX_URLS], True
+    if len(texto) > MAX_TEXTO:
+        texto, truncado = texto[:MAX_TEXTO], True
+    if len(html) > MAX_HTML:
+        html, truncado = html[:MAX_HTML], True
+    return {"cabeceras": cabeceras, "texto": texto or None, "html": html or None, "urls": urls, "adjuntos": adjuntos, "truncado": truncado}
+
+
+def _resolver_contenido(o: dict, ejecutar) -> tuple:
+    """Devuelve (estado, codigo, contenido|None). Antes de leer comprueba con `postqueue -j` que la cola existe y que el destinatario esperado
+    figura en ella: Postfix reutiliza identificadores y la solicitud puede referirse a un mensaje que ya salio."""
+    cola, dest = o.get("smtpQueueId"), o.get("destinatario")
+    if not isinstance(cola, str) or not _COLA_ORDEN.fullmatch(cola):
+        return "ERROR", "ORDEN_INVALIDA", None
+    try:
+        actual = estado_cola(cola, ejecutar)
+    except (OSError, subprocess.SubprocessError):
+        return "ERROR", "POSTQUEUE_NO_DISPONIBLE", None
+    if actual is None:
+        return "ERROR", "NO_EN_COLA", None
+    if isinstance(dest, str) and dest:
+        direcciones = {str(r.get("address", "")).lower() for r in actual.get("recipients") or [] if isinstance(r, dict)}
+        if dest.lower() not in direcciones:
+            return "ERROR", "MENSAJE_DISTINTO", None
+    try:
+        r = ejecutar(ORDEN_POSTCAT + [cola], capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return "ERROR", "POSTCAT_NO_EJECUTABLE", None
+    if r.returncode != 0:
+        return "ERROR", "FALLO_POSTCAT", None
+    salida = r.stdout or b""
+    recortada = len(salida) > MAX_LECTURA
+    crudo = cuerpo_de_postcat(salida[:MAX_LECTURA])
+    if crudo is None:
+        return "ERROR", "FORMATO_POSTCAT_DESCONOCIDO", None
+    contenido = analizar_mensaje(crudo)
+    contenido["truncado"] = contenido["truncado"] or recortada
+    if len(json.dumps(contenido)) > MAX_CUERPO_JSON:  # escapes JSON de un mensaje hostil: se omite el HTML antes que perder la respuesta
+        contenido["html"], contenido["truncado"] = None, True
+    if len(json.dumps(contenido)) > MAX_CUERPO_JSON:
+        return "ERROR", "MENSAJE_DEMASIADO_GRANDE", None
+    return "LISTO", "LEIDO", contenido
+
+
+def ejecutar_contenido(url: str, clave: str, timeout: float = 15, abrir=_ABRIR, ejecutar=None) -> dict:
+    """Tira las solicitudes de contenido de ESTA fuente (clave ORDENES) y devuelve a IncideSec lo leido de la cola. Solo lectura: no libera, no
+    retiene, no borra y no guarda nada en disco (el contenido no se persiste en el gateway ni en el spool). Sin estado local: una solicitud ya
+    tomada que no se confirma vence en IncideSec (90 s) y la persona la vuelve a pedir."""
+    ejecutar = ejecutar or subprocess.run
+    base = url.rstrip("/") + "/ordenes/contenido"
+    res = {"leidos": 0, "fallidos": 0, "error": None}
+    cab = {"X-Incidesec-Api-Key": clave} | _UA | cabeceras_acceso()
+
+    def pedir(ruta, cuerpo=None):
+        datos = None if cuerpo is None else json.dumps(cuerpo).encode()
+        h = cab | ({"Content-Type": "application/json"} if datos else {})
+        with abrir(urllib.request.Request(ruta, data=datos, method="POST" if datos else "GET", headers=h), timeout=timeout) as r:
+            return json.loads(r.read() or b"{}")
+
+    try:
+        solicitudes = pedir(base).get("solicitudes") or []
+    except urllib.error.HTTPError as e:
+        res["error"] = f"HTTP_{e.code}"
+        return res
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        res["error"] = type(e).__name__
+        return res
+    for o in solicitudes[:20]:
+        if not isinstance(o, dict) or not isinstance(o.get("id"), str) or not _ID_ORDEN.fullmatch(o["id"]):
+            continue
+        estado, codigo, contenido = _resolver_contenido(o, ejecutar)
+        cuerpo = {"estado": estado, "codigo": codigo}
+        if contenido is not None:
+            cuerpo["contenido"] = contenido
+        try:
+            pedir(f"{base}/{o['id']}", cuerpo)
+        except urllib.error.HTTPError as e:
+            res["error"] = f"HTTP_{e.code}"
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            res["error"] = type(e).__name__
+        res["leidos" if estado == "LISTO" else "fallidos"] += 1
+    return res
+
+
 # ---------------------------------------------------------------- linea de ordenes
 
 def main(argv=None) -> int:
@@ -961,6 +1134,7 @@ def main(argv=None) -> int:
                                     comando_acciones=COMANDO_ACCIONES, grupo_lectura=a.grupo_rspamd or None)
     elif a.orden == "ordenes":
         res = ejecutar_ordenes_exclusivo(spool, url, clave)
+        res["contenido"] = ejecutar_contenido(url, clave)  # solo lectura de la cola; el error propio no oculta el de las ordenes
     else:
         res = enviar(spool, url, clave)
     print(json.dumps(res))

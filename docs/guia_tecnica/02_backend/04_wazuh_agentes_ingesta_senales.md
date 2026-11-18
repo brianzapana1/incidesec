@@ -104,6 +104,8 @@ Ni `agentes` ni `senales` tienen carpeta `entidad`: usan `JdbcTemplate` y `recor
 - **Duplicado con contenido distinto**: si el identificador existe pero el hash difiere, se rechaza con `CONFLICTO_IDENTIDAD`; nunca se sobrescribe la señal original.
 - **Pruebas**: `CorreoNormalizadorTest` (12), `CorreoIngestaIT` (10). **Estado**: implementado y probado (contrato vigente; integración real con gateway: doc. 07).
 
+- **Contenido bajo demanda de un retenido (2026-11-17, sin commit; D-GW-14)**: `servicio/ContenidoCorreoService` (memoria del backend, 90 s la solicitud y 5 min el resultado; sin PostgreSQL), `web/ContenidoCorreoController`, `web/dto/ContenidoCorreoDtos`. Pruebas: `ContenidoCorreoIT` 3/3 contra `Incidesec_test`. **Estado**: implementado y probado; NO VALIDADO con Postfix real. Flujo y adaptador: doc. 07 §18.
+
 ### 4.5.1 Flujo de correo
 ```mermaid
 sequenceDiagram

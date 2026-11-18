@@ -7742,7 +7742,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\"passwordActual\":\"{{passwordActual}}\",\"expiraEnDias\":30}",
+              "raw": "{\"passwordActual\":\"{{passwordActual}}\",\"expiraEnDias\":30,\"ambito\":\"INGESTA\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11965,7 +11965,7 @@
       ]
     },
     {
-      "name": "8s. Correo retenido y ordenes de liberacion (H-13, V8; SENALES_LEER para ver; CORREO_LIBERAR_SOLICITAR para pedir; CORREO_LIBERAR_APROBAR para aprobar, OTRA persona; retener: CORREO_RETENER (POST /api/correo/senales/{id}/retener, sin carpeta propia); el gateway usa claveApiOrdenes: clave de ambito ORDENES; EJECUTADA no es entrega; preparada, NO ejecutada con Newman)",
+      "name": "8s. Correo retenido y ordenes de liberacion (H-13, V8; SENALES_LEER para ver; CORREO_LIBERAR_SOLICITAR para pedir; CORREO_LIBERAR_APROBAR para aprobar, OTRA persona; retener: CORREO_RETENER (POST /api/correo/senales/{id}/retener, sin carpeta propia); contenido bajo demanda: SENALES_LEER_CONTENIDO (POST /api/correo/senales/{id}/contenido, solo quien lo pidio, en memoria); el gateway usa claveApiOrdenes: clave de ambito ORDENES; EJECUTADA no es entrega; preparada, NO ejecutada con Newman)",
       "item": [
         {
           "name": "Correos retenidos (200; remitente y asunto solo con SENALES_LEER_CONTENIDO)",
@@ -12001,7 +12001,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('200 lista', () => pm.response.to.have.status(200));",
-                  "const r = pm.response.json()[0]; if (r) pm.collectionVariables.set('senalCorreoId', r.senalId);"
+                  "const r = pm.response.json()[0]; if (r) { pm.collectionVariables.set('senalCorreoId', r.senalId); pm.test('retenido con fuenteNombre, motivoTecnico y politica', () => ['fuenteNombre', 'motivoTecnico', 'politica'].forEach(k => pm.expect(r).to.have.property(k))); }"
                 ]
               }
             }
@@ -12232,7 +12232,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('200 lista', () => pm.response.to.have.status(200));"
+                  "pm.test('200 lista', () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json()[0]; if (o) pm.test('orden con entrega y atascada', () => { pm.expect(o).to.have.property('entrega'); pm.expect(o).to.have.property('atascada'); });"
                 ]
               }
             }
@@ -12320,6 +12321,177 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('200 o 409', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Solicitar contenido de un correo retenido (202 PENDIENTE; 403 sin SENALES_LEER_CONTENIDO; 404; 409 MENSAJE_SIN_COLA; 429 DEMASIADAS_SOLICITUDES; usa senalCorreoId de la lista; fija contenidoSolicitudId; solo lo puede leer quien lo pide, en memoria, 90 s)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/correo/senales/{{senalCorreoId}}/contenido",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "correo",
+                "senales",
+                "{{senalCorreoId}}",
+                "contenido"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202, 403, 404, 409 o 429', () => pm.expect(pm.response.code).to.be.oneOf([202, 403, 404, 409, 429]));",
+                  "if (pm.response.code === 202) pm.collectionVariables.set('contenidoSolicitudId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar contenido solicitado (200 con estado PENDIENTE, EN_PROCESO, LISTO o ERROR; contenido solo con LISTO; 404 SOLICITUD_NO_ENCONTRADA si es de otra persona o ya vencio; usa contenidoSolicitudId)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/correo/contenido/{{contenidoSolicitudId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "correo",
+                "contenido",
+                "{{contenidoSolicitudId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 o 404', () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway: tirar solicitudes de contenido (clave ORDENES de la fuente; 200 con solicitudes; con otra clave, 403 como en las ordenes)",
+          "request": {
+            "method": "GET",
+            "description": "Lo hace incidesec_adaptador.py ordenes (comando de contenido). Solo lectura en IncideSec: marca EN_PROCESO cada solicitud entregada.",
+            "header": [
+              {
+                "key": "X-Incidesec-Api-Key",
+                "value": "{{claveApiOrdenes}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/correo/ordenes/contenido",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "correo",
+                "ordenes",
+                "contenido"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con solicitudes', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.have.property('solicitudes'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway: informar contenido (LISTO con cuerpo SINTETICO de prueba; 200; 400 CONTENIDO_REQUERIDO; 404 SOLICITUD_NO_ENCONTRADA; 409 SOLICITUD_CERRADA; nunca un correo real en la coleccion)",
+          "request": {
+            "method": "POST",
+            "description": "Cuerpo de ejemplo SINTETICO. El gateway real envia estado LISTO o ERROR con codigo fijo del adaptador; contenido solo con LISTO.",
+            "header": [
+              {
+                "key": "X-Incidesec-Api-Key",
+                "value": "{{claveApiOrdenes}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estado\": \"LISTO\",\n  \"codigo\": \"PRUEBA_SINTETICA\",\n  \"contenido\": {\n    \"cabeceras\": {\"Subject\": \"Mensaje de prueba\"},\n    \"texto\": \"Texto sintetico de prueba.\",\n    \"html\": null,\n    \"urls\": [],\n    \"adjuntos\": [{\"nombre\": \"adjunto-prueba.txt\", \"tipo\": \"text/plain\", \"tamano\": 12}],\n    \"truncado\": false\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/correo/ordenes/contenido/{{contenidoSolicitudId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "correo",
+                "ordenes",
+                "contenido",
+                "{{contenidoSolicitudId}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 400, 404 o 409', () => pm.expect(pm.response.code).to.be.oneOf([200, 400, 404, 409]));"
                 ]
               }
             }
