@@ -8,7 +8,7 @@ Fecha: 2026-11-16. Estado: **VERIFICADA por ejecución** en una base desechable 
 |---|---|---|
 | Esquema base (47 tablas, Esquema Académico 1.0) | `docs/sql/IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql` | V1 + V4 + V5 + V6 + V7 en una transacción. Solo para una base nueva y vacía (se niega en `Incidesec_test` e `incidesec_dev`) |
 | Migración V8 (48 tablas) | `backend/sql/propuestas/V8__control_gateway_correo.sql` (+ `_ROLLBACK.sql`) | H-13 y H-14: `credenciales_fuente.ambito`, tabla `ordenes_correo`, 5 permisos. Aditiva, con pre y poscondiciones |
-| Datos maestros | `backend/sql/reconstruccion/01_DATOS_MAESTROS.sql` | Catálogo global de 36 permisos. Repetible. Sin cuentas ni secretos |
+| Datos maestros | `backend/sql/reconstruccion/01_DATOS_MAESTROS.sql` | Catálogo global de 36 permisos (V9 añade `CORREO_LIBERAR_DIRECTO`: 37 tras V9). Repetible. Sin cuentas ni secretos |
 | Datos iniciales por organización | `backend/sql/reconstruccion/02_DATOS_INICIALES_PROPUESTO.sql` | Categorías de incidente (taxonomía pendiente, H-07) |
 | Modelo de riesgo 5×5 | `backend/sql/riesgos/R01`, `R02` | Umbrales pendientes de aprobación (H-02) |
 
@@ -20,6 +20,7 @@ Fecha: 2026-11-16. Estado: **VERIFICADA por ejecución** en una base desechable 
 |---|---|---|---|---|---|---|
 | Instalación nueva (SQL 47 + V8), 2026-11-16 | **48** | **566** | **121** | **150** | **30** | **11** |
 | `Incidesec_test` tras aplicar V8, 2026-11-16 | 48 | 566 | 121 | 150 | 30 | 11 |
+| Reconstrucción desde cero con V9, 2026-11-18 (`reconstruir-bd.ps1 -SinJar`) | 48 | 569 | 121 | 150 | 31 | 12 |
 | `incidesec_dev` | 34 (sin cambios; no se toca) | | | | | |
 
 Diferencias de catálogo entre una instalación nueva y `Incidesec_test` (26 líneas de `extraer_catalogo_SOLO_LECTURA.sql`), ninguna de lógica:

@@ -127,7 +127,7 @@ cat <<FIN
 
 INSTALADO, NO ACTIVADO. Para activar (acto deliberado: ejecutara las ordenes APROBADAS pendientes de esta fuente, p. ej. liberar un HOLD real):
   1. En React, Correo retenido: compruebe que SOLO estan aprobadas las ordenes que quiere ejecutar. Las demas retenciones no se tocan.
-  2. sudo systemctl enable --now incidesec-ordenes.timer
+  2. sudo bash activar-ordenes.sh --intervalo 5        # habilita el temporizador DE FORMA PERMANENTE (equivale a: sudo systemctl enable --now incidesec-ordenes.timer)
   3. journalctl -u incidesec-ordenes.service -n 5 --no-pager      # cada vuelta imprime un JSON; "error": null = correcto
   4. En React el estado avanza solo: Ejecutando -> Liberado de HOLD -> Entregado (o Diferido / Entrega fallida segun Postfix).
 Para detener: sudo systemctl disable --now incidesec-ordenes.timer

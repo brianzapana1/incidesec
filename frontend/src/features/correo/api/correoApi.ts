@@ -1,5 +1,5 @@
 import { peticion } from '@/shared/api/http'
-import type { OrdenCorreo, RetenidoCorreo, SolicitudContenido } from '../types'
+import type { OrdenCorreo, PoliticaLiberacion, RetenidoCorreo, SolicitudContenido } from '../types'
 
 const ruta = (id: string) => encodeURIComponent(id)
 
@@ -13,5 +13,10 @@ export const correoApi = {
   cancelar: (id: string, motivo: string) => peticion<OrdenCorreo>(`/api/correo/ordenes/${ruta(id)}/cancelar`, { metodo: 'POST', cuerpo: { motivo } }),
   solicitarContenido: (senalId: string) => peticion<SolicitudContenido>(`/api/correo/senales/${ruta(senalId)}/contenido`, { metodo: 'POST' }),
   contenido: (id: string) => peticion<SolicitudContenido>(`/api/correo/contenido/${ruta(id)}`),
+  politica: () => peticion<PoliticaLiberacion>('/api/correo/liberacion/politica'),
+  fijarPolitica: (modo: PoliticaLiberacion['modo'], maxPuntuacion: number | null) =>
+    peticion<PoliticaLiberacion>('/api/correo/liberacion/politica', { metodo: 'PUT',
+      // un tope ausente nunca significa «sin tope»: en DIRECTA se pide explicito (sinTope); en DOBLE el servidor conserva el que habia
+      cuerpo: modo === 'DOBLE' ? { modo } : maxPuntuacion == null ? { modo, sinTope: true } : { modo, maxPuntuacion } }),
   rechazar: (id: string, motivo: string) => peticion<OrdenCorreo>(`/api/correo/ordenes/${ruta(id)}/rechazar`, { metodo: 'POST', cuerpo: { motivo } }),
 }

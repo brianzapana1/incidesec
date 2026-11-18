@@ -34,17 +34,29 @@ public final class OrdenesCorreoDtos {
      * atascada: EN_PROCESO que el gateway tomo hace mas de 30 min y no confirma (se reconcilia a mano; nunca se cancela sola).
      * entrega: ENTREGADO (status=sent), DIFERIDO (status=deferred: Postfix reintenta) o FALLIDO (rebotado/expirado), solo de una LIBERAR EJECUTADA y
      * segun el ULTIMO evento de entrega del registro de Postfix; null = aun no informado. Liberar de HOLD (EJECUTADA) nunca implica entrega.
+     * aprobacion: DOBLE (la aprobo otra persona) o DIRECTA (la autorizo quien la pidio, por politica de la organizacion; V9).
+     * gatewayRetrasado: APROBADA que el gateway aun no tomo pasado un minuto (gateway desconectado o servicio de ordenes inactivo): NO se ha liberado nada.
      * Vencida = CANCELADA con resultadoCodigo EXPIRADA (no existe un estado EXPIRADA).
      */
     public record OrdenResponse(UUID id, UUID senalId, UUID fuenteId, String tipo, String smtpQueueId, String estado, String motivo, UUID solicitadaPor,
             Instant solicitadaAt, UUID decididaPor, Instant decididaAt, String motivoDecision, Instant tomadaAt, String resultadoCodigo,
-            Instant finalizadaAt, boolean entregaConfirmada, boolean atascada, String entrega) {
+            Instant finalizadaAt, boolean entregaConfirmada, boolean atascada, String entrega, String aprobacion, boolean gatewayRetrasado) {
     }
 
-    /** remitente, destinatario y asunto solo con SENALES_LEER_CONTENIDO. */
+    /** liberacionDirecta: para ESTA persona, la liberacion de ese mensaje no necesita segunda aprobacion (modo DIRECTA, permiso CORREO_LIBERAR_DIRECTO, bajo el tope).
+     * remitente, destinatario y asunto solo con SENALES_LEER_CONTENIDO. */
     public record RetenidoResponse(UUID senalId, UUID fuenteId, String smtpQueueId, Instant fechaEvento, BigDecimal puntuacionRspamd, String accionRspamd,
             String remitente, String destinatario, String asunto, UUID ordenId, String ordenTipo, String ordenEstado, boolean entregaConfirmada,
-            String fuenteNombre, String motivoTecnico, String politica) {
+            String fuenteNombre, String motivoTecnico, String politica, boolean liberacionDirecta) {
+    }
+
+    /** modo DOBLE o DIRECTA; maxPuntuacion: por encima de ese puntaje de Rspamd siempre se exige segunda aprobacion (null = sin tope). */
+    public record PoliticaLiberacionResponse(String modo, BigDecimal maxPuntuacion) {
+    }
+
+    /** DIRECTA exige decidir el tope: o maxPuntuacion o sinTope = true (un campo ausente NUNCA borra el tope). En DOBLE, un tope ausente conserva el actual. */
+    public record PoliticaLiberacionRequest(@NotBlank @Pattern(regexp = "DOBLE|DIRECTA") String modo,
+            @jakarta.validation.constraints.DecimalMin("0") @jakarta.validation.constraints.Digits(integer = 4, fraction = 2) BigDecimal maxPuntuacion, Boolean sinTope) {
     }
 
     /** Lo que recibe el gateway: solo tipo, cola y destinatario esperado. El adaptador comprueba la cola real antes de ejecutar. */

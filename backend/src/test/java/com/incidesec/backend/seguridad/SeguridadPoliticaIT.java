@@ -240,17 +240,17 @@ class SeguridadPoliticaIT extends IntegracionBase {
     // ---------- Permisos ----------
 
     @Test
-    void elCatalogoTiene36PermisosYNingunRolSinAsignacionExplicitaGanaLosDeSeguridad() throws Exception {
-        assertEquals(36, Permisos.CATALOGO.size());
+    void elCatalogoTiene37PermisosYNingunRolSinAsignacionExplicitaGanaLosDeSeguridad() throws Exception {
+        assertEquals(37, Permisos.CATALOGO.size());
         OrgPrueba org = crearOrg();
         String[] todosMenosSeguridad = Permisos.CATALOGO.keySet().stream().filter(p -> !p.startsWith("SEGURIDAD_")).toArray(String[]::new);
         UsuarioPrueba u = crearUsuario(org, crearRol(org, "ADMIN", todosMenosSeguridad));
         String t = token(u);
         List<String> permisos = lista(JSON.readTree(con(t, get("/api/auth/me"), null).andReturn().getResponse().getContentAsString()).get("permisos"));
-        assertEquals(34, permisos.size()); // 36 del catalogo menos los 2 SEGURIDAD_*
+        assertEquals(35, permisos.size()); // 37 del catalogo menos los 2 SEGURIDAD_*
         assertFalse(permisos.contains(Permisos.SEGURIDAD_LEER) || permisos.contains(Permisos.SEGURIDAD_CONFIGURAR));
         con(t, get("/api/seguridad/politica"), null).andExpect(status().isForbidden());
-        con(t, get("/api/admin/permisos"), null).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(36));
+        con(t, get("/api/admin/permisos"), null).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(37));
     }
 
     @Test

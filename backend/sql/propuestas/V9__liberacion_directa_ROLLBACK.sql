@@ -1,4 +1,4 @@
--- Reversa de V9 (PROPUESTA). Solo es posible si NO existe ninguna orden con aprobacion = 'DIRECTA' (se perdería su evidencia): en ese caso falla a propósito.
+-- Reversa de V9. Se ejecuta a mano con psql (aplicar-sql.ps1 rechaza DELETE/DROP a proposito) y SOLO con un respaldo verificado. Solo es posible si NO existe ninguna orden con aprobacion = 'DIRECTA' (se perdería su evidencia): en ese caso falla a propósito.
 BEGIN;
 DO $pre$
 BEGIN
@@ -7,6 +7,8 @@ BEGIN
   END IF;
 END
 $pre$;
+DROP TRIGGER IF EXISTS trg_proteger_evidencia_ordenes_correo ON ordenes_correo;
+DROP FUNCTION IF EXISTS fn_proteger_evidencia_orden_correo();
 ALTER TABLE ordenes_correo DROP CONSTRAINT IF EXISTS ck_ordenes_correo_directa;
 ALTER TABLE ordenes_correo DROP CONSTRAINT IF EXISTS ck_ordenes_correo_liberar_decidida;
 ALTER TABLE ordenes_correo DROP CONSTRAINT IF EXISTS ck_ordenes_correo_cuatro_ojos;

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Crea la base NUEVA incidesec_staging en el PostgreSQL local (48 tablas + 36 permisos) y el rol incidesec_app (privilegios minimos).
+  Crea la base NUEVA incidesec_staging en el PostgreSQL local (48 tablas + 37 permisos) y el rol incidesec_app (privilegios minimos).
 .DESCRIPTION
   Ejecutar UNA vez, desde la raiz del repositorio:  .\deploy\demo-windows\preparar-bd.ps1 [-UsuarioAdmin postgres] [-PgBin 'D:\Program Files\bin']
   - Aborta si incidesec_staging ya existe (no es una migracion, no toca Incidesec_test ni incidesec_dev).
@@ -45,9 +45,11 @@ try {
     $verif = & $psql -h $Servidor -U $UsuarioAdmin -d $base -X -f (Join-Path $sql '05_VERIFICACION_INTEGRIDAD.sql')
     $verif | Write-Host
     if ($LASTEXITCODE -ne 0 -or ($verif -match '\|\s*FALLA\s*$')) { throw '05_VERIFICACION_INTEGRIDAD.sql informa FALLA: revise la salida.' }
+    # V9 (liberacion directa, 2026-11-18): el backend actual la exige. DOBLE por defecto: no cambia el comportamiento hasta que la organizacion elija DIRECTA.
+    Psql $base @('-f', (Join-Path $repo 'backend\sql\propuestas\V9__liberacion_directa.sql'))
     $cuenta = & $psql -h $Servidor -U $UsuarioAdmin -d $base -X -A -t -c "SELECT (SELECT count(*) FROM pg_tables WHERE schemaname='public') || '/' || (SELECT count(*) FROM permisos)"
-    if ($cuenta.Trim() -ne '48/36') { throw "Conteo inesperado tablas/permisos = $cuenta (esperado 48/36)." }
-    Write-Host "OK: $base creada (48 tablas, 36 permisos, verificacion sin FALLA) y rol incidesec_app (contrasena cifrada en $archivoApp)."
+    if ($cuenta.Trim() -ne '48/37') { throw "Conteo inesperado tablas/permisos = $cuenta (esperado 48/37)." }
+    Write-Host "OK: $base creada (48 tablas, 37 permisos, verificacion sin FALLA) y rol incidesec_app (contrasena cifrada en $archivoApp)."
     Write-Host 'Siguiente: .\deploy\demo-windows\iniciar-demo.ps1 -BootstrapSuperadmin (una sola vez).'
 } finally {
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue

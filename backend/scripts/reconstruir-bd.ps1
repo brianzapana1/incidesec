@@ -5,7 +5,7 @@
 .DESCRIPTION
   1. Crea una base nueva incidesec_recon_<8 caracteres aleatorios> (falla si existe) y anota su OID.
   2. Aplica, en orden: docs/sql/IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql (47 tablas), backend/sql/propuestas/V8__control_gateway_correo.sql
-     (48) y backend/sql/reconstruccion/01_DATOS_MAESTROS.sql (catalogo de permisos).
+     (48), backend/sql/reconstruccion/01_DATOS_MAESTROS.sql (catalogo de permisos) y V9 (liberacion directa).
   3. Comprueba el catalogo (tablas, columnas, FK, indices, triggers, funciones), los componentes de H-13/H-14 y lo compara con Incidesec_test (solo lectura).
   4. Ejecuta PlataformaBdTemporalIT contra la base nueva: bootstrap del SUPERADMIN, inscripcion TOTP, alta de organizacion, invitacion, activacion
      del administrador y aislamiento (servicios reales; cifrado y limitador dobles).
@@ -81,12 +81,14 @@ try {
     }
     Ok ("datos maestros: " + (Archivo $base $maestros))
     Ok ("datos maestros repetidos (idempotente): " + (Archivo $base $maestros))
+    # V9 (liberacion directa) va DESPUES de los datos maestros y de ambos caminos de esquema: anade 3 columnas y el permiso CORREO_LIBERAR_DIRECTO (el catalogo pasa de 36 a 37)
+    Ok ("V9: " + (Archivo $base (Join-Path $backend 'sql\propuestas\V9__liberacion_directa.sql')))
 
     Linea "== 3. Catalogo e integridad"
     $cat = Sql $base $CATALOGO
-    if ($cat -eq '48/566/121/150/30/11') { Ok "catalogo tablas/columnas/FK/indices/triggers/funciones = $cat" } else { Falla "catalogo $cat (esperado 48/566/121/150/30/11)" }
+    if ($cat -eq '48/569/121/150/31/12') { Ok "catalogo tablas/columnas/FK/indices/triggers/funciones = $cat" } else { Falla "catalogo $cat (esperado 48/569/121/150/31/12)" }
     $perm = Sql $base 'SELECT count(*) FROM permisos'
-    if ($perm -eq '36') { Ok 'permisos: 36' } else { Falla "permisos: $perm" }
+    if ($perm -eq '37') { Ok 'permisos: 37' } else { Falla "permisos: $perm" }
     $h = Sql $base "SELECT (to_regclass('public.ordenes_correo') IS NOT NULL) AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='credenciales_fuente' AND column_name='ambito') AND EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_proteger_ordenes_correo')"
     if ($h -eq 't') { Ok 'H-13 (ordenes_correo y su trigger) y H-14 (credenciales_fuente.ambito) presentes' } else { Falla 'faltan estructuras de H-13/H-14' }
     $sinDatos = Sql $base "SELECT count(*) FROM usuarios"

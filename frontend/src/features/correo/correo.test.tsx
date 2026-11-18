@@ -100,8 +100,8 @@ describe('correo retenido', () => {
         orden({ id: 'g', estado: 'CANCELADA', resultadoCodigo: 'EXPIRADA' }),
       ]),
     })
-    expect(await screen.findByText('Aprobada: esperando que el gateway la tome')).toBeInTheDocument()
-    expect(screen.getByText('Ejecutando en el gateway')).toBeInTheDocument()
+    expect(await screen.findByText('Liberando correo…')).toBeInTheDocument()
+    expect(screen.getByText('Liberando correo… (el gateway la está ejecutando)')).toBeInTheDocument()
     expect(screen.getByText(/no confirma desde hace más de 30 minutos/)).toBeInTheDocument()
     expect(screen.getByText('Liberado de HOLD. Entrega diferida: Postfix reintentará')).toBeInTheDocument()
     expect(screen.getByText('Liberado de HOLD, pero la entrega falló o rebotó')).toBeInTheDocument()
@@ -130,6 +130,93 @@ describe('correo retenido', () => {
     expect(within(d).getByText(/«liberado» no significa «entregado»/)).toBeInTheDocument()
     await usuario.click(within(d).getByRole('button', { name: 'Confirmar' }))
     expect(within(d).getByLabelText('Motivo')).toBeInvalid() // sin motivo no se envia
+  })
+
+  describe('liberacion directa', () => {
+    const politicaDirecta = { 'GET /api/correo/liberacion/politica': () => respuesta(200, { modo: 'DIRECTA', maxPuntuacion: 5 }) }
+
+    it('con permiso y modo DIRECTA: un clic, motivo, sin segunda aprobacion y estado «Liberando correo…» sin textos de espera confusos', async () => {
+      const { api, usuario } = await entrar(['SENALES_LEER', 'CORREO_LIBERAR_DIRECTO'], {
+        ...politicaDirecta,
+        'GET /api/correo/retenidos': () => respuesta(200, [retenido({ liberacionDirecta: true })]),
+        'GET /api/correo/ordenes': () => respuesta(200, []),
+        'POST /api/correo/senales/s-1/liberar': () => respuesta(201, orden({ estado: 'APROBADA', aprobacion: 'DIRECTA', decididaPor: 'u-2' })),
+      })
+      expect(await screen.findByText(/Liberación directa: quien tiene el permiso/)).toBeInTheDocument()
+      await usuario.click(await screen.findByRole('button', { name: 'Liberar correo' }))
+      const d = await screen.findByRole('dialog')
+      expect(within(d).getByText(/no hace falta otra aprobación/)).toBeInTheDocument()
+      await usuario.click(within(d).getByRole('button', { name: 'Confirmar' }))
+      expect(api.llamadas.some((l) => l.clave === 'POST /api/correo/senales/s-1/liberar')).toBe(false) // el motivo sigue siendo obligatorio
+      await usuario.type(within(d).getByLabelText('Motivo'), 'falso positivo')
+      await usuario.click(within(d).getByRole('button', { name: 'Confirmar' }))
+      expect(await screen.findByText(/Liberando correo…: no hace falta otra aprobación/)).toBeInTheDocument()
+      expect(screen.queryByText(/falta la aprobación de otra persona/)).not.toBeInTheDocument()
+      expect(JSON.parse(String(api.llamadas.find((l) => l.clave === 'POST /api/correo/senales/s-1/liberar')!.init.body))).toEqual({ motivo: 'falso positivo' })
+    })
+
+    it('quien solo tiene CORREO_LIBERAR_DIRECTO tambien ve el boton; el aviso sin modo directo explica que falta otra persona', async () => {
+      const { usuario } = await entrar(['SENALES_LEER', 'CORREO_LIBERAR_DIRECTO'], {
+        'GET /api/correo/liberacion/politica': () => respuesta(200, { modo: 'DOBLE', maxPuntuacion: null }),
+        'GET /api/correo/retenidos': () => respuesta(200, [retenido({ liberacionDirecta: false })]),
+        'GET /api/correo/ordenes': () => respuesta(200, []),
+      })
+      expect(await screen.findByText(/Doble aprobación: otra persona debe aprobar/)).toBeInTheDocument()
+      await usuario.click(await screen.findByRole('button', { name: 'Liberar correo' }))
+      expect(within(await screen.findByRole('dialog')).getByText(/exige la aprobación de otra persona/)).toBeInTheDocument()
+    })
+
+    it('si el gateway no toma la orden se dice que NO se completo y que el correo sigue retenido', async () => {
+      await entrar(['SENALES_LEER'], {
+        ...politicaDirecta,
+        'GET /api/correo/retenidos': () => respuesta(200, []),
+        'GET /api/correo/ordenes': () => respuesta(200, [orden({ estado: 'APROBADA', aprobacion: 'DIRECTA', gatewayRetrasado: true })]),
+      })
+      expect(await screen.findByText(/La liberación aún no se completó: el gateway no ha tomado la orden. El correo sigue retenido/)).toBeInTheDocument()
+      expect(screen.getByText(/liberación directa \(sin segunda aprobación\)/)).toBeInTheDocument()
+    })
+
+    it('el modo se cambia solo con CORREO_POLITICAS_PUBLICAR y envia modo y tope', async () => {
+      await entrar(['SENALES_LEER'], { ...politicaDirecta, 'GET /api/correo/retenidos': () => respuesta(200, []), 'GET /api/correo/ordenes': () => respuesta(200, []) })
+      await screen.findByText(/Sin tope|Por encima de 5/)
+      expect(screen.queryByRole('button', { name: 'Cambiar modo' })).not.toBeInTheDocument()
+    })
+
+    it('administrador de la organizacion elige DIRECTA con tope y se refresca', async () => {
+      let modo = { modo: 'DOBLE', maxPuntuacion: null as number | null }
+      const { api, usuario } = await entrar(['SENALES_LEER', 'CORREO_POLITICAS_PUBLICAR'], {
+        'GET /api/correo/liberacion/politica': () => respuesta(200, modo),
+        'PUT /api/correo/liberacion/politica': ({ init }) => { modo = JSON.parse(String(init.body)); return respuesta(200, modo) },
+        'GET /api/correo/retenidos': () => respuesta(200, []), 'GET /api/correo/ordenes': () => respuesta(200, []),
+      })
+      await usuario.click(await screen.findByRole('button', { name: 'Cambiar modo' }))
+      const d = await screen.findByRole('dialog')
+      await usuario.click(within(d).getByRole('radio', { name: /Liberación directa/ }))
+      expect(within(d).getByText(/Cada liberación queda registrada con su autor/)).toBeInTheDocument()
+      await usuario.type(within(d).getByLabelText(/Puntuación máxima/), 'abc')
+      await usuario.click(within(d).getByRole('button', { name: 'Guardar' }))
+      expect(within(d).getByText(/Indique un número entre 0 y 9999,99/)).toBeInTheDocument()
+      expect(api.llamadas.some((l) => l.clave === 'PUT /api/correo/liberacion/politica')).toBe(false)
+      await usuario.clear(within(d).getByLabelText(/Puntuación máxima/))
+      await usuario.type(within(d).getByLabelText(/Puntuación máxima/), '5,5')
+      await usuario.click(within(d).getByRole('button', { name: 'Guardar' }))
+      expect(await screen.findByText(/Por encima de 5.5 puntos de Rspamd/)).toBeInTheDocument()
+      expect(JSON.parse(String(api.llamadas.find((l) => l.clave === 'PUT /api/correo/liberacion/politica')!.init.body))).toEqual({ modo: 'DIRECTA', maxPuntuacion: 5.5 })
+    })
+
+    it('tope vacio en DIRECTA se envia como sinTope explicito; volver a DOBLE no envia tope', async () => {
+      const { api, usuario } = await entrar(['SENALES_LEER', 'CORREO_POLITICAS_PUBLICAR'], {
+        'GET /api/correo/liberacion/politica': () => respuesta(200, { modo: 'DOBLE', maxPuntuacion: null }),
+        'PUT /api/correo/liberacion/politica': ({ init }) => respuesta(200, { ...JSON.parse(String(init.body)), maxPuntuacion: null }),
+        'GET /api/correo/retenidos': () => respuesta(200, []), 'GET /api/correo/ordenes': () => respuesta(200, []),
+      })
+      await usuario.click(await screen.findByRole('button', { name: 'Cambiar modo' }))
+      const d = await screen.findByRole('dialog')
+      await usuario.click(within(d).getByRole('radio', { name: /Liberación directa/ }))
+      await usuario.click(within(d).getByRole('button', { name: 'Guardar' }))
+      await screen.findByRole('button', { name: 'Cambiar modo' })
+      expect(JSON.parse(String(api.llamadas.find((l) => l.clave === 'PUT /api/correo/liberacion/politica')!.init.body))).toEqual({ modo: 'DIRECTA', sinTope: true })
+    })
   })
 
   describe('visor seguro del mensaje', () => {

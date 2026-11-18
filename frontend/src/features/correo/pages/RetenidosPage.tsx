@@ -9,6 +9,7 @@ import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { correoApi } from '../api/correoApi'
+import { PoliticaLiberacionPanel } from '../components/PoliticaLiberacionPanel'
 import { VisorCorreoDialog } from '../components/VisorCorreoDialog'
 import { faseAbierta, faseLiberacion, tonoDeFase } from '../lib/faseLiberacion'
 import type { OrdenCorreo, RetenidoCorreo } from '../types'
@@ -38,7 +39,7 @@ export default function RetenidosPage() {
     queryKey: ['correo', 'retenidos'], queryFn: correoApi.retenidos,
     refetchInterval: () => (ordenes.data?.some((o) => faseAbierta(faseLiberacion(o))) ? 4000 : 20000),
   })
-  const puedeSolicitar = tienePermiso('CORREO_LIBERAR_SOLICITAR')
+  const puedeSolicitar = tienePermiso('CORREO_LIBERAR_SOLICITAR') || tienePermiso('CORREO_LIBERAR_DIRECTO')
   const puedeAprobar = tienePermiso('CORREO_LIBERAR_APROBAR')
   const puedeRetener = tienePermiso('CORREO_RETENER')
   const puedeVerContenido = tienePermiso('SENALES_LEER_CONTENIDO')
@@ -50,11 +51,14 @@ export default function RetenidosPage() {
 
   const confirmar = async (motivo: string) => {
     if (!accion) return
-    if (accion.tipo === 'liberar') await correoApi.liberar(accion.r.senalId, motivo)
-    else if (accion.tipo === 'aprobar') await correoApi.aprobar(accion.o.id, motivo)
+    let hecho: string = accion.tipo
+    if (accion.tipo === 'liberar') {
+      const o = await correoApi.liberar(accion.r.senalId, motivo)
+      if (o.aprobacion === 'DIRECTA') hecho = 'liberarDirecta'
+    } else if (accion.tipo === 'aprobar') await correoApi.aprobar(accion.o.id, motivo)
     else if (accion.tipo === 'cancelar') await correoApi.cancelar(accion.o.id, motivo)
     else await correoApi.rechazar(accion.o.id, motivo)
-    setAviso(t(`mail.done.${accion.tipo}`))
+    setAviso(t(`mail.done.${hecho}`))
     refrescar()
   }
 
@@ -65,6 +69,7 @@ export default function RetenidosPage() {
       <span className={`block font-medium ${COLOR[tonoDeFase(f)]}`}>
         {t(`mail.flow.${f}`, { codigo: o.resultadoCodigo ?? '' })}
         {o.atascada && <span className="block text-xs font-normal text-warn">{t('mail.flow.stuck')}</span>}
+        {o.aprobacion === 'DIRECTA' && <span className="block text-xs font-normal text-fg-muted">{t('mail.direct')}</span>}
       </span>
     )
   }
@@ -78,6 +83,7 @@ export default function RetenidosPage() {
         </div>
         <Button variante="secondary" onClick={refrescar} cargando={retenidos.isFetching || ordenes.isFetching}>{t('mail.refresh')}</Button>
       </div>
+      <PoliticaLiberacionPanel />
       {aviso && <Alert tipo="ok">{aviso}</Alert>}
       {fallo != null && <Alert tipo="error" referencia={mensajeDeError(fallo, t).referencia}>{mensajeDeError(fallo, t).texto}</Alert>}
 
@@ -164,7 +170,7 @@ export default function RetenidosPage() {
       {accion && (
         <MotivoDialog titulo={t(`mail.dialog.${accion.tipo}`)} etiqueta={t('mail.reason')} obligatorio={accion.tipo !== 'aprobar'}
           confirmar={t('mail.confirm')} onConfirmar={confirmar} alCerrar={() => setAccion(null)}>
-          {accion.tipo === 'liberar' && <Alert tipo="info">{t('mail.releaseWarning', { cola: accion.r.smtpQueueId })}</Alert>}
+          {accion.tipo === 'liberar' && <Alert tipo="info">{t(accion.r.liberacionDirecta ? 'mail.releaseWarningDirect' : 'mail.releaseWarning', { cola: accion.r.smtpQueueId })}</Alert>}
         </MotivoDialog>
       )}
       {ver && <VisorCorreoDialog retenido={ver} alCerrar={() => setVer(null)} />}

@@ -14,10 +14,12 @@ import com.incidesec.backend.integraciones.repositorio.FuenteRepositorio;
 import com.incidesec.backend.integraciones.repositorio.OrdenCorreoRepositorio;
 import com.incidesec.backend.integraciones.repositorio.OrdenCorreoRepositorio.Mensaje;
 import com.incidesec.backend.integraciones.repositorio.OrdenCorreoRepositorio.Orden;
+import com.incidesec.backend.integraciones.repositorio.OrdenCorreoRepositorio.Politica;
 import com.incidesec.backend.integraciones.servicio.AutenticadorColector.ContextoColector;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.OrdenGateway;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.OrdenResponse;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.PendientesOrdenes;
+import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.PoliticaLiberacionResponse;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.ResultadoOrdenRequest;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.RetenidoResponse;
 import com.incidesec.backend.seguridad.seguridad.UsuarioAutenticado;
@@ -30,6 +32,8 @@ import com.incidesec.backend.seguridad.web.ApiException;
  * LIBERAR: SOLICITADA (CORREO_LIBERAR_SOLICITAR) -> APROBADA por OTRA persona (CORREO_LIBERAR_APROBAR) o RECHAZADA -> EN_PROCESO (la toma
  * el gateway de la fuente con su clave ORDENES) -> EJECUTADA o FALLIDA. RETENER (CORREO_RETENER) nace APROBADA: retener nunca entrega nada.
  * EJECUTADA solo dice que Postfix acepto `postsuper`; la entrega se demuestra con el evento ENTREGA posterior (entregaConfirmada).
+ * Liberacion DIRECTA (V9): si la organizacion eligio ese modo y la persona tiene CORREO_LIBERAR_DIRECTO (y el puntaje de Rspamd no supera el tope), la orden nace
+ * APROBADA, decidida por quien la pide y marcada aprobacion = 'DIRECTA'; en cualquier otro caso rige el flujo DOBLE de arriba sin cambios.
  * Doble orden: una orden abierta por mensaje y tipo (indice unico); doble liberacion: una liberacion EJECUTADA no se repite.
  * Organizacion de la sesion o de la clave; una senal u orden ajena es 404. Cada paso queda en la auditoria de la senal (historial).
  */
@@ -122,7 +126,8 @@ public class OrdenCorreoService {
         Orden o = repo.bloquear(org, ordenId).orElseThrow(() -> ApiException.noEncontrado("Orden"));
         // separacion de funciones: quien solo puede pedir una liberacion no deshace una retencion, y viceversa
         boolean autorizado = o.tipo().equals("RETENER") ? permisos.contains("PERM_CORREO_RETENER")
-                : permisos.contains("PERM_CORREO_LIBERAR_SOLICITAR") || permisos.contains("PERM_CORREO_LIBERAR_APROBAR");
+                : permisos.contains("PERM_CORREO_LIBERAR_SOLICITAR") || permisos.contains("PERM_CORREO_LIBERAR_APROBAR")
+                        || permisos.contains("PERM_CORREO_LIBERAR_DIRECTO");
         if (!autorizado) throw new ApiException(HttpStatus.FORBIDDEN, "ACCESO_DENEGADO", "Su rol no puede cancelar este tipo de orden.");
         if (!Set.of("SOLICITADA", "APROBADA").contains(o.estado())) throw conflicto("ORDEN_NO_CANCELABLE", "La orden ya no se puede cancelar.");
         if (repo.cancelar(org, ordenId) != 1) throw conflicto("ORDEN_NO_CANCELABLE", "La orden ya no se puede cancelar.");
@@ -131,15 +136,54 @@ public class OrdenCorreoService {
         return respuesta(org, repo.bloquear(org, ordenId).orElseThrow());
     }
 
+    /** Quien tiene el permiso y la politica lo permite libera de inmediato (DIRECTA); en otro caso se pide la aprobacion de otra persona (DOBLE). */
     @Transactional
-    public OrdenResponse solicitarLiberacion(UsuarioAutenticado actor, UUID senalId, String motivo) {
+    public OrdenResponse solicitarLiberacion(UsuarioAutenticado actor, Set<String> permisos, UUID senalId, String motivo) {
         UUID org = actor.organizacionId();
         Mensaje m = mensaje(org, senalId);
         expirar(org, null, senalId, actor.usuarioId());
         if (!"RETENER".equals(m.accionSmtp())) throw conflicto("MENSAJE_NO_RETENIDO", "Solo se libera un correo que el gateway informo como retenido.");
         if (repo.liberacionEjecutada(org, senalId)) throw conflicto("YA_LIBERADO", "Este correo ya fue liberado.");
         if (repo.entregado(org, m.fuenteId(), m.smtpQueueId(), m.destinatario(), m.fechaEvento())) throw conflicto("YA_ENTREGADO", "El gateway ya informo la entrega.");
-        return crear(actor, m, "LIBERAR", "SOLICITADA", motivo, "CORREO_LIBERACION_SOLICITADA");
+        Politica politica = repo.politica(org);
+        java.math.BigDecimal puntuacion = repo.puntuacion(org, senalId);
+        if (directa(politica, permisos, puntuacion)) {
+            return crear(actor, m, "LIBERAR", "APROBADA", motivo, "CORREO_LIBERACION_DIRECTA", true,
+                    Map.of("politica", "DIRECTA", "tope", politica.maxPuntuacion() == null ? "sin tope" : politica.maxPuntuacion().toPlainString(),
+                            "puntuacion", puntuacion == null ? "desconocida" : puntuacion.toPlainString(), "cola", m.smtpQueueId()));
+        }
+        return crear(actor, m, "LIBERAR", "SOLICITADA", motivo, "CORREO_LIBERACION_SOLICITADA", false, Map.of());
+    }
+
+    /**
+     * Liberacion directa: politica DIRECTA + permiso CORREO_LIBERAR_DIRECTO + puntaje conocido y no superior al tope (sin puntaje y con tope, NO: falla cerrado).
+     * Sin tope, cualquier puntaje. Es la unica rama que omite la segunda persona.
+     */
+    private static boolean directa(Politica p, Set<String> permisos, java.math.BigDecimal puntuacion) {
+        if (!"DIRECTA".equals(p.modo()) || !permisos.contains("PERM_CORREO_LIBERAR_DIRECTO")) return false;
+        return p.maxPuntuacion() == null || (puntuacion != null && puntuacion.compareTo(p.maxPuntuacion()) <= 0);
+    }
+
+    @Transactional(readOnly = true)
+    public PoliticaLiberacionResponse politicaLiberacion(UsuarioAutenticado actor) {
+        Politica p = repo.politica(actor.organizacionId());
+        return new PoliticaLiberacionResponse(p.modo(), p.maxPuntuacion());
+    }
+
+    /** Cambia el modo de liberacion de la organizacion. Quien lo cambia y el antes/despues quedan en la auditoria. DOBLE vuelve al control por defecto. */
+    @Transactional
+    public PoliticaLiberacionResponse fijarPolitica(UsuarioAutenticado actor, String modo, java.math.BigDecimal max, boolean sinTope) {
+        UUID org = actor.organizacionId();
+        Politica antes = repo.politica(org);
+        // un tope ausente NUNCA se interpreta como «sin tope»: DIRECTA exige decidirlo; en DOBLE se conserva el que habia
+        if (sinTope && max != null) throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDACION_FALLIDA", "Solicitud invalida. Campos: maxPuntuacion, sinTope.");
+        if ("DIRECTA".equals(modo) && max == null && !sinTope) throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDACION_FALLIDA", "Solicitud invalida. Campos: maxPuntuacion, sinTope.");
+        if ("DOBLE".equals(modo) && max == null) max = antes.maxPuntuacion();
+        repo.fijarPolitica(org, modo, max, actor.usuarioId());
+        auditoria.registrarDetalle(org, actor.usuarioId(), "CORREO_LIBERACION_POLITICA_CAMBIADA", "configuracion_organizacion", org,
+                Map.of("antes", antes.modo() + (antes.maxPuntuacion() == null ? "" : " tope " + antes.maxPuntuacion().toPlainString()),
+                        "despues", modo + (max == null ? "" : " tope " + max.toPlainString())));
+        return new PoliticaLiberacionResponse(modo, max);
     }
 
     @Transactional
@@ -151,19 +195,23 @@ public class OrdenCorreoService {
             throw conflicto("MENSAJE_NO_RETENIBLE", "El correo ya fue rechazado, descartado o retenido.");
         }
         if (repo.entregado(org, m.fuenteId(), m.smtpQueueId(), m.destinatario(), m.fechaEvento())) throw conflicto("YA_ENTREGADO", "El gateway ya informo la entrega.");
-        return crear(actor, m, "RETENER", "APROBADA", motivo, "CORREO_RETENCION_ORDENADA");
+        return crear(actor, m, "RETENER", "APROBADA", motivo, "CORREO_RETENCION_ORDENADA", false, Map.of());
     }
 
-    private OrdenResponse crear(UsuarioAutenticado actor, Mensaje m, String tipo, String estado, String motivo, String accion) {
+    private OrdenResponse crear(UsuarioAutenticado actor, Mensaje m, String tipo, String estado, String motivo, String accion, boolean directa, Map<String, String> extra) {
         UUID org = actor.organizacionId();
         fuentes.porId(org, m.fuenteId()).filter(f -> f.tipo().equals("CORREO")).orElseThrow(() -> ApiException.noEncontrado("Fuente"));
         UUID id;
         try {
-            id = repo.insertar(org, m.fuenteId(), m.senalId(), tipo, m.smtpQueueId(), m.destinatario(), estado, motivo.strip(), actor.usuarioId());
+            id = directa ? repo.insertarDirecta(org, m.fuenteId(), m.senalId(), m.smtpQueueId(), m.destinatario(), motivo.strip(), actor.usuarioId())
+                    : repo.insertar(org, m.fuenteId(), m.senalId(), tipo, m.smtpQueueId(), m.destinatario(), estado, motivo.strip(), actor.usuarioId());
         } catch (DuplicateKeyException e) {
             throw conflicto("ORDEN_EN_CURSO", "Ya hay una orden abierta de ese tipo para este correo.");
         }
-        auditoria.registrarDetalle(org, actor.usuarioId(), accion, ENTIDAD, m.senalId(), Map.of("orden", id.toString(), "tipo", tipo, "motivo", motivo.strip()));
+        Map<String, String> detalle = new java.util.LinkedHashMap<>(Map.of("orden", id.toString(), "tipo", tipo, "motivo", motivo.strip()));
+        if (directa) detalle.put("aprobacion", "DIRECTA");
+        detalle.putAll(extra);
+        auditoria.registrarDetalle(org, actor.usuarioId(), accion, ENTIDAD, m.senalId(), detalle);
         return respuesta(org, repo.bloquear(org, id).orElseThrow());
     }
 
@@ -206,10 +254,12 @@ public class OrdenCorreoService {
     }
 
     @Transactional(readOnly = true)
-    public List<RetenidoResponse> retenidos(UsuarioAutenticado actor, boolean contenido) {
+    public List<RetenidoResponse> retenidos(UsuarioAutenticado actor, Set<String> permisos) {
+        Politica p = repo.politica(actor.organizacionId());
+        boolean contenido = permisos.contains("PERM_SENALES_LEER_CONTENIDO");
         return repo.retenidos(actor.organizacionId(), contenido, 100).stream().map(r -> new RetenidoResponse(r.senalId(), r.fuenteId(), r.smtpQueueId(),
                 r.fechaEvento(), r.puntuacionRspamd(), r.accionRspamd(), r.remitente(), r.destinatario(), r.asunto(), r.ordenId(), r.ordenTipo(),
-                r.ordenEstado(), r.entregaConfirmada(), r.fuenteNombre(), r.motivoTecnico(), r.politica())).toList();
+                r.ordenEstado(), r.entregaConfirmada(), r.fuenteNombre(), r.motivoTecnico(), r.politica(), directa(p, permisos, r.puntuacionRspamd()))).toList();
     }
 
     // ---------------------------------------------------------------- gateway (clave ORDENES de la fuente)
@@ -246,10 +296,16 @@ public class OrdenCorreoService {
         return respuesta(org, repo.bloquear(org, ordenId).orElseThrow());
     }
 
+    /** APROBADA que el gateway no tomo en un minuto: con el servicio de ordenes activo se toma en segundos, asi que algo no responde. */
+    private static boolean gatewayRetrasado(Orden o) {
+        java.time.Instant base = o.decididaAt() != null ? o.decididaAt() : o.solicitadaAt();
+        return "APROBADA".equals(o.estado()) && base != null && base.isBefore(java.time.Instant.now().minusSeconds(60));
+    }
+
     private OrdenResponse respuesta(UUID org, Orden o) {
         String entrega = o.tipo().equals("LIBERAR") && o.estado().equals("EJECUTADA") && o.finalizadaAt() != null
                 ? repo.entregaDespues(org, o.fuenteId(), o.smtpQueueId(), o.destinatario(), o.finalizadaAt().minusSeconds(120)) : null;
         return new OrdenResponse(o.id(), o.senalId(), o.fuenteId(), o.tipo(), o.smtpQueueId(), o.estado(), o.motivo(), o.solicitadaPor(), o.solicitadaAt(),
-                o.decididaPor(), o.decididaAt(), o.motivoDecision(), o.tomadaAt(), o.resultadoCodigo(), o.finalizadaAt(), "ENTREGADO".equals(entrega), atascada(o), entrega);
+                o.decididaPor(), o.decididaAt(), o.motivoDecision(), o.tomadaAt(), o.resultadoCodigo(), o.finalizadaAt(), "ENTREGADO".equals(entrega), atascada(o), entrega, o.aprobacion(), gatewayRetrasado(o));
     }
 }

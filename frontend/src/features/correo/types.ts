@@ -22,6 +22,10 @@ export interface OrdenCorreo {
   /** Ultimo evento de entrega de Postfix tras liberar: ENTREGADO, DIFERIDO o FALLIDO; null si aun no informo ninguno. */
   entrega?: 'ENTREGADO' | 'DIFERIDO' | 'FALLIDO' | null
   atascada?: boolean
+  /** DOBLE: la aprobo otra persona; DIRECTA: la autorizo quien la pidio (modo de la organizacion). */
+  aprobacion?: 'DOBLE' | 'DIRECTA'
+  /** APROBADA que el gateway no tomo en un minuto: NO se libero nada todavia. */
+  gatewayRetrasado?: boolean
 }
 
 /** remitente, destinatario y asunto llegan null sin SENALES_LEER_CONTENIDO. */
@@ -45,6 +49,14 @@ export interface RetenidoCorreo {
   motivoTecnico: string | null
   /** Politica de IncideSec que Rspamd aplico, como «POLITICA codigo:version ESTADO» (solo si el gateway la informo). */
   politica: string | null
+  /** Para ESTA persona la liberacion de este mensaje no necesita segunda aprobacion (modo DIRECTA, permiso y puntaje bajo el tope). */
+  liberacionDirecta?: boolean
+}
+
+/** DOBLE (otra persona aprueba) o DIRECTA; maxPuntuacion: por encima, siempre doble (null = sin tope). */
+export interface PoliticaLiberacion {
+  modo: 'DOBLE' | 'DIRECTA'
+  maxPuntuacion: number | null
 }
 
 /** Contratos de ContenidoCorreoDtos.java (D). TODO el contenido es NO CONFIABLE: se muestra como texto o aislado, nunca se navega ni se descarga. */

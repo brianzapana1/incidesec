@@ -16,7 +16,11 @@ public class OrdenCorreoRepositorio {
 
     public record Orden(UUID id, UUID fuenteId, UUID senalId, String tipo, String smtpQueueId, String destinatario, String estado, String motivo,
             UUID solicitadaPor, Instant solicitadaAt, UUID decididaPor, Instant decididaAt, String motivoDecision, UUID tomadaPorCredencial,
-            Instant tomadaAt, String resultadoCodigo, Instant finalizadaAt) {
+            Instant tomadaAt, String resultadoCodigo, Instant finalizadaAt, String aprobacion) {
+    }
+
+    /** Politica de liberacion de la organizacion (V9): DOBLE por defecto; maxPuntuacion null = sin tope para la liberacion directa. */
+    public record Politica(String modo, java.math.BigDecimal maxPuntuacion) {
     }
 
     /** Mensaje de correo tal como lo registro el gateway (extension de la senal). */
@@ -31,7 +35,7 @@ public class OrdenCorreoRepositorio {
 
     private static final String SELECT = """
             SELECT id, fuente_id, senal_id, tipo, smtp_queue_id, destinatario, estado, motivo, solicitada_por, solicitada_at, decidida_por, decidida_at,
-                   motivo_decision, tomada_por_credencial, tomada_at, resultado_codigo, finalizada_at
+                   motivo_decision, tomada_por_credencial, tomada_at, resultado_codigo, finalizada_at, aprobacion
               FROM ordenes_correo
             """;
 
@@ -39,7 +43,7 @@ public class OrdenCorreoRepositorio {
             rs.getObject("senal_id", UUID.class), rs.getString("tipo"), rs.getString("smtp_queue_id"), rs.getString("destinatario"), rs.getString("estado"),
             rs.getString("motivo"), rs.getObject("solicitada_por", UUID.class), t(rs, "solicitada_at"), rs.getObject("decidida_por", UUID.class),
             t(rs, "decidida_at"), rs.getString("motivo_decision"), rs.getObject("tomada_por_credencial", UUID.class), t(rs, "tomada_at"),
-            rs.getString("resultado_codigo"), t(rs, "finalizada_at"));
+            rs.getString("resultado_codigo"), t(rs, "finalizada_at"), rs.getString("aprobacion"));
 
     private final JdbcTemplate jdbc;
 
@@ -104,6 +108,49 @@ public class OrdenCorreoRepositorio {
                 INSERT INTO ordenes_correo (organizacion_id, fuente_id, senal_id, tipo, smtp_queue_id, destinatario, estado, motivo, solicitada_por)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
                 """, UUID.class, org, fuenteId, senalId, tipo, cola, destinatario, estado, motivo, usuario);
+    }
+
+    /** Liberacion DIRECTA (V9): nace APROBADA, decidida por quien la pide; la base solo lo admite con aprobacion = 'DIRECTA'. */
+    public UUID insertarDirecta(UUID org, UUID fuenteId, UUID senalId, String cola, String destinatario, String motivo, UUID usuario) {
+        return jdbc.queryForObject("""
+                INSERT INTO ordenes_correo (organizacion_id, fuente_id, senal_id, tipo, smtp_queue_id, destinatario, estado, motivo, solicitada_por,
+                                            decidida_por, decidida_at, aprobacion)
+                VALUES (?, ?, ?, 'LIBERAR', ?, ?, 'APROBADA', ?, ?, ?, now(), 'DIRECTA') RETURNING id
+                """, UUID.class, org, fuenteId, senalId, cola, destinatario, motivo, usuario, usuario);
+    }
+
+    /** Sin fila de configuracion = DOBLE (el valor por defecto): nunca se asume la liberacion directa. */
+    public Politica politica(UUID org) {
+        return jdbc.query("SELECT liberacion_correo, liberacion_directa_max_puntuacion FROM configuracion_organizacion WHERE organizacion_id = ?",
+                (rs, n) -> new Politica(rs.getString(1), rs.getBigDecimal(2)), org).stream().findFirst().orElse(new Politica("DOBLE", null));
+    }
+
+    /** Crea la fila de configuracion si no existia (los demas valores toman su defecto) o cambia solo la politica de liberacion. */
+    public void fijarPolitica(UUID org, String modo, java.math.BigDecimal max, UUID usuario) {
+        jdbc.update("""
+                INSERT INTO configuracion_organizacion (organizacion_id, liberacion_correo, liberacion_directa_max_puntuacion, actualizada_por)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT (organizacion_id) DO UPDATE SET liberacion_correo = EXCLUDED.liberacion_correo,
+                       liberacion_directa_max_puntuacion = EXCLUDED.liberacion_directa_max_puntuacion, actualizada_por = EXCLUDED.actualizada_por
+                """, org, modo, max, usuario);
+    }
+
+    /**
+     * Puntuacion de Rspamd de ESTA senal retenida (la misma regla que la lista de retenidos): la propia, o la del evento de Rspamd de la misma cola y
+     * destinatario dentro de 1 hora de la retencion (Postfix reutiliza identificadores de cola: un evento antiguo no vale). null = desconocida (el tope falla cerrado).
+     */
+    public java.math.BigDecimal puntuacion(UUID org, UUID senalId) {
+        java.util.List<java.math.BigDecimal> l = jdbc.query("""
+                SELECT COALESCE(c.puntuacion_rspamd, (SELECT p.puntuacion_rspamd FROM senales_correo p
+                         JOIN senales sp ON sp.organizacion_id = p.organizacion_id AND sp.id = p.senal_id
+                        WHERE p.organizacion_id = c.organizacion_id AND p.fuente_id = c.fuente_id AND p.smtp_queue_id = c.smtp_queue_id
+                          AND p.destinatario IS NOT DISTINCT FROM c.destinatario AND p.senal_id <> c.senal_id AND p.accion_rspamd IS NOT NULL
+                          AND sp.fecha_evento BETWEEN s.fecha_evento - interval '1 hour' AND s.fecha_evento + interval '1 hour'
+                        ORDER BY sp.fecha_evento DESC LIMIT 1))
+                  FROM senales_correo c JOIN senales s ON s.organizacion_id = c.organizacion_id AND s.id = c.senal_id
+                 WHERE c.organizacion_id = ? AND c.senal_id = ?
+                """, (rs, n) -> rs.getBigDecimal(1), org, senalId);
+        return l.isEmpty() ? null : l.get(0); // la lista admite null: Stream.findFirst lanzaria NullPointerException
     }
 
     public Optional<Orden> bloquear(UUID org, UUID id) {
@@ -224,6 +271,7 @@ public class OrdenCorreoRepositorio {
                                        FROM senales_correo p JOIN senales sp ON sp.organizacion_id = p.organizacion_id AND sp.id = p.senal_id
                                       WHERE p.organizacion_id = c.organizacion_id AND p.fuente_id = c.fuente_id AND p.smtp_queue_id = c.smtp_queue_id
                                         AND p.destinatario IS NOT DISTINCT FROM c.destinatario AND p.senal_id <> c.senal_id AND p.accion_rspamd IS NOT NULL
+                                        AND sp.fecha_evento BETWEEN s.fecha_evento - interval '1 hour' AND s.fecha_evento + interval '1 hour'
                                       ORDER BY sp.fecha_evento DESC LIMIT 1) r ON true
                   LEFT JOIN LATERAL (SELECT id, tipo, estado FROM ordenes_correo x WHERE x.organizacion_id = c.organizacion_id AND x.senal_id = c.senal_id
                                       ORDER BY x.solicitada_at DESC LIMIT 1) o ON true

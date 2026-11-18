@@ -14,7 +14,7 @@ $origen = @(
   'adaptador\incidesec_adaptador.py', 'adaptador\test_adaptador.py',
   'rspamd\incidesec_politicas.lua', 'rspamd\test_incidesec_politicas.lua', 'rspamd\local.d\metadata_exporter.conf',
   'scripts\instalar-politicas.sh', 'scripts\instalar-ingesta.sh', 'scripts\comprobar-permisos-servicio.sh',
-  'scripts\instalar-ordenes.sh', 'scripts\incidesec-postsuper', 'scripts\incidesec-postcat'
+  'scripts\instalar-ordenes.sh', 'scripts\activar-ordenes.sh', 'scripts\incidesec-postsuper', 'scripts\incidesec-postcat'
 )
 $stage = Join-Path $env:TEMP ('incidesec-stage-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null

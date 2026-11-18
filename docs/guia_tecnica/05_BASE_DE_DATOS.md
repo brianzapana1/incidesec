@@ -1,6 +1,6 @@
 # 05. Base de datos (modelo SQL integrado y migraciones)
 
-Actualizado el 2026-11-16 (segunda parte): V8 (`ordenes_correo` y `credenciales_fuente.ambito`) aplicada en `Incidesec_test`; el catálogo vigente es de 48 tablas. Las cifras de V8 vienen del informe de aplicación y de la reconstrucción (`reconstruir-bd.ps1`), no se han reverificado aquí contra una base viva. Verificado el 2026-11-16 (HEAD `e1ba3a9`) leyendo y contando en los archivos SQL; **no se abrió ninguna conexión a PostgreSQL** ni se ejecutó ningún script. Lo que depende de una base viva (por ejemplo "`Incidesec_test` tiene 47 tablas") se cita de la documentación y se marca como no reverificado aquí.
+Actualizado el 2026-11-18: V9 (liberación directa de correo) aplicada en `Incidesec_test` (48 tablas, 569 columnas, 31 triggers, 12 funciones, 37 permisos); `incidesec_staging` sin V9. Actualizado el 2026-11-16 (segunda parte): V8 (`ordenes_correo` y `credenciales_fuente.ambito`) aplicada en `Incidesec_test`; el catálogo vigente es de 48 tablas. Las cifras de V8 vienen del informe de aplicación y de la reconstrucción (`reconstruir-bd.ps1`), no se han reverificado aquí contra una base viva. Verificado el 2026-11-16 (HEAD `e1ba3a9`) leyendo y contando en los archivos SQL; **no se abrió ninguna conexión a PostgreSQL** ni se ejecutó ningún script. Lo que depende de una base viva (por ejemplo "`Incidesec_test` tiene 47 tablas") se cita de la documentación y se marca como no reverificado aquí.
 
 ## 1. Propósito
 
@@ -67,9 +67,10 @@ Conclusión: tablas, triggers y FK **coinciden por conteo** con lo declarado; í
 | V6 `plataforma_superadmin` | idem | 5 tablas del plano de plataforma: `administradores_plataforma`, `sesiones_plataforma`, `eventos_plataforma`, `verificaciones_dominio`, `invitaciones_admin` | Aplicada en `Incidesec_test` el 2026-11-13 (con V7, una sola transacción) |
 | V7 `credenciales_salientes_fuente` | idem | Secretos salientes cifrados (AES-256-GCM) por fuente | Idem |
 | V8 `control_gateway_correo` | idem | Columna `credenciales_fuente.ambito` (INGESTA, POLITICAS, ORDENES) y tabla `ordenes_correo` (retención o liberación de UN correo; cuatro ojos; historial sin borrado); 5 permisos de correo. Aditiva, una transacción | Aplicada en `Incidesec_test` el 2026-11-16 con `backend/scripts/aplicar-sql.ps1`, tras ensayo con ROLLBACK y respaldo verificado. Decisión D-DB-54; adenda en `ESQUEMA_ACADEMICO_1_0.md` §9 |
+| V9 `liberacion_directa` | idem | `configuracion_organizacion.liberacion_correo` y `liberacion_directa_max_puntuacion`; `ordenes_correo.aprobacion`; 3 CHECK en lugar de 2; trigger `trg_proteger_evidencia_ordenes_correo`; permiso `CORREO_LIBERAR_DIRECTO` sin rol asignado. Aditiva, una transacción (+3 columnas, +1 trigger, +1 función, +1 permiso) | Aplicada en `Incidesec_test` el 2026-11-18 (respaldo verificado, ensayo, reversa y reaplicación); NO aplicada en `incidesec_staging` |
 | V35 / V36 | `backend/sql` | V35 obsoleta (nunca aplicada); V36 aplicada el 2026-11-09 vía `aplicar-sql.ps1` y absorbida en V1 | Referencia histórica |
 
-Cada V4-V8 tiene su `_ROLLBACK`. Después de un COMMIT en datos persistentes **no** se usan los ROLLBACK destructivos: se restaura el respaldo.
+Cada V4-V9 tiene su `_ROLLBACK`. Después de un COMMIT en datos persistentes **no** se usan los ROLLBACK destructivos: se restaura el respaldo.
 
 `backend/scripts/aplicar-v6-v7.ps1` (acciones `Respaldar`, `Ensayar`, `Aplicar`): solo contra `Incidesec_test` en localhost (rechaza otra URL); exige respaldo `pg_dump -Fc` fuera del repositorio con SHA-256 y restauración de prueba en una base temporal, estado previo exacto `41/484/102/…`, ninguna otra sesión conectada, una sola transacción con bloqueo consultivo, pre y postcondiciones (`47/547/115/144/29`, tablas nuevas vacías, filas de las 41 tablas sin cambios). `Ensayar` revierte; `Aplicar` confirma. Limitación conocida (auditoría M7): la igualdad md5 de filas se comprueba después del COMMIT.
 

@@ -2,7 +2,7 @@
 
 **Fecha:** 2026-11-13 · **Estado:** DECLARADA (§8) · **Base física de referencia:** `Incidesec_test` (PostgreSQL 18.3, localhost) · **Java:** 21.0.9 · **Spring Boot:** 4.1.2 (`ddl-auto=validate`, Flyway apagado)
 
-**Adenda 2026-11-16 (§9):** por cambio aprobado por el usuario, V8 añade `ordenes_correo` y `credenciales_fuente.ambito`; el catálogo vigente de `Incidesec_test` es de **48 tablas**. Las cifras de 47 de este documento se conservan como línea base histórica.
+**Adenda 2026-11-16 (§9):** por cambio aprobado por el usuario, V8 añade `ordenes_correo` y `credenciales_fuente.ambito`; el catálogo vigente de `Incidesec_test` es de **48 tablas**. **Adenda 2026-11-18 (§9, V9 liberación directa):** el catálogo vigente de `Incidesec_test` es de 569 columnas, 31 triggers, 12 funciones y 37 permisos. Las cifras de 47 de este documento se conservan como línea base histórica.
 
 Este documento fija el modelo de datos que se documentará en la versión académica. Todos los valores provienen del catálogo físico (no son estimaciones). Detalle de la ejecución, evidencias y pruebas: `docs/pruebas/2026-11-13/INFORME_HITO_CIERRE_BD.md`.
 
@@ -86,11 +86,16 @@ Cualquier modificación del esquema 1.0 exige una de estas causas, documentada e
 | Bloque | Tablas | Cambio |
 |---|---:|---|
 | V8 | +1 | `ordenes_correo` (órdenes de retención o liberación de UN correo retenido); `credenciales_fuente.ambito` (INGESTA, POLITICAS, ORDENES) con valor por defecto `INGESTA` para las claves existentes; 5 permisos de correo |
+| V9 | +0 tablas (+3 columnas) | `configuracion_organizacion.liberacion_correo` (DOBLE|DIRECTA, defecto DOBLE) y `liberacion_directa_max_puntuacion` (NUMERIC(6,2)); `ordenes_correo.aprobacion` (DOBLE|DIRECTA, defecto DOBLE); 3 CHECK en lugar de 2; trigger `trg_proteger_evidencia_ordenes_correo`; 1 función; permiso `CORREO_LIBERAR_DIRECTO` sin rol asignado |
 
 **Catálogo tras V8 (48 tablas):** 48 tablas, 566 columnas, 121 FK, 150 índices, 30 triggers y 11 funciones (cifras del informe de aplicación; coinciden con el catálogo de la base de reconstrucción de `reconstruir-bd.ps1`). El detalle de columnas, restricciones e índices está en la adenda V8 de `docs/academico/esquema_1_0/DICCIONARIO_DATOS_47_TABLAS.md`.
 
 Reglas de `ordenes_correo` (verificadas en el DDL de V8): liberar exige una aprobación de otra persona (`decidida_por <> solicitada_por`; liberar sin decidir solo en estados SOLICITADA o CANCELADA); a lo sumo una orden abierta por mensaje y tipo (índice único parcial); EN_PROCESO, EJECUTADA y FALLIDA exigen credencial que la tomó; EJECUTADA no es entrega; las filas no se borran (trigger `fn_impedir_modificacion_historial`).
 
 **Instalación nueva:** `docs/sql/IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql` y después V8 (48 tablas). Procedimiento: `docs/arquitectura/GUIA_BASE_DATOS_RECONSTRUCCION.md` y `backend/scripts/reconstruir-bd.ps1` (verificado el 2026-11-16 en una base desechable).
+
+**Catálogo tras V9 (48 tablas):** en `Incidesec_test` (2026-11-18): 48 tablas, 569 columnas, 31 triggers, 12 funciones y 37 permisos. La reconstrucción desde cero con V9 verificó además 121 FK y 150 índices (`reconstruir-bd.ps1 -SinJar`); los FK e índices de `Incidesec_test` tras V9 no se midieron por separado (POR VERIFICAR).
+
+**Reglas añadidas por V9 (verificadas en el DDL):** `aprobacion = 'DIRECTA'` solo en LIBERAR y en estados APROBADA, EN_PROCESO, EJECUTADA, FALLIDA o CANCELADA, con `decidida_por = solicitada_por` y `decidida_at` no nulo; DOBLE sigue exigiendo otra persona; `aprobacion`, `solicitada_por` y `decidida_por` no se reescriben por UPDATE (trigger). Reversa: `V9__liberacion_directa_ROLLBACK.sql`, que falla si existen órdenes DIRECTA (restaurar el respaldo). Decisiones D-GW-15 a D-GW-17 y D-DB-57.
 
 **Lo que NO cambia:** la línea base de 47 (§1 a §8); `ddl-auto=validate`; Flyway apagado; V3 sigue sin aplicar en `Incidesec_test`. El DER de `docs/academico/esquema_1_0/der/` (47 entidades) NO se ha regenerado (pendiente).

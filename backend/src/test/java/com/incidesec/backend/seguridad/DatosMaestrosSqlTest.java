@@ -31,8 +31,20 @@ class DatosMaestrosSqlTest {
 
     @Test
     void elSqlDeDatosMaestrosCoincideConElCatalogoDelCodigo() throws IOException {
-        assertEquals(new TreeMap<>(Permisos.CATALOGO), permisosDe("sql/reconstruccion/01_DATOS_MAESTROS.sql"));
-        assertEquals(new TreeMap<>(Permisos.CATALOGO), permisosDe(FINAL + "/02_DATOS_MAESTROS.sql")); // copia de la carpeta final
+        // Los maestros congelan el catalogo ANTERIOR a V9; CORREO_LIBERAR_DIRECTO lo agrega V9 (la reconstruccion la aplica despues, como V8 en su momento)
+        Map<String, String> sinV9 = new TreeMap<>(Permisos.CATALOGO);
+        sinV9.remove(Permisos.CORREO_LIBERAR_DIRECTO);
+        assertEquals(sinV9, permisosDe("sql/reconstruccion/01_DATOS_MAESTROS.sql"));
+        assertEquals(sinV9, permisosDe(FINAL + "/02_DATOS_MAESTROS.sql")); // copia de la carpeta final
+    }
+
+    @Test
+    void elPermisoDeV9CoincideConElCatalogoYNoSeAsignaAningunRol() throws IOException {
+        Map<String, String> v9 = new TreeMap<>(permisosDe("sql/propuestas/V9__liberacion_directa.sql"));
+        v9.keySet().removeIf(k -> !k.startsWith("CORREO_")); // el patron tambien encaja con las listas de los CHECK ('DOBLE', 'DIRECTA')
+        assertEquals(Map.of(Permisos.CORREO_LIBERAR_DIRECTO, Permisos.CATALOGO.get(Permisos.CORREO_LIBERAR_DIRECTO)), v9);
+        String sql = Files.readString(Path.of(System.getProperty("user.dir"), "sql/propuestas/V9__liberacion_directa.sql"), StandardCharsets.UTF_8).toLowerCase();
+        assertFalse(sql.contains("insert into rol_permisos"), "V9 no concede el permiso: lo concede cada organizacion desde Roles");
     }
 
     private static final String FINAL = "../docs/sql/BASE DE DATOS FINAL 48 TABLAS";
