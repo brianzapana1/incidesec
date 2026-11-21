@@ -15,6 +15,7 @@ Documentos de esta carpeta:
 | `EXPLICACION/00_INDICE.md` | Plan de la documentación profunda por archivo (fase 1; sustituido para el backend por `MODULOS/`) |
 | `MODULOS/00_INDICE_MODULOS.md` | Documentación por módulos (fase 2). Seguridad en curso. |
 | `ARQUITECTURA/01_AUDITORIA_Y_PLAN_DE_MEJORA.md` | Hallazgos de arquitectura priorizados y plan de corrección (sin aplicar) |
+| `INFRAESTRUCTURA_GIT/00_INDICE.md` | Conceptos de Git, consolidación en `main` del 2026-11-21 y plan del repositorio privado (push no ejecutado) |
 
 ## A. Introducción
 
