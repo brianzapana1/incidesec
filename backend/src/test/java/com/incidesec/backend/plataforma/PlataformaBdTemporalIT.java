@@ -63,8 +63,9 @@ class PlataformaBdTemporalIT {
         DriverManagerDataSource ds = new DriverManagerDataSource(url, System.getenv("INCIDESEC_TEST_DB_USER"), System.getenv("INCIDESEC_TEST_DB_PASSWORD"));
         jdbc = new JdbcTemplate(ds);
         String db = jdbc.queryForObject("SELECT current_database()", String.class);
-        // solo bases temporales: la de ensayo-plataforma.ps1 o la de ensayo-v6-v7.ps1 (nombre unico)
-        assertTrue(db.equals("incidesec_plataforma_tmp") || db.matches("incidesec_ensayo_v67_[a-z0-9]{8}"), "solo la base temporal: " + db);
+        // solo bases temporales: la de ensayo-plataforma.ps1, la de ensayo-v6-v7.ps1 o la de reconstruir-bd.ps1 (nombre unico)
+        assertTrue(db.equals("incidesec_plataforma_tmp") || db.matches("incidesec_ensayo_v67_[a-z0-9]{8}") || db.matches("incidesec_recon_[a-z0-9]{8}"),
+                "solo la base temporal: " + db);
         repo = new PlataformaRepositorio(jdbc);
         assertTrue(repo.esquemaDisponible());
         MfaCripto cripto = mock(MfaCripto.class);
@@ -175,7 +176,7 @@ class PlataformaBdTemporalIT {
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM invitaciones_admin WHERE token_hash = ?", Integer.class, token));
         assertFalse(jdbc.queryForObject("SELECT activa FROM organizaciones WHERE id = ?", Boolean.class, creada.organizacionId()), "pendiente");
         assertFalse(jdbc.queryForObject("SELECT activo FROM usuarios WHERE organizacion_id = ?", Boolean.class, creada.organizacionId()));
-        assertEquals(31, jdbc.queryForObject("SELECT count(*) FROM rol_permisos WHERE organizacion_id = ?", Integer.class, creada.organizacionId()),
+        assertEquals(37, jdbc.queryForObject("SELECT count(*) FROM rol_permisos WHERE organizacion_id = ?", Integer.class, creada.organizacionId()),
                 "rol ADMIN con el catalogo completo");
         assertEquals("DOMINIO_DUPLICADO", codigoError(() -> plataforma.crearOrganizacion(actor, "Otra", dominio.toUpperCase(), "x@y.invalid", null)));
 

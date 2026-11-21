@@ -38,6 +38,9 @@ import jakarta.servlet.http.HttpServletResponse;
 public class ColectorSecurityConfig {
 
     public static final String AUTORIDAD = "COLECTOR_INGESTA";
+    /** H-14: una clave de POLITICAS u ORDENES solo vale en su canal, y una de INGESTA solo para enviar eventos. */
+    public static final String AUTORIDAD_POLITICAS = "COLECTOR_POLITICAS";
+    public static final String AUTORIDAD_ORDENES = "COLECTOR_ORDENES";
     /** 100 eventos con metadatos de hasta 16 KiB cada uno caben con holgura. */
     public static final long MAX_CUERPO_BYTES = 2L * 1024 * 1024;
 
@@ -46,7 +49,7 @@ public class ColectorSecurityConfig {
         private final ContextoColector principal;
 
         ColectorAuthentication(ContextoColector principal) {
-            super(List.of(new SimpleGrantedAuthority(AUTORIDAD)));
+            super(List.of(new SimpleGrantedAuthority("COLECTOR_" + principal.ambito())));
             this.principal = principal;
             setAuthenticated(true);
         }
@@ -70,7 +73,10 @@ public class ColectorSecurityConfig {
                 .cors(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(AbstractHttpConfigurer::disable)
-                .authorizeHttpRequests(a -> a.anyRequest().hasAuthority(AUTORIDAD))
+                .authorizeHttpRequests(a -> a
+                        .requestMatchers("/api/ingesta/correo/politicas", "/api/ingesta/correo/politicas/**").hasAuthority(AUTORIDAD_POLITICAS)
+                        .requestMatchers("/api/ingesta/correo/ordenes", "/api/ingesta/correo/ordenes/**").hasAuthority(AUTORIDAD_ORDENES)
+                        .anyRequest().hasAuthority(AUTORIDAD))
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((req, res, ex) -> SecurityConfig.escribir(res, 401, "CLAVE_API_INVALIDA", "Clave de API invalida."))
                         .accessDeniedHandler((req, res, ex) -> SecurityConfig.escribir(res, 403, "ACCESO_DENEGADO", "No tiene permiso para esta operacion.")))

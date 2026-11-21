@@ -27,7 +27,8 @@ import tools.jackson.databind.node.ObjectNode;
  * - la accion SMTP efectiva NUNCA se deduce de la propuesta de Rspamd: si no llega, queda DESCONOCIDA;
  * - un mensaje rechazado, descartado o retenido no puede tener relay (no se asume entrega) y ENTREGADO exige ENTREGAR o ADVERTIR;
  * - el codigo SMTP debe ser coherente con la accion (RECHAZAR 5xx, DIFERIR 4xx, resto 2xx);
- * - identidad del evento = instancia (clave de la fuente) + cola o sesion SMTP + huella del destinatario + fase + hora del log.
+ * - identidad del evento = instancia (clave de la fuente) + cola o sesion SMTP + huella del destinatario + fase + hora del log
+ *   (+ "|P" si es solo la propuesta de Rspamd, sin accion efectiva).
  *   Postfix puede reutilizar identificadores de cola y una cola tiene varios destinatarios: por eso ningun identificador solo basta.
  * Todo rechazo lleva un codigo fijo; nunca se devuelve el dato recibido.
  */
@@ -117,7 +118,10 @@ public final class CorreoNormalizador {
         List<Adjunto> adjuntos = adjuntos(e.adjuntos());
 
         String base = cola != null ? "q:" + cola : "s:" + sesion;
-        String id = base + "|" + (destinatario == null ? "*" : sha256(destinatario.toLowerCase(Locale.ROOT)).substring(0, 32)) + "|" + fase + "|" + f.getEpochSecond();
+        // H-12: la propuesta de Rspamd (sin accion efectiva) y la accion efectiva de Postfix son dos hechos del mismo mensaje y suelen caer en
+        // el mismo segundo: la propuesta lleva "|P". Dos acciones efectivas distintas con la misma identidad siguen siendo CONFLICTO_IDENTIDAD.
+        String id = base + "|" + (destinatario == null ? "*" : sha256(destinatario.toLowerCase(Locale.ROOT)).substring(0, 32)) + "|" + fase + "|" + f.getEpochSecond()
+                + (fase.equals("FILTRADO") && accion.equals("DESCONOCIDA") ? "|P" : "");
         String titulo = "Correo " + accion + " (" + fase + ")"; // sin asunto: es contenido del mensaje y dato personal
         String descripcion = descripcion(fase, accion, codigo, accionRspamd, puntuacion, spf, dkim, dmarc, relay, motivo);
         String payload = payload(fase, cola, sesion, accion, accionRspamd, relay, puntuacion, e.simbolosRspamd(), adjuntos.size(), codigo, spf, dkim, dmarc);

@@ -131,6 +131,34 @@
       "value": ""
     },
     {
+      "key": "politicaCorreoId",
+      "value": ""
+    },
+    {
+      "key": "despliegueId",
+      "value": ""
+    },
+    {
+      "key": "despliegueHash",
+      "value": ""
+    },
+    {
+      "key": "claveApiPoliticas",
+      "value": ""
+    },
+    {
+      "key": "claveApiOrdenes",
+      "value": ""
+    },
+    {
+      "key": "senalCorreoId",
+      "value": ""
+    },
+    {
+      "key": "ordenCorreoId",
+      "value": ""
+    },
+    {
       "key": "credUsuario",
       "value": ""
     },
@@ -7714,7 +7742,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\"passwordActual\":\"{{passwordActual}}\",\"expiraEnDias\":30}",
+              "raw": "{\"passwordActual\":\"{{passwordActual}}\",\"expiraEnDias\":30,\"ambito\":\"INGESTA\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11624,6 +11652,856 @@
                 "exec": [
                   "pm.test('200', () => pm.response.to.have.status(200));",
                   "pm.test('no quedan sin leer', () => pm.expect(pm.response.json().noLeidas).to.eql(0));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8r. Politicas de correo del gateway (D-GW-05, 2026-11-16; ver: FUENTES_LEER; borradores: CORREO_POLITICAS_GESTIONAR; publicar: CORREO_POLITICAS_PUBLICAR; fuenteCorreoId = fuente CORREO activa; el canal del gateway usa claveApiPoliticas: clave de ambito POLITICAS de ESA fuente (H-14); publicar exige CORREO_POLITICAS_PUBLICAR; sin gateway real nada pasa a APLICADA; preparada, NO ejecutada con Newman)",
+      "item": [
+        {
+          "name": "Crear politica (201 BORRADOR version 1; 409 POLITICA_DUPLICADA; 400 POLITICA_CORREO_INVALIDA)",
+          "request": {
+            "method": "POST",
+            "description": "Condiciones de esquema cerrado (Y entre claves, O dentro de cada lista): dominiosDestino, remitentes, simbolos, spf, dkim, dmarc, adjuntosSha256, puntuacionMinima. Accion: ENTREGAR, ADVERTIR, RETENER, RECHAZAR o DIFERIR. Almacenar NO equivale a aplicar.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"retener-gtube\",\n  \"nombre\": \"Retener GTUBE de prueba\",\n  \"prioridad\": 10,\n  \"accion\": \"RETENER\",\n  \"condiciones\": { \"simbolos\": [\"GTUBE\"], \"dominiosDestino\": [\"incidesec.mayecy.com\"] }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteCorreoId}}/politicas-correo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteCorreoId}}",
+                "politicas-correo"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 BORRADOR o 409 duplicada', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));",
+                  "if (pm.response.code === 201) { pm.expect(pm.response.json().estado).to.eql('BORRADOR'); pm.collectionVariables.set('politicaCorreoId', pm.response.json().id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar politicas de la fuente (200; versionVigente = la que confirmo el gateway)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteCorreoId}}/politicas-correo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteCorreoId}}",
+                "politicas-correo"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 lista', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Publicar politica (200 PENDIENTE; 409 DESPLIEGUE_EN_CURSO)",
+          "request": {
+            "method": "POST",
+            "description": "Crea un despliegue PUBLICAR con la configuracion y su huella SHA-256. Queda PENDIENTE hasta que el gateway confirme.",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteCorreoId}}/politicas-correo/{{politicaCorreoId}}/publicar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteCorreoId}}",
+                "politicas-correo",
+                "{{politicaCorreoId}}",
+                "publicar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 PENDIENTE o 409 en curso', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Historial de despliegues (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteCorreoId}}/politicas-correo/{{politicaCorreoId}}/despliegues",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteCorreoId}}",
+                "politicas-correo",
+                "{{politicaCorreoId}}",
+                "despliegues"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 lista', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Simular politicas con un mensaje de ejemplo (200 SIMULACION; aplicadaEnGateway false; 400 entrada invalida; 403 sin CORREO_POLITICAS_GESTIONAR)",
+          "request": {
+            "method": "POST",
+            "description": "SIMULACION en IncideSec con las mismas reglas del gateway: usa las politicas activas deseadas y, opcionalmente, una candidata sin guardar. NO prueba que Postfix/Rspamd apliquen nada.",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"mensaje\": {\n    \"destinatarios\": [\"brian.zapana@mayecy.com\"],\n    \"remitente\": \"externo@gmail.com\",\n    \"simbolos\": [\"GTUBE\"],\n    \"puntuacion\": 8.5,\n    \"spf\": \"FAIL\",\n    \"dmarc\": \"FAIL\"\n  },\n  \"candidata\": { \"prioridad\": 10, \"accion\": \"RETENER\", \"condiciones\": { \"simbolos\": [\"GTUBE\"] } }\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteCorreoId}}/politicas-correo/simular",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "integraciones", "fuentes", "{{fuenteCorreoId}}", "politicas-correo", "simular"]
+            },
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "type": "string", "value": "{{accessToken}}" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 SIMULACION no aplicada', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.tipo).to.eql('SIMULACION'); pm.expect(j.aplicadaEnGateway).to.eql(false); });"] } }]
+        },
+        {
+          "name": "Revisar conflictos entre politicas (200 lista; SOMBREADA, REDUNDANTE o PRIORIDAD_IGUAL)",
+          "request": {
+            "method": "GET",
+            "description": "Revision basica: politica ya cubierta por una anterior o misma prioridad con distinta accion. No detecta todos los solapamientos parciales.",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteCorreoId}}/politicas-correo/conflictos",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "integraciones", "fuentes", "{{fuenteCorreoId}}", "politicas-correo", "conflictos"]
+            },
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "type": "string", "value": "{{accessToken}}" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 lista', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.be.an('array'); });"] } }]
+        },
+        {
+          "name": "Gateway: tirar despliegues pendientes (clave del colector; 200; 401 sin clave)",
+          "request": {
+            "method": "GET",
+            "description": "Lo que hace el adaptador (incidesec_adaptador.py politicas). Simulacion manual: NO instala nada; confirmar despues equivale a afirmar que el gateway lo aplico, solo en laboratorio.",
+            "header": [
+              {
+                "key": "X-Incidesec-Api-Key",
+                "value": "{{claveApiPoliticas}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/correo/politicas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "correo",
+                "politicas"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con despliegues', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.have.property('despliegues'); });",
+                  "const d = (pm.response.json().despliegues || [])[0];",
+                  "if (d) { pm.collectionVariables.set('despliegueId', d.id); pm.collectionVariables.set('despliegueHash', d.hash); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway: confirmar resultado (200; FALLIDO si la huella no coincide; 409 si ya tenia otro resultado)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Incidesec-Api-Key",
+                "value": "{{claveApiPoliticas}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estado\": \"CONFIRMADO\",\n  \"hashAplicado\": \"{{despliegueHash}}\",\n  \"referencia\": \"manual postman\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/correo/politicas/{{despliegueId}}/resultado",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "correo",
+                "politicas",
+                "{{despliegueId}}",
+                "resultado"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 o 409', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8s. Correo retenido y ordenes de liberacion (H-13, V8; SENALES_LEER para ver; CORREO_LIBERAR_SOLICITAR para pedir; CORREO_LIBERAR_APROBAR para aprobar, OTRA persona; retener: CORREO_RETENER (POST /api/correo/senales/{id}/retener, sin carpeta propia); contenido bajo demanda: SENALES_LEER_CONTENIDO (POST /api/correo/senales/{id}/contenido, solo quien lo pidio, en memoria); el gateway usa claveApiOrdenes: clave de ambito ORDENES; EJECUTADA no es entrega; liberacion directa V9 (2026-11-18): politica DIRECTA/DOBLE con tope (GET/PUT /api/correo/liberacion/politica), permiso CORREO_LIBERAR_DIRECTO (concesion por script, no desde la coleccion), campos aprobacion y gatewayRetrasado; preparada, NO ejecutada con Newman)",
+      "item": [
+        {
+          "name": "Correos retenidos (200; remitente y asunto solo con SENALES_LEER_CONTENIDO)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/correo/retenidos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "correo",
+                "retenidos"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 lista', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json()[0]; if (r) { pm.collectionVariables.set('senalCorreoId', r.senalId); pm.test('retenido con fuenteNombre, motivoTecnico y politica', () => ['fuenteNombre', 'motivoTecnico', 'politica'].forEach(k => pm.expect(r).to.have.property(k))); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Solicitar liberacion (201 SOLICITADA; 409 ORDEN_EN_CURSO, YA_LIBERADO, MENSAJE_NO_RETENIDO)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"motivo\": \"Falso positivo revisado\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/correo/senales/{{senalCorreoId}}/liberar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "correo",
+                "senales",
+                "{{senalCorreoId}}",
+                "liberar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 o 409', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('ordenCorreoId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {"name":"Politica de liberacion: consultar (200 con modo DOBLE o DIRECTA y maxPuntuacion; SENALES_LEER)","request":{"method":"GET","header":[],"url":{"raw":"{{baseUrl}}/api/correo/liberacion/politica","host":["{{baseUrl}}"],"path":["api","correo","liberacion","politica"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('200 con modo DOBLE o DIRECTA', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().modo).to.be.oneOf(['DOBLE', 'DIRECTA']); });"]}}]},
+        {"name":"Fijar politica de liberacion sin CORREO_POLITICAS_PUBLICAR (403; token sin permisos)","request":{"method":"PUT","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/correo/liberacion/politica","host":["{{baseUrl}}"],"path":["api","correo","liberacion","politica"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessTokenSinPermisos}}"}]},"body":{"mode":"raw","raw":"{\n  \"modo\": \"DOBLE\"\n}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('403', () => pm.response.to.have.status(403));"]}}]},
+        {"name":"Fijar DIRECTA sin decidir el tope (400 VALIDACION_FALLIDA; no borra el tope anterior)","request":{"method":"PUT","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/correo/liberacion/politica","host":["{{baseUrl}}"],"path":["api","correo","liberacion","politica"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\n  \"modo\": \"DIRECTA\"\n}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('400 VALIDACION_FALLIDA', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().codigo).to.eql('VALIDACION_FALLIDA'); });"]}}]},
+        {"name":"Fijar DIRECTA con maxPuntuacion y sinTope a la vez (400 VALIDACION_FALLIDA)","request":{"method":"PUT","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/correo/liberacion/politica","host":["{{baseUrl}}"],"path":["api","correo","liberacion","politica"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\n  \"modo\": \"DIRECTA\",\n  \"maxPuntuacion\": 5,\n  \"sinTope\": true\n}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('400 VALIDACION_FALLIDA', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().codigo).to.eql('VALIDACION_FALLIDA'); });"]}}]},
+        {"name":"Fijar DIRECTA con tope 7.50 (200; cambio auditado con antes y despues)","request":{"method":"PUT","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/correo/liberacion/politica","host":["{{baseUrl}}"],"path":["api","correo","liberacion","politica"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\n  \"modo\": \"DIRECTA\",\n  \"maxPuntuacion\": 7.50\n}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('200 DIRECTA con tope 7.5', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.modo).to.eql('DIRECTA'); pm.expect(Number(j.maxPuntuacion)).to.eql(7.5); });"]}}]},
+        {"name":"Fijar DIRECTA sin tope explicito (200 con sinTope true; maxPuntuacion vacio)","request":{"method":"PUT","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/correo/liberacion/politica","host":["{{baseUrl}}"],"path":["api","correo","liberacion","politica"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\n  \"modo\": \"DIRECTA\",\n  \"sinTope\": true\n}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('200 DIRECTA sin tope', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.modo).to.eql('DIRECTA'); pm.expect(j.maxPuntuacion).to.eql(null); });"]}}]},
+        {"name":"Liberar correo con politica vigente y CORREO_LIBERAR_DIRECTO (manual: 201 APROBADA DIRECTA si la politica lo permite, 201 SOLICITADA DOBLE si no; 403 sin permiso; 409 MENSAJE_NO_RETENIDO, YA_LIBERADO u ORDEN_EN_CURSO; una APROBADA la ejecuta el gateway: NO usar con correo real)","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/correo/senales/{{senalCorreoId}}/liberar","host":["{{baseUrl}}"],"path":["api","correo","senales","{{senalCorreoId}}","liberar"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\n  \"motivo\": \"Prueba de liberacion directa\"\n}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('201, 403 o 409', () => pm.expect(pm.response.code).to.be.oneOf([201, 403, 409]));","if (pm.response.code === 201) { const j = pm.response.json(); pm.test('aprobacion coherente con el estado', () => { if (j.estado === 'APROBADA') { pm.expect(j.aprobacion).to.eql('DIRECTA'); pm.expect(j.decididaPor).to.eql(j.solicitadaPor); } else { pm.expect(j.estado).to.eql('SOLICITADA'); pm.expect(j.aprobacion).to.eql('DOBLE'); } }); }"]}}]},
+        {"name":"Ordenes de la organizacion: campos aprobacion y gatewayRetrasado (200)","request":{"method":"GET","header":[],"url":{"raw":"{{baseUrl}}/api/correo/ordenes","host":["{{baseUrl}}"],"path":["api","correo","ordenes"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('200 lista', () => pm.response.to.have.status(200));","const o = pm.response.json()[0]; if (o) pm.test('campos aprobacion y gatewayRetrasado', () => ['aprobacion', 'gatewayRetrasado'].forEach(k => pm.expect(o).to.have.property(k)));"]}}]},
+        {"name":"Correos retenidos: liberacionDirecta por persona (200)","request":{"method":"GET","header":[],"url":{"raw":"{{baseUrl}}/api/correo/retenidos","host":["{{baseUrl}}"],"path":["api","correo","retenidos"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('200 lista', () => pm.response.to.have.status(200));","const r = pm.response.json()[0]; if (r) pm.test('liberacionDirecta booleano', () => pm.expect(r.liberacionDirecta).to.be.a('boolean'));"]}}]},
+        {"name":"Restaurar liberacion DOBLE (200; DOBLE sin tope nuevo conserva el tope anterior; cambio auditado)","request":{"method":"PUT","header":[{"key":"Content-Type","value":"application/json"}],"url":{"raw":"{{baseUrl}}/api/correo/liberacion/politica","host":["{{baseUrl}}"],"path":["api","correo","liberacion","politica"]},"auth":{"type":"bearer","bearer":[{"key":"token","type":"string","value":"{{accessToken}}"}]},"body":{"mode":"raw","raw":"{\n  \"modo\": \"DOBLE\"\n}","options":{"raw":{"language":"json"}}}},"event":[{"listen":"test","script":{"type":"text/javascript","exec":["pm.test('200 DOBLE', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().modo).to.eql('DOBLE'); });"]}}]},
+        {
+          "name": "Cancelar orden aun no tomada por el gateway (manual, fuera del flujo del runner: fije ordenCorreoCancelarId; 200 CANCELADA; 409 ORDEN_NO_CANCELABLE; SOLICITADA y APROBADA vencidas se cancelan solas como EXPIRADA; EN_PROCESO no expira ni se cancela; RETENER exige CORREO_RETENER)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/correo/ordenes/{{ordenCorreoCancelarId}}/cancelar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "correo",
+                "ordenes",
+                "{{ordenCorreoCancelarId}}",
+                "cancelar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"motivo\": \"Ya no hace falta liberar este correo\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 403 o 409', () => pm.expect(pm.response.code).to.be.oneOf([200, 403, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reconciliar orden EN_PROCESO atascada (manual, fuera del flujo del runner: fije ordenCorreoReconciliarId; 200 con resultadoCodigo RECONCILIADA_MANUAL; 409 ORDEN_NO_ATASCADA; no ejecuta nada en Postfix)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/correo/ordenes/{{ordenCorreoReconciliarId}}/reconciliar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "correo",
+                "ordenes",
+                "{{ordenCorreoReconciliarId}}",
+                "reconciliar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"resultado\": \"FALLIDA\", \"motivo\": \"postqueue -j en el gateway: el mensaje sigue en hold; la orden no se ejecuto\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 403, 404 o 409', () => pm.expect(pm.response.code).to.be.oneOf([200, 403, 404, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aprobar liberacion con OTRA sesion (200 APROBADA; 409 MISMO_SOLICITANTE; accessTokenB = otra persona de la misma organizacion)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/correo/ordenes/{{ordenCorreoId}}/aprobar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "correo",
+                "ordenes",
+                "{{ordenCorreoId}}",
+                "aprobar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessTokenB}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 403 o 409', () => pm.expect(pm.response.code).to.be.oneOf([200, 403, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ordenes de la organizacion (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/correo/ordenes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "correo",
+                "ordenes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 lista', () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json()[0]; if (o) pm.test('orden con entrega y atascada', () => { pm.expect(o).to.have.property('entrega'); pm.expect(o).to.have.property('atascada'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway: tirar ordenes aprobadas (clave ORDENES; 403 con otra clave)",
+          "request": {
+            "method": "GET",
+            "description": "Lo hace incidesec_adaptador.py ordenes. Simulacion manual: NO ejecuta postsuper; confirmar despues equivale a afirmar que Postfix la acepto, solo en laboratorio.",
+            "header": [
+              {
+                "key": "X-Incidesec-Api-Key",
+                "value": "{{claveApiOrdenes}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/correo/ordenes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "correo",
+                "ordenes"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con ordenes', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.have.property('ordenes'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway: informar resultado (200; 409 GATEWAY_DISTINTO u ORDEN_CERRADA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Incidesec-Api-Key",
+                "value": "{{claveApiOrdenes}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estado\": \"EJECUTADA\",\n  \"codigo\": \"LIBERADA\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/correo/ordenes/{{ordenCorreoId}}/resultado",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "correo",
+                "ordenes",
+                "{{ordenCorreoId}}",
+                "resultado"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 o 409', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Solicitar contenido de un correo retenido (202 PENDIENTE; 403 sin SENALES_LEER_CONTENIDO; 404; 409 MENSAJE_SIN_COLA; 429 DEMASIADAS_SOLICITUDES; usa senalCorreoId de la lista; fija contenidoSolicitudId; solo lo puede leer quien lo pide, en memoria, 90 s)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/correo/senales/{{senalCorreoId}}/contenido",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "correo",
+                "senales",
+                "{{senalCorreoId}}",
+                "contenido"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202, 403, 404, 409 o 429', () => pm.expect(pm.response.code).to.be.oneOf([202, 403, 404, 409, 429]));",
+                  "if (pm.response.code === 202) pm.collectionVariables.set('contenidoSolicitudId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar contenido solicitado (200 con estado PENDIENTE, EN_PROCESO, LISTO o ERROR; contenido solo con LISTO; 404 SOLICITUD_NO_ENCONTRADA si es de otra persona o ya vencio; usa contenidoSolicitudId)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/correo/contenido/{{contenidoSolicitudId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "correo",
+                "contenido",
+                "{{contenidoSolicitudId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 o 404', () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway: tirar solicitudes de contenido (clave ORDENES de la fuente; 200 con solicitudes; con otra clave, 403 como en las ordenes)",
+          "request": {
+            "method": "GET",
+            "description": "Lo hace incidesec_adaptador.py ordenes (comando de contenido). Solo lectura en IncideSec: marca EN_PROCESO cada solicitud entregada.",
+            "header": [
+              {
+                "key": "X-Incidesec-Api-Key",
+                "value": "{{claveApiOrdenes}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/correo/ordenes/contenido",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "correo",
+                "ordenes",
+                "contenido"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con solicitudes', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.have.property('solicitudes'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway: informar contenido (LISTO con cuerpo SINTETICO de prueba; 200; 400 CONTENIDO_REQUERIDO; 404 SOLICITUD_NO_ENCONTRADA; 409 SOLICITUD_CERRADA; nunca un correo real en la coleccion)",
+          "request": {
+            "method": "POST",
+            "description": "Cuerpo de ejemplo SINTETICO. El gateway real envia estado LISTO o ERROR con codigo fijo del adaptador; contenido solo con LISTO.",
+            "header": [
+              {
+                "key": "X-Incidesec-Api-Key",
+                "value": "{{claveApiOrdenes}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estado\": \"LISTO\",\n  \"codigo\": \"PRUEBA_SINTETICA\",\n  \"contenido\": {\n    \"cabeceras\": {\"Subject\": \"Mensaje de prueba\"},\n    \"texto\": \"Texto sintetico de prueba.\",\n    \"html\": null,\n    \"urls\": [],\n    \"adjuntos\": [{\"nombre\": \"adjunto-prueba.txt\", \"tipo\": \"text/plain\", \"tamano\": 12}],\n    \"truncado\": false\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/correo/ordenes/contenido/{{contenidoSolicitudId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "correo",
+                "ordenes",
+                "contenido",
+                "{{contenidoSolicitudId}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 400, 404 o 409', () => pm.expect(pm.response.code).to.be.oneOf([200, 400, 404, 409]));"
                 ]
               }
             }

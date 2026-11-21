@@ -32,7 +32,7 @@ Dominio autorizado para el piloto futuro: subdominio `incidesec.mayecy.com`. Los
 | Normalización con reglas de honestidad | `CorreoNormalizador.java` | IMPLEMENTADO, PROBADO | La acción SMTP nunca se deduce de la propuesta de Rspamd. Un mensaje rechazado o retenido no puede figurar como entregado. El código SMTP debe ser coherente con la acción. |
 | Asistente del gateway (solo lectura) | `VerificacionGatewayService.java`, `POST /api/integraciones/fuentes/{id}/correo/verificar` | IMPLEMENTADO, PROBADO con DNS simulado | Comprueba configuración de la fuente CORREO, MX públicos, credencial del colector y recepción de eventos. Deriva un estado sin guardarlo. |
 | Tablas de correo | `senales_correo`, `adjuntos_correo` | En uso | 915 filas en `Incidesec_test` (datos de pruebas). |
-| Tablas de políticas | `politicas_correo`, `despliegues_politica_correo` (V1) | **Solo esquema** | 0 filas. Ningún código Java las usa. El propio DDL advierte: «almacenar NO equivale a aplicar en SMTP». |
+| Tablas de políticas | `politicas_correo`, `despliegues_politica_correo` (V1) | **En uso desde 2026-11-16** (D-GW-05; `PoliticaCorreoRepositorio`; sin cambio de esquema) | [HISTÓRICO 2026-11-14: 0 filas y sin código Java.] El propio DDL advierte: «almacenar NO equivale a aplicar en SMTP». |
 | Colector del gateway (script que envía eventos) | `gateway/adaptador/incidesec_adaptador.py` (desde el 2026-11-15) | IMPLEMENTADO, PROBADO con muestras sintéticas (21 pruebas); **no validado** con Postfix ni Rspamd reales | Traduce el registro de Postfix y el JSON de `metadata_exporter` de Rspamd al contrato de ingesta y lo entrega con cola en disco, reintentos e idempotencia. No libera ni publica políticas. |
 | Configuración de Postfix/Rspamd | — | **No existe** | No hay `main.cf`, `master.cf` ni configuración de Rspamd versionados. |
 | Gestión de correos retenidos y liberación | — | **No existe** | Ni API, ni pantalla, ni proceso en el gateway. |
@@ -127,12 +127,14 @@ Requiere aprobación del usuario. Implica permisos nuevos (catálogo `Permisos.C
 |---|---|
 | Registro de eventos de correo | IMPLEMENTADO, PROBADO |
 | Asistente de verificación del gateway | IMPLEMENTADO, PROBADO (DNS simulado) |
-| Adaptador del gateway, parte 1 (informar eventos) | IMPLEMENTADO, PROBADO con muestras sintéticas (`gateway/`, 2026-11-15) |
-| Adaptador del gateway, parte 2 (tirar políticas y órdenes) | DISEÑADO; depende de D-GW-02 |
-| Procedimiento de laboratorio en Azure | PREPARADO, NO EJECUTADO (`docs/integraciones/PROCEDIMIENTO_GATEWAY_SMTP_AZURE.md`) |
-| Publicación de políticas hacia Rspamd | DISEÑADO |
-| Retenidos y liberación | DISEÑADO |
-| Postfix/Rspamd de laboratorio | NO INSTALADO |
+| Adaptador del gateway, parte 1 (informar eventos) | IMPLEMENTADO, PROBADO con muestras sintéticas (`gateway/`, 2026-11-15). 2026-11-16: el archivo tiene 28 `def test_`; 28/28 con `-v` el 2026-11-16 |
+| Colisión propuesta/efectiva (H-12, D-GW-04; 2026-11-16) | IMPLEMENTADO, PROBADO con datos sintéticos (`CorreoNormalizadorTest`, `CorreoIngestaIT` 12/12); NO VALIDADO con Postfix y Rspamd reales |
+| Adaptador del gateway, parte 2, políticas (tirar y confirmar; D-GW-05; 2026-11-16) | IMPLEMENTADO, PROBADO con muestras sintéticas (orden `politicas`); NO VALIDADO. [HISTÓRICO: «DISEÑADO; depende de D-GW-02».] |
+| Procedimiento de laboratorio en Azure | PREPARADO, NO EJECUTADO (`docs/integraciones/PROCEDIMIENTO_GATEWAY_SMTP_AZURE.md`); guía de validación con IncideSec GW-01 a GW-13 PREPARADA, NO EJECUTADA (`docs/integraciones/GUIA_VALIDACION_MANUAL_GATEWAY_SMTP.md`) |
+| Validación manual sin IncideSec (Azure, SMTP-01 a SMTP-05) | EVIDENCIA MANUAL REPORTADA POR EL ESTUDIANTE, aprobada por él (2026-11-16): Postfix 3.8.6 y Rspamd 4.3.0 en la VM; sin adaptador. Gateway sin IncideSec, V parcial |
+| Publicación de políticas hacia Rspamd | IMPLEMENTADO (`PoliticaCorreoService`, `incidesec_politicas.lua`); **Lua NO PROBADO**; NO VALIDADO (D-GW-05). [HISTÓRICO: «DISEÑADO».] |
+| Retenidos y liberación desde IncideSec | DISEÑADO (H-13): requiere tabla de órdenes del gateway (cambio de esquema con aprobación). Hoy, liberación manual con `postsuper -H`. |
+| Postfix/Rspamd de laboratorio | INSTALADOS en la VM de Azure (2026-11-16; Postfix 3.8.6, Rspamd 4.3.0). [HISTÓRICO: «NO INSTALADO».] |
 
 ---
 

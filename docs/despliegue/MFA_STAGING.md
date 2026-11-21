@@ -1,4 +1,6 @@
-# MFA en staging (diseño; no implementado ni publicado)
+# MFA en staging
+
+> **Actualización 2026-11-16: IMPLEMENTADO** (D-SEC-MFA-STAGING). `GuardiaTotpLaboratorio` admite TOTP con el perfil `staging` solo si se cumplen tres condiciones: `incidesec.seguridad.mfa.totp-autorizado-staging=true` (`INCIDESEC_MFA_TOTP_AUTORIZADO_STAGING`), cookie `Secure` y `modo-local=false`. Además, el arranque falla si `test` y `staging` están activos a la vez. Probado: `GuardiaTotpLaboratorioTest` y arranque `staging` en base temporal. NO VALIDADO con teléfono sobre la URL pública. Uso: `deploy/demo-windows/iniciar-demo.ps1`. El resto de este documento es el diseño original del 2026-11-12.
 
 Fecha: 2026-11-12. **Estado: DISEÑADO.**
 - En el laboratorio, TOTP queda habilitado por defecto con `iniciar.cmd lab` y lo protege `GuardiaTotpLaboratorio`, que solo lo admite con el perfil `test`.

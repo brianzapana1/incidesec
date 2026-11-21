@@ -1,4 +1,4 @@
-import { AlertTriangle, Bot, Building2, Cpu, Plug, Radar, FileSearch, Gauge, Home, ScrollText, Shield, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Bot, Filter, Building2, Cpu, MailWarning, Plug, Radar, FileSearch, Gauge, Home, ScrollText, Shield, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
 
 export interface ItemNav {
   /** clave i18n dentro de nav.* */
@@ -18,10 +18,12 @@ export const NAVEGACION: ItemNav[] = [
   { clave: 'dashboard', ruta: '/', icono: Home, seccion: 'operacion', implementado: true },
   { clave: 'incidents', ruta: '/incidentes', icono: AlertTriangle, permiso: 'INCIDENTES_LEER', seccion: 'operacion', implementado: true },
   { clave: 'senales', ruta: '/senales', icono: Radar, permiso: 'SENALES_LEER', seccion: 'operacion', implementado: true },
+  { clave: 'mail', ruta: '/correo/retenidos', icono: MailWarning, permiso: 'SENALES_LEER', seccion: 'operacion', implementado: true },
   { clave: 'risks', ruta: '/riesgos', icono: Gauge, permiso: 'RIESGOS_LEER', seccion: 'operacion', implementado: true },
   // Asistente conversacional (LLM + RAG): el backend exige ademas INCIDENTES_LEER; sin LLM configurado la pantalla lo indica.
   { clave: 'chat', ruta: '/asistente', icono: Bot, permiso: 'IA_USAR', seccion: 'operacion', implementado: true },
   { clave: 'sources', ruta: '/integraciones/fuentes', icono: Plug, permiso: 'FUENTES_LEER', seccion: 'administracion', implementado: true },
+  { clave: 'mailPolicies', ruta: '/correo/politicas', icono: Filter, permiso: 'FUENTES_LEER', seccion: 'administracion', implementado: true },
   { clave: 'agents', ruta: '/integraciones/agentes', icono: Cpu, permiso: 'AGENTES_LEER', seccion: 'administracion', implementado: true },
   { clave: 'users', ruta: '/usuarios', icono: Users, permiso: 'USUARIOS_LEER', seccion: 'administracion', implementado: true },
   { clave: 'roles', ruta: '/roles', icono: Shield, permiso: 'ROLES_LEER', seccion: 'administracion', implementado: true },

@@ -57,6 +57,8 @@ Ver [00_INDICE.md](00_INDICE.md): todos son CANÓNICOS.
 | `docs/arquitectura/ESQUEMA_ACADEMICO_1_0.md` | CANÓNICO / VIGENTE | Línea base congelada del esquema. |
 | `docs/arquitectura/ESTRATEGIA_FLYWAY.md` | CANÓNICO / VIGENTE | Flyway preparado y apagado. |
 | `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` | CANÓNICO / VIGENTE | Guía. |
+| `docs/arquitectura/GUIA_BASE_DATOS_RECONSTRUCCION.md` | CANÓNICO / VIGENTE | Guía de reconstrucción desde cero, datos maestros y primer acceso (2026-11-16; verificada con `reconstruir-bd.ps1`). Sustituye a `backend/sql/reconstruccion/00_INSTRUCCIONES.md`, que queda como historial. |
+| `docs/integraciones/GUIA_VALIDACION_MANUAL_GATEWAY_SMTP.md` | CANÓNICO / VIGENTE | Validación manual del gateway en Azure y preparación de Cloudflare (2026-11-16; PREPARADA, NO EJECUTADA). |
 | `docs/arquitectura/GUIA_COMPLETA_FRONTEND.md` | CANÓNICO / VIGENTE | Guía de módulo. |
 | `docs/arquitectura/GUIA_COMPLETA_MODULO_AGENTES.md` | CANÓNICO / VIGENTE | Guía de módulo. |
 | `docs/arquitectura/GUIA_COMPLETA_MODULO_EVIDENCIAS.md` | CANÓNICO / VIGENTE | Guía de módulo. |
@@ -94,6 +96,15 @@ Ver [00_INDICE.md](00_INDICE.md): todos son CANÓNICOS.
 | `docs/estado/DECISIONES_TECNICAS.md` | CANÓNICO / VIGENTE | Decisiones confirmadas. |
 | `docs/estado/ESTADO_ACTUAL.md` | CANÓNICO / VIGENTE | Estado vigente (§0.S3); muy extenso, conserva capas históricas. |
 | `docs/estado/HANDOFF_FABLE_52_INCIDESEC.md` | CANÓNICO / VIGENTE | Relevo entre sesiones; se añadió §10 con esta guía. |
+| `docs/estado/INFORME_ESPECIAL_SONNET_GATEWAY_2026-11-16.md` | CANÓNICO / VIGENTE | Informe del hito de órdenes de correo y de la Fase A del gateway (2026-11-16). |
+| `docs/estado/HANDOFF_OPUS.md` | CANÓNICO / VIGENTE | Tareas de mayor complejidad pendientes del gateway (2026-11-16). |
+| `docs/aprendizaje/00_GUIA_DE_LECTURA.md` | CANÓNICO / VIGENTE | Índice de las guías didácticas de `docs/aprendizaje/`. |
+| `docs/aprendizaje/gateway/ORDENES_DE_CORREO.md` | CANÓNICO / VIGENTE | Guía didáctica de órdenes de retención y liberación (H-13 y fase A). |
+| `docs/aprendizaje/gateway/ADAPTADOR_Y_MODULO_LUA.md` | CANÓNICO / VIGENTE | Guía didáctica del adaptador del gateway, del módulo Lua y de la simulación. |
+| `docs/pruebas/2026-11-16/INFORME_FASE_A_GATEWAY_LOCAL.md` | CANÓNICO / VIGENTE | Pruebas locales de la Fase A del gateway (sin Ubuntu ni VM). |
+| `docs/integraciones/PRUEBA_MANUAL_LUA_HOLD_UBUNTU.md` | CANÓNICO / VIGENTE | Procedimiento manual y reversible de Lua y HOLD en Ubuntu (v2, SMTP-06A; NO EJECUTADO). |
+| `docs/pruebas/2026-11-16/PROCEDIMIENTO_PRUEBAS_LINUX_ADAPTADOR.md` | CANÓNICO / VIGENTE | Cómo ejecutar en Ubuntu las pruebas del adaptador, el cerrojo, `DosProcesosTest` y la prueba Lua, sin tocar Postfix (NO EJECUTADO). |
+| `docs/aprendizaje/gateway/FLUJO_POSTFIX_MILTER_RSPAMD_LUA.md` | CANÓNICO / VIGENTE | Recorrido de un correo por Postfix, milter, Rspamd, Lua y HOLD, con lo confirmado y lo no confirmado (2026-11-16). |
 | `docs/estado/PLAN_MAESTRO_INCIDESEC_SMTP_IA_BD.md` | CANÓNICO / VIGENTE | Plan maestro SMTP/IA/BD. |
 | `docs/estado/PLAN_TRABAJO_PENDIENTE.md` | CANÓNICO / VIGENTE | Pendientes vigentes (§0.S3 prevalece). |
 | `docs/ia/AUDITORIA_CIENTIFICA_IA.md` | CANÓNICO / VIGENTE | Documento del componente IA (evidencia académica y protocolos). |

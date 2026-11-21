@@ -1,0 +1,129 @@
+# MODULOS — Índice de la documentación por módulos
+
+Fecha de creación: 2026-11-19. Rama `feat/gateway-smtp-control`, HEAD `2fd509b`.
+
+Este índice organiza la documentación técnica profunda de IncideSec en **bloques de documentación**. Es la continuación de la auditoría de la fase 1:
+- `../00_MAPA_GENERAL.md` y `../01_INVENTARIO_COMPLETO.md` a `../05_TRAZABILIDAD_DOCUMENTAL_ESTADO.md`;
+- `../EXPLICACION/00_INDICE.md`, que era el plan previo por carpetas y queda sustituido por este índice para el backend (ver §4).
+
+> **Advertencia.** Los bloques son categorías de documentación. No equivalen a procesos independientes ni a nombres de paquetes. IncideSec se despliega como **un solo JAR** (monolito modular). Los bloques 01 a 11 son paquetes Java dentro de ese JAR. Los bloques 12 a 16 son otros componentes o sistemas externos. El 17 es transversal. El 18 es una categoría documental de **propuesta**: un servidor de correo propio no implementado.
+
+## 1. Bloques internos del monolito (paquete `backend/src/main/java/com/incidesec/backend/`)
+
+| Bloque | Paquete real | Archivos `.java` (main) | Estado de la documentación | Carpeta |
+|---|---|---|---|---|
+| 01_SEGURIDAD | `seguridad` | 70 (verificado el 2026-11-19 con `find`) | **DOCUMENTADO AL 100 % (2026-11-20)**: mapa, inventario, dependencias, flujos (único mapa integral, 23 flujos), glosario y defensa; lotes 1 a 5 profundos. Índice 06: **70/70 archivos y 464/464 métodos** completos, verificado con `javap -p`. Los `POR_VERIFICAR` (afirmaciones concretas) están listados en el índice 06 §1 | [`01_SEGURIDAD/`](01_SEGURIDAD/00_MAPA_DEL_MODULO.md) |
+| 02_ORGANIZACIONES | `organizaciones` | 9 (auditoría fase 1) | Pendiente | — |
+| 03_INCIDENTES | `incidentes` | 8 (fase 1) | Pendiente | — |
+| 04_SENALES | `senales` | fase 1: incluido en el núcleo de negocio | Pendiente | — |
+| 05_EVIDENCIAS | `evidencias` | 7 (fase 1) | Pendiente | — |
+| 06_RIESGOS | `riesgos` | fase 1: incluido en el núcleo de negocio | Pendiente | — |
+| 07_INTEGRACIONES | `integraciones` (Wazuh, colector, correo, fuentes) | 53 (fase 1) | Pendiente | — |
+| 08_AGENTES | `agentes` | fase 1: módulos de soporte | Pendiente | — |
+| 09_NOTIFICACIONES | `notificaciones` | fase 1: módulos de soporte | Pendiente | — |
+| 10_IA_BACKEND | `ia` (cliente del servicio Python y de Ollama) | 14 (fase 1) | Pendiente | — |
+| 11_PLATAFORMA | `plataforma` (superadministración, invitaciones) | 10 (fase 1) | Pendiente | — |
+
+Las cifras marcadas «fase 1» vienen de `../04_ARQUITECTURA_MONOLITO_MODULAR.md` y se verificarán al empezar cada bloque.
+
+## 2. Componentes fuera del JAR y sistemas externos
+
+| Bloque | Ubicación real | Naturaleza | Estado |
+|---|---|---|---|
+| 12_FRONTEND | `frontend/` (React 19, TypeScript, Vite) | Aplicación cliente; se sirve aparte y habla con `/api` | Pendiente. Seguridad solo cita `frontend/src/shared/api/http.ts` como punto de contacto. |
+| 13_IA_PYTHON | `ia/` (FastAPI, scikit-learn) | Proceso independiente en `127.0.0.1:8090` | Pendiente |
+| 14_GATEWAY_SMTP_LINUX | `gateway/` (Postfix, Rspamd, Lua, adaptador Python, systemd) | Sistema externo en una VM Linux de Azure (**entorno A, existente; se conserva**) | **Iniciado (2026-11-19):** mapa, inventario, dependencias, flujos y validación en [`14_GATEWAY_SMTP_LINUX/`](14_GATEWAY_SMTP_LINUX/00_MAPA_DEL_MODULO.md). Pendiente: el documento por función del adaptador y del Lua. Incluye el caso `18814410FD` (ver `../00_MAPA_GENERAL.md` §H). |
+| 15_INFRAESTRUCTURA | `deploy/` (Caddy, cloudflared, staging); laptop Ubuntu del entorno B | Despliegue y laboratorio | `deploy/`: pendiente. Laptop: estructura de bitácora en [`15_INFRAESTRUCTURA/LINUX_LAPTOP/`](15_INFRAESTRUCTURA/LINUX_LAPTOP/00_MAPA_LABORATORIO.md) (**Ubuntu sin instalar**, sin entradas reales) |
+| 18_SERVIDOR_SMTP_PROPIO | `smtp/` (proyecto Maven aparte; F1) | **Categoría documental adicional: propuesta de servidor de correo propio en Ubuntu (entorno B), sin Postfix ni Rspamd** | **F1 IMPLEMENTADO Y PROBADO EN WINDOWS (2026-11-20); NO VALIDADO EN UBUNTU.** Receptor local en 127.0.0.1 que responde 451 sin persistencia (`10_IMPLEMENTACION_F1.md`); índice 06: 45/45 métodos con A–J; 56/56 pruebas en Windows. El resto, propuesta. [`18_SERVIDOR_SMTP_PROPIO/`](18_SERVIDOR_SMTP_PROPIO/00_MAPA_PROPUESTA.md); documento rector `../ARQUITECTURA/02_SERVIDOR_CORREO_PROPIO_UBUNTU.md`; decisiones DP-SMTP-01 a 09 pendientes del estudiante |
+| 16_BASE_DATOS | `docs/sql/`, `backend/sql/` | PostgreSQL (48 tablas, V9) | Pendiente. Base: `../02_BASE_DATOS_AUDITORIA_INICIAL.md`. |
+
+## 3. Bloque transversal
+
+| Bloque | Alcance | Estado |
+|---|---|---|
+| 17_FLUJOS_END_TO_END | Recorridos completos entre bloques: login → incidente → riesgo; correo retenido → orden → liberación; Wazuh → señal → incidente | Pendiente. Los flujos internos de seguridad están en `01_SEGURIDAD/03_FLUJOS_COMPLETOS.md`. |
+
+## 4. Relación con `EXPLICACION/`
+
+`../EXPLICACION/00_INDICE.md` planificaba subcarpetas por carpeta del repositorio, como `backend/seguridad/`. Desde esta fase, la documentación profunda del backend vive en `MODULOS/<bloque>/ARCHIVOS/`. Sigue este orden de trabajo:
+1. mapa del módulo;
+2. inventario;
+3. dependencias;
+4. flujos;
+5. lotes de archivos.
+
+Seguridad es el primer bloque. No se crean carpetas vacías para los bloques pendientes: cada una se crea al empezar su estudio.
+
+## 5. Estructura de cada bloque (plantilla)
+
+```text
+MODULOS/<NN_BLOQUE>/
+  00_MAPA_DEL_MODULO.md             qué es, límites, componentes, diagramas
+  01_INVENTARIO_Y_RESPONSABILIDADES.md  todos los archivos, con responsabilidad y estado
+  02_MAPA_DE_DEPENDENCIAS.md        conexiones reales entre clases y con otros módulos
+  03_FLUJOS_COMPLETOS.md            ÚNICO documento de flujos y conexiones del bloque (ver regla abajo)
+  04_GLOSARIO_<BLOQUE>.md           vocabulario profesional
+  05_PREGUNTAS_DE_DEFENSA.md        preguntas del tribunal con respuestas demostrables
+  06_INDICE_METODOS_Y_COBERTURA.md  cada tipo, constructor y método con su estado
+  ARCHIVOS/NN_<lote>.md             explicación profunda por lotes, con una sección por método
+```
+
+**Regla para todos los bloques (desde el 2026-11-19).**
+- Se documenta **cada** clase, interfaz, record, constructor (también los compactos), método (público, privado, estático, `@Override`, `default`), lambda con lógica y validación, con la plantilla A–J de `01_SEGURIDAD/06_INDICE_METODOS_Y_COBERTURA.md` §0.
+- Hay un Markdown por archivo fuente, o por un grupo pequeño muy relacionado, con una sección localizable por elemento.
+- Equivalentes en otros lenguajes:
+  - **React:** componentes, props, hooks, efectos, callbacks, estado, renderizado, HTTP y errores;
+  - **Python:** funciones, clases, parámetros, tipos, algoritmos y retornos;
+  - **Lua:** callbacks de Rspamd, condiciones y acciones;
+  - **Linux:** cada directiva, unidad systemd, script y comando con sus opciones;
+  - **SQL:** consultas, joins, transacciones, funciones, índices, restricciones y triggers.
+- La sincronización posterior a cada cambio de código la hace `/doc-sync-incidesec`.
+
+**Regla de flujos (desde el 2026-11-19).**
+- Cada bloque tiene **un solo** `03_FLUJOS_COMPLETOS.md`, que es su documento central de conexiones. No se crea un Markdown aparte por cada relación entre clases.
+- Cada conexión indica:
+  1. el archivo y el método de origen;
+  2. el archivo y el método de destino;
+  3. los datos enviados;
+  4. el motivo;
+  5. la respuesta;
+  6. qué sucede después;
+  7. los errores;
+  8. el resultado final.
+- Se usan rutas y firmas reales.
+- Se distingue el tipo de comunicación: HTTP, llamada interna, SQL, SMTP o proceso local.
+- Un DTO transporta datos: no se presenta como si llamara a servicios.
+- Cada flujo incluye diagramas Mermaid y una explicación oral para la defensa.
+- Un flujo **propuesto** (bloque 18) nunca se mezcla con uno **implementado** (bloque 14) y lleva siempre su estado en la cabecera.
+
+| Bloque | Documento principal de flujos |
+|---|---|
+| 01_SEGURIDAD | `01_SEGURIDAD/03_FLUJOS_COMPLETOS.md` (ampliado el 2026-11-19 con los §15 a §18; el 2026-11-20, §9 a §13 profundizados y §19 a §23 añadidos) |
+| 14_GATEWAY_SMTP_LINUX | `14_GATEWAY_SMTP_LINUX/03_FLUJOS_COMPLETOS.md` (implementación existente) |
+| 18_SERVIDOR_SMTP_PROPIO | `18_SERVIDOR_SMTP_PROPIO/03_FLUJOS_COMPLETOS.md` (propuesta en §1 a §5; flujo **implementado** de F1 en §6) |
+| 15_INFRAESTRUCTURA/LINUX_LAPTOP | No aplica: es una bitácora de operaciones, sin flujos de código |
+| Resto de bloques | `<NN_BLOQUE>/03_FLUJOS_COMPLETOS.md`, que se crea al empezar cada bloque |
+
+## 6. Convenciones de estado
+
+| Etiqueta | Significado |
+|---|---|
+| Implementado | El código existe en `backend/src/main`. |
+| Probado (unitario) | Lo cubre una prueba `*Test` sin PostgreSQL; puede usar mocks. |
+| Probado (integración) | Lo cubre una prueba `*IT` contra `Incidesec_test`. El último registro (§0.S20 de `docs/estado/ESTADO_ACTUAL.md`) informa 445/0. En esta fase no se ejecutó nada. |
+| Validado real | Hay evidencia con navegador o infraestructura real. Solo se afirma si hay evidencia documentada. |
+| PENDIENTE DE VERIFICAR | No se pudo establecer sin una lectura más profunda. |
+
+## 7. Progreso
+
+| Fecha | Bloque | Entregado |
+|---|---|---|
+| 2026-11-19 | 01_SEGURIDAD | 00 a 05 y `ARCHIVOS/01` y `ARCHIVOS/02` (lote 1: cadena de filtros y sesión opaca) |
+| 2026-11-19 (2.ª pasada) | 01_SEGURIDAD | `06_INDICE_METODOS_Y_COBERTURA.md` (577 elementos); adendas por método en `ARCHIVOS/01` y `ARCHIVOS/02`; lote 2 en `ARCHIVOS/03_DTOS_AUTENTICACION.md` y `ARCHIVOS/04_AUTHCONTROLLER_Y_AUTHSERVICE.md` |
+| 2026-11-19 (lote 3) | 01_SEGURIDAD | `ARCHIVOS/05_EMISION_ROTACION_Y_LIMITADOR.md`, `06_PERSISTENCIA_SESION_Y_USUARIO.md` y `07_SEGURIDADPROPERTIES.md`; índice 06: 19 archivos completos y 109 métodos completos |
+| 2026-11-19 (lote 4) | 01_SEGURIDAD | `ARCHIVOS/08_POLITICA_AUTENTICACION.md` y `09_CAMBIO_PASSWORD_E_HISTORIAL.md`; 9 archivos más y 4 records de `Dtos` |
+| 2026-11-19 (correo propio) | 14, 15/LINUX_LAPTOP, 18 y 01 | Bloque 14 (00–04, gateway existente); bitácora `15_INFRAESTRUCTURA/LINUX_LAPTOP/` (00–05); bloque 18 (00–06, propuesta); `../ARQUITECTURA/02_SERVIDOR_CORREO_PROPIO_UBUNTU.md`; `01_SEGURIDAD/03_FLUJOS_COMPLETOS.md` §15–18 |
+| 2026-11-19 (SMTP, preparación) | 18 y 14 | `18/07_PROPUESTA_DECISIONES_DP_SMTP.md`, `18/08_FASE_F0_Y_PRIMER_HITO.md`, `18/09_COMPATIBILIDAD_CONTRATOS_INCIDESEC.md`, `14/05_PLAN_EVIDENCIAS_LIBERACION_REAL.md`; corrección del formato del identificador de cola (6–20 alfanuméricos) en `ARQUITECTURA/02`, `18/03` y `18/04` |
+| 2026-11-20 (lote 5, cierre) | 01_SEGURIDAD y 15/LINUX_LAPTOP | `ARCHIVOS/10` a `17` (42 archivos); índice 06 verificado con `javap` (2 filas falsas eliminadas; 464 métodos); `03_FLUJOS_COMPLETOS.md` §9–13 y §19–23; `../ARQUITECTURA/01` H-28 a H-36 y prioridades §5.1. Laptop: OP-001 (declarada) y OP-002 (verificación F0) con CMD-01 a CMD-07 |
+| 2026-11-20 (SMTP F1) | 18 y 15/LINUX_LAPTOP | Implementación F1 en `smtp/` (12 archivos y 45 métodos; 56 pruebas en Windows): `18/10_IMPLEMENTACION_F1.md`, `18/06_INDICE_METODOS_Y_COBERTURA.md`, `18/ARCHIVOS/01` a `06`, `03_FLUJOS_COMPLETOS.md` §6 y notas de estado en 00, 05, 06 y 08. Laptop: OP-003 (JDK y Maven declarados, sin salidas) |
+| 2026-11-19 | Transversal | `../ARQUITECTURA/01_AUDITORIA_Y_PLAN_DE_MEJORA.md` (19 hallazgos priorizados, sin aplicar) |

@@ -28,6 +28,9 @@
 	</scm>
 	<properties>
 		<java.version>21</java.version>
+		<!-- Directorio de build. Por defecto target/; -Dincidesec.build.dir=<ruta> compila y empaqueta en otra carpeta (build aislado)
+		     para no reescribir un JAR que este usando un servidor en marcha (incidente del 2026-11-16). -->
+		<incidesec.build.dir>${project.basedir}/target</incidesec.build.dir>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -90,6 +93,7 @@
 	</dependencies>
 
 	<build>
+		<directory>${incidesec.build.dir}</directory>
 		<plugins>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
@@ -129,6 +133,8 @@
 							<groups>integration</groups>
 							<systemPropertyVariables>
 								<spring.profiles.active>test</spring.profiles.active>
+								<!-- EmpaquetadoIT valida el JAR de ESTE build (target/ o el directorio aislado) -->
+								<incidesec.jar>${project.build.directory}/${project.build.finalName}.jar</incidesec.jar>
 							</systemPropertyVariables>
 						</configuration>
 						<executions>

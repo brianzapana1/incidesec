@@ -49,6 +49,20 @@ class BootstrapRunnerTest {
     }
 
     @Test
+    void laBaseDesechableDeReconstruccionSoloConSuPatronExacto() {
+        when(jdbc.queryForObject("SELECT current_database()", String.class)).thenReturn("incidesec_recon_a1b2c3d4");
+        runner().run(null);
+        verify(servicio).ejecutar(any());
+        for (String otra : new String[] { "incidesec_recon_A1B2C3D4", "incidesec_recon_a1b2c3d", "incidesec_recon_a1b2c3d45", "incidesec_recon_", "x_incidesec_recon_a1b2c3d4",
+                "incidesec_recon_a1b2c3d4;", "incidesec_dev" }) {
+            BootstrapService s = mock(BootstrapService.class);
+            when(jdbc.queryForObject("SELECT current_database()", String.class)).thenReturn(otra);
+            assertThrows(IllegalStateException.class, () -> new BootstrapRunner(s, PropsTest.props(15, 10), jdbc).run(null));
+            verify(s, never()).ejecutar(any());
+        }
+    }
+
+    @Test
     void ejecutaSoloSiLaBaseEfectivaCoincideExactamente() {
         when(jdbc.queryForObject("SELECT current_database()", String.class)).thenReturn("Incidesec_test");
         runner().run(null);

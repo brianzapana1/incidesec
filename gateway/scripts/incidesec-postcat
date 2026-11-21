@@ -1,0 +1,16 @@
+#!/bin/sh
+# IncideSec: lectura privilegiada MINIMA del adaptador del gateway (D: ver el contenido de UN correo retenido). Se instala como root en
+# /usr/local/sbin/incidesec-postcat (0755, propietario root) y sudoers autoriza SOLO este archivo:
+#   incidesec-adaptador ALL=(root) NOPASSWD: /usr/local/sbin/incidesec-postcat
+# Uso: incidesec-postcat <cola>      Solo lectura: `postcat -q <cola>` (nunca modifica, libera ni borra nada), salida acotada a 2 MiB.
+# Vuelve a validar la cola (6 a 20 letras o digitos): rechaza '-', comodines, rutas y cualquier otro argumento. Nunca acepta mas de un mensaje.
+set -eu
+[ "$#" -eq 1 ] || { echo "uso: incidesec-postcat <cola>" >&2; exit 64; }
+cola=$1
+case "$cola" in
+  ''|*[!0-9A-Za-z]*) echo "cola no valida" >&2; exit 65 ;;
+esac
+[ "${#cola}" -ge 6 ] && [ "${#cola}" -le 20 ] || { echo "cola no valida" >&2; exit 65; }
+# sin exec: la salida pasa por head para acotar la lectura; `-q` busca en las colas de Postfix (incluida hold)
+# pipefail no existe en sh puro: se detecta "cola inexistente" porque postcat no imprime ninguna marca (el adaptador responde FORMATO_POSTCAT_DESCONOCIDO)
+/usr/sbin/postcat -q "$cola" 2>/dev/null | head -c 2097152

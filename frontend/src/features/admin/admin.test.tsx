@@ -131,7 +131,7 @@ describe('etiquetas de permisos', () => {
   it('cada permiso conocido tiene etiqueta y descripcion en ES y EN', async () => {
     const [{ default: es }, { default: en }] = await Promise.all([import('@/i18n/locales/es'), import('@/i18n/locales/en')])
     for (const mapa of [es.admin.perm, en.admin.perm]) {
-      expect(Object.keys(mapa)).toHaveLength(29) // catalogo del backend: 29 permisos
+      expect(Object.keys(mapa)).toHaveLength(34) // 29 anteriores + 5 de correo (V8); IA_USAR e IA_DECIDIR siguen sin etiqueta propia
       for (const p of Object.values(mapa)) expect(p.label && p.desc).toBeTruthy()
     }
     expect(en.admin.perm.INCIDENTES_CAMBIAR_ESTADO.label).toBe('Change status')

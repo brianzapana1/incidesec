@@ -19,15 +19,15 @@ public class CredencialFuenteRepositorio {
 
     /** Vista administrativa: nunca incluye el secreto ni su huella. */
     public record Fila(UUID id, UUID fuenteId, String identificadorPublico, String estado, Instant creadaAt, UUID creadaPor, Instant expiraAt,
-            Instant revocadaAt, UUID revocadaPor, Instant ultimoUsoAt) {
+            Instant revocadaAt, UUID revocadaPor, Instant ultimoUsoAt, String ambito) {
     }
 
-    /** Resultado de la consulta de autenticacion (ya filtrada por vigencia y fuente activa). */
-    public record Vigente(UUID id, UUID organizacionId, UUID fuenteId, String secretoHash) {
+    /** Resultado de la consulta de autenticacion (ya filtrada por vigencia y fuente activa). ambito: INGESTA, POLITICAS u ORDENES (V8, H-14). */
+    public record Vigente(UUID id, UUID organizacionId, UUID fuenteId, String secretoHash, String ambito) {
     }
 
     private static final String SELECT = """
-            SELECT id, fuente_id, identificador_publico, estado, creada_at, creada_por, expira_at, revocada_at, revocada_por, ultimo_uso_at
+            SELECT id, fuente_id, identificador_publico, estado, creada_at, creada_por, expira_at, revocada_at, revocada_por, ultimo_uso_at, ambito
               FROM credenciales_fuente
             """;
 
@@ -35,7 +35,7 @@ public class CredencialFuenteRepositorio {
             rs.getString("identificador_publico"), rs.getString("estado"), instante(rs.getObject("creada_at", OffsetDateTime.class)),
             rs.getObject("creada_por", UUID.class), instante(rs.getObject("expira_at", OffsetDateTime.class)),
             instante(rs.getObject("revocada_at", OffsetDateTime.class)), rs.getObject("revocada_por", UUID.class),
-            instante(rs.getObject("ultimo_uso_at", OffsetDateTime.class)));
+            instante(rs.getObject("ultimo_uso_at", OffsetDateTime.class)), rs.getString("ambito"));
 
     private static Instant instante(OffsetDateTime t) {
         return t == null ? null : t.toInstant();
@@ -48,10 +48,23 @@ public class CredencialFuenteRepositorio {
     }
 
     public UUID insertar(UUID org, UUID fuenteId, String identificadorPublico, String secretoHash, UUID creadaPor, Instant expiraAt) {
+        return insertar(org, fuenteId, identificadorPublico, secretoHash, creadaPor, expiraAt, "INGESTA");
+    }
+
+    public UUID insertar(UUID org, UUID fuenteId, String identificadorPublico, String secretoHash, UUID creadaPor, Instant expiraAt, String ambito) {
         return jdbc.queryForObject("""
-                INSERT INTO credenciales_fuente (organizacion_id, fuente_id, identificador_publico, secreto_hash, creada_por, expira_at)
-                VALUES (?, ?, ?, ?, ?, ?) RETURNING id
-                """, UUID.class, org, fuenteId, identificadorPublico, secretoHash, creadaPor, expiraAt == null ? null : OffsetDateTime.ofInstant(expiraAt, java.time.ZoneOffset.UTC));
+                INSERT INTO credenciales_fuente (organizacion_id, fuente_id, identificador_publico, secreto_hash, creada_por, expira_at, ambito)
+                VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id
+                """, UUID.class, org, fuenteId, identificadorPublico, secretoHash, creadaPor,
+                expiraAt == null ? null : OffsetDateTime.ofInstant(expiraAt, java.time.ZoneOffset.UTC), ambito);
+    }
+
+    /** Vigentes de un ambito (H-14: el limite y la regla de un gateway por fuente se aplican por funcion). */
+    public int contarVigentes(UUID org, UUID fuenteId, String ambito) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM credenciales_fuente
+                 WHERE organizacion_id = ? AND fuente_id = ? AND ambito = ? AND estado = 'ACTIVA' AND (expira_at IS NULL OR expira_at > now())
+                """, Integer.class, org, fuenteId, ambito);
     }
 
     public List<Fila> listar(UUID org, UUID fuenteId) {
@@ -90,14 +103,14 @@ public class CredencialFuenteRepositorio {
      */
     public Optional<Vigente> buscarVigente(String identificadorPublico) {
         return jdbc.query("""
-                SELECT c.id, c.organizacion_id, c.fuente_id, c.secreto_hash
+                SELECT c.id, c.organizacion_id, c.fuente_id, c.secreto_hash, c.ambito
                   FROM credenciales_fuente c
                   JOIN fuentes_integracion f ON f.organizacion_id = c.organizacion_id AND f.id = c.fuente_id
                   JOIN organizaciones o ON o.id = c.organizacion_id AND o.activa AND o.deleted_at IS NULL
                  WHERE c.identificador_publico = ? AND c.estado = 'ACTIVA' AND (c.expira_at IS NULL OR c.expira_at > now())
                    AND f.activa AND f.deleted_at IS NULL
                 """, (rs, n) -> new Vigente(rs.getObject("id", UUID.class), rs.getObject("organizacion_id", UUID.class),
-                rs.getObject("fuente_id", UUID.class), rs.getString("secreto_hash")), identificadorPublico).stream().findFirst();
+                rs.getObject("fuente_id", UUID.class), rs.getString("secreto_hash"), rs.getString("ambito")), identificadorPublico).stream().findFirst();
     }
 
     /** Identifica una credencial por su identificador publico aunque no sea vigente (solo para auditar un intento fallido). */

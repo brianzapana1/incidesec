@@ -15,7 +15,9 @@ public final class CredencialesDtos {
     }
 
     /** passwordActual: reautenticacion de quien crea la credencial (no se guarda ni se registra). expiraEnDias: opcional, 1 a 365. */
-    public record CrearCredencialRequest(@NotBlank @Size(max = 128) String passwordActual, @Min(1) @Max(365) Integer expiraEnDias) {
+    /** ambito (H-14): INGESTA (por defecto), POLITICAS u ORDENES; los dos ultimos solo en fuentes CORREO. */
+    public record CrearCredencialRequest(@NotBlank @Size(max = 128) String passwordActual, @Min(1) @Max(365) Integer expiraEnDias,
+            @jakarta.validation.constraints.Pattern(regexp = "INGESTA|POLITICAS|ORDENES") String ambito) {
     }
 
     /** solapamientoHoras: tiempo durante el cual la credencial anterior sigue valiendo (0 = se revoca de inmediato; maximo 168). */
@@ -27,7 +29,7 @@ public final class CredencialesDtos {
     }
 
     /** Respuesta de crear/rotar: {@code claveApi} se muestra UNA sola vez y no puede recuperarse despues. */
-    public record CredencialCreada(UUID id, UUID fuenteId, String identificadorPublico, String claveApi, Instant expiraAt, String aviso) {
+    public record CredencialCreada(UUID id, UUID fuenteId, String identificadorPublico, String claveApi, Instant expiraAt, String aviso, String ambito) {
         @Override
         public String toString() {
             return "CredencialCreada[id=" + id + ", claveApi=***]";
@@ -35,6 +37,6 @@ public final class CredencialesDtos {
     }
 
     public record CredencialResponse(UUID id, UUID fuenteId, String identificadorPublico, String estado, boolean vigente, Instant creadaAt,
-            UUID creadaPor, Instant expiraAt, Instant revocadaAt, UUID revocadaPor, Instant ultimoUsoAt) {
+            UUID creadaPor, Instant expiraAt, Instant revocadaAt, UUID revocadaPor, Instant ultimoUsoAt, String ambito) {
     }
 }

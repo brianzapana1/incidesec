@@ -29,6 +29,24 @@ build/
 *.log
 HELP.md
 
+# Respaldos y volcados locales (copias manuales como Caddyfile.bak-AAAAMMDD-HHMMSS; volcados pg_dump)
+*.bak
+*.bak-*
+*.dump
+
+# Entornos virtuales de Python en cualquier carpeta (ia/ ya ignora su propio .venv/)
+.venv/
+venv/
+
+# Temporales de editores
+*.tmp
+*.swp
+*~
+
+# Mensajes de correo almacenados (colas o buzones locales del servidor SMTP propio); no hay fixtures .eml versionados
+*.eml
+*.mbox
+
 # IDE / SO
 .idea/
 .vscode/

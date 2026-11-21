@@ -47,7 +47,7 @@ function Parar-Servidor {
 function Arrancar-Y-Esperar($etiqueta) {
     $out = Join-Path $logDir "incidesec-lab-$etiqueta.out.log"
     $err = Join-Path $logDir "incidesec-lab-$etiqueta.err.log"
-    $script:proceso = Start-Process (Obtener-Java) -ArgumentList @('-jar', "`"$jar`"", '--spring.profiles.active=test', "--server.port=$Puerto") `
+    $script:proceso = Start-Process (Obtener-Java) -ArgumentList @('-jar', "`"$script:jarEjecucion`"", '--spring.profiles.active=test', "--server.port=$Puerto") `
         -RedirectStandardOutput $out -RedirectStandardError $err -WindowStyle Hidden -PassThru
     # Solo vuelve cuando el proceso sigue vivo Y responde HTTP con el formato de IncideSec; falla si Java termina o si responde otro servicio.
     Esperar-Servidor $script:proceso $Puerto $out $err 120
@@ -114,10 +114,13 @@ $salida | Select-Object -First 5 | ForEach-Object { Write-Host "   $_" }
 # ---------- 4. Jar ----------
 Paso '4. Aplicacion'
 if (Get-NetTCPConnection -LocalPort $Puerto -State Listen -ErrorAction SilentlyContinue) {
-    throw "El puerto $Puerto ya esta en uso (¿otro IncideSec en ejecucion? Detengalo antes: Windows bloquea su JAR y impide reconstruirlo)."
+    throw "El puerto $Puerto ya esta en uso (¿otro IncideSec en ejecucion? Detengalo o use -Puerto)."
 }
 # Valida manifiesto y estructura del JAR; si falta, es un JAR ordinario, esta danado u obsoleto (o con -Reconstruir) lo reconstruye con Maven.
 Asegurar-Jar $backend $jar -Reconstruir:$Reconstruir
+# El servidor corre desde una copia fuera de target\: un `mvn package` posterior ya no reescribe el JAR en uso.
+$script:jarEjecucion = Copiar-JarDeEjecucion $jar
+Write-Host "   copia de ejecucion: $script:jarEjecucion"
 
 # ---------- 5. Bootstrap de laboratorio (opcional) ----------
 $correoA = "admin@$DominioA"; $correoB = "admin@$DominioB"; $correoSP = "sinpermisos@$DominioA"

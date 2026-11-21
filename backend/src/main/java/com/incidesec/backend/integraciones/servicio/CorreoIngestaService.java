@@ -74,7 +74,7 @@ public class CorreoIngestaService {
         String id = n.identificadorExterno();
         int i = id.indexOf("|ENTREGA|");
         if (i < 0) return;
-        java.util.List<String> previas = correo.accionesFiltrado(org, fuenteClave, id.substring(0, i) + "|FILTRADO|");
+        java.util.List<String> previas = correo.accionesFiltrado(org, fuenteClave, id.substring(0, i) + "|FILTRADO|", n.fechaEvento());
         if (previas.isEmpty()) throw new Rechazo("SIN_FILTRADO_PREVIO");
         if (previas.stream().anyMatch(a -> a.equals("RECHAZAR") || a.equals("DESCARTAR"))) throw new Rechazo("CONTRADICE_FILTRADO");
     }

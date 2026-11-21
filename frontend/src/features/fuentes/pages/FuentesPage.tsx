@@ -7,7 +7,9 @@ import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { CredencialesDialog } from '../components/CredencialesDialog'
+import { CredencialesGatewayDialog } from '../components/CredencialesGatewayDialog'
 import { FuenteFormDialog } from '../components/FuenteFormDialog'
+import { PoliticasCorreoDialog } from '../components/PoliticasCorreoDialog'
 import { GuiaPreparacion, PanelGateway, PanelWazuh } from '../components/VerificacionPanel'
 import { useActivarFuente, useCapacidades, useDesactivarFuente, useFuentes, useSondear, useVerificarGateway, useVerificarWazuh } from '../hooks/useFuentes'
 import type { Fuente, Sondeo, VerificacionGateway, VerificacionWazuh } from '../types'
@@ -22,6 +24,8 @@ export default function FuentesPage() {
   const [dialogo, setDialogo] = useState<{ fuente?: Fuente } | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [credenciales, setCredenciales] = useState<Fuente | null>(null)
+  const [politicas, setPoliticas] = useState<Fuente | null>(null)
+  const [clavesGw, setClavesGw] = useState<Fuente | null>(null)
   const [falloAccion, setFalloAccion] = useState<unknown>(null)
   const capacidades = useCapacidades()
   const sondear = useSondear()
@@ -124,7 +128,7 @@ export default function FuentesPage() {
                 <th scope="col" className="px-4 py-3 font-medium">{t('sources.mode')}</th>
                 <th scope="col" className="px-4 py-3 font-medium">{t('sources.secretRef')}</th>
                 <th scope="col" className="px-4 py-3 font-medium">{t('sources.state')}</th>
-                {gestionar && <th scope="col" className="px-4 py-3"><span className="sr-only">{t('senales.detail.actions')}</span></th>}
+                <th scope="col" className="px-4 py-3"><span className="sr-only">{t('senales.detail.actions')}</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -155,15 +159,32 @@ export default function FuentesPage() {
                     )}
                     <span className="mt-0.5 block text-xs text-fg-muted">{fechaHora(f.updatedAt)}</span>
                   </td>
+                  {!gestionar && (
+                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                      {f.tipo === 'CORREO' && (
+                        <Button variante="secondary" aria-label={`${t('sources.policies.action')}: ${f.clave}`} onClick={() => setPoliticas(f)}>{t('sources.policies.action')}</Button>
+                      )}
+                    </td>
+                  )}
                   {gestionar && (
                     <td className="whitespace-nowrap px-4 py-3 text-right">
                       <div className="flex justify-end gap-2">
+                        {f.tipo === 'CORREO' && (
+                          <Button variante="secondary" aria-label={`${t('sources.policies.action')}: ${f.clave}`} disabled={pendiente} onClick={() => setPoliticas(f)}>
+                            {t('sources.policies.action')}
+                          </Button>
+                        )}
                         <Button variante="secondary" aria-label={`${t('sources.edit')}: ${f.clave}`} disabled={f.activa || pendiente} title={f.activa ? t('sources.deactivateFirst') : undefined} onClick={() => { setAviso(null); setDialogo({ fuente: f }) }}>{t('sources.edit')}</Button>
                         <Button variante={f.activa ? 'secondary' : 'primary'} aria-label={`${f.activa ? t('sources.deactivate') : t('sources.activate')}: ${f.clave}`} disabled={pendiente} onClick={() => void cambiar(f)}>{f.activa ? t('sources.deactivate') : t('sources.activate')}</Button>
                         {(f.tipo === 'WAZUH' || f.tipo === 'CORREO') && (
                           <Button variante="secondary" aria-label={`${t('sources.verify.action')}: ${f.clave}`} disabled={pendiente || (f.tipo === 'WAZUH' && !pullHabilitado)}
                             title={f.tipo === 'WAZUH' && !pullHabilitado ? t('sources.pollDisabled') : t('sources.verify.help')} onClick={() => void verificar(f)}>
                             <ShieldCheck className="size-4" aria-hidden />{t('sources.verify.action')}
+                          </Button>
+                        )}
+                        {f.tipo === 'CORREO' && (
+                          <Button variante="secondary" aria-label={`${t('sources.gw.action')}: ${f.clave}`} disabled={pendiente} onClick={() => setClavesGw(f)}>
+                            {t('sources.gw.action')}
                           </Button>
                         )}
                         {f.tipo === 'WAZUH' && (
@@ -207,6 +228,10 @@ export default function FuentesPage() {
       </section>
 
       {credenciales && <CredencialesDialog fuente={credenciales} alCerrar={() => setCredenciales(null)} />}
+      {clavesGw && <CredencialesGatewayDialog fuente={clavesGw} puedeGestionar={tienePermiso('FUENTES_GESTIONAR')} puedePublicar={tienePermiso('CORREO_POLITICAS_PUBLICAR')}
+        puedeAprobar={tienePermiso('CORREO_LIBERAR_APROBAR')} alCerrar={() => setClavesGw(null)} />}
+      {politicas && <PoliticasCorreoDialog fuente={politicas} puedeGestionar={tienePermiso('CORREO_POLITICAS_GESTIONAR')}
+        puedePublicar={tienePermiso('CORREO_POLITICAS_PUBLICAR')} alCerrar={() => setPoliticas(null)} />}
       {dialogo && <FuenteFormDialog fuente={dialogo.fuente} alCerrar={() => setDialogo(null)} alGuardar={() => setAviso(t(dialogo.fuente ? 'sources.form.updated' : 'sources.form.created'))} />}
     </div>
   )

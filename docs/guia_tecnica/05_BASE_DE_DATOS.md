@@ -1,6 +1,6 @@
 # 05. Base de datos (modelo SQL integrado y migraciones)
 
-Verificado el 2026-11-16 (HEAD `e1ba3a9`) leyendo y contando en los archivos SQL; **no se abrió ninguna conexión a PostgreSQL** ni se ejecutó ningún script. Lo que depende de una base viva (por ejemplo "`Incidesec_test` tiene 47 tablas") se cita de la documentación y se marca como no reverificado aquí.
+Actualizado el 2026-11-18: V9 (liberación directa de correo) aplicada en `Incidesec_test` (48 tablas, 569 columnas, 31 triggers, 12 funciones, 37 permisos); `incidesec_staging` sin V9. Actualizado el 2026-11-16 (segunda parte): V8 (`ordenes_correo` y `credenciales_fuente.ambito`) aplicada en `Incidesec_test`; el catálogo vigente es de 48 tablas. Las cifras de V8 vienen del informe de aplicación y de la reconstrucción (`reconstruir-bd.ps1`), no se han reverificado aquí contra una base viva. Verificado el 2026-11-16 (HEAD `e1ba3a9`) leyendo y contando en los archivos SQL; **no se abrió ninguna conexión a PostgreSQL** ni se ejecutó ningún script. Lo que depende de una base viva (por ejemplo "`Incidesec_test` tiene 47 tablas") se cita de la documentación y se marca como no reverificado aquí.
 
 ## 1. Propósito
 
@@ -36,6 +36,7 @@ backend/sql/flyway/                        extraer_catalogo_SOLO_LECTURA.sql
 backend/sql/V35, V36 (+ROLLBACK)           V35 obsoleta nunca aplicada; V36 (MFA y políticas) ya absorbida en V1
 backend/scripts/aplicar-v6-v7.ps1, aplicar-sql.ps1, ensayo-*.ps1
 docs/sql/IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql   instalación nueva (47 tablas)
+docs/sql/BASE DE DATOS FINAL 48 TABLAS/                              carpeta final (2026-11-16): 01 esquema, 02 datos maestros, 03 bootstrap, 05 verificación, 06 rol de aplicación, README (04 pendiente)
 docs/sql/IncideSec_Esquema_Integrado_41_Tablas_DESDE_CERO.sql       versión previa (41)
 docs/academico/esquema_1_0/DICCIONARIO_DATOS_47_TABLAS.md y der/*.puml   diccionario y DER
 ```
@@ -65,9 +66,11 @@ Conclusión: tablas, triggers y FK **coinciden por conteo** con lo declarado; í
 | V5 `agentes_wazuh` | idem | Vinculación de agentes Wazuh por organización; 3 triggers | Idem |
 | V6 `plataforma_superadmin` | idem | 5 tablas del plano de plataforma: `administradores_plataforma`, `sesiones_plataforma`, `eventos_plataforma`, `verificaciones_dominio`, `invitaciones_admin` | Aplicada en `Incidesec_test` el 2026-11-13 (con V7, una sola transacción) |
 | V7 `credenciales_salientes_fuente` | idem | Secretos salientes cifrados (AES-256-GCM) por fuente | Idem |
+| V8 `control_gateway_correo` | idem | Columna `credenciales_fuente.ambito` (INGESTA, POLITICAS, ORDENES) y tabla `ordenes_correo` (retención o liberación de UN correo; cuatro ojos; historial sin borrado); 5 permisos de correo. Aditiva, una transacción | Aplicada en `Incidesec_test` el 2026-11-16 con `backend/scripts/aplicar-sql.ps1`, tras ensayo con ROLLBACK y respaldo verificado. Decisión D-DB-54; adenda en `ESQUEMA_ACADEMICO_1_0.md` §9 |
+| V9 `liberacion_directa` | idem | `configuracion_organizacion.liberacion_correo` y `liberacion_directa_max_puntuacion`; `ordenes_correo.aprobacion`; 3 CHECK en lugar de 2; trigger `trg_proteger_evidencia_ordenes_correo`; permiso `CORREO_LIBERAR_DIRECTO` sin rol asignado. Aditiva, una transacción (+3 columnas, +1 trigger, +1 función, +1 permiso) | Aplicada en `Incidesec_test` el 2026-11-18 (respaldo verificado, ensayo, reversa y reaplicación); NO aplicada en `incidesec_staging` |
 | V35 / V36 | `backend/sql` | V35 obsoleta (nunca aplicada); V36 aplicada el 2026-11-09 vía `aplicar-sql.ps1` y absorbida en V1 | Referencia histórica |
 
-Cada V4-V7 tiene su `_ROLLBACK`. Después de un COMMIT en datos persistentes **no** se usan los ROLLBACK destructivos: se restaura el respaldo.
+Cada V4-V9 tiene su `_ROLLBACK`. Después de un COMMIT en datos persistentes **no** se usan los ROLLBACK destructivos: se restaura el respaldo.
 
 `backend/scripts/aplicar-v6-v7.ps1` (acciones `Respaldar`, `Ensayar`, `Aplicar`): solo contra `Incidesec_test` en localhost (rechaza otra URL); exige respaldo `pg_dump -Fc` fuera del repositorio con SHA-256 y restauración de prueba en una base temporal, estado previo exacto `41/484/102/…`, ninguna otra sesión conectada, una sola transacción con bloqueo consultivo, pre y postcondiciones (`47/547/115/144/29`, tablas nuevas vacías, filas de las 41 tablas sin cambios). `Ensayar` revierte; `Aplicar` confirma. Limitación conocida (auditoría M7): la igualdad md5 de filas se comprueba después del COMMIT.
 
@@ -75,14 +78,14 @@ Cada V4-V7 tiene su `_ROLLBACK`. Después de un COMMIT en datos persistentes **n
 
 `spring.flyway.enabled=false` (`application.properties`), con `clean-disabled=true`. Ninguna base tiene `flyway_schema_history`. Preparado, no usado (ver `docs/arquitectura/ESTRATEGIA_FLYWAY.md`, `FlywayMigracionesIT` prueba en bases temporales). Adoptarlo exige autorización y respaldo verificable. La aplicación **nunca** ejecuta migraciones; con `ddl-auto=validate` arranca fallando si una entidad no coincide con la tabla.
 
-## 6. Módulos y tablas (47)
+## 6. Módulos y tablas (48 desde V8; 47 hasta el 2026-11-16)
 
 | Dominio | Tablas |
 |---|---|
 | Identidad y acceso | `organizaciones`, `usuarios`, `roles`, `permisos`, `usuario_roles`, `rol_permisos`, `sesiones` |
 | Núcleo de incidentes | `activos`, `categorias_incidente`, `incidentes`, `acciones_seguimiento`, `evidencias`, `incidente_senal` |
 | Riesgo | `modelos_riesgo`, `matriz_riesgo_celdas`, `evaluaciones_riesgo` |
-| Señales e integraciones | `senales`, `fuentes_integracion`, `ejecuciones_ingesta`, `senales_correo`, `adjuntos_correo`, `senales_wazuh`, `politicas_correo`, `despliegues_politica_correo`, `credenciales_fuente`, `agentes_wazuh`, `credenciales_salientes_fuente` |
+| Señales e integraciones | `senales`, `fuentes_integracion`, `ejecuciones_ingesta`, `senales_correo`, `adjuntos_correo`, `senales_wazuh`, `politicas_correo`, `despliegues_politica_correo`, `credenciales_fuente`, `agentes_wazuh`, `credenciales_salientes_fuente`, `ordenes_correo` (V8) |
 | IA (Nexo) | `conjuntos_datos_ia`, `modelos_ia`, `evaluaciones_ia`, `resultados_ia`, `conversaciones_ia`, `mensajes_ia` |
 | Transversal | `eventos_auditoria`, `notificaciones`, `politicas_retencion`, `configuracion_organizacion` |
 | Autenticación y MFA | `politicas_autenticacion`, `historial_contrasenas`, `factores_mfa`, `desafios_verificacion`, `codigos_recuperacion_mfa` |
@@ -180,10 +183,10 @@ flowchart TB
 
 | Capa | Contenido | Dónde | Estado |
 |---|---|---|---|
-| 1 Esquema | 47 tablas sin datos | `docs/sql/IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql` | Verificado por ejecución el 2026-11-13 en base temporal; la corrección posterior del `BEGIN;` **no se reejecutó**. El script se niega a correr en `Incidesec_test`, `incidesec_dev` o una base con tablas en `public` |
+| 1 Esquema | 47 tablas sin datos (más V8: 48) | `docs/sql/IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql`; desde el 2026-11-16, carpeta final `docs/sql/BASE DE DATOS FINAL 48 TABLAS/` (`01_ESQUEMA_COMPLETO.sql`, volcado `pg_dump` de `Incidesec_test` en solo lectura) | Carpeta final: reconstrucción verificada el 2026-11-16 en base desechable (catálogo 48/566/121/150/30/11); 124 líneas de diferencia con `Incidesec_test` (62 pares) documentadas. Verificación posterior en `05_VERIFICACION_INTEGRIDAD.sql`: 10 OK y 2 AVISO en `Incidesec_test`. El script de 47 tablas: verificado el 2026-11-13; su `BEGIN;` corregido **no se reejecutó**. Ambos se niegan a correr en `Incidesec_test`, `incidesec_dev` o una base con tablas en `public` |
 | 2 Configuración inicial | Organización, catálogo de permisos, rol ADMIN, primer administrador | Bootstrap de la aplicación | Implementado y probado; sin contraseñas por defecto |
 | 3 Datos maestros | `categorias_incidente` por organización | `02_DATOS_INICIALES_PROPUESTO.sql` | Preparado; taxonomía pendiente de aprobación (H-07). Un `INSERT` idempotente, rechaza `incidesec_dev`, requiere `-v org_id` |
-| 4 Datos DEMO | Incidentes y señales ficticios | No existe | Pendiente; las organizaciones `it-*` de pruebas y la del laboratorio viven solo en `Incidesec_test` |
+| 4 Datos DEMO | Incidentes y señales ficticios (3 empresas) | `04_DATOS_DEMO_3_EMPRESAS.sql` NO existe | PENDIENTE (2026-11-16): los administradores de demo exigirían hash de contraseña en el repositorio; diseño en `docs/sql/BASE DE DATOS FINAL 48 TABLAS/README_INSTALACION.md` §7. Las organizaciones `it-*` de pruebas y la del laboratorio viven solo en `Incidesec_test` |
 
 Procedimiento: ensayo en base temporal con comparación de catálogo (`backend/sql/flyway/extraer_catalogo_SOLO_LECTURA.sql`; diferencia esperada: las 6 líneas de V3), eliminación solo si el OID coincide; instalación nueva en una base llamada **`incidesec_staging`**, bootstrap con `INCIDESEC_BOOTSTRAP_*`, datos maestros, modelo de riesgo (`riesgos/R01`, `R02`, que solo aceptan `Incidesec_test`, pendientes de revisión para staging), arranque del JAR y `probar-arranque.ps1`. El procedimiento **no restaura datos** (para eso `pg_dump -Fc`) ni adopta Flyway.
 
@@ -207,10 +210,10 @@ Unitarias (`*Test`, sin PostgreSQL) e integración (`*IT`, perfil `integracion`,
 
 | Elemento | Implementado | Probado | Validado |
 |---|---|---|---|
-| Esquema 47 tablas | Sí (SQL desde cero y V1-V7) | Aplicado en base temporal y en `Incidesec_test`; regresión declarada 2026-11-13 | Línea base congelada por decisión académica; conteos de tablas/triggers/FK reverificados por texto |
+| Esquema 47 tablas más V8 (48) | Sí (SQL desde cero y V1-V8; V8 aplicada en `Incidesec_test` el 2026-11-16 y reconstrucción verificada en base desechable; carpeta final de 48 tablas desde catálogo físico, D-DB-56) | Aplicado en base temporal y en `Incidesec_test`; regresión declarada 2026-11-13 | Línea base congelada por decisión académica; conteos de tablas/triggers/FK reverificados por texto |
 | Flyway | Preparado | Solo en bases temporales | Apagado; sin adopción |
 | V3 (longitud mínima 15) | Sí | En base temporal | **No aplicada** en `Incidesec_test` |
-| Reconstrucción desde cero | Documentada | Esquema sí (2026-11-13); capas 2-4 parcial | Datos maestros y DEMO pendientes |
+| Reconstrucción desde cero | Documentada | Esquema sí (2026-11-13); carpeta final de 48 tablas con 01 y 02 verificada el 2026-11-16 en base desechable (`reconstruir-bd.ps1 -CarpetaFinal`); capas 2-4 parcial | Datos DEMO pendientes; `06_ROL_APLICACION.sql` NO ejecutado; `reconstruir-bd.ps1` no detecta diferencias de catálogo (sin lista permitida) |
 | Privilegios mínimos, anti-TRUNCATE | Propuestos | No | No |
 
 ## 15. Limitaciones y próximos pasos

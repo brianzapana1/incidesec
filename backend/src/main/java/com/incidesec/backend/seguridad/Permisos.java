@@ -56,7 +56,23 @@ public final class Permisos {
     public static final String IA_USAR = "IA_USAR";
     public static final String IA_DECIDIR = "IA_DECIDIR";
 
+    // Gateway de correo (V8; D-GW-05, H-13). Independientes de FUENTES_GESTIONAR: gestionar fuentes no da poder sobre el correo.
+    public static final String CORREO_POLITICAS_GESTIONAR = "CORREO_POLITICAS_GESTIONAR";
+    public static final String CORREO_POLITICAS_PUBLICAR = "CORREO_POLITICAS_PUBLICAR";
+    public static final String CORREO_RETENER = "CORREO_RETENER";
+    public static final String CORREO_LIBERAR_SOLICITAR = "CORREO_LIBERAR_SOLICITAR";
+    /** Aprobar una liberacion pedida por OTRA persona (cuatro ojos; la base lo impone con un CHECK). */
+    public static final String CORREO_LIBERAR_APROBAR = "CORREO_LIBERAR_APROBAR";
+    /** Liberar sin segunda aprobacion SOLO si la organizacion eligio el modo DIRECTA (V9; ni SOLICITAR ni APROBAR lo conceden). */
+    public static final String CORREO_LIBERAR_DIRECTO = "CORREO_LIBERAR_DIRECTO";
+
     public static final Map<String, String> CATALOGO = Map.ofEntries(
+            Map.entry(CORREO_POLITICAS_GESTIONAR, "Crear y modificar politicas de correo del gateway (borradores)"),
+            Map.entry(CORREO_POLITICAS_PUBLICAR, "Publicar y desactivar politicas de correo en el gateway"),
+            Map.entry(CORREO_RETENER, "Ordenar la retencion de un correo en la cola del gateway"),
+            Map.entry(CORREO_LIBERAR_SOLICITAR, "Solicitar la liberacion de un correo retenido"),
+            Map.entry(CORREO_LIBERAR_APROBAR, "Aprobar o rechazar la liberacion de un correo retenido solicitada por otra persona"),
+            Map.entry(CORREO_LIBERAR_DIRECTO, "Liberar un correo retenido sin segunda aprobacion cuando la politica de la organizacion lo permite"),
             Map.entry(IA_USAR, "Solicitar sugerencias de IA (clasificacion, similares, resumen) y usar el asistente sobre datos autorizados"),
             Map.entry(IA_DECIDIR, "Aceptar, modificar o rechazar sugerencias de IA con motivo registrado"),
             Map.entry(USUARIOS_LEER, "Listar usuarios de la organizacion"),

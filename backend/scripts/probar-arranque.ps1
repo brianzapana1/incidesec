@@ -14,10 +14,11 @@
   Uso (desde backend/):  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\probar-arranque.ps1 [-Puerto 18080] [-Reconstruir]
   Lo usa el agente pruebas-incidesec al cerrar un hito que toque backend, dependencias, configuracion, scripts o empaquetado.
 #>
-param([int]$Puerto = 18080, [switch]$Reconstruir)
+param([int]$Puerto = 18080, [switch]$Reconstruir, [string]$Jar)
 $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent
-$jar = Join-Path $backend 'target\backend-0.0.1-SNAPSHOT.jar'
+# -Jar: JAR de un build aislado (mvn -Dincidesec.build.dir=<ruta> package); por defecto el de target\
+$jar = if ($Jar) { (Resolve-Path -LiteralPath $Jar).Path } else { Join-Path $backend 'target\backend-0.0.1-SNAPSHOT.jar' }
 . (Join-Path $PSScriptRoot 'jar.ps1')
 . (Join-Path $PSScriptRoot 'almacen.ps1')
 $proceso = $null
@@ -43,7 +44,8 @@ try {
     $env:INCIDESEC_BOOTSTRAP_ENABLED = 'false'
     $out = Join-Path $env:TEMP "incidesec-prueba-arranque.out.log"; $err = Join-Path $env:TEMP "incidesec-prueba-arranque.err.log"
     Remove-Item $out, $err -ErrorAction SilentlyContinue
-    $proceso = Start-Process (Obtener-Java) -ArgumentList @('-jar', "`"$jar`"", '--spring.profiles.active=test', "--server.port=$Puerto") `
+    $ejecucion = Copiar-JarDeEjecucion $jar   # fuera de target\: no bloquea un `mvn verify` posterior
+    $proceso = Start-Process (Obtener-Java) -ArgumentList @('-jar', "`"$ejecucion`"", '--spring.profiles.active=test', "--server.port=$Puerto") `
         -RedirectStandardOutput $out -RedirectStandardError $err -WindowStyle Hidden -PassThru
     Esperar-Servidor $proceso $Puerto $out $err 120
     Ok "el servidor responde HTTP en localhost:$Puerto con el formato de IncideSec (PID $($proceso.Id))"

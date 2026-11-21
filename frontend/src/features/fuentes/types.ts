@@ -17,6 +17,87 @@ export const CONFIG_POR_TIPO: Record<TipoFuenteConfig, { clave: string; booleano
   API: [{ clave: 'version' }, { clave: 'etiqueta' }],
 }
 
+/** Contratos de PoliticasCorreoDtos.java. Una politica solo esta APLICADA si el gateway lo confirmo. */
+export type AccionPolitica = 'ENTREGAR' | 'ADVERTIR' | 'RETENER' | 'RECHAZAR' | 'DIFERIR'
+export const ACCIONES_POLITICA: AccionPolitica[] = ['ENTREGAR', 'ADVERTIR', 'RETENER', 'RECHAZAR', 'DIFERIR']
+export type EstadoPolitica = 'BORRADOR' | 'PENDIENTE' | 'APLICADA' | 'ERROR' | 'INACTIVA'
+export interface CondicionesPolitica {
+  dominiosDestino?: string[]
+  remitentes?: string[]
+  simbolos?: string[]
+  spf?: string[]
+  dkim?: string[]
+  dmarc?: string[]
+  adjuntosSha256?: string[]
+  puntuacionMinima?: number
+}
+export interface PoliticaCorreo {
+  id: string
+  fuenteId: string
+  codigo: string
+  nombre: string
+  descripcion: string | null
+  prioridad: number
+  condiciones: CondicionesPolitica
+  accion: AccionPolitica
+  activaDeseada: boolean
+  estado: EstadoPolitica
+  version: number
+  hashConfiguracion: string | null
+  aplicadaConfirmadaAt: string | null
+  versionVigente: number | null
+  updatedAt: string
+  /** Ausente solo si el backend es anterior a esta version: la interfaz lo muestra como DESCONOCIDA, no lo inventa. */
+  sincronizacion?: Sincronizacion
+}
+/** PENDIENTE/ERROR: ultimo despliegue; NO_APLICADA: nunca confirmada o retirada; SINCRONIZADA: la version actual es la que aplica el gateway; DESINCRONIZADA: el gateway aplica otra. */
+export type Sincronizacion = 'PENDIENTE' | 'ERROR' | 'NO_APLICADA' | 'SINCRONIZADA' | 'DESINCRONIZADA'
+/** POST .../politicas-correo/simular: siempre una SIMULACION; aplicadaEnGateway es false. */
+export interface MensajeEjemplo {
+  destinatarios: string[]
+  remitente?: string
+  simbolos: string[]
+  puntuacion?: number
+  spf?: string
+  dkim?: string
+  dmarc?: string
+}
+export interface CandidataSimulacion {
+  codigo?: string
+  prioridad: number
+  accion: AccionPolitica
+  condiciones: CondicionesPolitica
+}
+export interface Simulacion {
+  tipo: 'SIMULACION'
+  aplicadaEnGateway: false
+  accionResultante: AccionPolitica | 'SIN_POLITICA'
+  codigoGanadora: string | null
+  coincidentes: { codigo: string; prioridad: number; accion: AccionPolitica; candidata: boolean }[]
+  evaluadas: number
+  advertencias: string[]
+}
+export interface ConflictoPolitica {
+  tipo: 'SOMBREADA' | 'REDUNDANTE' | 'PRIORIDAD_IGUAL'
+  codigo: string
+  conOtra: string
+}
+export interface DatosPolitica {
+  nombre: string
+  prioridad: number
+  accion: AccionPolitica
+  condiciones: CondicionesPolitica
+}
+export interface DesplieguePolitica {
+  id: string
+  tipo: 'PUBLICAR' | 'DESACTIVAR'
+  estado: 'SOLICITADO' | 'EN_PROCESO' | 'CONFIRMADO' | 'FALLIDO' | 'CANCELADO'
+  version: number
+  solicitadaAt: string
+  finalizadaAt: string | null
+  error: string | null
+}
+
 export interface Fuente {
   id: string
   tipo: TipoFuenteConfig
@@ -77,6 +158,30 @@ export interface CredencialSaliente {
   creadaAt: string
   ultimoUsoAt: string | null
   revocadaAt: string | null
+}
+
+export type AmbitoCredencial = 'INGESTA' | 'POLITICAS' | 'ORDENES'
+/** GET /api/integraciones/fuentes/{id}/credenciales: claves del GATEWAY (no Wazuh). Nunca lleva el secreto ni su huella. */
+export interface CredencialGateway {
+  id: string
+  fuenteId: string
+  identificadorPublico: string
+  estado: 'ACTIVA' | 'REVOCADA'
+  vigente: boolean
+  creadaAt: string
+  expiraAt: string | null
+  revocadaAt: string | null
+  ultimoUsoAt: string | null
+  ambito: AmbitoCredencial
+}
+/** Respuesta de crear/rotar: claveApi viaja UNA sola vez; solo vive en memoria del dialogo. */
+export interface CredencialGatewayCreada {
+  id: string
+  identificadorPublico: string
+  claveApi: string
+  expiraAt: string | null
+  aviso: string
+  ambito: AmbitoCredencial
 }
 
 export type EstadoPaso = 'OK' | 'FALLO' | 'OMITIDO'

@@ -34,11 +34,16 @@ public class CorreoRepositorio {
      * Acciones SMTP de los eventos FILTRADO ya registrados para una cola y destinatario de una fuente. El prefijo es el de la identidad
      * (cola|huella|FILTRADO|); se usa starts_with porque '_' seria comodin en LIKE.
      */
-    public java.util.List<String> accionesFiltrado(UUID org, String fuenteClave, String prefijoIdentidad) {
+    public java.util.List<String> accionesFiltrado(UUID org, String fuenteClave, String prefijoIdentidad, Instant entrega) {
+        // Postfix reutiliza identificadores de cola: solo cuenta el ultimo filtrado anterior a la entrega (propuesta y accion efectiva
+        // del mismo mensaje distan segundos), no el de un mensaje antiguo que tuvo la misma cola.
         return jdbc.queryForList("""
-                SELECT sc.accion_smtp FROM senales s JOIN senales_correo sc ON sc.organizacion_id = s.organizacion_id AND sc.senal_id = s.id
-                 WHERE s.organizacion_id = ? AND s.fuente_tipo = 'CORREO' AND s.fuente_clave = ? AND starts_with(s.identificador_externo, ?)
-                """, String.class, org, fuenteClave, prefijoIdentidad);
+                WITH f AS (
+                  SELECT sc.accion_smtp, s.fecha_evento FROM senales s JOIN senales_correo sc ON sc.organizacion_id = s.organizacion_id AND sc.senal_id = s.id
+                   WHERE s.organizacion_id = ? AND s.fuente_tipo = 'CORREO' AND s.fuente_clave = ? AND starts_with(s.identificador_externo, ?)
+                     AND s.fecha_evento <= ?::timestamptz + interval '5 minutes')
+                SELECT accion_smtp FROM f WHERE fecha_evento >= (SELECT max(fecha_evento) FROM f) - interval '5 minutes'
+                """, String.class, org, fuenteClave, prefijoIdentidad, Timestamp.from(entrega));
     }
 
     /** Solo metadatos: ruta_privada queda NULL porque C3 no preserva contenido de adjuntos. */

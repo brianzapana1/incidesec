@@ -20,6 +20,13 @@ seguridad para MYPES y PYMES bolivianas.
 
 - Cada vez que se implemente o modifique un módulo con endpoints REST, actualizar la colección backend/postman/IncideSec.postman_collection.json, sus ejemplos, scripts de prueba y la documentación de Postman. Mantener las solicitudes anteriores y no incorporar secretos. Informar al usuario que una colección importada previamente en Postman requiere actualización o sincronización explícita.
 
+## Documentación maestra (`docs_maestra/`)
+- Después de una tarea autorizada que modifique código o contratos técnicos, y antes de darla por terminada, revisar el diff y sincronizar las secciones afectadas de `docs_maestra/` con la skill `/doc-sync-incidesec`. Para diffs grandes, usar el subagente `documentador-incremental-incidesec`.
+- Actualizar solo el contenido realmente afectado y comunicar las rutas modificadas.
+- Si no existe documentación para el elemento cambiado, añadir su sección o registrar la cobertura pendiente en el `06_INDICE_METODOS_Y_COBERTURA.md` del módulo.
+- No alterar documentación ajena al cambio.
+- Índice: `docs_maestra/MODULOS/00_INDICE_MODULOS.md`.
+
 ## Git y flujo de agentes
 - Regla permanente (2026-11-15): cada hito terminado, revisado y probado se cierra con un commit local, sin pedir permiso para cada uno y sin acumular hitos sin confirmar. Reglas completas: `docs/desarrollo/CONVENCIONES_GIT.md` y `.claude/rules/git-workflow.md`.
 - Conventional Commits: `tipo(alcance): descripción` (`feat`, `fix`, `test`, `docs`, `refactor`, `chore`, `build`, `ci`, `perf`). Commit local al cerrar un hito aprobado (código, pruebas, auditoría y documentación verificados), nunca por archivo suelto ni con errores bloqueantes.
@@ -54,14 +61,14 @@ Monolito modular en capas, API REST stateless. Paquete raíz
 Un módulo nuevo repite esta estructura dentro de su propio paquete.
 
 ## Base de datos
-- **Esquema Académico 1.0 (47 tablas)**, línea base congelada el 2026-11-13 (`docs/arquitectura/ESQUEMA_ACADEMICO_1_0.md`): V1 consolidado (39 tablas, incluye la forma final de V36; `backend/src/main/resources/db/migration/V1__esquema_integrado_39_tablas.sql`), V4 `credenciales_fuente` y V5 `agentes_wazuh` (2026-11-10, estrategia C), y V6 plataforma (5 tablas) + V7 `credenciales_salientes_fuente` (2026-11-13, una transacción con `backend/scripts/aplicar-v6-v7.ps1`). `Incidesec_test` tiene 47 tablas / 547 columnas / 115 FK / 144 índices / 29 triggers (verificado el 2026-11-13); `incidesec_dev` sigue en 34 (ver D-DB-02 y D-DB-41). SQL de instalación nueva: `docs/sql/IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql`. Diccionario y DER: `docs/academico/esquema_1_0/`. Cambios al esquema solo por vulnerabilidad crítica, defecto de integridad, error de diseño comprobado o requisito académico aprobado (§7 de la línea base).
+- **Esquema Académico 1.0 (47 tablas; vigente 48 desde V8, aprobada por el usuario el 2026-11-16)**, línea base congelada el 2026-11-13 (`docs/arquitectura/ESQUEMA_ACADEMICO_1_0.md`; adenda V8 en su §9): V1 consolidado (39 tablas, incluye la forma final de V36; `backend/src/main/resources/db/migration/V1__esquema_integrado_39_tablas.sql`), V4 `credenciales_fuente` y V5 `agentes_wazuh` (2026-11-10, estrategia C), y V6 plataforma (5 tablas) + V7 `credenciales_salientes_fuente` (2026-11-13, una transacción con `backend/scripts/aplicar-v6-v7.ps1`), y V8 `ordenes_correo` más `credenciales_fuente.ambito` (2026-11-16, aplicada en `Incidesec_test` con `backend/scripts/aplicar-sql.ps1`). `Incidesec_test` tiene 48 tablas / 566 columnas / 121 FK / 150 índices / 30 triggers / 11 funciones (tras V8, 2026-11-16; hasta el 2026-11-13 eran 47 / 547 / 115 / 144 / 29); `incidesec_dev` sigue en 34 (ver D-DB-02 y D-DB-41). SQL de instalación nueva: `docs/sql/IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql` (47 tablas; después V8 para 48). Reconstrucción completa desde cero: `backend/scripts/reconstruir-bd.ps1` y `docs/arquitectura/GUIA_BASE_DATOS_RECONSTRUCCION.md` (D-DB-55). Diccionario y DER: `docs/academico/esquema_1_0/`. Cambios al esquema solo por vulnerabilidad crítica, defecto de integridad, error de diseño comprobado o requisito académico aprobado (§7 de la línea base).
 - No recrear ni eliminar el esquema.
 - No inventar columnas ni relaciones.
 - Revisar el SQL definitivo (`docs/IncideSec_Esquema_Completo_34_Tablas.sql`, versión original de 34 tablas; el estado actual es el de V1) antes de implementar entidades JPA.
 - Migraciones únicamente controladas: scripts en `backend/sql/`, nunca ejecutados por la aplicación, con aprobación explícita y respaldo verificable. `ddl-auto=validate`.
 - `incidesec_dev`: base de desarrollo. NO escribir en ella; sin pruebas, bootstrap ni datos de prueba.
 - `Incidesec_test` (mayúscula inicial, el nombre se compara con `equals`): única base de pruebas, laboratorio y bootstrap.
-- Pruebas destructivas o que escriben datos: prohibidas sobre `incidesec_dev`. Las guardas `GuardiaBdPruebas` y `PerfilTestGuard` abortan si la base efectiva no es `Incidesec_test`; `BootstrapRunner` acepta solo `Incidesec_test` o `incidesec_staging` (base NUEVA del staging privado, perfil `staging`, nunca para pruebas; Hito P, D-DEP-01).
+- Pruebas destructivas o que escriben datos: prohibidas sobre `incidesec_dev`. Las guardas `GuardiaBdPruebas` y `PerfilTestGuard` abortan si la base efectiva no es `Incidesec_test`; `BootstrapRunner` acepta solo `Incidesec_test`, `incidesec_staging` (base NUEVA del staging privado, perfil `staging`, nunca para pruebas; Hito P, D-DEP-01) o una base desechable de reconstrucción `incidesec_recon_[a-z0-9]{8}` (D-DB-55).
 - Flyway: PREPARADO y APAGADO (`spring.flyway.enabled=false`). V1 a V3 en `db/migration`, sin adoptar en ninguna base (no hay `flyway_schema_history`). V4 y V5 están aplicadas en `Incidesec_test` por estrategia C (2026-11-10; scripts en `backend/sql/propuestas/`, no en `db/migration`); V3 NO aplicada. La adopción de Flyway requiere autorización y respaldo verificable (`docs/arquitectura/INFORME_DB_V4_V5_ADOPCION.md`).
 
 ## Comandos (desde `backend/`, PowerShell)
@@ -71,6 +78,7 @@ mvn -B -ntp verify -Pintegracion          # integración (*IT) contra Incidesec_
 mvn -B -ntp -DskipTests package           # jar en target\backend-0.0.1-SNAPSHOT.jar
 .\scripts\iniciar.cmd dev|lab [-SoloVerificar] [-Bootstrap solo lab] [-Correo solo lab] [-SinTotp] [-SinLlm]   # arranque cotidiano; lab habilita TOTP siempre y el LLM si Ollama local tiene el modelo (ver docs/arquitectura/GUIA_ARRANQUE_LOCAL.md); lab valida/reconstruye el JAR ejecutable y solo anuncia "DISPONIBLE" tras confirmar HTTP
 .\scripts\probar-arranque.ps1 [-Puerto 18080]                          # prueba de arranque del JAR (código 0 = verificado)
+.\scripts\reconstruir-bd.ps1 [-Puerto 18082] [-Conservar] [-SinJar]    # reconstrucción desde cero en una base nueva incidesec_recon_xxxxxxxx (requiere CREATEDB; la borra al final salvo -Conservar; no toca Incidesec_test ni incidesec_dev)
 .\scripts\iniciar-laboratorio.ps1 [-Bootstrap] [-Reconstruir] [-Puerto 8080]   # servidor de laboratorio (lo usa iniciar.ps1)
 .\scripts\mfa-lab.ps1 Cargar|Estado|Exportar|Importar|Olvidar   # claves MFA de laboratorio (DPAPI en %LOCALAPPDATA%\IncideSec; nunca imprime valores; Exportar -Ruta fuera de OneDrive)
 ```
