@@ -20,6 +20,13 @@ seguridad para MYPES y PYMES bolivianas.
 
 - Cada vez que se implemente o modifique un módulo con endpoints REST, actualizar la colección backend/postman/IncideSec.postman_collection.json, sus ejemplos, scripts de prueba y la documentación de Postman. Mantener las solicitudes anteriores y no incorporar secretos. Informar al usuario que una colección importada previamente en Postman requiere actualización o sincronización explícita.
 
+## Documentación maestra (`docs_maestra/`)
+- Después de una tarea autorizada que modifique código o contratos técnicos, y antes de darla por terminada, revisar el diff y sincronizar las secciones afectadas de `docs_maestra/` con la skill `/doc-sync-incidesec`. Para diffs grandes, usar el subagente `documentador-incremental-incidesec`.
+- Actualizar solo el contenido realmente afectado y comunicar las rutas modificadas.
+- Si no existe documentación para el elemento cambiado, añadir su sección o registrar la cobertura pendiente en el `06_INDICE_METODOS_Y_COBERTURA.md` del módulo.
+- No alterar documentación ajena al cambio.
+- Índice: `docs_maestra/MODULOS/00_INDICE_MODULOS.md`.
+
 ## Git y flujo de agentes
 - Regla permanente (2026-11-15): cada hito terminado, revisado y probado se cierra con un commit local, sin pedir permiso para cada uno y sin acumular hitos sin confirmar. Reglas completas: `docs/desarrollo/CONVENCIONES_GIT.md` y `.claude/rules/git-workflow.md`.
 - Conventional Commits: `tipo(alcance): descripción` (`feat`, `fix`, `test`, `docs`, `refactor`, `chore`, `build`, `ci`, `perf`). Commit local al cerrar un hito aprobado (código, pruebas, auditoría y documentación verificados), nunca por archivo suelto ni con errores bloqueantes.
