@@ -1,0 +1,265 @@
+# F1 — `sesion/`: `EstadoSesion` y `SesionSmtp`
+
+> **Estado: IMPLEMENTADO y PROBADO EN WINDOWS (2026-11-20). NO VALIDADO EN UBUNTU.** Código en `smtp/src/main/java/com/incidesec/smtp/sesion/`. Plantilla A–J como en `01_ARRANQUE.md`.
+
+| Archivo | Líneas | Contenido |
+|---|---:|---|
+| `EstadoSesion.java` | 17 | Enum con 6 valores |
+| `SesionSmtp.java` | 271 | Clase final, 3 constantes, 12 campos, constructor, 11 métodos y la interfaz privada `Accion` |
+
+---
+
+# 1. `EstadoSesion.java`
+
+| Estado | Significado | Se entra con |
+|---|---|---|
+| `SALUDO` | Banner enviado; falta HELO o EHLO | La conexión; RSET sin saludo previo |
+| `LISTO` | Cliente identificado, sin transacción | HELO o EHLO válidos; RSET; el final de DATA |
+| `TRANSACCION` | MAIL aceptado, sin destinatarios | `MAIL FROM` válido |
+| `CON_DESTINATARIOS` | Al menos un RCPT aceptado | `RCPT TO` permitido |
+| `DATOS` | Leyendo el contenido: las líneas **no** son comandos | `DATA` → 354 |
+| `CERRADA` | Fin de la sesión | QUIT o demasiados errores (421) |
+
+Son los 5 estados de `08` §5 más `CERRADA`, que se añadió para que el bucle de `atender` tenga una condición de salida explícita.
+
+---
+
+# 2. `SesionSmtp.java`
+
+## 2.0 La clase
+
+Una instancia por conexión, usada por **un solo** hilo virtual: no necesita sincronización.
+
+Constantes:
+- `MAX_LINEA_COMANDO = 512`;
+- `SIZE`, la expresión `(?i)SIZE=([0-9]{1,10})`;
+- `SECUENCIA`, el texto `503 5.5.1 Bad sequence of commands`.
+
+Campos:
+- inyectados: `socket`, `config`, `politica`, `aceptacion` e `id`;
+- de E/S: `salida` y `lector`;
+- de estado: `estado`, `helo`, `remitente`, `destinatarios` y `errores`.
+
+**Regla de registro:** solo se registran el verbo, el estado, los octetos, la huella SHA-256 y el código de respuesta. **Nunca** se registran los argumentos (direcciones) ni el contenido. Lo comprueba `I-LOG-01`.
+
+## 2.1 Tabla completa de comandos, respuestas y transiciones (implementada)
+
+`*` significa cualquier estado salvo `DATOS` y `CERRADA`. «Igual» significa que el estado no cambia.
+
+| Estado | Entrada | Condición | Respuesta | Siguiente | Método |
+|---|---|---|---|---|---|
+| (conexión) | — | Hay cupo | `220 smtp.lab.invalid ESMTP IncideSec-SMTP F1 laboratorio` | SALUDO | `atender` |
+| (conexión) | — | Sin cupo | `421 4.7.0 Too many connections, try again later` y cierre | — | `ServidorSmtp.rechazar` |
+| * | Línea de más de 512 octetos | — | `500 5.5.6 Line too long` | Igual | `procesar` |
+| * | Línea con un CR o un LF suelto | — | `500 5.5.2 Bare CR or LF not allowed` | Igual | `procesar` |
+| * | Octeto fuera de 0x20–0x7E | — | `500 5.5.2 Syntax error: invalid characters` | Igual | `procesar` |
+| * | `HELO d` | `d` sin espacios | `250 smtp.lab.invalid` | LISTO (reinicia la transacción) | `saludar` |
+| * | `EHLO d` | `d` sin espacios | `250-smtp.lab.invalid` / `250-SIZE <máx>` / `250 ENHANCEDSTATUSCODES` | LISTO (reinicia la transacción) | `saludar` |
+| * | `HELO` o `EHLO` sin argumento o con espacios | — | `501 5.5.4 Syntax: HELO domain` (o `EHLO`) | Igual | `saludar` |
+| SALUDO | `MAIL` | — | `503 5.5.1 Bad sequence of commands` | Igual | `mail` |
+| TRANSACCION, CON_DEST. | `MAIL` | — | `503 5.5.1 Nested MAIL command` | Igual | `mail` |
+| LISTO | `MAIL FROM:<r>` | Sintaxis inválida | `501 5.1.7 Syntax error in sender address` | Igual | `mail` |
+| LISTO | `MAIL FROM:<r> X=…` | Un parámetro distinto de `SIZE=n` | `555 5.5.4 Unsupported MAIL parameters` | Igual | `mail` |
+| LISTO | `MAIL FROM:<r> SIZE=n` | n mayor que el máximo | `552 5.3.4 Message size exceeds fixed limit` | Igual | `mail` |
+| LISTO | `MAIL FROM:<r>` o `<>` | Válido | `250 2.1.0 OK` | TRANSACCION | `mail` |
+| SALUDO, LISTO | `RCPT` | — | `503 5.5.1 Bad sequence of commands` | Igual | `rcpt` |
+| TRANSACCION, CON_DEST. | `RCPT TO:<d>` | Sintaxis inválida o `<>` | `501 5.1.3 Syntax error in recipient address` | Igual | `rcpt` |
+| TRANSACCION, CON_DEST. | `RCPT TO:<d> X=…` | Con parámetros | `555 5.5.4 Unsupported RCPT parameters` | Igual | `rcpt` |
+| TRANSACCION, CON_DEST. | `RCPT` | Ya hay `maxDestinatarios` | `452 4.5.3 Too many recipients` | Igual | `rcpt` |
+| TRANSACCION, CON_DEST. | `RCPT TO:<d>` | Dominio no protegido | `550 5.7.1 Relaying denied` | Igual | `rcpt` |
+| TRANSACCION, CON_DEST. | `RCPT TO:<d>` | Dominio protegido, buzón fuera de la lista | `550 5.1.1 Mailbox unavailable` | Igual | `rcpt` |
+| TRANSACCION, CON_DEST. | `RCPT TO:<d>` | Buzón permitido | `250 2.1.5 OK` | CON_DESTINATARIOS | `rcpt` |
+| * | `DATA x` | Con argumento | `501 5.5.4 Syntax: DATA` | Igual | `data` |
+| SALUDO, LISTO | `DATA` | — | `503 5.5.1 Bad sequence of commands` | Igual | `data` |
+| TRANSACCION | `DATA` | Sin destinatarios | `554 5.5.1 No valid recipients` | Igual | `data` |
+| CON_DESTINATARIOS | `DATA` | — | `354 End data with <CR><LF>.<CR><LF>` | DATOS | `data` |
+| DATOS | … `CRLF.CRLF` | Tamaño superado | `552 5.3.4 Message size exceeds fixed limit` | LISTO | `data` |
+| DATOS | … `CRLF.CRLF` | Un CR o un LF suelto en el contenido | `550 5.6.0 Bare CR or LF not allowed in message` | LISTO | `data` |
+| DATOS | … `CRLF.CRLF` | Una línea de más de 1000 octetos | `550 5.6.0 Message line too long` | LISTO | `data` |
+| DATOS | … `CRLF.CRLF` | Válido; aceptación **no** durable (F1) | `451 4.3.0 Message validated but not stored: no durable queue in F1, try again later` | LISTO | `confiar` |
+| DATOS | … `CRLF.CRLF` | Válido; la aceptación lanza una excepción | `451 4.3.0 Temporary failure accepting message, try again later` | LISTO | `confiar` |
+| DATOS | … `CRLF.CRLF` | Válido; aceptación `DURABLE` (solo con el doble de prueba; F2) | `250 2.0.0 OK` | LISTO | `confiar` |
+| * | `RSET` | Sin argumento | `250 2.0.0 OK` | LISTO, o SALUDO si no hubo saludo | `procesar` |
+| * | `RSET x` o `QUIT x` | Con argumento | `501 5.5.4 Syntax: <VERBO> takes no arguments` | Igual | `sinArgumento` |
+| * | `NOOP [x]` | — | `250 2.0.0 OK` | Igual | `procesar` |
+| * | `VRFY x` | — | `252 2.5.0 Cannot VRFY user` | Igual | `procesar` |
+| * | `QUIT` | — | `221 2.0.0 Bye` y cierre | CERRADA | `cerrar` |
+| * | `EXPN`, `HELP`, `STARTTLS`, `AUTH`, `BDAT`, `ETRN` o `TURN` | — | `502 5.5.1 Command not implemented` | Igual | `procesar` |
+| * | Otro verbo o línea vacía | — | `500 5.5.2 Command not recognized` | Igual | `procesar` |
+| * | Respuesta 5xx número `maxErrores` | — | `421 4.7.0 Too many errors, closing connection` y cierre | CERRADA | `atender` |
+| * (también DATOS) | Silencio de más de `timeoutLecturaMs`, o sesión de más de `duracionMaxSesionMs` | — | `421 4.4.2 Timeout, closing connection` y cierre | — | `atender` |
+| * (también DATOS) | El cliente cierra | — | Ninguna; la transacción se descarta | — | `atender` |
+
+**Qué significa cada código** (RFC 5321 §4.2 y códigos ampliados de la RFC 3463):
+
+| Código | Clase | Significado aquí |
+|---|---|---|
+| 220 | 2xx, éxito | Servicio listo |
+| 221 | 2xx | Cierre ordenado |
+| 250 | 2xx | Comando aceptado |
+| 252 | 2xx | VRFY no confirma buzones, para no facilitar la enumeración |
+| 354 | 3xx, intermedia | Enviar el contenido |
+| 421 | 4xx, transitoria | El servicio cierra la conexión. El cliente puede reintentar |
+| 451 | 4xx | Error local: el remitente **conserva** el mensaje y reintenta. Por eso F1 lo usa en lugar del 250 |
+| 452 | 4xx | Demasiados destinatarios en esta transacción |
+| 500, 501 | 5xx, permanente | Comando o argumento incorrectos |
+| 502 | 5xx | Comando no implementado |
+| 503 | 5xx | Secuencia incorrecta |
+| 550 | 5xx | Rechazo por política (relay o buzón) o contenido malformado |
+| 552 | 5xx | Tamaño superado |
+| 554 | 5xx | Transacción fallida (sin destinatarios válidos) |
+| 555 | 5xx | Parámetros de MAIL o RCPT no reconocidos |
+
+**Diferencias con `08` §5** (diseño frente a implementación):
+1. **DATA válido: 451, no 250.** Lo exige la autorización de F1: sin cola durable no se confirma la aceptación.
+2. HELO y EHLO se admiten en **cualquier** estado y reinician la transacción, como dice la RFC 5321 §4.1.4. La tabla de `08` solo los listaba en SALUDO y LISTO.
+3. El CR o LF suelto en DATA da `550 5.6.0` y vuelve a LISTO, como en `08`. En los comandos da `500 5.5.2`, que `08` no especificaba.
+4. Los errores se cuentan en **total** (cada respuesta 5xx), no seguidos.
+5. EHLO **no** anuncia `8BITMIME`, que `08` sí incluía, porque no hay tratamiento de `BODY=`. `MAIL … BODY=8BITMIME` da 555.
+6. La política para datos enviados antes del 220 sigue **por decidir**; F1 no la detecta.
+
+## 2.2 Constructor (líneas 49–56)
+
+Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `ServidorSmtp.atender`.
+- **H.** Recibe la `politica` ya construida porque es inmutable y la comparten todas las sesiones.
+- **A–G, I y J.** Sin observaciones.
+
+## 2.3 `public void atender()` (líneas 59–87)
+
+- **A.** Público. Lo llama `ServidorSmtp.atender` en el hilo virtual.
+- **B.** El ciclo de vida de la conexión: banner, bucle de comandos y salida. **No** cierra el socket (lo hace el llamador con `try (socket)`).
+- **D.**
+  1. `socket.setSoTimeout(timeoutLecturaMs)`.
+  2. Crea `LectorLineas` con el plazo `nanoTime() + duracionMaxSesionMs × 10⁶`.
+  3. Envuelve la salida en `BufferedOutputStream` y envía el banner 220.
+  4. Mientras el estado no sea `CERRADA`:
+     - `lector.leer(512)`. Si devuelve `null`, el cliente cerró sin QUIT: lo registra en el log y termina;
+     - `procesar(linea)`;
+     - si `errores ≥ maxErrores`, `cerrar("421 4.7.0 Too many errors…")`.
+  5. Ante `SocketTimeoutException`, lo registra con el estado e **intenta** responder `421 4.4.2`; si esa escritura falla, lo registra en el nivel FINE.
+  6. Ante cualquier otra `IOException` (cierre a mitad de línea o durante DATA, socket cerrado por `close()`), lo registra con el tipo de excepción y termina.
+- **F.** No lanza excepciones comprobadas.
+- **H.** Al convertir **cualquier** fallo de E/S en el fin de la sesión, un error de un cliente nunca afecta a otro.
+- **I.** `I-CON-01`, `I-SEQ-03`, `I-TMP-01`, `I-TMP-02`, `I-DES-01` e `I-PAR-01`.
+- **J.** «¿Qué pasa con un mensaje a medias si el cliente se corta?» Se descarta: nunca se llamó a `Aceptacion` (`I-DES-01`, 0 llamadas) y el cliente no recibió ningún 250, así que reintentará.
+- **C, E y G.** Sin observaciones.
+
+## 2.4 `private void procesar(LectorLineas.Linea linea)` (líneas 89–121)
+
+- **A.** Privado; lo llama `atender`.
+- **B.** Despachar una línea de comando.
+- **D.**
+  1. Si la línea viene `excedida`, `500 5.5.6`. Si trae `finInvalido`, `500 5.5.2`.
+  2. `Comando.analizar`; si devuelve `null`, `500 5.5.2 … invalid characters`.
+  3. Registra en el log el verbo y el estado, en el nivel FINE: no sale con la configuración predeterminada.
+  4. Un `switch` por verbo, con los métodos y respuestas de la tabla 2.1.
+- **H.**
+  - La longitud y el fin de línea se comprueban **antes** de interpretar el verbo: una línea malformada nunca llega a la máquina de estados.
+  - Los verbos no implementados conocidos dan 502, no 500: el cliente distingue «no existe» de «no está disponible».
+- **I.** `I-SEQ-02`, `I-SMTP-05`, `I-DAT-02` e `I-LIM-03`.
+- **C, E, F, G y J.** Sin observaciones.
+
+## 2.5 `private void saludar(String argumento, boolean extendido)` (líneas 123–137)
+
+- **A.** Privado; atiende HELO (`false`) y EHLO (`true`).
+- **D.**
+  1. Si el argumento está vacío o tiene espacios, 501.
+  2. Guarda `helo` y llama a `reiniciarTransaccion()`, que deja el estado en LISTO.
+  3. HELO responde `250 <nombre>`. EHLO responde 3 líneas: `250-<nombre>`, `250-SIZE <maxOctetosMensaje>` y `250 ENHANCEDSTATUSCODES`.
+- **H.** **Solo** se anuncia lo implementado:
+  - `SIZE`: `mail` lo interpreta y lo hace cumplir;
+  - `ENHANCEDSTATUSCODES`: todas las respuestas llevan el código ampliado;
+  - **no** se anuncian `PIPELINING`, `STARTTLS`, `AUTH`, `8BITMIME`, `SMTPUTF8` ni `CHUNKING`.
+- **I.** `I-SMTP-01` comprueba la respuesta exacta y la ausencia de esas 6 extensiones. `I-SMTP-02` cubre HELO.
+- **J.** «Si no anuncias PIPELINING, ¿qué pasa si el cliente encadena comandos?» Se responden en orden (`I-SEQ-04`, P-SEQ-06), porque el lector conserva el búfer. No se rechaza ni se ejecuta nada fuera de orden.
+- **B, C, E, F y G.** Sin observaciones.
+
+## 2.6 `private void mail(String argumento)` (líneas 139–163)
+
+- **A.** Privado.
+- **D.**
+  1. Estado distinto de LISTO: SALUDO da 503 (`SECUENCIA`); con una transacción abierta, `503 Nested MAIL command`.
+  2. `RutaSmtp.analizar(argumento, "FROM:")`; si devuelve `null`, `501 5.1.7`.
+  3. Si hay parámetros, deben ser exactamente `SIZE=n` (sin distinguir mayúsculas, hasta 10 dígitos). Otro parámetro da `555 5.5.4`; un n mayor que el máximo, `552 5.3.4`.
+  4. Guarda `remitente`, el estado pasa a TRANSACCION y responde `250 2.1.0 OK`.
+- **H.** Rechazar con un `SIZE` declarado evita recibir un mensaje que luego se descartaría (P-LIM-01). No se verifica el remitente (SPF), que es F7.
+- **I.** `I-LIM-01`, `I-SEQ-01`, `I-SEQ-02` e `I-SMTP-04` (`MAIL FROM:<>`).
+- **J.** «¿Por qué se acepta `<>`?» Porque es la ruta nula de los avisos de no entrega (RFC 5321 §4.5.5). Rechazarla rompería los rebotes.
+- **B, C, E, F y G.** Sin observaciones.
+
+## 2.7 `private void rcpt(String argumento)` (líneas 165–194)
+
+- **A.** Privado.
+- **D.**
+  1. Fuera de TRANSACCION y CON_DESTINATARIOS, 503.
+  2. Analiza la ruta con `"TO:"`. Una sintaxis inválida o la ruta nula dan `501 5.1.3`.
+  3. Con parámetros, `555 5.5.4`: F1 no admite DSN (`NOTIFY=`).
+  4. Si ya hay `maxDestinatarios`, `452 4.5.3`.
+  5. `politica.evaluar(direccion)`:
+     - `RELAY_DENEGADO` da `550 5.7.1`;
+     - `BUZON_DESCONOCIDO` da `550 5.1.1`;
+     - `PERMITIDO`: añade el destinatario si no estaba, pasa a CON_DESTINATARIOS y responde `250 2.1.5`.
+- **H.**
+  - El límite de destinatarios se comprueba **antes** de la política, así que no revela si un buzón existe una vez alcanzado el límite.
+  - 452 es transitorio: el cliente envía el resto en otra transacción (RFC 5321 §4.5.3.1.10).
+- **I.** `I-REL-01` (relay, buzón desconocido, `%` como truco de relay, mayúsculas) e `I-LIM-04`.
+- **J.** «¿Esto es un relay abierto?» No: **solo** se acepta un buzón de la lista explícita. Cualquier otro dominio da `550 5.7.1`, incluso `buzon@lab.invalid.evil.test`.
+- **B, C, E, F y G.** Sin observaciones.
+
+## 2.8 `private void data(String argumento)` (líneas 196–222)
+
+- **A.** Privado.
+- **D.**
+  1. Con argumento, 501. En TRANSACCION, `554 5.5.1`. En cualquier estado que no sea CON_DESTINATARIOS, 503.
+  2. Pasa el estado a `DATOS` y responde 354.
+  3. `LectorDatos.leer(lector, maxOctetosMensaje)`.
+  4. Elige la respuesta según el defecto (tabla 2.1). Sin defecto, `confiar(mensaje)`.
+  5. Registra en el log los octetos, el defecto, la huella SHA-256 y los 3 dígitos de la respuesta, **sin contenido**.
+  6. `reiniciarTransaccion()` y responde.
+- **F.** Una `IOException` de la lectura (EOF o tiempo de espera) se propaga a `atender`.
+- **H.** Se responde **después** de leer hasta el `CRLF.CRLF` válido, aunque haya defecto, para que la sesión siga sincronizada. Lo escondido tras un `\n.\n` nunca se interpreta como comandos.
+- **I.** `I-SMTP-03`, `I-DAT-01`, `I-DAT-03`, `I-LIM-02` e `I-ACE-01` y `02`.
+- **J.** «¿Dónde se evita el *smuggling*?» En dos sitios:
+  - `LectorLineas`, que no corta en el LF suelto;
+  - `LectorDatos`, que solo termina en una línea `.` limpia y rechaza el mensaje con cualquier CR o LF suelto.
+- **B, C, E y G.** Sin observaciones.
+
+## 2.9 `private String confiar(LectorDatos.Mensaje mensaje)` (líneas 225–237)
+
+- **A.** Privado; lo llama `data` cuando no hay defecto.
+- **B.** Aplicar la regla de F1: **nunca 250 sin aceptación durable**.
+- **D.**
+  1. `aceptacion.aceptar(new Sobre(helo, remitente, destinatarios), contenido)`. `Sobre` copia la lista.
+  2. Si devuelve `DURABLE`, `250 2.0.0 OK`.
+  3. Cualquier otro valor (`NO_DURABLE` o `null`) da el 451 «no durable queue in F1».
+  4. Si lanza una excepción, la registra en el log **solo con el nombre de la clase** y devuelve 451 «Temporary failure».
+- **H.**
+  - El 451 transfiere la responsabilidad al remitente, que conserva el mensaje y reintenta.
+  - Un 250 sin persistencia haría que, si el proceso cae, el mensaje se pierda y nadie lo sepa.
+- **I.**
+  - `I-SMTP-03` e `I-ACE-02`: F1 da 451.
+  - `I-ACE-01`: una excepción da 451 y la sesión sigue.
+  - `I-DAT-01` e `I-MUL-01`: el doble de prueba `DURABLE` da 250.
+- **J.** «Entonces F1 no recibe correo.» Correcto: lo **valida** de extremo a extremo, pero no lo acepta. La aceptación durable es F2.
+- **C, E, F y G.** Sin observaciones.
+
+## 2.10 `private void reiniciarTransaccion()` (líneas 240–244)
+
+- **A.** Privado. Lo llaman `saludar`, RSET y `data`.
+- **D.** Pone `remitente` a `null`, vacía `destinatarios` y deja el estado en LISTO, o en SALUDO si `helo == null`.
+- **H.** Un RSET antes del saludo no permite saltarse el HELO: el estado sigue en SALUDO.
+- **I.** `I-SMTP-04` y el `503` tras DATA de `I-SMTP-03`.
+- **B, C, E, F, G y J.** Sin observaciones.
+
+## 2.11 Métodos auxiliares (A–J común)
+
+| Método (líneas) | Qué hace |
+|---|---|
+| `interface Accion { void ejecutar() throws IOException; }` (246–248) | Una acción que puede escribir en el socket. `Runnable` no admite la `IOException` |
+| `private void sinArgumento(Comando c, Accion accion)` (250–256) | Si hay argumento, `501 5.5.4 Syntax: <VERBO> takes no arguments`. Si no, ejecuta la acción. La usan RSET y QUIT |
+| `private void cerrar(String respuesta)` (258–261) | `responder(respuesta)` y estado `CERRADA` |
+| `private void responder(String respuesta)` (264–270) | Si empieza por `5`, `errores++`. Escribe la respuesta más CR LF en US-ASCII y hace `flush()` |
+
+- **H.** El contador de errores está en `responder` para que **ninguna** respuesta 5xx se escape del recuento. Las respuestas multilínea de EHLO llevan el CR LF intermedio en el propio texto.
+- **I.** `I-SMTP-04` (`RSET x`) e `I-SEQ-03`.
+- **A–G y J.** Lo de la tabla.
