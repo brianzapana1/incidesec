@@ -36,6 +36,17 @@ public final class PruebasSmtp {
     }
 
     public static void main(String[] args) {
+        System.exit(ejecutar() == 0 ? 0 : 1);
+    }
+
+    /**
+     * Ejecuta todas las pruebas una vez por JVM y devuelve el número de fallos. Lo usan {@link #main}
+     * y {@link PruebasSmtpTest} (Surefire), así que {@code mvn verify} y la ejecución manual son la misma suite.
+     */
+    static synchronized int ejecutar() {
+        if (!PRUEBAS.isEmpty()) {
+            throw new IllegalStateException("la suite ya se ejecuto en esta JVM");
+        }
         capturarRegistro();
         PruebasUnitarias.registrar();
         PruebasIntegracion.registrar();
@@ -52,7 +63,7 @@ public final class PruebasSmtp {
         }
         System.out.printf("%nPruebas ejecutadas: %d, correctas: %d, fallos: %d%n",
                 PRUEBAS.size(), PRUEBAS.size() - fallos, fallos);
-        System.exit(fallos == 0 ? 0 : 1);
+        return fallos;
     }
 
     private static void capturarRegistro() {

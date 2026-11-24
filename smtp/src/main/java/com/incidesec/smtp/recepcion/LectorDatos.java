@@ -16,7 +16,11 @@ import java.util.HexFormat;
  */
 public final class LectorDatos {
 
-    public enum Defecto { NINGUNO, TAMANO_EXCEDIDO, FIN_DE_LINEA_INVALIDO, LINEA_DEMASIADO_LARGA }
+    /**
+     * {@code OCTETO_8_BITS}: octeto ≥ 0x80. F1 no anuncia 8BITMIME (RFC 6152), así que un cliente
+     * conforme solo envía 7 bits (RFC 5321 §2.4); lo contrario se rechaza en vez de aceptarse a ciegas.
+     */
+    public enum Defecto { NINGUNO, TAMANO_EXCEDIDO, FIN_DE_LINEA_INVALIDO, LINEA_DEMASIADO_LARGA, OCTETO_8_BITS }
 
     /**
      * @param contenido mensaje sin dot-stuffing; {@code null} si hubo defecto
@@ -54,6 +58,8 @@ public final class LectorDatos {
                 defecto = Defecto.FIN_DE_LINEA_INVALIDO;
             } else if (defecto == Defecto.NINGUNO && linea.excedida()) {
                 defecto = Defecto.LINEA_DEMASIADO_LARGA;
+            } else if (defecto == Defecto.NINGUNO && tiene8Bits(b)) {
+                defecto = Defecto.OCTETO_8_BITS;
             }
             int desde = b.length > 0 && b[0] == '.' ? 1 : 0;
             octetos += b.length - desde + 2;
@@ -71,6 +77,15 @@ public final class LectorDatos {
         }
         byte[] datos = contenido.toByteArray();
         return new Mensaje(datos, octetos, sha256(datos), defecto);
+    }
+
+    private static boolean tiene8Bits(byte[] linea) {
+        for (byte b : linea) {
+            if (b < 0) { // byte con signo: negativo ⇔ octeto ≥ 0x80
+                return true;
+            }
+        }
+        return false;
     }
 
     static String sha256(byte[] datos) {

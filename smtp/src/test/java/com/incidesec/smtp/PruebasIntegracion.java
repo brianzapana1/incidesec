@@ -61,11 +61,13 @@ final class PruebasIntegracion {
     /** Aceptación de prueba que dice ser durable y guarda lo recibido (solo para probar la ruta del 250). */
     static final class Captura implements Aceptacion {
         final AtomicReference<byte[]> contenido = new AtomicReference<>();
+        final AtomicReference<com.incidesec.smtp.recepcion.Sobre> sobre = new AtomicReference<>();
         final AtomicInteger llamadas = new AtomicInteger();
 
         @Override
-        public Resultado aceptar(com.incidesec.smtp.recepcion.Sobre sobre, byte[] datos) {
+        public Resultado aceptar(com.incidesec.smtp.recepcion.Sobre s, byte[] datos) {
             llamadas.incrementAndGet();
+            sobre.set(s);
             contenido.set(datos);
             return Resultado.DURABLE;
         }
@@ -280,6 +282,52 @@ final class PruebasIntegracion {
                 igual("250 2.1.5 OK", c.enviar("RCPT TO:<BUZON@lab.invalid>"));
             }
         }));
+        prueba("I-RCP-01 destinatario repetido exactamente: 250 y una sola entrada (H-F1-01)",
+                () -> destinatariosDelSobre(base(), List.of("buzon@lab.invalid"),
+                        "RCPT TO:<buzon@lab.invalid>", "250 2.1.5 OK",
+                        "RCPT TO:<buzon@lab.invalid>", "250 2.1.5 OK"));
+        prueba("I-RCP-02 variaciones de mayusculas del mismo buzon: una entrada canonica (H-F1-01)",
+                () -> destinatariosDelSobre(base(), List.of("buzon@lab.invalid"),
+                        "RCPT TO:<BUZON@lab.invalid>", "250 2.1.5 OK",
+                        "RCPT TO:<buzon@LAB.Invalid>", "250 2.1.5 OK",
+                        "RCPT TO:<Buzon@Lab.Invalid>", "250 2.1.5 OK"));
+        prueba("I-RCP-03 dos buzones diferentes: dos entradas en orden",
+                () -> destinatariosDelSobre(base(), List.of("otro@lab.invalid", "buzon@lab.invalid"),
+                        "RCPT TO:<otro@lab.invalid>", "250 2.1.5 OK",
+                        "RCPT TO:<buzon@lab.invalid>", "250 2.1.5 OK"));
+        prueba("I-RCP-04 destinatarios no autorizados: 550 y fuera del sobre",
+                () -> destinatariosDelSobre(base(), List.of("buzon@lab.invalid"),
+                        "RCPT TO:<alguien@gmail.com>", "550 5.7.1 Relaying denied",
+                        "RCPT TO:<nadie@lab.invalid>", "550 5.1.1 Mailbox unavailable",
+                        "RCPT TO:<buzon@lab.invalid>", "250 2.1.5 OK"));
+        prueba("I-RCP-05 un repetido no consume cupo: 250 en el limite; uno nuevo 452",
+                () -> destinatariosDelSobre(config(4, 1, 2048, 3000, 60_000, 10), List.of("buzon@lab.invalid"),
+                        "RCPT TO:<buzon@lab.invalid>", "250 2.1.5 OK",
+                        "RCPT TO:<BUZON@lab.invalid>", "250 2.1.5 OK",
+                        "RCPT TO:<otro@lab.invalid>", "452 4.5.3 Too many recipients"));
+        prueba("I-TMP-03 la lectura no bloquea mas alla de la duracion de sesion (H-F1-05)", () -> con(config(4, 3, 2048, 5000, 400, 10), Aceptacion.SIN_PERSISTENCIA_F1, s -> {
+            try (ClientePrueba c = new ClientePrueba(s.puerto())) {
+                c.respuesta();
+                long inicio = System.nanoTime();
+                // Lectura de 5 s y sesión de 400 ms: antes de H-F1-05 el 421 llegaba a los ~5 s.
+                igual("421 4.4.2 Timeout, closing connection", c.respuesta());
+                long ms = (System.nanoTime() - inicio) / 1_000_000;
+                verdadero(ms < 2500, "el 421 tardo " + ms + " ms; debia llegar cerca de 400 ms");
+            }
+        }));
+        prueba("I-DAT-04 octeto de 8 bits sin 8BITMIME: 550 5.6.0 y nada se acepta (H-F1-07)", () -> {
+            Captura captura = new Captura();
+            con(base(), captura, s -> {
+                try (ClientePrueba c = new ClientePrueba(s.puerto())) {
+                    hastaDestinatario(c);
+                    c.enviar("DATA");
+                    igual("550 5.6.0 8-bit data not allowed: 8BITMIME not offered",
+                            c.enviar("Subject: x\r\n\r\ncafé\r\n."));
+                    igual("250 2.0.0 OK", c.enviar("NOOP"));
+                    igual(0, captura.llamadas.get());
+                }
+            });
+        });
         prueba("I-TMP-01 tiempo de espera de lectura: 421 y cierre (P-LIM-04)", () -> con(config(4, 3, 2048, 300, 60_000, 10), Aceptacion.SIN_PERSISTENCIA_F1, s -> {
             try (ClientePrueba c = new ClientePrueba(s.puerto())) {
                 c.respuesta();
@@ -395,6 +443,28 @@ final class PruebasIntegracion {
                 }
             }
         });
+    }
+
+    /**
+     * Abre una transacción, envía los pares (comando RCPT, respuesta esperada), termina DATA contra una
+     * aceptación de prueba durable y comprueba la lista de destinatarios que llegó al {@code Sobre}.
+     */
+    private static void destinatariosDelSobre(Configuracion conf, List<String> esperados, String... pares)
+            throws Exception {
+        Captura captura = new Captura();
+        con(conf, captura, s -> {
+            try (ClientePrueba c = new ClientePrueba(s.puerto())) {
+                empieza("220 ", c.respuesta());
+                empieza("250", c.enviar("EHLO cliente.test"));
+                igual("250 2.1.0 OK", c.enviar("MAIL FROM:<remitente@origen.test>"));
+                for (int i = 0; i < pares.length; i += 2) {
+                    igual(pares[i + 1], c.enviar(pares[i]));
+                }
+                igual("354 End data with <CR><LF>.<CR><LF>", c.enviar("DATA"));
+                igual("250 2.0.0 OK", c.enviar("Subject: x\r\n\r\nhola\r\n."));
+            }
+        });
+        igual(esperados, captura.sobre.get().destinatarios());
     }
 
     private static InetAddress direccionNoLoopback() throws IOException {

@@ -58,9 +58,10 @@ public final class SesionSmtp {
     /** Atiende la conexión hasta QUIT, cierre del cliente, error o tiempo de espera. No cierra el socket. */
     public void atender() {
         try {
-            socket.setSoTimeout(config.timeoutLecturaMs());
+            // Cada lectura espera lo menor entre el tiempo de lectura y lo que le queda a la sesión (H-F1-05).
             lector = new LectorLineas(socket.getInputStream(),
-                    System.nanoTime() + config.duracionMaxSesionMs() * 1_000_000L);
+                    System.nanoTime() + config.duracionMaxSesionMs() * 1_000_000L,
+                    restanteMs -> socket.setSoTimeout(Math.min(restanteMs, config.timeoutLecturaMs())));
             salida = new BufferedOutputStream(socket.getOutputStream());
             responder("220 " + config.nombreServidor() + " ESMTP IncideSec-SMTP F1 laboratorio");
             while (estado != EstadoSesion.CERRADA) {
@@ -176,16 +177,18 @@ public final class SesionSmtp {
             responder("555 5.5.4 Unsupported RCPT parameters");
             return;
         }
-        if (destinatarios.size() >= config.maxDestinatarios()) {
-            responder("452 4.5.3 Too many recipients");
-            return;
-        }
         switch (politica.evaluar(ruta.direccion())) {
             case RELAY_DENEGADO -> responder("550 5.7.1 Relaying denied");
             case BUZON_DESCONOCIDO -> responder("550 5.1.1 Mailbox unavailable");
             case PERMITIDO -> {
-                if (!destinatarios.contains(ruta.direccion())) {
-                    destinatarios.add(ruta.direccion());
+                // Se guarda la identidad canónica: dos escrituras del mismo buzón son una sola entrega (H-F1-01).
+                String buzon = politica.buzonCanonico(ruta.direccion());
+                if (!destinatarios.contains(buzon)) {
+                    if (destinatarios.size() >= config.maxDestinatarios()) {
+                        responder("452 4.5.3 Too many recipients");
+                        return;
+                    }
+                    destinatarios.add(buzon);
                 }
                 estado = EstadoSesion.CON_DESTINATARIOS;
                 responder("250 2.1.5 OK");
@@ -213,6 +216,7 @@ public final class SesionSmtp {
             case TAMANO_EXCEDIDO -> "552 5.3.4 Message size exceeds fixed limit";
             case FIN_DE_LINEA_INVALIDO -> "550 5.6.0 Bare CR or LF not allowed in message";
             case LINEA_DEMASIADO_LARGA -> "550 5.6.0 Message line too long";
+            case OCTETO_8_BITS -> "550 5.6.0 8-bit data not allowed: 8BITMIME not offered";
             case NINGUNO -> confiar(mensaje);
         };
         LOG.info(id + " DATA octetos=" + mensaje.octetos() + " defecto=" + mensaje.defecto()

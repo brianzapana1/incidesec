@@ -85,7 +85,26 @@ final class PruebasUnitarias {
             lanza(SocketTimeoutException.class, () -> l.leer(512));
         });
 
+        prueba("U-LIN-08 la espera de cada lectura se acota al tiempo restante de la sesion (H-F1-05)", () -> {
+            List<Integer> esperas = new ArrayList<>();
+            LectorLineas l = new LectorLineas(new ByteArrayInputStream("NOOP\r\n".getBytes(StandardCharsets.US_ASCII)),
+                    System.nanoTime() + 300_000_000L, esperas::add);
+            igual("NOOP", texto(l.leer(512).contenido()));
+            verdadero(!esperas.isEmpty(), "debia fijar la espera antes de leer");
+            for (int ms : esperas) {
+                verdadero(ms >= 1 && ms <= 300, "espera fuera de (0, 300] ms: " + ms);
+            }
+        });
+
         // ---- LectorDatos ----
+        prueba("U-DAT-09 octeto >= 0x80 sin 8BITMIME es defecto; 7 bits con TAB se acepta (H-F1-07)", () -> {
+            LectorDatos.Mensaje ocho = LectorDatos.leer(lector("Subject: café\r\n.\r\n"), 1000);
+            igual(Defecto.OCTETO_8_BITS, ocho.defecto());
+            igual(null, ocho.contenido());
+            LectorDatos.Mensaje siete = LectorDatos.leer(lector("Subject: a\tb\r\n.\r\n"), 1000);
+            igual(Defecto.NINGUNO, siete.defecto());
+            igual("Subject: a\tb\r\n", texto(siete.contenido()));
+        });
         prueba("U-DAT-01 dot-stuffing, terminacion y SHA-256", () -> {
             LectorLineas l = lector("Subject: x\r\n\r\n..linea con punto\r\n.\r\nQUIT\r\n");
             LectorDatos.Mensaje m = LectorDatos.leer(l, 1000);
@@ -184,6 +203,17 @@ final class PruebasUnitarias {
             igual(Decision.RELAY_DENEGADO, p.evaluar("alguien@gmail.com"));
         });
 
+        prueba("U-POL-02 identidad canonica: la escritura configurada; equivalentes repetidos se rechazan", () -> {
+            PoliticaDestinatarios p = new PoliticaDestinatarios(Set.of("Buzon@Lab.invalid", "otro@lab.invalid"));
+            igual("Buzon@Lab.invalid", p.buzonCanonico("BUZON@lab.INVALID"));
+            igual("Buzon@Lab.invalid", p.buzonCanonico("Buzon@Lab.invalid"));
+            igual("otro@lab.invalid", p.buzonCanonico("Otro@lab.invalid"));
+            igual(null, p.buzonCanonico("nadie@lab.invalid"));
+            igual(null, p.buzonCanonico("buzon@gmail.com"));
+            lanza(IllegalStateException.class,
+                    () -> new PoliticaDestinatarios(Set.of("a@lab.invalid", "A@lab.invalid")));
+        });
+
         // ---- Configuracion ----
         prueba("U-CFG-01 valores predeterminados de laboratorio", () -> {
             Configuracion c = Configuracion.desdeArgumentos();
@@ -212,6 +242,19 @@ final class PruebasUnitarias {
                     new String[] {"--nombre-servidor=a b"})) {
                 lanza(IllegalArgumentException.class, () -> Configuracion.desdeArgumentos(malo));
             }
+        });
+
+        prueba("U-CFG-04 destinatarios que solo difieren en mayusculas se rechazan (H-F1-01)", () -> {
+            lanza(IllegalArgumentException.class,
+                    () -> Configuracion.desdeArgumentos("--destinatarios=a@lab.invalid,A@LAB.invalid"));
+        });
+        prueba("U-CFG-05 presupuesto de memoria: conexiones x tamano <= 32 MiB (H-F1-06)", () -> {
+            lanza(IllegalArgumentException.class, () -> Configuracion.desdeArgumentos("--max-conexiones=64"));
+            lanza(IllegalArgumentException.class,
+                    () -> Configuracion.desdeArgumentos("--max-octetos-mensaje=10485760"));
+            igual(32, Configuracion.desdeArgumentos("--max-conexiones=32").maxConexiones());
+            igual(10 * 1024 * 1024, Configuracion.desdeArgumentos("--max-conexiones=3",
+                    "--max-octetos-mensaje=10485760").maxOctetosMensaje());
         });
 
         // ---- Sobre ----

@@ -1,5 +1,6 @@
 package com.incidesec.smtp.arranque;
 
+import com.incidesec.smtp.destinatarios.PoliticaDestinatarios;
 import com.incidesec.smtp.protocolo.RutaSmtp;
 
 import java.util.LinkedHashSet;
@@ -25,6 +26,13 @@ public record Configuracion(
     /** Sufijos de dominios reservados que nunca existen en Internet. */
     private static final List<String> DOMINIOS_RESERVADOS = List.of(".invalid", ".test", ".example", ".localhost");
 
+    /**
+     * Tope de {@code maxConexiones × maxOctetosMensaje} (32 MiB). En F1 cada mensaje vive en memoria y
+     * puede ocupar hasta unas 3 veces su tamaño mientras se lee (crecimiento del búfer y copia final).
+     * shortcut: tope fijo, no derivado del heap; F2 lo sustituye por streaming a disco.
+     */
+    static final long PRESUPUESTO_MENSAJES = 32L * 1024 * 1024;
+
     public Configuracion {
         if (puerto != 0 && (puerto < 1024 || puerto > 65535)) {
             throw new IllegalArgumentException("puerto fuera de rango (0 o 1024-65535): " + puerto);
@@ -44,9 +52,16 @@ public record Configuracion(
                 throw new IllegalArgumentException("destinatario fuera de un dominio reservado de laboratorio: " + d);
             }
         }
+        if (destinatarios.stream().map(PoliticaDestinatarios::clave).distinct().count() != destinatarios.size()) {
+            throw new IllegalArgumentException("destinatarios equivalentes repetidos (difieren solo en mayusculas)");
+        }
         rango("max-conexiones", maxConexiones, 1, 64);
         rango("max-destinatarios", maxDestinatarios, 1, 100);
         rango("max-octetos-mensaje", maxOctetosMensaje, 1, 10 * 1024 * 1024);
+        if ((long) maxConexiones * maxOctetosMensaje > PRESUPUESTO_MENSAJES) {
+            throw new IllegalArgumentException("max-conexiones x max-octetos-mensaje supera "
+                    + PRESUPUESTO_MENSAJES / (1024 * 1024) + " MiB (los mensajes de F1 se guardan en memoria)");
+        }
         rango("timeout-lectura-ms", timeoutLecturaMs, 100, 600_000);
         rango("duracion-max-sesion-ms", duracionMaxSesionMs, 100, 3_600_000);
         rango("max-errores", maxErrores, 1, 100);

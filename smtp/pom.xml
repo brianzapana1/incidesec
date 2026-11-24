@@ -18,7 +18,9 @@
   </properties>
 
   <!-- Sin dependencias: el protocolo y las pruebas usan solo el JDK (F1).
-       JUnit queda propuesto y pendiente de aprobacion. -->
+       JUnit queda propuesto y pendiente de aprobacion. Surefire ejecuta PruebasSmtpTest como prueba
+       POJO (su proveedor surefire-junit3, de la misma version 3.5.6, lo resuelve el propio complemento),
+       asi que mvn test/package/verify ejecutan la suite completa y fallan si una prueba falla. -->
 
   <build>
     <pluginManagement>

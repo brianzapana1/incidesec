@@ -21,19 +21,35 @@ public final class LectorLineas {
     public record Linea(byte[] contenido, boolean excedida, boolean finInvalido) {
     }
 
+    /** Fija el tiempo máximo de la próxima lectura bloqueante (en el socket: {@code setSoTimeout}). */
+    @FunctionalInterface
+    public interface Espera {
+        /** @param restanteMs milisegundos que le quedan a la sesión, siempre ≥ 1 */
+        void fijar(int restanteMs) throws IOException;
+    }
+
     private final InputStream entrada;
     private final long limiteNanos;
+    private final Espera espera;
     private final byte[] buffer = new byte[8192];
     private int pos;
     private int fin;
 
-    /**
-     * @param entrada     flujo del socket (su tiempo de espera de lectura lo fija la sesión)
-     * @param limiteNanos instante {@link System#nanoTime()} a partir del cual no se lee más
-     */
+    /** Para flujos sin tiempo de espera propio (pruebas en memoria): no ajusta nada antes de leer. */
     public LectorLineas(InputStream entrada, long limiteNanos) {
+        this(entrada, limiteNanos, restanteMs -> { });
+    }
+
+    /**
+     * @param entrada     flujo del socket
+     * @param limiteNanos instante {@link System#nanoTime()} a partir del cual no se lee más
+     * @param espera      recibe el tiempo restante antes de cada lectura, para que ninguna lectura
+     *                    bloquee más allá de {@code limiteNanos}
+     */
+    public LectorLineas(InputStream entrada, long limiteNanos, Espera espera) {
         this.entrada = entrada;
         this.limiteNanos = limiteNanos;
+        this.espera = espera;
     }
 
     /**
@@ -43,6 +59,7 @@ public final class LectorLineas {
      * @return la línea, o {@code null} si la conexión se cerró limpiamente antes de empezarla
      * @throws EOFException           si la conexión se cierra a mitad de línea
      * @throws SocketTimeoutException si vence el tiempo de lectura o la duración máxima de la sesión
+     *                                (con {@link Espera}, lo que ocurra primero)
      */
     public Linea leer(int maxOctetos) throws IOException {
         int maxContenido = maxOctetos - 2;
@@ -95,9 +112,12 @@ public final class LectorLineas {
     }
 
     private boolean llenar() throws IOException {
-        if (System.nanoTime() - limiteNanos > 0) {
+        long restanteNanos = limiteNanos - System.nanoTime();
+        if (restanteNanos <= 0) {
             throw new SocketTimeoutException("duracion maxima de sesion superada");
         }
+        // Redondeo hacia arriba: nunca 0, que en un socket significa «esperar sin límite».
+        espera.fijar((int) Math.min(Integer.MAX_VALUE, (restanteNanos + 999_999) / 1_000_000));
         int n = entrada.read(buffer, 0, buffer.length);
         if (n <= 0) {
             return false;
