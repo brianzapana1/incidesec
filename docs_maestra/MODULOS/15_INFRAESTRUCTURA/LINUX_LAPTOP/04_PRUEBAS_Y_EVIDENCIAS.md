@@ -30,6 +30,8 @@
 | F0-KVM-01 | — | **NO EJECUTADA** | — |
 | F0-PKG-02 (instalados OpenJDK 21.0.13.1, `javac` 21.0.13.1, Maven 3.8.7, Python 3.12.3, Git 2.43.0) | 2026-11-24 | VERIFICACIÓN DECLARADA | Resumen del estudiante, sin archivo |
 | F0-SSH-01 (OpenSSH Server en escucha en TCP 22; conexión desde la PC Windows) | 2026-11-24 | VERIFICACIÓN DECLARADA | Resumen del estudiante, sin archivo. **No verificados:** autenticación solo por clave, `PasswordAuthentication no`, `PermitRootLogin no`, reglas de `ufw` |
+| UB-F1-01 (`mvn verify` de `smtp/` en Ubuntu, commit `24fb61d`) | 2026-11-24 | **VERIFICACIÓN DECLARADA**: 68/68 según el estudiante | Archivos `entorno.txt` y `maven-verify.txt` en la laptop, **no archivados** en el repositorio |
+| UB-F1-02 a UB-F1-06 (JAR independiente, `ss`, `smtplib`, *smuggling* y parada) | — | **NO EJECUTADAS** | — |
 | F0-FW-01 (`ufw`) | — | NO EJECUTADA | — |
 | F0-OS-01 (`lsb_release -a`) | — | NO EJECUTADA | — |
 

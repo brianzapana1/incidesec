@@ -19,7 +19,7 @@ Regla de lectura: "VALIDADO" solo cuando hay ejecución real citada y criterio a
 |---|---|---|---|---|---|
 | 1 | Primer push de `main` por HTTPS (GCM) a `https://github.com/brianzapana1/incidesec.git` | Estudiante | Alta | hecho (2026-11-24; `origin/main` = `24fb61d`) | `docs_maestra/INFRAESTRUCTURA_GIT/03_REPOSITORIO_PRIVADO_Y_SINCRONIZACION.md` §3 |
 | 2 | Elegir la autenticación Ubuntu → GitHub (PAT de alcance mínimo o clave SSH de la laptop) | Estudiante | Alta | hecho (2026-11-24; GitHub CLI; clon en `~/proyectos/incidesec`, declarado) | Mismo documento, §4 |
-| 3 | Clonar en Ubuntu y validar F1 (UB-F1-01 a 06): `mvn verify`, ejecutor, `ss`, `smtplib`, *smuggling*, parada y puerto libre | Estudiante; Claude registra la evidencia | Alta | pendiente | `docs_maestra/MODULOS/18_SERVIDOR_SMTP_PROPIO/10_IMPLEMENTACION_F1.md` §7 |
+| 3 | Clonar en Ubuntu y validar F1 (UB-F1-01 a 06): `mvn verify`, ejecutor, `ss`, `smtplib`, *smuggling*, parada y puerto libre | Estudiante; Claude registra la evidencia | Alta | hecho parcial (2026-11-24: UB-F1-01 `mvn verify` 68/68 DECLARADO; faltan el JAR independiente y la validación manual SMTP) | `docs_maestra/MODULOS/18_SERVIDOR_SMTP_PROPIO/10_IMPLEMENTACION_F1.md` §7 |
 | 4 | Archivar la evidencia de Ubuntu en `docs/pruebas/<fecha>/smtp-f1-ubuntu/` y marcar «Validado en Ubuntu» | Claude | Alta | pendiente | `10_IMPLEMENTACION_F1.md` §7.10 |
 | 5 | Verificar el SSH de la laptop (solo clave, `PasswordAuthentication no`, `PermitRootLogin no`) y `ufw` | Estudiante | Media | pendiente | `LINUX_LAPTOP/04_PRUEBAS_Y_EVIDENCIAS.md` F0-SSH-01 |
 | 6 | F2: cola durable, `fsync`, recuperación, *streaming* a disco y `250 queued as <id>` | Claude, tras la aprobación de DP-SMTP-03 | Media | pendiente (**no iniciar** sin F1 validada en Ubuntu) | `10_IMPLEMENTACION_F1.md` §8; `07_PROPUESTA_DECISIONES_DP_SMTP.md` §3 |
@@ -27,6 +27,8 @@ Regla de lectura: "VALIDADO" solo cuando hay ejecución real citada y criterio a
 | 8 | Estrategia Azure (mismo Java en la VM, túnel o mantener Postfix): solo análisis; recoger los datos de solo lectura de la VM | Estudiante | Baja | pendiente | `11_ESTRATEGIA_DESPLIEGUE_UBUNTU_AZURE.md` §4 y §6 |
 | 9 | Documentación maestra del módulo Organizaciones (`docs_maestra/MODULOS/02_ORGANIZACIONES`) | Claude | Media | hecho (2026-11-24; 78/78 métodos; ESTADO §0.S22). Siguiente: `11_PLATAFORMA` | `docs_maestra/MODULOS/00_INDICE_MODULOS.md` |
 | 10 | Decidir si `INCIDESEC_SEGURIDAD_MIGRACION_Y_DICCIONARIO/` y la v1 del plan (`Ubuntu/`) se versionan | Estudiante | Baja | pendiente | Sin versionar a propósito |
+| 11 | Documentación maestra de Plataforma (`docs_maestra/MODULOS/11_PLATAFORMA`) | Claude | Media | hecho (2026-11-24; 99/99 métodos; ESTADO §0.S23) | Siguiente: `07_INTEGRACIONES` |
+| 12 | Corregir H-PLA-04 (liberar los cupos del limitador tras un éxito del SUPERADMIN), H-PLA-06 (comentarios) y evaluar H-18 (servicio de `seguridad` para el alta) | Claude, con autorización | Media | pendiente (solo documentado) | `docs_maestra/MODULOS/11_PLATAFORMA/04_HALLAZGOS.md` |
 
 **Criterios para empezar F2:** F1 validada en Ubuntu con la evidencia archivada (puntos 3 y 4); DP-SMTP-03 aprobada (formato y ubicación de la cola); acuerdo sobre la prueba de caída entre la escritura y el `fsync`.
 
