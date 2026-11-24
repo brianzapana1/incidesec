@@ -1,8 +1,10 @@
 # 18 — Implementación F1: receptor SMTP local de laboratorio
 
-> **ESTADO (2026-11-20): IMPLEMENTADO y PROBADO EN WINDOWS. NO VALIDADO EN UBUNTU. NO es un servidor de correo: no acepta mensajes** (todo DATA válido recibe `451`).
+> **ESTADO (2026-11-24, `6a1b793`): IMPLEMENTADO, CORREGIDO (H-F1-01, 03, 05, 06 y 07) y PROBADO EN WINDOWS con 68/68. NO VALIDADO EN UBUNTU. NO es un servidor de correo: no acepta mensajes** (todo DATA válido recibe `451`).
 >
-> - Código en `smtp/`, sin confirmar en Git.
+> - Código en `smtp/`, confirmado en Git con el commit `bf9571c` e integrado en `main` (`b528228`).
+> - **Revalidado en Windows el 2026-11-24, antes de las correcciones,** sobre `main` en `8f43114`: 56/56 pruebas, código de salida 0 (JDK 21.0.9, Maven 3.9.14). Sondeo `smtplib` contra el proceso en `127.0.0.1:2525`: 250 en EHLO, 550 5.7.1 al relay, 451 4.3.0 tras DATA.
+> - **Correcciones del 2026-11-24** (`6a1b793`, autorizadas por el estudiante; §5.2): `mvn -B -ntp clean verify` ejecuta las 68 pruebas y da 68/68; el ejecutor directo, también 68/68; el JAR real en `127.0.0.1:2525` dio 550 5.7.1, 550 5.1.1, 451 4.3.0, 550 5.6.0 al *smuggling* y 550 5.6.0 a los 8 bits. El proceso se detuvo y el puerto quedó libre.
 > - Autorización del estudiante, 2026-11-20:
 >   - Java 21, proceso separado y sin dependencias de terceros;
 >   - escucha solo en 127.0.0.1;
@@ -24,8 +26,11 @@
 | *Dot-stuffing* y terminación `CRLF.CRLF` | ✔ | ✔ `LectorDatos` | ✔ `U-DAT`, `I-DAT-01` | ✘ |
 | Anti-*smuggling* (P-SMUG-01) | ✔ (en F7 según `05`; adelantado) | ✔ | ✔ `U-DAT-04`, `I-DAT-03` | ✘ |
 | Tamaño máximo (SIZE y DATA) | ✔ | ✔ | ✔ `I-LIM-01`, `I-LIM-02` | ✘ |
-| Límite de destinatarios (452) | ✔ | ✔ | ✔ `I-LIM-04` | ✘ |
-| Tiempo de lectura y plazo de sesión (*slowloris*) | ✔ | ✔ | ✔ `I-TMP-01`, `I-TMP-02` | ✘ |
+| Límite de destinatarios (452) | ✔ | ✔ (solo cuenta buzones nuevos desde el 2026-11-24) | ✔ `I-LIM-04`, `I-RCP-05` | ✘ |
+| Un solo destinatario por buzón (identidad canónica, H-F1-01) | ✔ | ✔ `PoliticaDestinatarios.buzonCanonico` | ✔ `U-POL-02`, `I-RCP-01` a `04` | ✘ |
+| Rechazo de octetos de 8 bits sin 8BITMIME (H-F1-07) | ✔ | ✔ `LectorDatos` | ✔ `U-DAT-09`, `I-DAT-04` | ✘ |
+| Presupuesto de memoria de mensajes ≤ 32 MiB (H-F1-06) | ✔ | ✔ `Configuracion` | ✔ `U-CFG-05` | ✘ |
+| Tiempo de lectura y plazo de sesión (*slowloris*); ninguna lectura pasa del plazo (H-F1-05) | ✔ | ✔ | ✔ `I-TMP-01`, `I-TMP-02`, `I-TMP-03`, `U-LIN-08` | ✘ |
 | Máximo de errores (421) | ✔ | ✔ | ✔ `I-SEQ-03` | ✘ |
 | Antirrelay con lista explícita de `lab.invalid` | ✔ (por dominio en `08`) | ✔ por **buzón** | ✔ `I-REL-01` | ✘ |
 | Registro sin contenido ni direcciones | ✔ | ✔ | ✔ `I-LOG-01` | ✘ |
@@ -65,25 +70,25 @@ flowchart LR
 - `validacion/`: la validación de rutas pertenece a `protocolo/RutaSmtp`;
 - `Parser`, `MaquinaEstados` y `Respuesta` de `08` §3 como clases propias: el análisis cabe en `Comando` y `RutaSmtp`, y la máquina de estados está en `SesionSmtp` con el enum `EstadoSesion`. Separarlos crearía capas sin responsabilidad propia.
 
-## 3. Inventario real (verificado con `javap -p` sobre `target/classes`)
+## 3. Inventario real (verificado con `javap -p` sobre `target/classes`; actualizado el 2026-11-24 tras `6a1b793`)
 
 | Archivo (`smtp/src/main/java/com/incidesec/smtp/`) | Líneas | Tipos | Métodos y constructores explícitos | Documento |
 |---|---:|---|---:|---|
-| `arranque/Configuracion.java` | 107 | record | 4 | `ARCHIVOS/01_ARRANQUE.md` |
+| `arranque/Configuracion.java` | 122 | record | 4 | `ARCHIVOS/01_ARRANQUE.md` |
 | `arranque/Principal.java` | 41 | clase | 2 | `ARCHIVOS/01_ARRANQUE.md` |
 | `red/ServidorSmtp.java` | 152 | clase | 10 | `ARCHIVOS/02_RED.md` |
-| `protocolo/LectorLineas.java` | 109 | clase y record `Linea` | 5 | `ARCHIVOS/03_PROTOCOLO.md` |
+| `protocolo/LectorLineas.java` | 129 | clase, record `Linea` e interfaz `Espera` | 7 | `ARCHIVOS/03_PROTOCOLO.md` |
 | `protocolo/Comando.java` | 30 | record | 1 | `ARCHIVOS/03_PROTOCOLO.md` |
 | `protocolo/RutaSmtp.java` | 71 | record | 2 | `ARCHIVOS/03_PROTOCOLO.md` |
 | `sesion/EstadoSesion.java` | 17 | enum | 0 | `ARCHIVOS/04_SESION.md` |
-| `sesion/SesionSmtp.java` | 271 | clase e interfaz `Accion` | 13 | `ARCHIVOS/04_SESION.md` |
-| `recepcion/LectorDatos.java` | 83 | clase, enum `Defecto` y record `Mensaje` | 3 | `ARCHIVOS/05_RECEPCION_Y_DESTINATARIOS.md` |
+| `sesion/SesionSmtp.java` | 275 | clase e interfaz `Accion` | 13 | `ARCHIVOS/04_SESION.md` |
+| `recepcion/LectorDatos.java` | 98 | clase, enum `Defecto` y record `Mensaje` | 4 | `ARCHIVOS/05_RECEPCION_Y_DESTINATARIOS.md` |
 | `recepcion/Aceptacion.java` | 21 | interfaz y enum `Resultado` | 1 | `ARCHIVOS/05_RECEPCION_Y_DESTINATARIOS.md` |
 | `recepcion/Sobre.java` | 17 | record | 1 | `ARCHIVOS/05_RECEPCION_Y_DESTINATARIOS.md` |
-| `destinatarios/PoliticaDestinatarios.java` | 41 | clase y enum `Decision` | 3 | `ARCHIVOS/05_RECEPCION_Y_DESTINATARIOS.md` |
-| **Total `main`** | **960** | **18 tipos** | **45** | |
-| `src/test/java/com/incidesec/smtp/` (4 archivos) | 843 | 4 clases, 3 interfaces y 1 clase anónima | 33 | `ARCHIVOS/06_PRUEBAS.md` |
-| `pom.xml` | 48 | — | — | §4 |
+| `destinatarios/PoliticaDestinatarios.java` | 59 | clase y enum `Decision` | 5 | `ARCHIVOS/05_RECEPCION_Y_DESTINATARIOS.md` |
+| **Total `main`** | **1032** | **19 tipos** | **50** | |
+| `src/test/java/com/incidesec/smtp/` (5 archivos) | 983 | 5 clases, 3 interfaces y 1 clase anónima | 36 | `ARCHIVOS/06_PRUEBAS.md` |
+| `pom.xml` | 54 | — | — | §4 |
 | `README.md` | — | — | — | Instrucciones mínimas |
 
 ## 4. Dependencias y compilación
@@ -98,20 +103,22 @@ flowchart LR
   - `clean` 3.5.0;
   - `resources` 3.5.0;
   - `compiler` 3.15.0, con `release 21` y `-Xlint:all`;
-  - `surefire` 3.5.6, sin pruebas que ejecutar;
+  - `surefire` 3.5.6: desde el 2026-11-24 ejecuta `PruebasSmtpTest` como prueba POJO, con su proveedor `surefire-junit3` 3.5.6 (`ARCHIVOS/06_PRUEBAS.md` §1);
   - `jar` 3.5.1, con `Main-Class`;
   - `install` 3.1.4.
-- No hay *wrapper* de Maven en `smtp/`. En Windows se usó Maven 3.9.14. En Ubuntu, el candidato de `apt` era 3.8.7 (OP-002), y la versión instalada está **pendiente** de su `mvn -version`. Los complementos fijados exigen Maven ≥ 3.6.3: **POR VERIFICAR** con la versión real.
+- No hay *wrapper* de Maven en `smtp/`. En Windows se usó Maven 3.9.14. En Ubuntu está instalado Maven 3.8.7 (declarado por el estudiante el 2026-11-24, con OpenJDK 21.0.13.1).
+- **Compatibilidad verificada el 2026-11-24** leyendo `requiredMavenVersion` en el `META-INF/maven/plugin.xml` de cada complemento fijado: los seis exigen Maven ≥ 3.6.3 y Java ≥ 1.8. Maven 3.8.7 cumple. Falta la prueba real en Ubuntu (UB-F1-01).
+- **Corregido el 2026-11-24 (H-F1-03):** `mvn test`, `package` y `verify` ejecutan la suite completa y fallan si una prueba falla. Antes, `BUILD SUCCESS` no ejecutaba ninguna prueba. Surefire informa `Tests run: 1` (la suite), y el detalle de las 68 está en la salida. `-DskipTests` sigue saltándolas.
 
 ## 5. Limitaciones conocidas de F1
 
 | Id | Limitación | Consecuencia | Fase |
 |---|---|---|---|
 | L-01 | No hay persistencia: todo DATA válido recibe `451 4.3.0` | Ningún mensaje queda aceptado. Un remitente real reintentaría hasta rendirse | F2 |
-| L-02 | El mensaje se guarda en memoria durante la validación (hasta `maxOctetosMensaje` × `maxConexiones`, 8 MiB con los valores predeterminados) | Aceptable con estos límites; no escala | F2 (*streaming* a disco) |
+| L-02 | El mensaje se guarda en memoria durante la validación (hasta `maxOctetosMensaje` × `maxConexiones`, 8 MiB con los valores predeterminados; desde el 2026-11-24, el producto tiene un tope de 32 MiB, H-F1-06) | Aceptable con estos límites; no escala | F2 (*streaming* a disco) |
 | L-03 | No hay límite por IP | Irrelevante en *loopback*; necesario antes de escuchar en la red | Antes de F9 |
 | L-04 | `RutaSmtp` no admite partes locales entre comillas, literales de IP ni `<postmaster>` sin dominio (RFC 5321 §4.5.1 lo exige) | `RCPT TO:<postmaster>` da 501. `postmaster@lab.invalid` sí se acepta | F3 |
-| L-05 | No hay 8BITMIME, SMTPUTF8, PIPELINING anunciado, CHUNKING ni DSN | Los clientes usan 7 bits y sin parámetros. Los comandos encadenados funcionan igualmente (`I-SEQ-04`) | Por decidir |
+| L-05 | No hay 8BITMIME, SMTPUTF8, PIPELINING anunciado, CHUNKING ni DSN | Los clientes usan 7 bits y sin parámetros. Desde el 2026-11-24, un octeto ≥ 0x80 en DATA da `550 5.6.0` (H-F1-07). Los comandos encadenados funcionan igualmente (`I-SEQ-04`) | Por decidir |
 | L-06 | No hay STARTTLS ni AUTH (502) | Todo viaja en claro, aceptable solo en *loopback* | F7 |
 | L-07 | Sin política para datos enviados antes del banner | No se detecta al «cliente impaciente» | Por decidir (`08` §5) |
 | L-08 | Los errores se cuentan en total, no seguidos | Un cliente legítimo con muchos rechazos (550) puede llegar a 421 | Revisar en F3 |
@@ -120,6 +127,32 @@ flowchart LR
 | L-11 | Si `accept()` falla en bucle con el socket abierto (sin descriptores), el aceptador reintenta sin pausa | Consumo de CPU en una situación anómala | Revisar en F2 |
 
 **F1 no es un servidor listo para producción** ni para recibir correo de Internet.
+
+### 5.1 Hallazgos de la auditoría del 2026-11-24 (redactados antes de corregir; estado actual en §5.2)
+
+| Id | Severidad | Hallazgo | Evidencia | Corrección propuesta | Antes de |
+|---|---|---|---|---|---|
+| H-F1-01 | Baja (sube a media en F2) | `SesionSmtp.rcpt` deduplica destinatarios comparando el texto exacto, pero `PoliticaDestinatarios` no distingue mayúsculas. `RCPT TO:<buzon@lab.invalid>` y `RCPT TO:<BUZON@lab.invalid>` reciben 250 y el `Sobre` lleva **dos** destinatarios para el mismo buzón | Sondeo `smtplib` del 2026-11-24: ambos 250 2.1.5 | Deduplicar por la forma normalizada (`toLowerCase(Locale.ROOT)`), la misma que usa la política, y añadir una prueba | F2 (con cola, sería una entrega duplicada) |
+| H-F1-02 | Diseño (decisión) | `Configuracion` solo admite destinatarios de dominios reservados (`.invalid`, `.test`, `.example`, `.localhost`) y la escucha es fija en 127.0.0.1. Es un control deliberado de F1, pero impide usar `@mayecy.com` incluso en el laboratorio | `Configuracion.java` líneas 26 y 43-45 | Decidir en F3 o F9 un modo explícito (por ejemplo, un perfil público validado) | Cualquier uso de `mayecy.com` |
+| H-F1-03 | Baja (proceso) | `BUILD SUCCESS` sin pruebas (§4) | `mvn -B -ntp test` del 2026-11-24: ninguna línea `Tests run` | Documentar siempre el ejecutor; enlazarlo a Maven requeriría un complemento nuevo (pendiente de aprobación) | Cada validación |
+| H-F1-04 | Operativa | En Windows seguía vivo desde el 2026-11-20 un proceso F1 (`java -jar target\incidesec-smtp-0.1.0-F1.jar --puerto=2525`, PID 41652) que bloquea el JAR: `mvn clean` falla con «El proceso no tiene acceso al archivo» | `Get-NetTCPConnection -LocalPort 2525` y `Win32_Process` del 2026-11-24 | El estudiante lo detiene (`Stop-Process -Id 41652`) | Próxima compilación en Windows |
+| H-F1-05 | Baja | El plazo de sesión se comprueba antes de cada lectura: la duración real puede llegar a `duracion-max-sesion-ms + timeout-lectura-ms` | `LectorLineas.llenar` | Documentado; ajustar el temporizador del socket al tiempo restante en F3 | F3 |
+| H-F1-06 | Baja | Con los máximos de configuración (64 conexiones × 10 MiB) el contenido en memoria puede llegar a 640 MiB, por encima del *heap* predeterminado en equipos pequeños | Rangos de `Configuracion` | Se resuelve con el *streaming* a disco de F2 (L-02) | F2 |
+| H-F1-07 | Información | Se aceptan octetos de 8 bits en DATA aunque no se anuncia 8BITMIME | `LectorDatos` no filtra | Decidir en F4 si se rechazan o se registran (L-05) | F4 |
+
+### 5.2 Estado de los hallazgos tras `6a1b793` (2026-11-24)
+
+| Id | Estado | Qué se hizo | Prueba |
+|---|---|---|---|
+| H-F1-01 | **CORREGIDO** | Deduplicación por identidad canónica (`PoliticaDestinatarios.buzonCanonico`); un repetido no consume cupo; `Configuracion` rechaza equivalentes | `U-POL-02`, `U-CFG-04`, `I-RCP-01` a `05` |
+| H-F1-02 | **SE MANTIENE** (decisión del estudiante, 2026-11-24) | En F1 siguen 127.0.0.1, el puerto 2525, los dominios reservados y la lista explícita. `mayecy.com` se decidirá en las fases de políticas, buzones y exposición pública | `U-CFG-03`, `I-CON-02` |
+| H-F1-03 | **CORREGIDO** | `PruebasSmtpTest` (POJO) ejecutado por Surefire; sin dependencias nuevas en el `pom` | `mvn verify` 68/68; fallo intencional con código 1 |
+| H-F1-04 | **RESUELTO** | Se comprobaron el PID, el ejecutable, la línea de órdenes, la fecha de creación (2026-11-20 20:49:41) y el puerto. Después se detuvo con `Stop-Process`: puerto libre y JAR desbloqueado | Salidas en el informe de la tarea |
+| H-F1-05 | **CORREGIDO** | `LectorLineas.Espera` fija `min(restante, timeoutLectura)` antes de cada lectura | `U-LIN-08`, `I-TMP-03` |
+| H-F1-06 | **ACOTADO** | Tope `maxConexiones × maxOctetosMensaje ≤ 32 MiB`, con un pico teórico de unos 96 MiB. El *streaming* a disco sigue en F2 | `U-CFG-05` |
+| H-F1-07 | **CORREGIDO** | Un octeto ≥ 0x80 da `550 5.6.0`; 8BITMIME no se anuncia; el NUL queda pendiente para F4 | `U-DAT-09`, `I-DAT-04` |
+
+**Comprobado sin hallazgos:** CRLF estricto y anti-*smuggling*; *dot-stuffing*; 512/1000 octetos; tamaño en SIZE y en DATA; límite de destinatarios; tiempos; máximo de errores; antirrelay por buzón; sin 250 tras DATA (`I-ACE-02` y sondeo en vivo); cierre de sockets con `try-with-resources` y liberación del semáforo en `finally`; parada con `shutdown hook`; registro sin contenido ni direcciones.
 
 ## 6. Compatibilidad con el código actual de IncideSec
 
@@ -132,58 +165,157 @@ flowchart LR
 - Nada del backend cambió. `git status` del 2026-11-20 solo añade `smtp/` y `docs_maestra/` (ver el informe de la tarea).
 - La huella SHA-256 del mensaje completo que calcula `LectorDatos` **no** tiene un campo equivalente en el contrato de ingesta. La ingesta usa SHA-256 en los adjuntos (`adjuntos[].sha256`) y dentro de la identidad del evento (`sha256(dest)`, `09` §1.1). Su uso en F5 queda **POR DECIDIR**.
 
-## 7. Ejecución en Ubuntu (procedimiento; NO ejecutado)
+## 7. Validación en Ubuntu (procedimiento; NO ejecutado)
 
-Los archivos del repositorio de Windows **no** aparecen solos en la laptop. Hay tres opciones, y en todas se copia **solo** `smtp/`.
+> Actualizado el 2026-11-24. Las pruebas de Windows **no** equivalen a pruebas en Ubuntu. Hasta tener la salida literal de cada paso, la columna «Validado en Ubuntu» de §1 sigue en ✘.
+>
+> Estados que se usan: **IMPLEMENTADO** (el código existe), **PROBADO EN WINDOWS** (56/56 el 2026-11-20; 68/68 el 2026-11-24 tras `6a1b793`), **PROBADO EN UBUNTU** (salida literal entregada), **VALIDADO CON EVIDENCIA** (salida archivada en `docs/pruebas/<fecha>/` y citada), **PENDIENTE**.
 
-**Opción A (recomendada), memoria USB o carpeta compartida:**
-1. En Windows, crear un archivo con `smtp/` sin `target/`. Desde la raíz del repositorio, en PowerShell:
-   ```powershell
-   git status --short smtp        # confirmar qué se copia
-   tar -a -c -f "$env:USERPROFILE\Desktop\incidesec-smtp-f1.zip" --exclude=smtp/target smtp
-   ```
-   El `tar` de Windows 10 y 11 crea un ZIP con `-a` y una extensión `.zip`.
-2. Copiar el ZIP a la laptop.
-3. En Ubuntu:
-   ```bash
-   mkdir -p ~/incidesec && cd ~/incidesec
-   unzip ~/Descargas/incidesec-smtp-f1.zip      # o la ruta donde quedó
-   cd smtp
-   ```
+### 7.1 Obtener el código
 
-**Opción B, `scp` por la LAN**, solo si SSH ya está activo en la laptop: **no** se instala nada para esto. Desde Windows: `scp -r smtp usuario@192.168.18.6:~/incidesec/` (sin `target`: borrarlo antes o usar la opción A).
+**Camino recomendado: clon del repositorio privado**, después de publicar `main` (`../../INFRAESTRUCTURA_GIT/03_REPOSITORIO_PRIVADO_Y_SINCRONIZACION.md` §3 y §4).
 
-**Opción C, `git`:** solo después de que el estudiante autorice un commit y su envío. Hoy **no** está autorizado.
-
-**Compilación y pruebas en Ubuntu.** En Linux el separador de *classpath* es `:`, no `;`:
 ```bash
-java -version && javac -version && mvn -version     # registrar la salida literal (OP-004)
-mvn -B -ntp clean package                           # descarga los complementos la primera vez: requiere Internet
-java -cp target/classes:target/test-classes com.incidesec.smtp.PruebasSmtp ; echo "codigo=$?"
+git config --global core.autocrlf input
+git clone https://github.com/brianzapana1/incidesec.git ~/proyectos/incidesec   # pide autenticación: ver INFRAESTRUCTURA_GIT/03 §4
+cd ~/proyectos/incidesec
+git log -1 --format='%H %s'     # anotar: debe ser el commit publicado desde Windows
+git status --short              # debe estar vacío
 ```
-Esperado: `Pruebas ejecutadas: 56, correctas: 56, fallos: 0` y `codigo=0`.
 
-`I-CON-02` en Linux debería obtener un rechazo inmediato al conectar por la IP Wi-Fi (192.168.18.6).
+- `git log -1 --format='%H %s'`: muestra el último commit (`-1`) con su hash completo (`%H`) y su asunto (`%s`). Ese hash identifica exactamente qué código se prueba.
+- Si `main` aún no se publicó, la alternativa es el ZIP sin `target/` por memoria USB o `scp` (ver la versión anterior de este apartado en el historial de Git, commit `b38fa67`).
 
-**Ejecución del receptor y evidencia** (tres terminales):
+### 7.2 Herramientas
+
 ```bash
-# terminal 1
-java -jar target/incidesec-smtp-0.1.0-F1.jar --puerto=2525
-# terminal 2
-sudo ss -ltnp | grep 2525          # esperado: 127.0.0.1:2525 y el proceso java; NUNCA 0.0.0.0:2525
-python3 - <<'EOF'
+java -version; javac -version; mvn -version
+```
+Esperado: OpenJDK 21.0.13.1 y Maven 3.8.7, con «Java version: 21» en la salida de `mvn -version`. Si Maven muestra otra versión de Java, ajustar `JAVA_HOME` antes de seguir.
+
+### 7.3 Carpeta de evidencias (fuera del repositorio)
+
+```bash
+EVID=~/evidencias/smtp-f1/$(date +%F_%H%M)
+mkdir -p "$EVID"
+git -C ~/proyectos/incidesec log -1 --format='%H %s' > "$EVID/commit.txt"
+{ java -version; mvn -version; uname -a; } > "$EVID/entorno.txt" 2>&1
+```
+- `$(date +%F_%H%M)`: fecha y hora (`2026-11-25_1930`), para no sobrescribir corridas anteriores.
+- `2>&1`: `java -version` escribe en la salida de errores; así queda en el archivo.
+
+### 7.4 Compilación y pruebas (UB-F1-01)
+
+```bash
+cd ~/proyectos/incidesec/smtp
+mvn -B -ntp clean verify 2>&1 | tee "$EVID/mvn.txt"
+echo "codigo_mvn=${PIPESTATUS[0]}" | tee -a "$EVID/mvn.txt"
+java -cp target/classes:target/test-classes com.incidesec.smtp.PruebasSmtp 2>&1 | tee "$EVID/pruebas.txt"
+echo "codigo=${PIPESTATUS[0]}" | tee -a "$EVID/pruebas.txt"
+sha256sum target/incidesec-smtp-0.1.0-F1.jar | tee "$EVID/jar.sha256"
+```
+- `-B` modo sin interacción; `-ntp` oculta el progreso de descargas. La primera vez Maven descarga los complementos: requiere Internet.
+- Desde `6a1b793`, `verify` ejecuta la suite (H-F1-03). En `mvn.txt` deben aparecer `Using auto detected provider org.apache.maven.surefire.junit.JUnit3Provider`, `Pruebas ejecutadas: 68, correctas: 68, fallos: 0`, `Tests run: 1, Failures: 0`, `BUILD SUCCESS` y `codigo_mvn=0`. La primera vez Maven descarga además `surefire-junit3-3.5.6.jar`.
+- El ejecutor directo repite la misma suite fuera de Maven: es la segunda evidencia (`codigo=0`).
+- En Linux el separador del *classpath* es `:` (en Windows, `;`).
+- `${PIPESTATUS[0]}`: código de salida de `java`, no de `tee`.
+- `I-CON-02` intenta conectar por la IP de la Wi-Fi y espera un rechazo inmediato.
+
+### 7.5 Arranque y escucha (UB-F1-02)
+
+Terminal 1:
+```bash
+cd ~/proyectos/incidesec/smtp
+java -jar target/incidesec-smtp-0.1.0-F1.jar --puerto=2525 2>&1 | tee "$EVID/servidor.log"
+```
+Los registros de `java.util.logging` salen por la salida de errores; `2>&1` los lleva al archivo.
+
+Terminal 2:
+```bash
+ss -ltnp 'sport = :2525' | tee "$EVID/ss-arranque.txt"
+```
+- `ss`: lista sockets; `-l` en escucha, `-t` TCP, `-n` sin resolver nombres, `-p` proceso (se ve sin `sudo` porque el proceso es del mismo usuario).
+- Esperado: `127.0.0.1:2525` y `java`. **Nunca** `0.0.0.0:2525` ni `*:2525`.
+
+### 7.6 Conversación con `smtplib` (UB-F1-03)
+
+Guardar como `$EVID/conversacion.py` (no dentro del repositorio):
+```python
 import smtplib
-s = smtplib.SMTP("127.0.0.1", 2525, local_hostname="cliente.test"); s.set_debuglevel(1)
-try:
-    s.sendmail("remitente@origen.test", ["buzon@lab.invalid"], b"Subject: F1\r\n\r\nHola\r\n.linea con punto\r\n")
-except smtplib.SMTPDataError as e:
-    print("451 esperado:", e.smtp_code)
-s.quit()
-EOF
-# terminal 1: Ctrl+C -> debe registrar "servidor detenido" (prueba del shutdown hook)
+s = smtplib.SMTP("127.0.0.1", 2525, local_hostname="cliente.test", timeout=10)
+s.set_debuglevel(1)                                   # imprime cada línea enviada y recibida
+print("EHLO", s.ehlo())
+print("MAIL", s.mail("remitente@origen.test"))
+print("RCPT externo", s.rcpt("alguien@ejemplo.com"))  # esperado 550 5.7.1 (relay)
+print("RCPT desconocido", s.rcpt("nadie@lab.invalid"))# esperado 550 5.1.1
+print("RCPT valido", s.rcpt("buzon@lab.invalid"))     # esperado 250 2.1.5
+print("DATA", s.data(b"Subject: F1\r\n\r\nHola\r\n.linea con punto\r\n"))  # esperado 451 4.3.0
+print("QUIT", s.quit())
+```
+```bash
+python3 -I "$EVID/conversacion.py" 2>&1 | tee "$EVID/conversacion.txt"
+```
+`-I` aísla al intérprete: no carga módulos de la carpeta actual.
+
+### 7.7 *Smuggling* por socket directo (UB-F1-04)
+
+Los scripts de §7.6 y §7.7 se ejecutaron tal cual en Windows el 2026-11-24 contra el F1 de `127.0.0.1:2525` y dieron las respuestas esperadas. Eso prueba los scripts, **no** Ubuntu.
+
+`smtplib` normaliza los finales de línea, así que no sirve para enviar un LF suelto. Guardar como `$EVID/smuggling.py`:
+```python
+import socket
+s = socket.create_connection(("127.0.0.1", 2525), timeout=10)
+f = s.makefile("rb")
+def orden(linea):
+    if linea is not None:
+        s.sendall(linea)
+    r = f.readline().decode().rstrip()
+    while r[3:4] == "-":
+        r = f.readline().decode().rstrip()
+    print(repr(linea), "->", r)
+orden(None)
+orden(b"EHLO cliente.test\r\n")
+orden(b"MAIL FROM:<remitente@origen.test>\r\n")
+orden(b"RCPT TO:<buzon@lab.invalid>\r\n")
+orden(b"DATA\r\n")
+orden(b"Subject: x\r\n\r\nparte1\n.\nMAIL FROM:<oculto@origen.test>\r\n.\r\n")  # esperado 550 5.6.0
+orden(b"QUIT\r\n")
+s.close()
+```
+```bash
+python3 -I "$EVID/smuggling.py" 2>&1 | tee "$EVID/smuggling.txt"
+```
+Esperado: tras el contenido, **una sola** respuesta `550 5.6.0 Bare CR or LF not allowed in message`. El `MAIL FROM` escondido no se ejecuta.
+
+### 7.8 Parada y puerto liberado (UB-F1-05)
+
+- En la terminal 1, `Ctrl+C`. Envía SIGINT, que activa el *shutdown hook*. El registro debe terminar con `servidor detenido`.
+- No usar `kill -9`: no ejecuta el *shutdown hook*.
+```bash
+ss -ltn 'sport = :2525' | tee "$EVID/ss-parada.txt"    # esperado: solo la cabecera, sin sockets
 ```
 
-Guardar las salidas literales y registrarlas en `../15_INFRAESTRUCTURA/LINUX_LAPTOP/01_BITACORA_INSTALACION.md` como OP-004. Hasta entonces, la columna «Validado en Ubuntu» de §1 sigue en ✘.
+### 7.9 Prueba desde Windows por túnel SSH (UB-F1-06, opcional)
+
+El servidor sigue escuchando **solo** en 127.0.0.1 de Ubuntu. El túnel lleva el tráfico dentro de SSH. No se abre el 2525 a la LAN.
+
+En PowerShell de Windows:
+```powershell
+ssh -N -L 2526:127.0.0.1:2525 brianzapana@192.168.18.6
+```
+- `-L 2526:127.0.0.1:2525`: el puerto 2526 de **Windows** se reenvía al `127.0.0.1:2525` **visto desde Ubuntu**.
+- Se usa 2526 porque en Windows el 2525 puede estar ocupado (H-F1-04).
+- `-N`: no abre una terminal remota; solo mantiene el túnel.
+
+En otra ventana de Windows, el mismo `conversacion.py` cambiando el puerto a 2526. En Ubuntu, `ss -ltnp 'sport = :2525'` debe seguir mostrando solo `127.0.0.1`.
+
+Esta prueba **no** valida la autenticación por clave ni el endurecimiento de SSH: eso se verifica aparte (`../15_INFRAESTRUCTURA/LINUX_LAPTOP/`).
+
+### 7.10 Registro
+
+1. Copiar la carpeta `$EVID` a `docs/pruebas/<fecha>/smtp-f1-ubuntu/` en un commit de documentación. No contiene mensajes `.eml` ni secretos; revisarla antes.
+2. Registrar cada prueba en `../15_INFRAESTRUCTURA/LINUX_LAPTOP/04_PRUEBAS_Y_EVIDENCIAS.md` como OP-004, con el commit.
+3. Marcar ✔ en la columna «Validado en Ubuntu» de §1 solo para las filas cubiertas por una salida archivada.
 
 ## 8. Qué falta para F2 (persistencia, cola y aceptación durable)
 

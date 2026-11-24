@@ -43,7 +43,25 @@ Las líneas citadas corresponden al estado del 2026-11-20.
 
 **No hay componente de dirección de escucha:** 127.0.0.1 está fijo en `ServidorSmtp.loopback()`. Es una decisión de seguridad: una opción para escuchar en todas las interfaces se puede activar por error, y una que no existe no.
 
-## 1.1 Constructor compacto `public Configuracion { … }` (líneas 28–54)
+## 1.1 Constructor compacto `public Configuracion { … }` (líneas 36–69)
+
+> **Modificado el 2026-11-24 (`6a1b793`):** dos validaciones nuevas, los pasos 3b y 4b de «D».
+> - **Qué cambió:** se rechazan los destinatarios equivalentes repetidos (H-F1-01) y se limita el producto `maxConexiones × maxOctetosMensaje` a `PRESUPUESTO_MENSAJES` = 32 MiB (H-F1-06).
+> - **Por qué:**
+>   - con dos entradas equivalentes, la política no sabría cuál es la identidad canónica;
+>   - con los rangos anteriores (64 × 10 MiB), el contenido en memoria podía llegar a 640 MiB, y en el pico de lectura a unas tres veces eso.
+> - **Alternativa descartada para H-F1-06:** derivar el tope de `Runtime.maxMemory()`. Haría que la misma configuración fuera válida en un equipo e inválida en otro, y las pruebas dejarían de ser deterministas.
+> - **Riesgo que corrige:** agotar el *heap* (`OutOfMemoryError`, que tumbaría todas las sesiones) con una configuración legal.
+> - **Pruebas:** `U-CFG-04` (`a@lab.invalid,A@LAB.invalid` → rechazo) y `U-CFG-05` (64 × 1 MiB y 8 × 10 MiB → rechazo; 32 × 1 MiB y 3 × 10 MiB → aceptadas).
+> - **Defensa:** «El presupuesto es un control temporal de F1, documentado con `shortcut:` en el código. En F2 el mensaje se escribirá por *streaming* a disco y el límite pasará a ser de espacio en disco, no de memoria.»
+>
+> **Memoria máxima teórica con el tope** (por mensaje en lectura):
+> - el `ByteArrayOutputStream` de `LectorDatos` crece por duplicación: hasta unas 2 veces el tamaño mientras copia;
+> - `toByteArray()` hace una copia final: 1 vez más;
+> - pico ≈ 3 × 32 MiB ≈ 96 MiB para todas las sesiones simultáneas;
+> - más, por conexión, 8 KiB del búfer de `LectorLineas`, como mucho ~1 KiB de línea y la pila de un hilo virtual.
+>
+> Con los valores predeterminados (8 × 1 MiB) el pico es ≈ 24 MiB.
 
 - **A.** Constructor canónico compacto del record. Lo invocan `desdeArgumentos` y las pruebas.
 - **B.** Impedir que exista una configuración insegura o incoherente: rechaza en el arranque, nunca durante una sesión.
@@ -54,16 +72,18 @@ Las líneas citadas corresponden al estado del 2026-11-20.
   3. `destinatarios` no puede ser nulo ni estar vacío. Cada uno debe:
      - pasar `RutaSmtp.buzonValido`;
      - tener un dominio (desde la `@`, en minúsculas) que termine en un sufijo reservado. `@lab.invalid` termina en `.invalid`; `@gmail.com` no, y se rechaza.
+  3b. Si dos destinatarios tienen la misma `PoliticaDestinatarios.clave` (solo difieren en mayúsculas), lanza `IllegalArgumentException("destinatarios equivalentes repetidos …")`.
   4. `rango(...)` aplica los 6 límites numéricos.
+  4b. Si `(long) maxConexiones * maxOctetosMensaje > PRESUPUESTO_MENSAJES` (32 MiB), lanza `IllegalArgumentException`. El `(long)` evita el desbordamiento de `int` en la multiplicación.
   5. `destinatarios = Set.copyOf(destinatarios)`: crea una copia inmutable, de modo que cambiar el conjunto original no altera la política.
-- **E.** Usa `RutaSmtp.buzonValido`. Lo llaman `desdeArgumentos`, `PruebasIntegracion.config` y `PruebasUnitarias`.
+- **E.** Usa `RutaSmtp.buzonValido` y `PoliticaDestinatarios.clave` (nueva dependencia `arranque → destinatarios`, sin ciclo: `destinatarios` no importa nada del proyecto). Lo llaman `desdeArgumentos`, `PruebasIntegracion.config` y `PruebasUnitarias`.
 - **F.** `IllegalArgumentException` con la clave y el valor. `Set.copyOf` lanza `NullPointerException` si hay un elemento nulo (no ocurre desde los argumentos).
 - **G.** `--destinatarios=yo@gmail.com` lanza «destinatario fuera de un dominio reservado de laboratorio».
 - **H.** El límite de dominios reservados hace imposible que F1 «acepte» correo de un dominio real, aunque alguien lo configure por error.
 - **I.** `U-CFG-03`: 10 configuraciones inválidas, incluidas `--puerto=25`, `--destinatarios=yo@gmail.com` y `--max-octetos-mensaje=20000000`.
 - **J.** «¿Por qué no se puede usar un dominio real?» Porque F1 no tiene SPF, DKIM, TLS ni cola: anunciar un dominio real sería engañar al remitente.
 
-## 1.2 `public static Configuracion desdeArgumentos(String... args)` (líneas 60–92)
+## 1.2 `public static Configuracion desdeArgumentos(String... args)` (líneas 75–107)
 
 - **A.** Fábrica pública y estática. La llama `Principal.main`.
 - **B.** Traducir la línea de órdenes a una `Configuracion` validada.

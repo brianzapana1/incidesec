@@ -1,8 +1,17 @@
 # F1 — Pruebas: archivos, ejecución y evidencia
 
-> **Estado:** las 56 pruebas se **EJECUTARON EN WINDOWS** el 2026-11-20, con 56 correctas y 0 fallos. En Ubuntu **NO se ejecutaron**. Código en `smtp/src/test/java/com/incidesec/smtp/`.
+> **Estado (2026-11-24):** **68 pruebas**, todas **EJECUTADAS EN WINDOWS** el 2026-11-24 con 68 correctas y 0 fallos, con `mvn -B -ntp clean verify` y con el ejecutor directo (§3b). Hasta el 2026-11-20 eran 56. En Ubuntu **NO se ejecutaron**. Código en `smtp/src/test/java/com/incidesec/smtp/`.
 
 ## 1. Por qué no hay JUnit
+
+> **Actualizado el 2026-11-24 (`6a1b793`, H-F1-03).** `mvn test`, `mvn package` y `mvn verify` **ejecutan la suite completa** y fallan si una prueba falla, todavía sin JUnit:
+> - **Cómo:** `PruebasSmtpTest` es una clase pública con el método `testSuiteCompletaF1()`. Surefire la detecta por el sufijo `Test` y, al no haber JUnit ni TestNG en el *classpath*, la ejecuta como **prueba POJO** con su proveedor `surefire-junit3`, informado en el registro como `Using auto detected provider org.apache.maven.surefire.junit.JUnit3Provider`. Una excepción en un método `test*` es un fallo.
+> - **El método:** llama a `PruebasSmtp.ejecutar()`, que ejecuta las 68 pruebas y devuelve el número de fallos. Si no es 0, lanza `AssertionError`.
+> - **Dependencia:** ninguna nueva en el `pom.xml` y ningún complemento nuevo. El proveedor `org.apache.maven.surefire:surefire-junit3:3.5.6` (23,5 KiB, Apache-2.0, misma versión que el complemento ya fijado) lo resuelve el propio `maven-surefire-plugin` 3.5.6, igual que su `surefire-booter`. Se descargó de Maven Central una vez el 2026-11-24. En Ubuntu se descargará en la primera compilación.
+> - **Limitación:** Surefire informa `Tests run: 1`, porque ve **una** prueba (la suite). El detalle de las 68 está en la salida estándar (`OK` o `FALLO` por prueba, y el resumen `Pruebas ejecutadas: 68, correctas: 68, fallos: 0`).
+> - **Comprobación de que un fallo rompe la compilación:** en una **copia temporal** fuera del repositorio se cambió una expectativa de `I-CON-01`. El resultado fue `Pruebas ejecutadas: 68, correctas: 66, fallos: 2`, `Tests run: 1, Failures: 1` y código 1. El repositorio no se modificó.
+> - **Alternativa descartada:** `exec-maven-plugin` para ejecutar `PruebasSmtp.main` en la fase `verify`. Sería un complemento nuevo.
+> - **`-DskipTests`** sigue saltando las pruebas: no se usa para validar.
 
 La autorización de F1 exige proponer **antes** cualquier dependencia de prueba. Mientras no se apruebe, las pruebas usan un ejecutor propio de unas 100 líneas, que solo depende del JDK.
 
@@ -23,13 +32,15 @@ Si se aprueba, la migración es directa: cada `prueba("…", () -> …)` pasa a 
 
 | Archivo | Líneas | Métodos | Responsabilidad |
 |---|---:|---|---|
-| `PruebasSmtp.java` | 107 | Constructor privado, `prueba`, `main`, `capturarRegistro`, `igual`, `empieza`, `verdadero` y `lanza`; la interfaz `Prueba.ejecutar`; el `Handler` anónimo (`publish`, `flush` y `close`) | Ejecutor y aserciones. Captura **todo** el registro de `com.incidesec.smtp` (y lo silencia en la consola) para `I-LOG-01`. Termina con 0 si todas pasan y con 1 si alguna falla |
+| `PruebasSmtp.java` | 118 | Constructor privado, `prueba`, `main`, `ejecutar` (desde el 2026-11-24), `capturarRegistro`, `igual`, `empieza`, `verdadero` y `lanza`; la interfaz `Prueba.ejecutar`; el `Handler` anónimo (`publish`, `flush` y `close`) | Ejecutor y aserciones. Captura **todo** el registro de `com.incidesec.smtp` (y lo silencia en la consola) para `I-LOG-01`. `ejecutar()` corre la suite una sola vez por JVM (una segunda llamada lanza `IllegalStateException`) y devuelve los fallos. `main` termina con 0 si todas pasan y con 1 si alguna falla |
+| `PruebasSmtpTest.java` (**nuevo el 2026-11-24**) | 16 | `testSuiteCompletaF1()` | Puente POJO con Surefire (§1). Lanza `AssertionError` si `ejecutar()` devuelve fallos |
 | `ClientePrueba.java` | 98 | Constructor, `respuesta`, `enviar`, `bruto`, `hayDatos`, `cerradoPorServidor`, `linea` y `close` | Cliente TCP **crudo**: envía los octetos tal cual (ISO-8859-1, un carácter por octeto) para poder enviar CR y LF sueltos. `respuesta` une las líneas `250-`. `cerradoPorServidor` distingue el cierre de un simple silencio |
-| `PruebasUnitarias.java` | 225 | Constructor privado, `lector`, `texto` y `registrar` | 28 pruebas sin red, con `ByteArrayInputStream` |
-| `PruebasIntegracion.java` | 413 | Constructor privado, `config`, `base`, `con`, `ConServidor.ejecutar`, `Captura.aceptar`, `hastaDestinatario`, `registrar` y `direccionNoLoopback` | 28 pruebas con **TCP real** sobre 127.0.0.1 y puerto efímero. `con` arranca y cierra un servidor por prueba (`try`-con-recursos). `Captura` es el doble que dice `DURABLE`, **solo** para probar el camino del 250 |
+| `PruebasUnitarias.java` | 268 | Constructor privado, `lector`, `texto` y `registrar` | 33 pruebas sin red, con `ByteArrayInputStream` (28 hasta el 2026-11-20; nuevas `U-POL-02`, `U-CFG-04`, `U-CFG-05`, `U-LIN-08` y `U-DAT-09`) |
+| `PruebasIntegracion.java` | 483 | Constructor privado, `config`, `base`, `con`, `ConServidor.ejecutar`, `Captura.aceptar` (desde el 2026-11-24 también guarda el `Sobre`), `hastaDestinatario`, `destinatariosDelSobre` (nuevo), `registrar` y `direccionNoLoopback` | 35 pruebas con **TCP real** (28 hasta el 2026-11-20; nuevas `I-RCP-01` a `05`, `I-TMP-03` e `I-DAT-04`) sobre 127.0.0.1 y puerto efímero. `con` arranca y cierra un servidor por prueba (`try`-con-recursos). `Captura` es el doble que dice `DURABLE`, **solo** para probar el camino del 250 |
 
-- **A–C.** Paquete `com.incidesec.smtp` en `src/test/java`. Los nombres no terminan en `Test` ni en `IT`, así que Surefire los ignora («No tests to run»).
-- **D.** `main` → `capturarRegistro` → `registrar` de las unitarias y de integración → ejecuta en orden → resumen.
+- **A–C.** Paquete `com.incidesec.smtp` en `src/test/java`. Solo `PruebasSmtpTest` termina en `Test`; las demás clases no las ejecuta Surefire directamente, sino a través de ella.
+- **`destinatariosDelSobre(conf, esperados, pares…)`:** abre una transacción, envía cada `RCPT` y compara su respuesta, termina DATA contra `Captura` (doble durable) y compara la lista de destinatarios que llegó al `Sobre`. Es la única forma de observar la deduplicación, porque con la aceptación real de F1 el mensaje nunca se entrega.
+- **D.** `main` o `PruebasSmtpTest` → `ejecutar` → `capturarRegistro` → `registrar` de las unitarias y de integración → ejecuta en orden → resumen.
 - **E.** Usan las clases públicas de `main`.
 - **F.** Imprime `OK` o `FALLO` por prueba y el resumen.
 - **H.** Sin dependencias.
@@ -106,6 +117,30 @@ Se comprueba:
 2. El servidor contó 39 octetos, sin el punto duplicado ni la terminación: `Subject: F1\r\n` (13) + `\r\n` (2) + `Hola\r\n` (6) + `.linea con punto\r\n` (18) = 39. Es el mismo tamaño que declaró `smtplib` en `size=39`.
 3. `smtplib` usó `SIZE=`, que solo envía si el servidor anuncia `SIZE`.
 
+## 3b. Ejecución real del 2026-11-24 (Windows 11, JDK 21.0.9 de Oracle, Maven 3.9.14, código de `6a1b793`)
+
+| Ejecución | Resultado literal | Código |
+|---|---|---|
+| `mvn -B -ntp clean verify` | `Using auto detected provider org.apache.maven.surefire.junit.JUnit3Provider`; `Pruebas ejecutadas: 68, correctas: 68, fallos: 0`; `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS` | 0 |
+| Copia temporal con una expectativa rota | `Pruebas ejecutadas: 68, correctas: 66, fallos: 2`; `Tests run: 1, Failures: 1`; `AssertionError: 2 prueba(s) de la suite F1 fallaron` | 1 |
+| `java -cp "target/classes;target/test-classes" com.incidesec.smtp.PruebasSmtp` | `Pruebas ejecutadas: 68, correctas: 68, fallos: 0` | 0 |
+
+**Prueba manual con el JAR** (`java -jar target\incidesec-smtp-0.1.0-F1.jar --puerto=2525`, escuchando en `127.0.0.1:2525`), con los scripts de `../10_IMPLEMENTACION_F1.md` §7.6 y §7.7 y un tercero por socket:
+
+| Caso | Respuesta observada |
+|---|---|
+| EHLO | `250 smtp.lab.invalid / SIZE 1048576 / ENHANCEDSTATUSCODES` |
+| RCPT a `alguien@ejemplo.com` | `550 5.7.1 Relaying denied` |
+| RCPT a `nadie@lab.invalid` | `550 5.1.1 Mailbox unavailable` |
+| DATA de 7 bits válido | `451 4.3.0 Message validated but not stored: no durable queue in F1, try again later` |
+| `parte1\n.\nMAIL FROM:…` (*smuggling*) | `550 5.6.0 Bare CR or LF not allowed in message` |
+| `buzon@` y `BUZON@LAB.INVALID` | 250 y 250 (la entrada única se comprueba en `I-RCP-02`, porque con F1 no hay entrega observable) |
+| Contenido con 0xE9 | `550 5.6.0 8-bit data not allowed: 8BITMIME not offered` |
+
+Registro del servidor: `defecto=NINGUNO … respuesta=451`, `defecto=FIN_DE_LINEA_INVALIDO … respuesta=550` y `defecto=OCTETO_8_BITS … respuesta=550`, sin contenido ni direcciones.
+
+**Parada:** se detuvieron el lanzador `javapath` y su proceso hijo de JDK 21 con `Stop-Process`, tras comprobar su línea de órdenes. Después: `Get-NetTCPConnection -LocalPort 2525` sin escucha, ningún `java.exe` con `incidesec-smtp` y el JAR abierto en exclusiva sin error. `Stop-Process` no ejecuta el *shutdown hook*, así que «servidor detenido» no aparece: esa prueba queda para Ubuntu (Ctrl+C).
+
 ## 4. Fallos encontrados durante el desarrollo (y corregidos)
 
 | Prueba | Fallo | Causa | Corrección |
@@ -117,7 +152,7 @@ Se comprueba:
 
 | Prueba | Estado |
 |---|---|
-| Las 56 en **Ubuntu** | **NO EJECUTADA** (procedimiento en `../10_IMPLEMENTACION_F1.md` §7) |
+| Las 68 en **Ubuntu** | **NO EJECUTADA** (procedimiento en `../10_IMPLEMENTACION_F1.md` §7) |
 | `sudo ss -ltnp \| grep 2525` en Ubuntu | **NO EJECUTADA** |
 | Parada con SIGTERM (*shutdown hook*) | **NO EJECUTADA** (`Stop-Process` de Windows mata el proceso sin ejecutar el *hook*) |
 | Rechazo de la IP externa con `ConnectException` en Linux | **NO EJECUTADA** |

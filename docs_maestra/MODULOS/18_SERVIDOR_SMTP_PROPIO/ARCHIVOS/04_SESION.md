@@ -65,10 +65,11 @@ Campos:
 | SALUDO, LISTO | `RCPT` | — | `503 5.5.1 Bad sequence of commands` | Igual | `rcpt` |
 | TRANSACCION, CON_DEST. | `RCPT TO:<d>` | Sintaxis inválida o `<>` | `501 5.1.3 Syntax error in recipient address` | Igual | `rcpt` |
 | TRANSACCION, CON_DEST. | `RCPT TO:<d> X=…` | Con parámetros | `555 5.5.4 Unsupported RCPT parameters` | Igual | `rcpt` |
-| TRANSACCION, CON_DEST. | `RCPT` | Ya hay `maxDestinatarios` | `452 4.5.3 Too many recipients` | Igual | `rcpt` |
 | TRANSACCION, CON_DEST. | `RCPT TO:<d>` | Dominio no protegido | `550 5.7.1 Relaying denied` | Igual | `rcpt` |
 | TRANSACCION, CON_DEST. | `RCPT TO:<d>` | Dominio protegido, buzón fuera de la lista | `550 5.1.1 Mailbox unavailable` | Igual | `rcpt` |
-| TRANSACCION, CON_DEST. | `RCPT TO:<d>` | Buzón permitido | `250 2.1.5 OK` | CON_DESTINATARIOS | `rcpt` |
+| TRANSACCION, CON_DEST. | `RCPT TO:<d>` | Buzón permitido y nuevo, ya hay `maxDestinatarios` | `452 4.5.3 Too many recipients` | Igual | `rcpt` |
+| TRANSACCION, CON_DEST. | `RCPT TO:<d>` | Buzón permitido y nuevo, con cupo | `250 2.1.5 OK`; se añade su identidad canónica | CON_DESTINATARIOS | `rcpt` |
+| TRANSACCION, CON_DEST. | `RCPT TO:<d>` | Buzón permitido ya aceptado (misma identidad canónica, con cualquier mayúscula) | `250 2.1.5 OK`; no se añade otra entrada ni consume cupo | CON_DESTINATARIOS | `rcpt` |
 | * | `DATA x` | Con argumento | `501 5.5.4 Syntax: DATA` | Igual | `data` |
 | SALUDO, LISTO | `DATA` | — | `503 5.5.1 Bad sequence of commands` | Igual | `data` |
 | TRANSACCION | `DATA` | Sin destinatarios | `554 5.5.1 No valid recipients` | Igual | `data` |
@@ -76,6 +77,7 @@ Campos:
 | DATOS | … `CRLF.CRLF` | Tamaño superado | `552 5.3.4 Message size exceeds fixed limit` | LISTO | `data` |
 | DATOS | … `CRLF.CRLF` | Un CR o un LF suelto en el contenido | `550 5.6.0 Bare CR or LF not allowed in message` | LISTO | `data` |
 | DATOS | … `CRLF.CRLF` | Una línea de más de 1000 octetos | `550 5.6.0 Message line too long` | LISTO | `data` |
+| DATOS | … `CRLF.CRLF` | Un octeto ≥ 0x80 (no se anuncia 8BITMIME) | `550 5.6.0 8-bit data not allowed: 8BITMIME not offered` | LISTO | `data` |
 | DATOS | … `CRLF.CRLF` | Válido; aceptación **no** durable (F1) | `451 4.3.0 Message validated but not stored: no durable queue in F1, try again later` | LISTO | `confiar` |
 | DATOS | … `CRLF.CRLF` | Válido; la aceptación lanza una excepción | `451 4.3.0 Temporary failure accepting message, try again later` | LISTO | `confiar` |
 | DATOS | … `CRLF.CRLF` | Válido; aceptación `DURABLE` (solo con el doble de prueba; F2) | `250 2.0.0 OK` | LISTO | `confiar` |
@@ -124,13 +126,18 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
 - **H.** Recibe la `politica` ya construida porque es inmutable y la comparten todas las sesiones.
 - **A–G, I y J.** Sin observaciones.
 
-## 2.3 `public void atender()` (líneas 59–87)
+## 2.3 `public void atender()` (líneas 59–88)
+
+> **Modificado el 2026-11-24 (`6a1b793`, H-F1-05).**
+> - **Qué cambió:** ya no fija `setSoTimeout(timeoutLecturaMs)` una sola vez. Crea el lector con una `Espera` que, antes de cada lectura, fija `min(restante de la sesión, timeoutLecturaMs)`.
+> - **Riesgo que corrige:** una lectura iniciada justo antes del plazo bloqueaba hasta `timeoutLecturaMs` de más.
+> - **Prueba:** `I-TMP-03`.
 
 - **A.** Público. Lo llama `ServidorSmtp.atender` en el hilo virtual.
 - **B.** El ciclo de vida de la conexión: banner, bucle de comandos y salida. **No** cierra el socket (lo hace el llamador con `try (socket)`).
 - **D.**
-  1. `socket.setSoTimeout(timeoutLecturaMs)`.
-  2. Crea `LectorLineas` con el plazo `nanoTime() + duracionMaxSesionMs × 10⁶`.
+  1. Crea `LectorLineas` con el plazo `nanoTime() + duracionMaxSesionMs × 10⁶` y la `Espera` `restanteMs -> socket.setSoTimeout(Math.min(restanteMs, timeoutLecturaMs))` (`03_PROTOCOLO.md` §1.1a).
+  2. Las dos reglas quedan juntas: el tiempo de lectura corta al cliente callado y el plazo corta al lento, sin que uno alargue al otro.
   3. Envuelve la salida en `BufferedOutputStream` y envía el banner 220.
   4. Mientras el estado no sea `CERRADA`:
      - `lector.leer(512)`. Si devuelve `null`, el cliente cerró sin QUIT: lo registra en el log y termina;
@@ -140,11 +147,11 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
   6. Ante cualquier otra `IOException` (cierre a mitad de línea o durante DATA, socket cerrado por `close()`), lo registra con el tipo de excepción y termina.
 - **F.** No lanza excepciones comprobadas.
 - **H.** Al convertir **cualquier** fallo de E/S en el fin de la sesión, un error de un cliente nunca afecta a otro.
-- **I.** `I-CON-01`, `I-SEQ-03`, `I-TMP-01`, `I-TMP-02`, `I-DES-01` e `I-PAR-01`.
+- **I.** `I-CON-01`, `I-SEQ-03`, `I-TMP-01`, `I-TMP-02`, `I-TMP-03`, `I-DES-01` e `I-PAR-01`.
 - **J.** «¿Qué pasa con un mensaje a medias si el cliente se corta?» Se descarta: nunca se llamó a `Aceptacion` (`I-DES-01`, 0 llamadas) y el cliente no recibió ningún 250, así que reintentará.
 - **C, E y G.** Sin observaciones.
 
-## 2.4 `private void procesar(LectorLineas.Linea linea)` (líneas 89–121)
+## 2.4 `private void procesar(LectorLineas.Linea linea)` (líneas 90–122)
 
 - **A.** Privado; lo llama `atender`.
 - **B.** Despachar una línea de comando.
@@ -159,7 +166,7 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
 - **I.** `I-SEQ-02`, `I-SMTP-05`, `I-DAT-02` e `I-LIM-03`.
 - **C, E, F, G y J.** Sin observaciones.
 
-## 2.5 `private void saludar(String argumento, boolean extendido)` (líneas 123–137)
+## 2.5 `private void saludar(String argumento, boolean extendido)` (líneas 124–138)
 
 - **A.** Privado; atiende HELO (`false`) y EHLO (`true`).
 - **D.**
@@ -174,7 +181,7 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
 - **J.** «Si no anuncias PIPELINING, ¿qué pasa si el cliente encadena comandos?» Se responden en orden (`I-SEQ-04`, P-SEQ-06), porque el lector conserva el búfer. No se rechaza ni se ejecuta nada fuera de orden.
 - **B, C, E, F y G.** Sin observaciones.
 
-## 2.6 `private void mail(String argumento)` (líneas 139–163)
+## 2.6 `private void mail(String argumento)` (líneas 140–164)
 
 - **A.** Privado.
 - **D.**
@@ -187,26 +194,38 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
 - **J.** «¿Por qué se acepta `<>`?» Porque es la ruta nula de los avisos de no entrega (RFC 5321 §4.5.5). Rechazarla rompería los rebotes.
 - **B, C, E, F y G.** Sin observaciones.
 
-## 2.7 `private void rcpt(String argumento)` (líneas 165–194)
+## 2.7 `private void rcpt(String argumento)` (líneas 166–197)
+
+> **Modificado el 2026-11-24 (`6a1b793`, H-F1-01).**
+> - **Qué cambió:** el `Sobre` guarda la **identidad canónica** que devuelve `PoliticaDestinatarios.buzonCanonico`, no el texto que escribió el cliente. La comprobación de duplicado se hace sobre esa identidad. El límite de destinatarios se aplica solo a los buzones **nuevos**.
+> - **Antes:** `RCPT TO:<buzon@lab.invalid>` y `RCPT TO:<BUZON@lab.invalid>` añadían dos entradas para el mismo buzón (comprobado con `smtplib` el 2026-11-24). Con la cola de F2, eso habría sido una entrega duplicada.
+> - **Alternativa descartada:** pasar la dirección a minúsculas en la sesión. Duplicaría la regla de equivalencia fuera de la política y alteraría la escritura que viaja en el sobre.
+> - **Pruebas:** `I-RCP-01` (repetido exacto), `I-RCP-02` (tres variantes de mayúsculas, una entrada), `I-RCP-03` (dos buzones distintos), `I-RCP-04` (no autorizados fuera del sobre) e `I-RCP-05` (un repetido en el límite da 250, uno nuevo 452).
 
 - **A.** Privado.
 - **D.**
   1. Fuera de TRANSACCION y CON_DESTINATARIOS, 503.
   2. Analiza la ruta con `"TO:"`. Una sintaxis inválida o la ruta nula dan `501 5.1.3`.
   3. Con parámetros, `555 5.5.4`: F1 no admite DSN (`NOTIFY=`).
-  4. Si ya hay `maxDestinatarios`, `452 4.5.3`.
-  5. `politica.evaluar(direccion)`:
+  4. `politica.evaluar(direccion)`:
      - `RELAY_DENEGADO` da `550 5.7.1`;
      - `BUZON_DESCONOCIDO` da `550 5.1.1`;
-     - `PERMITIDO`: añade el destinatario si no estaba, pasa a CON_DESTINATARIOS y responde `250 2.1.5`.
+     - `PERMITIDO`: obtiene `buzon = politica.buzonCanonico(direccion)`.
+       - Si ya estaba en `destinatarios`, no añade nada.
+       - Si es nuevo y ya hay `maxDestinatarios`, responde `452 4.5.3` y termina.
+       - Si es nuevo y hay cupo, lo añade.
+       - En los dos primeros casos sin 452: pasa a CON_DESTINATARIOS y responde `250 2.1.5`.
 - **H.**
-  - El límite de destinatarios se comprueba **antes** de la política, así que no revela si un buzón existe una vez alcanzado el límite.
+  - Repetir un destinatario es legal en SMTP; responder 250 sin duplicar la entrada es lo que hacen los MTA habituales.
+  - Desde el 2026-11-24 el límite se comprueba **después** de la política. Un intento de relay más allá del límite recibe `550 5.7.1` en lugar de `452`. Esto revela lo mismo que antes del límite: si un dominio está protegido, no qué buzones existen fuera de la lista.
   - 452 es transitorio: el cliente envía el resto en otra transacción (RFC 5321 §4.5.3.1.10).
-- **I.** `I-REL-01` (relay, buzón desconocido, `%` como truco de relay, mayúsculas) e `I-LIM-04`.
+- **I.** `I-REL-01` (relay, buzón desconocido, `%` como truco de relay, mayúsculas), `I-LIM-04` e `I-RCP-01` a `I-RCP-05`.
 - **J.** «¿Esto es un relay abierto?» No: **solo** se acepta un buzón de la lista explícita. Cualquier otro dominio da `550 5.7.1`, incluso `buzon@lab.invalid.evil.test`.
 - **B, C, E, F y G.** Sin observaciones.
 
-## 2.8 `private void data(String argumento)` (líneas 196–222)
+## 2.8 `private void data(String argumento)` (líneas 199–226)
+
+> **Modificado el 2026-11-24 (`6a1b793`, H-F1-07):** nueva rama `OCTETO_8_BITS` → `550 5.6.0 8-bit data not allowed: 8BITMIME not offered`. El mensaje válido de 7 bits sigue recibiendo `451 4.3.0` (sin cola durable). Prueba: `I-DAT-04`.
 
 - **A.** Privado.
 - **D.**
@@ -218,13 +237,13 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
   6. `reiniciarTransaccion()` y responde.
 - **F.** Una `IOException` de la lectura (EOF o tiempo de espera) se propaga a `atender`.
 - **H.** Se responde **después** de leer hasta el `CRLF.CRLF` válido, aunque haya defecto, para que la sesión siga sincronizada. Lo escondido tras un `\n.\n` nunca se interpreta como comandos.
-- **I.** `I-SMTP-03`, `I-DAT-01`, `I-DAT-03`, `I-LIM-02` e `I-ACE-01` y `02`.
+- **I.** `I-SMTP-03`, `I-DAT-01`, `I-DAT-03`, `I-DAT-04`, `I-LIM-02` e `I-ACE-01` y `02`.
 - **J.** «¿Dónde se evita el *smuggling*?» En dos sitios:
   - `LectorLineas`, que no corta en el LF suelto;
   - `LectorDatos`, que solo termina en una línea `.` limpia y rechaza el mensaje con cualquier CR o LF suelto.
 - **B, C, E y G.** Sin observaciones.
 
-## 2.9 `private String confiar(LectorDatos.Mensaje mensaje)` (líneas 225–237)
+## 2.9 `private String confiar(LectorDatos.Mensaje mensaje)` (líneas 229–241)
 
 - **A.** Privado; lo llama `data` cuando no hay defecto.
 - **B.** Aplicar la regla de F1: **nunca 250 sin aceptación durable**.
@@ -243,7 +262,7 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
 - **J.** «Entonces F1 no recibe correo.» Correcto: lo **valida** de extremo a extremo, pero no lo acepta. La aceptación durable es F2.
 - **C, E, F y G.** Sin observaciones.
 
-## 2.10 `private void reiniciarTransaccion()` (líneas 240–244)
+## 2.10 `private void reiniciarTransaccion()` (líneas 244–248)
 
 - **A.** Privado. Lo llaman `saludar`, RSET y `data`.
 - **D.** Pone `remitente` a `null`, vacía `destinatarios` y deja el estado en LISTO, o en SALUDO si `helo == null`.

@@ -25,14 +25,37 @@ Campos: `entrada` (el flujo del socket), `limiteNanos` (plazo absoluto), `buffer
 
 **Regla central:** **solo** la secuencia CR LF termina una línea (RFC 5321 §2.3.8). Un LF o un CR sueltos **no** la terminan: se guardan dentro del contenido y la línea se marca. Esa es la base contra el *SMTP smuggling*. Si este servidor cortara en el LF y otro solo en el CR LF, los dos verían mensajes distintos en los mismos octetos (`04_PROTOCOLOS_Y_SEGURIDAD.md` §2.3).
 
-## 1.1 `public LectorLineas(InputStream entrada, long limiteNanos)` (líneas 34–37)
+## 1.1 `public LectorLineas(InputStream entrada, long limiteNanos)` (líneas 39–41)
 
-Trivial: guarda los dos parámetros. `limiteNanos` es un instante de `System.nanoTime()`, no una duración.
-- **E.** Lo crean `SesionSmtp.atender` y las pruebas `U-LIN` y `U-DAT`.
+Trivial: delega en el constructor de tres parámetros con una `Espera` que no hace nada. `limiteNanos` es un instante de `System.nanoTime()`, no una duración.
+- **E.** Lo usan las pruebas `U-LIN` y `U-DAT` (flujos en memoria, sin tiempo de espera propio). Desde el 2026-11-24 `SesionSmtp.atender` usa el de tres parámetros (§1.1b).
+
+## 1.1a `public interface Espera` con `void fijar(int restanteMs) throws IOException` (líneas 25–29)
+
+> **Nuevo el 2026-11-24 (`6a1b793`, H-F1-05).**
+
+- **A.** Interfaz funcional pública y anidada. La implementa `SesionSmtp.atender` con una lambda.
+- **B.** Que el lector pueda acotar la **próxima** lectura bloqueante sin depender de `Socket`.
+- **C.** `restanteMs`: milisegundos que le quedan a la sesión, siempre ≥ 1.
+- **D.** No tiene cuerpo: es un contrato. `throws IOException` permite llamar a `Socket.setSoTimeout`, que lanza `SocketException`.
+- **E.** La llama `llenar` (§1.3) antes de cada `read`.
+- **F.** Sin salida; su efecto es el que defina quien la implementa.
+- **G.** En la sesión: `restanteMs -> socket.setSoTimeout(Math.min(restanteMs, config.timeoutLecturaMs()))`. En `U-LIN-08`: `esperas::add`, que solo registra el valor.
+- **H.** **Descartado:** pasar el `Socket` al lector, porque obligaría a abrir sockets en las pruebas unitarias. **Descartado también:** un hilo temporizador que cierre el socket al vencer el plazo, porque añade concurrencia y carreras al cerrar.
+- **I.** `U-LIN-08` e `I-TMP-03`.
+- **J.** «¿Por qué una interfaz propia y no `IntConsumer`?» Porque `IntConsumer` no puede lanzar `IOException`, y `setSoTimeout` sí.
+
+## 1.1b `public LectorLineas(InputStream entrada, long limiteNanos, Espera espera)` (líneas 49–53)
+
+> **Nuevo el 2026-11-24 (`6a1b793`).** Guarda los tres parámetros.
+
+- **E.** Lo crea `SesionSmtp.atender`.
+- **H.** `nanoTime` es monótono: un cambio de la hora del sistema (por ejemplo, una corrección NTP) no alarga ni acorta las sesiones.
+- **A–D, F, G, I y J.** Sin observaciones (trivial).
 - **H.** `nanoTime` es monótono: un cambio de la hora del sistema (por ejemplo, una corrección NTP) no alarga ni acorta las sesiones.
 - **A–D, F, G, I y J.** Sin observaciones.
 
-## 1.2 `public Linea leer(int maxOctetos) throws IOException` (líneas 47–81)
+## 1.2 `public Linea leer(int maxOctetos) throws IOException` (líneas 64–98)
 
 - **A.** Público. Lo llaman `SesionSmtp.atender` (límite 512) y `LectorDatos.leer` (límite 1000).
 - **B.** Devolver una línea SMTP bien delimitada, sin consumir **nunca** más memoria que el límite.
@@ -68,23 +91,30 @@ Trivial: guarda los dos parámetros. `limiteNanos` es un instante de `System.nan
   - Para el *smuggling*, `U-DAT-04` (4 variantes) e `I-DAT-03`.
 - **J.** «¿Por qué no `BufferedReader.readLine()`?» Porque acepta `\n`, `\r` y `\r\n` como fin de línea: es exactamente la ambigüedad que permite el *smuggling*.
 
-## 1.3 `private boolean llenar() throws IOException` (líneas 97–108)
+## 1.3 `private boolean llenar() throws IOException` (líneas 114–128)
+
+> **Modificado el 2026-11-24 (`6a1b793`, H-F1-05).**
+> - **Qué cambió:** antes de leer se calcula el tiempo restante de la sesión y se pasa a `Espera.fijar`.
+> - **Por qué:** antes, una lectura que empezaba justo antes del plazo podía bloquear un `timeout-lectura-ms` completo. La duración real llegaba a `duracion-max-sesion-ms + timeout-lectura-ms` (por ejemplo, 300 s + 30 s).
+> - **Ahora:** ninguna lectura bloquea más allá del plazo, salvo el redondeo de 1 ms hacia arriba.
+> - **Prueba:** `I-TMP-03` (lectura de 5 s y plazo de 400 ms: el `421` llega antes de 2,5 s; antes del cambio, a los ~5 s).
 
 - **A.** Privado; lo llaman `siguiente` y `espiar` cuando `pos == fin`.
-- **B.** Rellenar el búfer desde el socket **solo** si la sesión sigue dentro de su plazo.
+- **B.** Rellenar el búfer desde el socket **solo** si la sesión sigue dentro de su plazo, y sin esperar más allá de él.
 - **D.**
-  1. Si `System.nanoTime() − limiteNanos > 0`, lanza `SocketTimeoutException("duracion maxima de sesion superada")`. La resta evita el desbordamiento de `nanoTime`.
-  2. `read(buffer)` bloquea hasta que hay datos, el cliente cierra o vence `SO_TIMEOUT`.
+  1. `restanteNanos = limiteNanos − System.nanoTime()`. Si es ≤ 0, lanza `SocketTimeoutException("duracion maxima de sesion superada")`. La resta evita el desbordamiento de `nanoTime`.
+  1b. `espera.fijar(ceil(restanteNanos / 1 000 000))`, acotado a `Integer.MAX_VALUE`. El redondeo es **hacia arriba** porque `setSoTimeout(0)` significa «esperar sin límite»: con un redondeo hacia abajo, los últimos 0,9 ms abrirían una espera infinita.
+  2. `read(buffer)` bloquea hasta que hay datos, el cliente cierra o vence `SO_TIMEOUT`, que ahora es el menor entre el tiempo de lectura y el restante.
   3. Con `n ≤ 0` devuelve `false` (fin de flujo). Si no, `pos = 0` y `fin = n`.
 - **F.** `SocketTimeoutException` por el plazo de la sesión o por el tiempo de lectura (la lanza `read`).
 - **H.** Hay **dos** relojes:
   - el tiempo de lectura corta a un cliente callado;
   - el plazo de la sesión corta a uno lento, que envía un octeto cada pocos segundos para no superar nunca el tiempo de lectura (*slowloris*).
-- **I.** `U-LIN-07` (plazo vencido), `I-TMP-01` (lectura) e `I-TMP-02` (cliente lento: un octeto cada 150 ms con un plazo de 600 ms, que recibe `421 4.4.2`).
+- **I.** `U-LIN-07` (plazo vencido), `U-LIN-08` (valor pasado a `Espera` dentro de (0, 300] ms), `I-TMP-01` (lectura), `I-TMP-02` (cliente lento: un octeto cada 150 ms con un plazo de 600 ms, que recibe `421 4.4.2`) e `I-TMP-03` (cliente callado frente a un plazo menor que la lectura).
 - **J.** «¿Por qué se comprueba solo al rellenar?» Porque es el único punto en que el lector espera al cliente. Mientras hay datos en el búfer, el proceso es inmediato.
 - **C, E y G.** Sin observaciones.
 
-## 1.4 `siguiente()` y `espiar()` (líneas 83–95), A–J común
+## 1.4 `siguiente()` y `espiar()` (líneas 100–112), A–J común
 
 | Método | Devuelve | Avanza `pos` |
 |---|---|---|

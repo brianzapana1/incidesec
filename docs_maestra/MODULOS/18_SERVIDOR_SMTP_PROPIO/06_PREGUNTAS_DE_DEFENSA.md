@@ -146,7 +146,7 @@ Lo prueban `U-DAT-04` (4 variantes de P-SMUG-01) e `I-DAT-03`.
 - Tiempo de lectura de 30 s y plazo de sesión de 5 min, contra los clientes callados y los lentos (*slowloris*).
 
 **P25. ¿Por qué no usaste JUnit?**
-Porque la autorización de F1 exige aprobar primero cualquier dependencia. Las 56 pruebas usan un ejecutor de unas 100 líneas con el JDK. La propuesta de JUnit (EPL-2.0) está en `ARCHIVOS/06_PRUEBAS.md` §1.
+Porque la autorización de F1 exige aprobar primero cualquier dependencia. Las 68 pruebas (56 hasta el 2026-11-20) usan un ejecutor de unas 100 líneas con el JDK. Desde el 2026-11-24, Surefire lo ejecuta como prueba POJO (`PruebasSmtpTest`), así que `mvn verify` falla si una prueba falla, sin añadir JUnit. La propuesta de JUnit (EPL-2.0) sigue en `ARCHIVOS/06_PRUEBAS.md` §1.
 
 **P26. ¿Está validado en Ubuntu?**
 **No.** Todo se ejecutó en Windows 11. El procedimiento para Ubuntu (copiar solo `smtp/`, compilar, ejecutar las pruebas y `sudo ss -ltnp`) está en `10_IMPLEMENTACION_F1.md` §7, y se registrará como OP-004 en la bitácora.

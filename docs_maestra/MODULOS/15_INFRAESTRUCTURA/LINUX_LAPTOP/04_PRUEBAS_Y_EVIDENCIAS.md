@@ -28,6 +28,8 @@
 | F0-NET-02 (ni el 25 ni el 2525 en escucha TCP) | 2026-11-20 | VERIFICACIÓN DECLARADA | CMD-06 |
 | F0-PKG-01 (JDK 21 y Maven disponibles, no instalados) | 2026-11-20 | VERIFICACIÓN DECLARADA | CMD-07 |
 | F0-KVM-01 | — | **NO EJECUTADA** | — |
+| F0-PKG-02 (instalados OpenJDK 21.0.13.1, `javac` 21.0.13.1, Maven 3.8.7, Python 3.12.3, Git 2.43.0) | 2026-11-24 | VERIFICACIÓN DECLARADA | Resumen del estudiante, sin archivo |
+| F0-SSH-01 (OpenSSH Server en escucha en TCP 22; conexión desde la PC Windows) | 2026-11-24 | VERIFICACIÓN DECLARADA | Resumen del estudiante, sin archivo. **No verificados:** autenticación solo por clave, `PasswordAuthentication no`, `PermitRootLogin no`, reglas de `ufw` |
 | F0-FW-01 (`ufw`) | — | NO EJECUTADA | — |
 | F0-OS-01 (`lsb_release -a`) | — | NO EJECUTADA | — |
 

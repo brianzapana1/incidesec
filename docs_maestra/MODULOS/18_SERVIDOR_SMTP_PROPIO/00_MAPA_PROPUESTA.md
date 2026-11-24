@@ -32,7 +32,8 @@ Documento rector: `../../ARQUITECTURA/02_SERVIDOR_CORREO_PROPIO_UBUNTU.md`, con 
 | `07_PROPUESTA_DECISIONES_DP_SMTP.md` | Recomendación fundada para DP-SMTP-01 a 09, con versiones y licencias verificadas (**pendiente de aprobación**) |
 | `08_FASE_F0_Y_PRIMER_HITO.md` | Preparación F0 en Ubuntu y primer hito ejecutable F1 (tabla de la máquina de estados, pruebas, evidencia, criterios) |
 | `10_IMPLEMENTACION_F1.md` | **Implementado (F1):** estado por pieza, arquitectura real, inventario, dependencias, limitaciones, procedimiento en Ubuntu y requisitos de F2 |
-| `06_INDICE_METODOS_Y_COBERTURA.md` | Índice de los 18 tipos y los 45 métodos de F1 (100 % con A–J) |
+| `11_ESTRATEGIA_DESPLIEGUE_UBUNTU_AZURE.md` | **PROPUESTA, no implementada:** laboratorio Ubuntu frente a recepción pública en Azure, alternativas (Java en Azure, túnel, mantener Postfix), `mayecy.com`, amenazas por fase, migración y reversión, Maildir frente a Dovecot (F6) |
+| `06_INDICE_METODOS_Y_COBERTURA.md` | Índice de los 19 tipos y los 50 métodos de F1 tras `6a1b793` (100 % con A–J) |
 | `ARCHIVOS/01` a `06` | Explicación por archivo y método (A–J) y pruebas ejecutadas |
 | `09_COMPATIBILIDAD_CONTRATOS_INCIDESEC.md` | Contratos reutilizables, dependencias de Postfix y Rspamd y evolución compatible E0 a E3 |
 

@@ -318,7 +318,7 @@ stateDiagram-v2
 
 > «El servidor propuesto recibe una conexión SMTP. Valida cada destinatario **antes** de aceptar el contenido, para no ser un relay abierto. Recibe el mensaje en un archivo temporal y lo analiza: MIME, SPF, DKIM, DMARC y las políticas que la organización publicó en IncideSec. Si la política rechaza, responde 5xx en la misma sesión y no genera rebotes. Si acepta, primero guarda el mensaje en disco y solo después responde 250, porque ese 250 significa que asumimos la responsabilidad. Un mensaje retenido no se entrega hasta que IncideSec emite una orden aprobada. El servidor tira esa orden por HTTPS, comprueba el estado real y la ejecuta una sola vez. Cada paso queda trazado en IncideSec. **Esto es un diseño: lo implementado y validado hoy es el gateway con Postfix y Rspamd en Azure.**»
 
-## 6. Flujo IMPLEMENTADO en F1 (2026-11-20)
+## 6. Flujo IMPLEMENTADO en F1 (2026-11-20; actualizado el 2026-11-24, `6a1b793`)
 
 > **IMPLEMENTADO y PROBADO EN WINDOWS; NO VALIDADO EN UBUNTU.** Las clases y los métodos de esta sección existen en `smtp/src/main/java/com/incidesec/smtp/`; su explicación por método está en `ARCHIVOS/01` a `05`. Solo hay comunicación **[SMTP]** sobre TCP en *loopback*: no hay [HTTP], [SQL], [DNS] ni [FS].
 
@@ -350,7 +350,9 @@ sequenceDiagram
   SE->>P: RutaSmtp.analizar con TO
   SE->>D: evaluar
   D-->>SE: PERMITIDO, BUZON_DESCONOCIDO o RELAY_DENEGADO
-  SE-->>C: 250 2.1.5, 550 5.1.1 o 550 5.7.1
+  SE->>D: buzonCanonico (solo si PERMITIDO)
+  D-->>SE: identidad canónica; un repetido no se añade
+  SE-->>C: 250 2.1.5, 452 4.5.3, 550 5.1.1 o 550 5.7.1
   C->>SE: DATA
   SE-->>C: 354 (estado DATOS)
   C->>SE: líneas del mensaje y CRLF.CRLF
@@ -359,7 +361,7 @@ sequenceDiagram
   LD-->>SE: Mensaje (contenido, octetos, sha256, defecto)
   SE->>A: aceptar(Sobre, contenido) solo sin defecto
   A-->>SE: NO_DURABLE
-  SE-->>C: 451 4.3.0 (o 552 o 550 5.6.0 según el defecto), estado LISTO
+  SE-->>C: 451 4.3.0 (o 552 o 550 5.6.0 según el defecto, incluido el octeto de 8 bits), estado LISTO
   C->>SE: QUIT
   SE-->>C: 221 2.0.0 Bye (estado CERRADA)
   S->>S: finally, cerrar socket y liberar cupo
@@ -367,7 +369,7 @@ sequenceDiagram
 
 **Explicación paso a paso:**
 1. **TCP.** `ServidorSmtp.iniciar` abrió un `ServerSocket` atado a 127.0.0.1, así que una conexión desde otra máquina no llega. El hilo `smtp-aceptador` recibe la conexión en `aceptarConexiones`. Con `tryAcquire` reserva un cupo **antes** de crear el hilo; si no hay cupo, responde `421 4.7.0` y cierra.
-2. **Sesión.** Cada conexión tiene su hilo virtual y su `SesionSmtp`. `atender` fija el tiempo de lectura, crea el `LectorLineas` con el plazo de la sesión y envía el banner `220`. El estado pasa a **SALUDO**.
+2. **Sesión.** Cada conexión tiene su hilo virtual y su `SesionSmtp`. `atender` crea el `LectorLineas` con el plazo de la sesión y una `Espera` que, antes de **cada** lectura, fija en el socket el menor entre el tiempo de lectura y lo que le queda a la sesión (H-F1-05, desde el 2026-11-24). Luego envía el banner `220`. El estado pasa a **SALUDO**.
 3. **Lectura y análisis.** Cada vuelta del bucle:
    - `LectorLineas.leer(512)` corta **solo** en CR LF;
    - `procesar` rechaza la línea larga (`500 5.5.6`) y la que trae un CR o un LF suelto (`500 5.5.2`);
@@ -378,17 +380,20 @@ sequenceDiagram
    - LISTO → TRANSACCION con MAIL;
    - TRANSACCION → CON_DESTINATARIOS con el primer RCPT permitido;
    - CON_DESTINATARIOS → DATOS con DATA.
-5. **Antirrelay.** `PoliticaDestinatarios.evaluar` acepta **solo** los buzones de la lista explícita, por defecto de `lab.invalid`. Un dominio ajeno da `550 5.7.1 Relaying denied`.
+5. **Antirrelay y destinatarios.** `PoliticaDestinatarios.evaluar` acepta **solo** los buzones de la lista explícita, por defecto de `lab.invalid`. Un dominio ajeno da `550 5.7.1 Relaying denied`.
+   - Desde el 2026-11-24 (H-F1-01), `rcpt` pide además `buzonCanonico` y guarda en el `Sobre` la **identidad canónica** (la escritura configurada).
+   - Dos escrituras del mismo buzón (`buzon@` y `BUZON@`) dan 250 las dos, pero producen **una** entrada.
+   - El límite de destinatarios (`452`) solo cuenta buzones nuevos.
 6. **DATA.** `LectorDatos.leer`:
    - lee líneas de hasta 1000 octetos;
    - quita el *dot-stuffing*;
    - termina **solo** en una línea `.` limpia (`CRLF.CRLF`).
 
-   Ante un tamaño excedido, un CR o LF suelto o una línea larga, **sigue leyendo** hasta esa terminación sin guardar, y la sesión responde 552 o 550 5.6.0. Así un `\n.\n` escondido nunca parte el mensaje (*smuggling*).
+   Ante un tamaño excedido, un CR o LF suelto, una línea larga o, desde el 2026-11-24, un octeto ≥ 0x80 (no se anuncia 8BITMIME, H-F1-07), **sigue leyendo** hasta esa terminación sin guardar, y la sesión responde 552 o 550 5.6.0. Así un `\n.\n` escondido nunca parte el mensaje (*smuggling*).
 7. **Aceptación.** Sin defecto, `SesionSmtp.confiar` entrega el `Sobre` y el contenido a `Aceptacion`. En F1, `SIN_PERSISTENCIA_F1` devuelve `NO_DURABLE` y la sesión responde **`451 4.3.0`**: el mensaje se validó, pero **no** se acepta, porque no hay cola durable. Solo `DURABLE` (F2) produciría el `250`. La transacción se reinicia (LISTO).
 8. **Cierre.**
    - QUIT da `221` y el estado CERRADA.
-   - El silencio o el cliente lento dan `421 4.4.2`.
+   - El silencio o el cliente lento dan `421 4.4.2`, como tarde al vencer el plazo de la sesión (`I-TMP-03`).
    - Diez respuestas 5xx dan `421 4.7.0`.
    - El cierre del cliente termina sin respuesta.
 
