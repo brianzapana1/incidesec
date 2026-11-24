@@ -141,6 +141,18 @@ Los secretos **no** viajan con el repositorio. Cada equipo los configura por su 
 
 ## 5. Sincronización diaria
 
+> **Estado (2026-11-24):** `main` está publicado en `origin` y clonado en Ubuntu (`~/proyectos/incidesec`, `git log -1` = `24fb61d`, declarado por el estudiante). En Ubuntu, la autenticación con GitHub se resolvió con el inicio de sesión de GitHub CLI.
+>
+> **Autorización permanente (2026-11-24):** Claude hace commit **y** `git push origin main` tras cada trabajo autorizado y verificado (`docs/desarrollo/CONVENCIONES_GIT.md` §1.1).
+
+| Equipo | Papel | Órdenes |
+|---|---|---|
+| Windows | Desarrollo, correcciones, pruebas, documentación, commits y push | `git fetch`, comparar con `origin/main`, `git push origin main` |
+| GitHub (privado) | Repositorio central: historial y versiones verificables | — |
+| Ubuntu | Descarga, compilación, ejecución, pruebas y evidencias. **No** desarrolla ni publica en `main` | `git pull --ff-only` |
+
+Un push **no** despliega nada en Ubuntu: el estudiante actualiza la copia y ejecuta lo que corresponda. No hay CI/CD ni GitHub Actions.
+
 Regla: **un solo equipo trabaja a la vez sobre `main`**. Antes de empezar se baja lo último, y al terminar un hito se sube.
 
 ```bash

@@ -8,7 +8,13 @@ Cada hito terminado, revisado y probado se cierra con un commit local. No se acu
 
 Claude Code tiene autorización permanente del usuario para crear **commits locales** de sus propios hitos cuando el cambio está revisado, es seguro y superó las pruebas que le corresponden. No necesita pedir permiso para cada commit.
 
-Siguen exigiendo autorización expresa: `git push`, cualquier reescritura de historial y todo lo que salga de la máquina local.
+Siguen exigiendo autorización expresa cualquier reescritura de historial y todo lo que salga de la máquina local, **salvo** el `git push origin main` autorizado de forma permanente el 2026-11-24 (§1.1).
+
+### 1.1 Publicación en GitHub (autorización permanente, 2026-11-24)
+
+Regla permanente (2026-11-24): commit **y** `git push origin main` al repositorio privado `https://github.com/brianzapana1/incidesec.git` tras cada cambio, tarea o hito autorizado y verificado, sin pedir permiso para cada uno. Flujo: `git status`; comprobar `main` frente a `origin/main` (`git fetch` y `git rev-list --left-right --count main...origin/main`); trabajo; verificación y pruebas que correspondan; documentación; revisión de lo que se versiona; commit; `git push origin main`; comprobar que `origin/main` = `HEAD`. Si hay divergencia con `origin/main` o cambios inesperados, detenerse y explicar. No autoriza nuevas funcionalidades, dependencias ni infraestructura fuera del alcance pedido. Prohibidos siempre: `--force`, reescribir historial, borrar ramas, descartar trabajo ajeno, resolver conflictos ambiguos sin consultar, cambiar la visibilidad del repositorio, y publicar código incompleto, con pruebas fallidas, secretos, credenciales, `.env`, correos reales, colas SMTP, registros sensibles, bases operativas o artefactos generados. Sin CI/CD, GitHub Actions ni despliegues automáticos sin autorización. Windows desarrolla y publica; Ubuntu solo descarga (`git pull --ff-only`), compila, ejecuta y prueba.
+
+Detalle del flujo Windows → GitHub → Ubuntu: `docs_maestra/INFRAESTRUCTURA_GIT/03_REPOSITORIO_PRIVADO_Y_SINCRONIZACION.md` §5.
 
 ## 2. Mensajes: Conventional Commits
 
@@ -81,7 +87,7 @@ Antes de preparar archivos nuevos se revisa su contenido. Los datos sintéticos 
 
 ## 6. Órdenes prohibidas sin autorización expresa del usuario
 
-`git push` (y `--force`), `git reset --hard`, `git clean`, `git restore` o `git checkout --` sobre cambios sin confirmar, `git stash` como sustituto de un commit, `git rebase` sobre commits existentes, `git commit --amend` de commits ya informados, `git pull` con el árbol sucio y `--no-verify`.
+`git push` fuera del flujo de §1.1, `git push --force` (siempre), `git reset --hard`, `git clean`, `git restore` o `git checkout --` sobre cambios sin confirmar, `git stash` como sustituto de un commit, `git rebase` sobre commits existentes, `git commit --amend` de commits ya informados, `git pull` con el árbol sucio y `--no-verify`.
 
 Las guías genéricas de Git incluyen estas órdenes como ejemplo; aquí no se ejecutan de forma automática. La seguridad del repositorio prevalece.
 
