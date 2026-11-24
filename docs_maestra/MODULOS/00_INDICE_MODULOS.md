@@ -22,7 +22,7 @@ Este índice organiza la documentación técnica profunda de IncideSec en **bloq
 | 08_AGENTES | `agentes` | fase 1: módulos de soporte | Pendiente | — |
 | 09_NOTIFICACIONES | `notificaciones` | fase 1: módulos de soporte | Pendiente | — |
 | 10_IA_BACKEND | `ia` (cliente del servicio Python y de Ollama) | 14 (fase 1) | Pendiente | — |
-| 11_PLATAFORMA | `plataforma` (superadministración, invitaciones) | 10 (fase 1) | Pendiente | — |
+| 11_PLATAFORMA | `plataforma` (superadministración, invitaciones) | 10 (verificados con `javap`, 2026-11-24) | **Documentado (2026-11-24):** 10/10 archivos, 22/22 tipos y 99/99 métodos y constructores con A–J; 9 pruebas descritas (no ejecutadas en la tarea); 9 flujos; H-01, H-18 y H-33 reverificados y H-PLA-04 a 12 nuevos, sin corregir | [`11_PLATAFORMA/`](11_PLATAFORMA/00_MAPA_DEL_MODULO.md) |
 
 Las cifras marcadas «fase 1» vienen de `../04_ARQUITECTURA_MONOLITO_MODULAR.md` y se verificarán al empezar cada bloque.
 
@@ -99,6 +99,8 @@ MODULOS/<NN_BLOQUE>/
 | Bloque | Documento principal de flujos |
 |---|---|
 | 01_SEGURIDAD | `01_SEGURIDAD/03_FLUJOS_COMPLETOS.md` (ampliado el 2026-11-19 con los §15 a §18; el 2026-11-20, §9 a §13 profundizados y §19 a §23 añadidos) |
+| 02_ORGANIZACIONES | `02_ORGANIZACIONES/03_FLUJOS_COMPLETOS.md` (F-01 a F-07) |
+| 11_PLATAFORMA | `11_PLATAFORMA/03_FLUJOS_COMPLETOS.md` (P-01 a P-09) |
 | 14_GATEWAY_SMTP_LINUX | `14_GATEWAY_SMTP_LINUX/03_FLUJOS_COMPLETOS.md` (implementación existente) |
 | 18_SERVIDOR_SMTP_PROPIO | `18_SERVIDOR_SMTP_PROPIO/03_FLUJOS_COMPLETOS.md` (propuesta en §1 a §5; flujo **implementado** de F1 en §6) |
 | 15_INFRAESTRUCTURA/LINUX_LAPTOP | No aplica: es una bitácora de operaciones, sin flujos de código |
@@ -129,4 +131,5 @@ MODULOS/<NN_BLOQUE>/
 | 2026-11-24 (auditoría de continuidad SMTP) | 18, 15/LINUX_LAPTOP e INFRAESTRUCTURA_GIT | Nuevo `18/11_ESTRATEGIA_DESPLIEGUE_UBUNTU_AZURE.md` (PROPUESTA). `18/10`: revalidación 56/56 en Windows, compatibilidad de Maven 3.8.7, hallazgos H-F1-01 a 07 y §7 reescrita (validación en Ubuntu y túnel SSH). Laptop: F0-PKG-02 y F0-SSH-01 declaradas. Sin cambios de código |
 | 2026-11-24 (SMTP F1, correcciones) | 18 | `6a1b793`: `ARCHIVOS/01` §1.1, `03` §1.1–1.3, `04` §2.1, §2.3, §2.7 y §2.8, `05` §1 y §4, `06_PRUEBAS` §1, §2, §3b y §5; `06_INDICE` (19 tipos, 50 métodos, 68 pruebas); `03_FLUJOS_COMPLETOS.md` §6; `10` §1, §3, §4, §5.2 y §7.4; `06_PREGUNTAS` P25; `11` §7 y §11. Plan maestro v2 en `../ARQUITECTURA/` |
 | 2026-11-24 (Organizaciones) | 02 | Nuevo bloque `02_ORGANIZACIONES/` (`00` a `06`, `ARCHIVOS/01` a `06`). El paquete solo administra `configuracion_organizacion` (identidad visual y logotipo); la entidad `Organizacion`, el alta, los dominios y el RBAC están en `seguridad` y `plataforma`. H-ORG-01 confirma que el ciclo H-02 sigue en el código. Sin cambios de código |
+| 2026-11-24 (Plataforma) | 11 | Nuevo bloque `11_PLATAFORMA/` (`00` a `06`, `ARCHIVOS/01` a `07`). Plano del SUPERADMIN apagado por defecto. H-18 se amplía a Media: `PlataformaRepositorio` escribe 7 tablas de `seguridad`. Nuevo H-PLA-04: el limitador bloquea al SUPERADMIN tras 5 éxitos. Sin cambios de código |
 | 2026-11-19 | Transversal | `../ARQUITECTURA/01_AUDITORIA_Y_PLAN_DE_MEJORA.md` (19 hallazgos priorizados, sin aplicar) |

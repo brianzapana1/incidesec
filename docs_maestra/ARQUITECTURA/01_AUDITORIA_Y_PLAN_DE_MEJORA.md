@@ -187,6 +187,8 @@ Prioridades: **P1** = seguridad o comportamiento, antes de la demo; **P2** = seg
 
 ### H-18. `PlataformaRepositorio` escribe `eventos_auditoria` con SQL directo
 
+> **Reverificado el 2026-11-24:** el alcance es **mayor** que lo descrito aquí. `crearOrganizacionPendiente` y `activarAdmin` escriben con SQL directo en `organizaciones`, `permisos`, `roles`, `rol_permisos`, `usuarios`, `usuario_roles` y `eventos_auditoria`. La severidad sube a **Media** en `MODULOS/11_PLATAFORMA/04_HALLAZGOS.md` (H-18 / H-PLA-02).
+
 - **Código.** `plataforma/repositorio/PlataformaRepositorio.java:174` y `:250` hacen `INSERT INTO eventos_auditoria (…) VALUES (?, NULL, 'ORGANIZACION_CREADA_PLATAFORMA', …)` dentro de la misma operación JDBC que crea la organización y el administrador.
 - **Por qué.** Ocurre en la misma transacción que las inserciones (atómico), en un repositorio JDBC de plataforma.
 - **Diferencia.** No pasa por `AuditoriaService.guardar` ni por su validación de `motivo`. Los valores son literales, así que no hay riesgo de inyección.
@@ -325,6 +327,8 @@ Evidencia: lectura completa de los 42 archivos del lote 5 y `javap -p` de las cl
 
 ### H-33. TOTP de plataforma fuera del control de continuidad de la clave (O-5.11)
 
+> **Reverificado el 2026-11-24:** sigue vigente. `DiagnosticoClaveTotp` solo consulta `factores_mfa`. Detalle en `MODULOS/11_PLATAFORMA/04_HALLAZGOS.md` H-33.
+
 - `plataforma/servicio/PlataformaService.java:116–145` cifra el secreto TOTP del superadministrador con `MfaCripto.cifrar`.
 - `PlataformaRepositorio.java:102–103` lo guarda en `administradores_plataforma.totp_secreto_cifrado`, en Base64, **sin** `clave_cifrado_version`.
 - `DiagnosticoClaveTotp` solo revisa `factores_mfa`.
@@ -364,6 +368,8 @@ HEAD sigue siendo `2fd509b` y ningún fuente de `seguridad/` cambió desde la au
 ## 3. Hallazgos de diseño (compromisos arquitectónicos)
 
 ### H-01. Ciclo `seguridad ↔ plataforma` (compilación; no es un ciclo de beans)
+
+> **Reverificado el 2026-11-24:** sigue vigente. `SecurityConfig` usa nombres **totalmente calificados**, sin `import`, así que no aparece al buscar `import …plataforma`. Detalle en `MODULOS/11_PLATAFORMA/04_HALLAZGOS.md` H-01.
 
 | Sentido | Origen | Destino |
 |---|---|---|
