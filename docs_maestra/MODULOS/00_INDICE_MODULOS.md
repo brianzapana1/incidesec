@@ -13,7 +13,7 @@ Este índice organiza la documentación técnica profunda de IncideSec en **bloq
 | Bloque | Paquete real | Archivos `.java` (main) | Estado de la documentación | Carpeta |
 |---|---|---|---|---|
 | 01_SEGURIDAD | `seguridad` | 70 (verificado el 2026-11-19 con `find`) | **DOCUMENTADO AL 100 % (2026-11-20)**: mapa, inventario, dependencias, flujos (único mapa integral, 23 flujos), glosario y defensa; lotes 1 a 5 profundos. Índice 06: **70/70 archivos y 464/464 métodos** completos, verificado con `javap -p`. Los `POR_VERIFICAR` (afirmaciones concretas) están listados en el índice 06 §1 | [`01_SEGURIDAD/`](01_SEGURIDAD/00_MAPA_DEL_MODULO.md) |
-| 02_ORGANIZACIONES | `organizaciones` | 9 (auditoría fase 1) | Pendiente | — |
+| 02_ORGANIZACIONES | `organizaciones` | 9 (verificados con `javap`, 2026-11-24) | **Documentado (2026-11-24):** 9/9 archivos, 14/14 tipos y 78/78 métodos y constructores con A–J; 29 pruebas descritas (no ejecutadas en la tarea); 7 flujos; 11 hallazgos H-ORG sin corregir | [`02_ORGANIZACIONES/`](02_ORGANIZACIONES/00_MAPA_DEL_MODULO.md) |
 | 03_INCIDENTES | `incidentes` | 8 (fase 1) | Pendiente | — |
 | 04_SENALES | `senales` | fase 1: incluido en el núcleo de negocio | Pendiente | — |
 | 05_EVIDENCIAS | `evidencias` | 7 (fase 1) | Pendiente | — |
@@ -128,4 +128,5 @@ MODULOS/<NN_BLOQUE>/
 | 2026-11-20 (SMTP F1) | 18 y 15/LINUX_LAPTOP | Implementación F1 en `smtp/` (12 archivos y 45 métodos; 56 pruebas en Windows): `18/10_IMPLEMENTACION_F1.md`, `18/06_INDICE_METODOS_Y_COBERTURA.md`, `18/ARCHIVOS/01` a `06`, `03_FLUJOS_COMPLETOS.md` §6 y notas de estado en 00, 05, 06 y 08. Laptop: OP-003 (JDK y Maven declarados, sin salidas) |
 | 2026-11-24 (auditoría de continuidad SMTP) | 18, 15/LINUX_LAPTOP e INFRAESTRUCTURA_GIT | Nuevo `18/11_ESTRATEGIA_DESPLIEGUE_UBUNTU_AZURE.md` (PROPUESTA). `18/10`: revalidación 56/56 en Windows, compatibilidad de Maven 3.8.7, hallazgos H-F1-01 a 07 y §7 reescrita (validación en Ubuntu y túnel SSH). Laptop: F0-PKG-02 y F0-SSH-01 declaradas. Sin cambios de código |
 | 2026-11-24 (SMTP F1, correcciones) | 18 | `6a1b793`: `ARCHIVOS/01` §1.1, `03` §1.1–1.3, `04` §2.1, §2.3, §2.7 y §2.8, `05` §1 y §4, `06_PRUEBAS` §1, §2, §3b y §5; `06_INDICE` (19 tipos, 50 métodos, 68 pruebas); `03_FLUJOS_COMPLETOS.md` §6; `10` §1, §3, §4, §5.2 y §7.4; `06_PREGUNTAS` P25; `11` §7 y §11. Plan maestro v2 en `../ARQUITECTURA/` |
+| 2026-11-24 (Organizaciones) | 02 | Nuevo bloque `02_ORGANIZACIONES/` (`00` a `06`, `ARCHIVOS/01` a `06`). El paquete solo administra `configuracion_organizacion` (identidad visual y logotipo); la entidad `Organizacion`, el alta, los dominios y el RBAC están en `seguridad` y `plataforma`. H-ORG-01 confirma que el ciclo H-02 sigue en el código. Sin cambios de código |
 | 2026-11-19 | Transversal | `../ARQUITECTURA/01_AUDITORIA_Y_PLAN_DE_MEJORA.md` (19 hallazgos priorizados, sin aplicar) |

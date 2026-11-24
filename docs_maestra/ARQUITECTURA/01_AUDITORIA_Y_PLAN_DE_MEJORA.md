@@ -383,6 +383,8 @@ HEAD sigue siendo `2fd509b` y ningún fuente de `seguridad/` cambió desde la au
 
 ### H-02. Ciclo `seguridad ↔ organizaciones`
 
+> **Reverificado el 2026-11-24** (`main` en `24fb61d`): el ciclo **sigue en el código**. `PoliticaAutenticacionService` importa `ConfiguracionOrganizacionRepository` (línea 18) y lo usa en `zonaDe` (línea 236). Detalle y alternativas: `MODULOS/02_ORGANIZACIONES/04_HALLAZGOS.md` H-ORG-01.
+
 - **Verificación del lote 4:** `PoliticaAutenticacionService.zonaDe` es el **único** punto del paquete `seguridad` que importa `organizaciones` (un campo y una llamada a `ConfiguracionOrganizacionRepository.findById`). Detalle en `MODULOS/01_SEGURIDAD/ARCHIVOS/08_POLITICA_AUTENTICACION.md` §2.11.
 
 - **seguridad → organizaciones:** `PoliticaAutenticacionService.zonaDe(UUID)` (líneas 234–240) llama a `ConfiguracionOrganizacionRepository.findById(…).map(getZonaHoraria)`.
