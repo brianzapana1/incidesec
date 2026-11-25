@@ -215,3 +215,34 @@ No. Son 17 reglas propias con prefijo `ISC_` y pesos fijos; la puntuación es un
 
 **P41. ¿Cómo pruebas qué política aplicó el servidor a un mensaje?**
 El estado de cada mensaje guarda `decision.regla`, `decision.coincidentes`, `decision.politica.version` y `decision.politica.sha256`. La huella es el SHA-256 de la forma canónica (reglas ordenadas por prioridad y código, listas ordenadas y sin duplicados), así que no cambia por reordenar el archivo y sí por cambiar cualquier regla o la versión (`F4-POL-01`). Al arrancar también se registra.
+
+## 7. Revisión previa, F5, F6 y F7 implementados (2026-11-25, `356406a`, `fc258fb`, `7baa204`, `a3fcdb7`)
+
+> **IMPLEMENTADO y PROBADO EN WINDOWS (177 correctas y 1 omitida, según el coordinador); PENDIENTE DE VALIDACIÓN UBUNTU; F5 solo con backend SIMULADO; DNS solo de laboratorio.** Detalle: `17` a `21` y `ARCHIVOS/10` a `15`. Las preguntas propias de cada fase están en esos documentos; aquí, las transversales y las que dependen de los hallazgos de `04_PROTOCOLOS_Y_SEGURIDAD.md` §6.
+
+**P42. Si IncideSec está caído, ¿qué le pasa al correo?**
+Se sigue recibiendo y decidiendo con la última política confirmada (caché `politicas-incidesec/`). Los eventos esperan en disco (el propio estado es el *outbox*) y el hilo `smtp-integracion` reintenta cada canal con espera creciente hasta 5 min (`Integracion.canal`). La recepción nunca espera a ese hilo (`F5-OUT-02`).
+
+**P43. ¿Cómo garantizas que no se pierde la señal de un correo aceptado?**
+El evento no se guarda aparte: se deriva de `estado/<id>.properties`, que se publica con `fsync` antes del `250`. Solo se anota «ya confirmado» (`outbox/enviados/<id>.F`) cuando IncideSec responde. Un corte después del `250` deja el evento pendiente (D-SMTP-F5-01). Es «al menos una vez»: un reenvío lleva la misma identidad y el backend lo cuenta como DUPLICADA.
+
+**P44. ¿Quién decide liberar un correo retenido?**
+IncideSec (permisos, doble aprobación o liberación directa, auditoría). El servidor solo ejecuta órdenes que le llegan con la clave ORDENES de su fuente y comprueba el estado real: id de cola válido, destinatario coincidente y `RETENIDO`. La transición es comparar-y-cambiar (`ColaDurable.cambiarEstado`) y el resultado se guarda antes de confirmarlo (`Ordenes.tratar`). Liberar no es entregar.
+
+**P45. ¿Cómo evitas entregar un correo dos veces tras una caída?**
+Nombre determinista `<id>.<n>.incidesec`: si ya está en `new/` o en `cur/` (con banderas), no se vuelve a escribir (`EntregaMaildir.yaEntregado`, `F6-ENT-04`). Y el estado por destinatario se anota en una sola transición.
+
+**P46. ¿Por qué el servidor puede rechazar con 550 un correo que dice venir de tu banco?**
+Porque la política de laboratorio tiene `dmarc=FAIL → RECHAZAR` y DMARC falla: ni SPF ni DKIM pasan alineados con el dominio del `From:` (`escenarios_f5_f7.py`, escenario 5). La acción la decide la política, no DMARC.
+
+**P47. ¿Es fiable la cabecera `Authentication-Results` de las copias entregadas?**
+Los resultados que usa la **política** sí son los propios. La **cabecera**, no del todo: hay un defecto registrado (H-DOC-F5F7-01, ALTA) por el que una firma DKIM inválida con un selector que contenga espacios puede hacer que la cabecera muestre `dkim=pass`, y una coma en `d=` puede detener la entrega de otros mensajes. Además, la neutralización de cabeceras falsas no cubre la forma plegada (H-DOC-F5F7-02). Ambos están sin corregir.
+
+**P48. ¿El TLS protege contra un atacante en la red?**
+Con `--tls-obligatorio`, nada se acepta sin TLS (`530`). Sin esa opción, STARTTLS es oportunista y un atacante activo puede quitar el anuncio. En los dos casos el cifrado es del **enlace**: el servidor ve el contenido.
+
+**P49. ¿Qué cambió en la revisión previa a F5 y por qué era bloqueante?**
+El analizador dejaba de mirar ante una cabecera malformada o pasado el adjunto 50, y la política por defecto era ENTREGAR: F6 habría entregado ejecutables sin ver. Se corrigió el analizador y se añadió un suelo no configurable: análisis incompleto → RETENER (`SUELO_ANALISIS_INCOMPLETO`). Queda un caso no cubierto: nombres distintos en `filename` y `name` (H-DOC-F5F7-05).
+
+**P50. ¿Qué no has validado todavía?**
+Nada de F2 a F7 en Ubuntu; F5 contra el backend real; `ResolutorDns.Jndi` contra DNS reales; un corte de energía real. Lo que existe son pruebas en Windows y un guion de Ubuntu escrito y no ejecutado.

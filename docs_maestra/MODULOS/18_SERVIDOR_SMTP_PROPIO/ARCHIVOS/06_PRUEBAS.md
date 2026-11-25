@@ -5,6 +5,8 @@
 > **Estado (2026-11-25, F2, commit local `730c414`):** **99 pruebas registradas** (68 de F1, 29 de `PruebasCola` y 2 nuevas de integración). `mvn -B -ntp verify` en Windows: `BUILD SUCCESS` y `Pruebas ejecutadas: 98, correctas: 98, fallos: 0, omitidas: 1`. La omitida es `F2-RUT-01` (Windows no permite crear enlaces simbólicos sin privilegio). **PENDIENTE DE VALIDACIÓN UBUNTU.** Detalle por prueba: `../13_IMPLEMENTACION_F2_COLA_DURABLE.md` §14 y §3c de este documento.
 >
 > **Estado (2026-11-25, F3 `2081c45` y F4 `c7b27fc`):** F3 añade `PruebasAbuso` (12 pruebas): **111 registradas**, 110 correctas y 1 OMITIDA en Windows. F4 añade `PruebasPoliticas` (21 pruebas): **132 registradas**; `mvn -B -ntp verify` en Windows (JDK 21.0.9) dio 131 correctas, 0 fallos y 1 OMITIDA (`F2-RUT-01`). **PENDIENTE DE VALIDACIÓN UBUNTU** (`../16_VALIDACION_UBUNTU_F2_F4.md`). Detalle por prueba: `../14_IMPLEMENTACION_F3_ABUSO.md` §5 y `../15_IMPLEMENTACION_F4_ANALISIS_Y_POLITICAS.md` §10; ejecución en §3d.
+>
+> **Estado (2026-11-25, revisión `356406a`, F5 `fc258fb`, F6 `7baa204` y F7 `a3fcdb7`):** `PruebasPoliticas.registrarRevision` (7 `REV-*`), `PruebasF5` (16), `PruebasF6` (9) y `PruebasF7` (14): **178 registradas**. Según el coordinador, `mvn -B -ntp verify` en Windows dio 177 correctas, 0 fallos y 1 OMITIDA (`F2-RUT-01`); este documento no lo reejecutó. **PENDIENTE DE VALIDACIÓN UBUNTU.** Archivos, ayudantes y cuerpo de cada prueba: `14_PRUEBAS_F5_F7.md`.
 
 ## 1. Por qué no hay JUnit
 

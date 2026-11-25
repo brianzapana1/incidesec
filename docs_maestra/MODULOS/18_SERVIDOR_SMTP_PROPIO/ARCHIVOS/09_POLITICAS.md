@@ -4,6 +4,8 @@
 
 Plantilla A–J por elemento, como en `07_COLA.md`.
 
+> **Actualizado el 2026-11-25 (revisión `356406a`, F5 `fc258fb` y F7 `a3fcdb7`; líneas de `a3fcdb7`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** `Politica.java` pasa a 400 líneas: `comoAtributos` acota `decision.coincidentes` (H-F4-07); constantes `AUTENTICACION` y `RESULTADOS`; condiciones `spf`, `dkim`, `dmarc` evaluables solo con autenticación activa; **nuevos** `Regla.cumple` de 3 argumentos, `cargar` y `desde` con `boolean autenticacion`, `evaluable` (1 y 2 argumentos) y `evaluar` de 3 argumentos. `ClasificadorPoliticas.java` pasa a 146 líneas: suelo no configurable `SUELO_ANALISIS_INCOMPLETO` (NUEVO-03), proveedor de política (`Supplier`) y `decision.politica.origen` (F5), autenticación antes de decidir (F7); **nuevos** constructores de 3 y 4 argumentos, `clasificar` de 3 argumentos y `politicaDe` de 2. `Accion` no cambia. Lo nuevo, con A–J, en **§4**.
+
 | Archivo | Líneas | Contenido |
 |---|---:|---|
 | `Accion.java` | 20 | Enum con 5 valores |
@@ -99,6 +101,8 @@ Imports: `Analisis`, `Indicador`, `Sobre`, `IOException`, `InputStream`, `BigDec
 
 ### 2.1.2 `public boolean cumple(Analisis analisis, Sobre sobre)` (líneas 71–94)
 
+> **F7 (`a3fcdb7`, líneas 74–76):** ahora delega en `cumple(analisis, sobre, Map.of())` (§4.1); el cuerpo descrito abajo es el del de 3 argumentos, que antes comprueba las condiciones de autenticación.
+
 - **A.** Público, de instancia.
 - **B.** Decir si la regla coincide: **Y** entre condiciones, **O** dentro de cada lista.
 - **C.** El análisis y el sobre.
@@ -156,6 +160,8 @@ Imports: `Analisis`, `Indicador`, `Sobre`, `IOException`, `InputStream`, `BigDec
 
 ### 2.2.2 `public Map<String, String> comoAtributos()` (líneas 121–129)
 
+> **Revisión `356406a` (H-F4-07; líneas 138–149 en `a3fcdb7`):** `decision.coincidentes` guarda como mucho los **20** primeros códigos (20 × 80 < 8192, el tope de un valor del estado) y se añade `decision.coincidentes.total` con el número real. La «J» de §2.2 y la «F» de abajo quedan resueltas. Prueba: `REV-POL-01`.
+
 - **A.** Público, de instancia.
 - **B.** Atributos `decision.*` para el estado.
 - **C.** Ninguno.
@@ -185,6 +191,8 @@ Imports: `Analisis`, `Indicador`, `Sobre`, `IOException`, `InputStream`, `BigDec
 
 ## 2.4 `public static Politica cargar(Path archivo) throws IOException` (líneas 148–163)
 
+> **F7 (`a3fcdb7`, líneas 167–169):** delega en `cargar(archivo, false)` (§4.2), que contiene el cuerpo de abajo y llama a `desde(p, autenticacion)`. Desde F5 la llama `ClasificadorPoliticas.politicaDe(Path, boolean)` y un error hace salir a `Principal` con **3** (no 2): ver `01_ARRANQUE.md` §4.3 (H-DOC-F5F7-14).
+
 - **A.** Público y estático.
 - **B.** Leer y validar un archivo `.properties`.
 - **C.** `archivo`.
@@ -200,6 +208,8 @@ Imports: `Analisis`, `Indicador`, `Sobre`, `IOException`, `InputStream`, `BigDec
 - **J.** «¿Por qué convertir a `IOException`?» Para que `Principal` trate igual un archivo ilegible y uno inválido: los dos impiden arrancar.
 
 ## 2.5 `public static Politica desde(Properties p)` (líneas 170–226)
+
+> **F7 (`a3fcdb7`, líneas 193–196):** delega en `desde(p, false)` (§4.3). En el de 2 argumentos, el paso 5 cambia: `spf`, `dkim` y `dmarc` solo son «no evaluables» si `autenticacion` es `false`; con `true` se aceptan y `lista` exige valores de `RESULTADOS`. `simbolos` sigue siendo siempre no evaluable en archivo local.
 
 - **A.** Público y estático.
 - **B.** Validar una política ya leída y construirla.
@@ -260,6 +270,8 @@ Imports: `Analisis`, `Indicador`, `Sobre`, `IOException`, `InputStream`, `BigDec
 
 ## 2.9 `private static List<String> lista(String campo, String valor, int i)` (líneas 261–281)
 
+> **F7 (`a3fcdb7`, líneas 298–319):** nuevo caso `spf`, `dkim`, `dmarc` → el valor en **mayúsculas** debe pertenecer a `RESULTADOS` (`PASS, FAIL, SOFTFAIL, NEUTRAL, NONE, TEMPERROR, PERMERROR`).
+
 - **A.** Privado y estático.
 - **B.** Una lista separada por comas, validada y canónica.
 - **C.** El campo, el valor y el número de regla.
@@ -290,6 +302,8 @@ Imports: `Analisis`, `Indicador`, `Sobre`, `IOException`, `InputStream`, `BigDec
 - **J.** «¿Una política puede pedir `ISC_ERROR_ANALISIS`?» Sí, es un indicador; pero el fallo cerrado no evalúa la política (decide RETENER directamente).
 
 ## 2.11 `public Decision evaluar(Analisis analisis, Sobre sobre)` (líneas 293–300)
+
+> **F7 (`a3fcdb7`, líneas 331–333):** delega en `evaluar(analisis, sobre, Map.of())` (§4.5), que filtra las reglas con `cumple` de 3 argumentos.
 
 - **A.** Público, de instancia.
 - **B.** Decidir la acción para un mensaje analizado; nunca lanza (comentario).
@@ -400,6 +414,8 @@ Imports: `Analisis`, `AnalizadorMensaje`, `Indicador`, `ColaDurable`, `EstadoMen
 - **I.** `F4-INT-01` a `05`, `F4-CFG-01`.
 - **J.** «¿Por qué el analizador es un `BiFunction`?» Para poder inyectar en las pruebas uno que falle (`F4-INT-04`) sin tocar la clase.
 
+> **Campos desde F5–F7 (`a3fcdb7`):** `SUELO = "SUELO_ANALISIS_INCOMPLETO"` (público) e `INCOMPLETO = {ISC_CABECERA_MALFORMADA, ISC_MIME_MALFORMADO, ISC_LIMITE_ANALISIS, ISC_ERROR_ANALISIS}` (revisión); `politica` se sustituye por `Supplier<Politica> fuente` y `String origen` (F5); `Autenticador autenticador` (F7, puede ser `null`).
+
 ## 3.1 `public ClasificadorPoliticas(Politica politica)` (líneas 42–44)
 
 - **A.** Constructor público.
@@ -415,6 +431,8 @@ Imports: `Analisis`, `AnalizadorMensaje`, `Indicador`, `ColaDurable`, `EstadoMen
 
 ## 3.2 `public ClasificadorPoliticas(Politica politica, BiFunction<byte[], String, Analisis> analizador)` (líneas 47–50)
 
+> **F5 (`fc258fb`; líneas 54–56 en `a3fcdb7`):** delega en `this(() -> politica, "LOCAL", analizador)` (§4.6); el de 1 argumento sigue delegando en este con `AnalizadorMensaje::analizar`.
+
 - **A.** Constructor público.
 - **B.** Con otro analizador, para probar el fallo cerrado (comentario).
 - **C.** `politica` y `analizador`.
@@ -427,6 +445,8 @@ Imports: `Analisis`, `AnalizadorMensaje`, `Indicador`, `ColaDurable`, `EstadoMen
 - **J.** «¿Lo usa producción?» No: solo el constructor de un parámetro.
 
 ## 3.3 `public ColaDurable.Clasificacion clasificar(Path contenido, Sobre sobre) throws IOException` (líneas 52–75)
+
+> **Revisión, F5 y F7 (`a3fcdb7`, líneas 78–81):** delega en `clasificar(contenido, sobre, null)` (§4.7), que contiene el cuerpo de abajo **más**: la política se pide a `fuente.get()` una vez por mensaje; la autenticación (si hay `Autenticador` e IP); el **suelo** (NUEVO-03): ENTREGAR o ADVERTIR con algún indicador de `INCOMPLETO` → RETENER con regla `SUELO_ANALISIS_INCOMPLETO`; y los atributos `decision.politica.origen` y `autenticacion.*`.
 
 - **A.** Público, `@Override` de `ColaDurable.Clasificador.clasificar`.
 - **B.** Decidir, antes del `250`, si se acepta y con qué estado.
@@ -450,6 +470,8 @@ Imports: `Analisis`, `AnalizadorMensaje`, `Indicador`, `ColaDurable`, `EstadoMen
 
 ## 3.4 `public static Politica politicaDe(Path archivo) throws IOException` (líneas 78–86)
 
+> **F7 (`a3fcdb7`, líneas 133–135):** delega en `politicaDe(archivo, false)` (§4.8). Desde F5 `Principal` usa el de 2 argumentos dentro de `abrirCola` y un error sale con **3** (la «F» de abajo, «sale con 2», es la de F4; H-DOC-F5F7-14).
+
 - **A.** Público y estático.
 - **B.** La política del archivo, o la predeterminada si no hay archivo.
 - **C.** `archivo` o `null`.
@@ -463,3 +485,50 @@ Imports: `Analisis`, `AnalizadorMensaje`, `Indicador`, `ColaDurable`, `EstadoMen
 - **H.** Repite la comprobación de enlaces de `cargar` por claridad en el punto de entrada.
 - **I.** `F4-CFG-01`.
 - **J.** «¿Sin `--politicas`, el servidor acepta todo?» Acepta todo mensaje **válido** y lo deja `PENDIENTE_ENTREGA`; los controles de F1 a F3 siguen actuando.
+
+---
+
+# 4. Añadidos de la revisión, F5 y F7 (`356406a`, `fc258fb`, `a3fcdb7`; líneas de `a3fcdb7`)
+
+**Quién los llama:** `integracion/PoliticasRemotas.construir/traducir` (`desde(p, autenticacion)`, `evaluable(campo, autenticacion)`), `arranque/Principal.abrirCola` (constructor de 4 argumentos y `politicaDe(archivo, autenticacion)`), `ColaDurable.BorradorDurable.confirmar` (`clasificar` de 3 argumentos), pruebas `F5-*`, `F7-POL-*`, `REV-*`. **Controles:** lo no evaluado **nunca** equivale a PASS; las condiciones de autenticación solo existen si el servidor autentica de verdad; el suelo de análisis incompleto no se puede desactivar.
+
+## 4.0 Constantes `AUTENTICACION = {spf, dkim, dmarc}` y `RESULTADOS` (Politica, líneas 50–51)
+`AUTENTICACION` (paquete) agrupa las condiciones de F7; `RESULTADOS` (privado) los 7 valores admitidos. `NO_EVALUABLES` sigue conteniendo `spf, dkim, dmarc, simbolos`: con autenticación se exceptúan solo las tres primeras.
+
+## 4.1 `public boolean Regla.cumple(Analisis analisis, Sobre sobre, Map<String,String> autenticacion)` (82–111)
+- **A.** Público de instancia (record `Regla`). **B.** Coincidencia incluyendo autenticación.
+- **C.** Análisis, sobre y resultados `{spf, dkim, dmarc}` → valor.
+- **D.** 1) para cada campo de `AUTENTICACION` presente en la regla: si la lista **no** contiene `autenticacion.getOrDefault(campo, "NO_EVALUADO")` → `false`; 2) el resto, igual que §2.1.2 (puntuación, indicadores, dominios, remitentes, huellas).
+- **E.** `Politica.evaluar` (3) y el `cumple` de 2 (con `Map.of()`).
+- **F.** No lanza.
+- **G.** Regla `dkim=PASS`: sin resultados → no coincide; `dkim=TEMPERROR` → no coincide (`F7-POL-02`).
+- **H.** `NO_EVALUADO` no pertenece a `RESULTADOS`, así que nunca coincide: lo desconocido no se trata como PASS.
+- **I.** `F7-POL-01`, `F7-POL-02`. **J.** «¿Una regla `dmarc=FAIL` rechaza un mensaje no autenticado?» No; sin resultado la condición no se cumple.
+
+## 4.2 `public static Politica cargar(Path archivo, boolean autenticacion)` (171–190)
+A: público estático; `IOException`. B: como §2.4, con `desde(p, autenticacion)`. C: archivo y si hay autenticación. D: igual que §2.4. E: `ClasificadorPoliticas.politicaDe` (2), `cargar` (1). F: `IOException`. G: `politica-f7.properties` con `--dns-zona` → válida; sin él → «politica invalida: condicion dmarc no evaluable…». H: la misma política es válida o no según el servidor sepa evaluarla. I: `F7-POL-01` (vía `desde`). J: «¿Por qué no aceptar y no evaluar?» Una regla de RECHAZAR que nunca coincide da falsa seguridad.
+
+## 4.3 `public static Politica desde(Properties p, boolean autenticacion)` (198–254)
+A: público estático. B: como §2.5, con autenticación. C: propiedades y `autenticacion`. D: el paso 5 de §2.5 exceptúa `spf/dkim/dmarc` cuando `autenticacion` es `true`; las condiciones válidas son `CONDICIONES ∪ AUTENTICACION`; `lista` valida sus valores. E: `cargar` (2), `PoliticasRemotas.construir`, `F7-POL-01/02`. F: `IllegalArgumentException`. G: `regla.1.dmarc=FAIL` con `true` → regla con `listas={dmarc=[FAIL]}`. H: un único validador para archivo local y política remota. I: `F7-POL-01`, `F7-POL-02`, `F5-POL-02` (sin autenticación, `spf` falla). J: «¿`dmarc=fail` en minúsculas?» Se acepta y se guarda en mayúsculas.
+
+## 4.4 `public static boolean evaluable(String campo)` (257–259) y `public static boolean evaluable(String campo, boolean autenticacion)` (261–263)
+A–J: públicos estáticos; el de 1 argumento delega con `false`; `CONDICIONES.contains(campo) || (autenticacion && AUTENTICACION.contains(campo))`; los usa `PoliticasRemotas.traducir`; `F5-POL-02` (`spf` sin autenticación → `CONDICION_NO_EVALUABLE:spf`), `F7-POL-01` (con autenticación → CONFIRMADO); «¿`simbolos` es evaluable?» No: `traducir` lo renombra a `indicadores` si todos son `ISC_*`.
+
+## 4.5 `public Decision evaluar(Analisis analisis, Sobre sobre, Map<String,String> autenticacion)` (336–347)
+A: público. B: decisión con resultados de autenticación. C: análisis, sobre, resultados. D: reglas que cumplen (`cumple` de 3) → códigos; ninguna → `PREDETERMINADA`; si no, la primera (orden de prioridad y código). E: `ClasificadorPoliticas.clasificar` (3), `evaluar` (2), pruebas. F: no lanza. G: `pol.evaluar(a, s, Map.of("dkim","PASS")).regla()` = `ok` (`F7-POL-02`). H: misma semántica que F4. I: `F7-POL-*`. J: «¿Los resultados vienen del mensaje?» No: de `Autenticador`, nunca de `Authentication-Results` recibidos.
+
+## 4.6 Constructores `ClasificadorPoliticas(Supplier<Politica> fuente, String origen, BiFunction<…> analizador)` (63–65) y `ClasificadorPoliticas(Supplier<Politica> fuente, String origen, BiFunction<…> analizador, Autenticador autenticador)` (68–74)
+A: públicos. B: clasificador con política variable (F5) y autenticación opcional (F7). C: proveedor, origen (`LOCAL` o `INCIDESEC`), analizador, autenticador (o `null`). D: el de 3 delega con `null`; el de 4 asigna. E: `Principal.abrirCola` (4), `PruebasF5.colaCon` (3), `F7-POL-01` (4). F: no lanzan. G: `new ClasificadorPoliticas(remotas::actual, "INCIDESEC", AnalizadorMensaje::analizar, aut)`. H: el `Supplier` permite que `PoliticasRemotas` cambie la política sin recrear la cola. I: `F5-POL-04`, `F7-POL-01`. J: «¿Qué significa `origen`?» Queda en `decision.politica.origen` y en `motivoTecnico`.
+
+## 4.7 `public ColaDurable.Clasificacion clasificar(Path contenido, Sobre sobre, String ipCliente)` (83–130, `@Override`)
+- **A.** Público; `IOException`. **B.** Analizar, autenticar y decidir antes del punto de aceptación.
+- **C.** Contenido en `tmp/`, sobre, IP literal (o `null`).
+- **D.** 1) `politica = fuente.get()` (**una** lectura por mensaje); 2) `readAllBytes` (≤ `maxOctetosMensaje`); 3) con autenticador e IP: `autenticador.evaluar(...)`; `RuntimeException` → aviso y `autenticacion.motivo=ERROR_INTERNO` (sin resultados); 4) `resultados` = `spf/dkim/dmarc` presentes; 5) `analizador.apply` y `politica.evaluar(analisis, sobre, resultados)`; `RuntimeException` → `ISC_ERROR_ANALISIS` y RETENER `ERROR_ANALISIS`; 6) **suelo**: ENTREGAR o ADVERTIR con algún indicador de `INCOMPLETO` → RETENER con regla `SUELO` (conserva versión, huella y coincidentes); 7) atributos = análisis + decisión + `decision.politica.origen` + autenticación; registro de acción, regla, puntuación e indicadores; 8) `switch`: ENTREGAR/ADVERTIR → `PENDIENTE_ENTREGA`; RETENER → `RETENIDO`; RECHAZAR → `550 5.7.1`; DIFERIR → `451 4.7.1`.
+- **E.** `BorradorDurable.confirmar` (línea 581), el de 2 argumentos.
+- **F.** `IOException` de lectura (→ `451 4.3.0` en la sesión).
+- **G.** Boundary de 71 caracteres con `PREDETERMINADA` → RETENIDO `SUELO_ANALISIS_INCOMPLETO` (`REV-MIM-03`); `dmarc=FAIL` → 550 (`F7-POL-01`).
+- **H.** El suelo protege justo el caso en que el análisis no sabe lo que hay dentro; RECHAZAR y DIFERIR se respetan por ser más estrictos. La autenticación va **antes** de la decisión para que la política pueda usarla.
+- **I.** `REV-MIM-03`, `F5-POL-04`, `F7-POL-01`. **J.** «¿Puede la política de IncideSec desactivar el suelo?» No: está en el código, no en la política.
+
+## 4.8 `public static Politica politicaDe(Path archivo, boolean autenticacion)` (137–145)
+A–J: público estático; `null` → `PREDETERMINADA`; enlace o no regular → `IOException`; `Politica.cargar(archivo, autenticacion)`; lo llama `Principal.abrirCola` (sin cliente); `F4-CFG-01` (vía el de 1); «¿qué código de salida da un error?» **3** desde F5 (H-DOC-F5F7-14).

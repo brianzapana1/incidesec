@@ -5,6 +5,8 @@
 > **Actualizado el 2026-11-25 (F2, commit local `730c414`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** Cambian el banner (§2.3), `data` (§2.8) y `confiar` (§2.9); se añaden `TEMPORAL` y `rechazo` (§2.9a). Las líneas de esas secciones son las de `730c414`.
 >
 > **Actualizado el 2026-11-25 (F3, commit local `2081c45`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** `SesionSmtp.java` pasa a 326 líneas: campos `comandos` y `transacciones` (§2.0), tope de comandos y `catch (RuntimeException)` en `atender` (§2.3), tope de mensajes en `mail` (§2.6) y `transacciones++` en `data` (§2.8). Filas nuevas en la tabla §2.1. F4 (`c7b27fc`) no cambia este archivo, pero sí lo que devuelve `confirmar` (`550 5.7.1` y `451 4.7.1` de la política, §2.1). Las líneas de las notas F3 son las de `2081c45`, iguales en `c7b27fc`.
+>
+> **Actualizado el 2026-11-25 (F7, `a3fcdb7`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** `SesionSmtp.java` pasa a 401 líneas: `socket` deja de ser `final`; campos `tls`, `tlsObligatorio`, `tlsInfo` y `limiteNanos`; **nuevo** constructor de 7 argumentos (el de 5 delega); **nuevo** `starttls`; cambian `atender`, `procesar`, `saludar`, `mail` y `data`. Detalle A–J: `13_TLS_Y_SESION_F7.md` §3. Filas de STARTTLS en la tabla §2.1 (nota F7). `EstadoSesion` no cambia.
 
 | Archivo | Líneas | Contenido |
 |---|---:|---|
@@ -138,13 +140,30 @@ Desde F2 (`730c414`), la línea de DATA añade el identificador de cola si hubo 
 5. EHLO **no** anuncia `8BITMIME`, que `08` sí incluía, porque no hay tratamiento de `BODY=`. `MAIL … BODY=8BITMIME` da 555.
 6. La política para datos enviados antes del 220 sigue **por decidir**; F1 no la detecta.
 
+> **F7 (`a3fcdb7`): filas que cambian o se añaden.** La fila de `502` para `STARTTLS` (arriba) solo vale **sin** `--tls-almacen`. Con TLS configurado:
+>
+> | Estado | Entrada | Condición | Respuesta | Siguiente | Método |
+> |---|---|---|---|---|---|
+> | `SALUDO`/`LISTO` | `EHLO` | sesión aún en claro | lista con `250-STARTTLS` | `LISTO` | `saludar` |
+> | `LISTO` | `MAIL FROM` | `--tls-obligatorio` y sin TLS | `530 5.7.0 Must issue a STARTTLS command first` | Igual | `mail` |
+> | * | `STARTTLS x` | con argumento | `501 5.5.4 Syntax: STARTTLS` | Igual | `starttls` |
+> | * (en TLS) | `STARTTLS` | ya cifrada | `503 5.5.1 TLS already active` | Igual | `starttls` |
+> | `TRANSACCION`/`CON_DESTINATARIOS` | `STARTTLS` | en mitad de una transacción | `503 5.5.1 Bad sequence of commands` | Igual | `starttls` |
+> | `SALUDO`/`LISTO` | `STARTTLS` | texto en claro ya recibido detrás | `554 5.5.1 Error: data after STARTTLS` y cierre | `CERRADA` | `starttls` |
+> | `SALUDO`/`LISTO` | `STARTTLS` | normal | `220 2.0.0 Ready to start TLS` y *handshake* | `SALUDO` (con `helo = null`) si va bien; `CERRADA` **sin respuesta** si falla | `starttls` |
+> | `SALUDO` (en TLS) | `MAIL FROM` | falta repetir EHLO | `503 5.5.1 Bad sequence of commands` | Igual | `mail` |
+
 ## 2.2 Constructor (líneas 49–56)
+
+> **F7 (`a3fcdb7`):** el de 5 argumentos (líneas 61–64) delega en el **nuevo** de 7 argumentos (67–76), que añade `SSLSocketFactory tls` y `boolean tlsObligatorio` (`13_TLS_Y_SESION_F7.md` §3.2–§3.3).
 
 Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `ServidorSmtp.atender`.
 - **H.** Recibe la `politica` ya construida porque es inmutable y la comparten todas las sesiones.
 - **A–G, I y J.** Sin observaciones.
 
 ## 2.3 `public void atender()` (líneas 59–88)
+
+> **F7 (`a3fcdb7`, líneas 79–122):** guarda el plazo absoluto en el campo `limiteNanos` (para reutilizarlo tras STARTTLS) y la `Espera` del lector usa el campo `socket`, que tras STARTTLS es el `SSLSocket` (`13_TLS_Y_SESION_F7.md` §3.4).
 
 > **Modificado el 2026-11-24 (`6a1b793`, H-F1-05).**
 > - **Qué cambió:** ya no fija `setSoTimeout(timeoutLecturaMs)` una sola vez. Crea el lector con una `Espera` que, antes de cada lectura, fija `min(restante de la sesión, timeoutLecturaMs)`.
@@ -179,6 +198,8 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
 
 ## 2.4 `private void procesar(LectorLineas.Linea linea)` (líneas 90–122)
 
+> **F7 (`a3fcdb7`, líneas 124–163):** `STARTTLS` tiene su propio caso: sin TLS configurado, `502` como antes; con TLS, `starttls(c)` (`13_TLS_Y_SESION_F7.md` §3.5 y §3.8).
+
 - **A.** Privado; lo llama `atender`.
 - **B.** Despachar una línea de comando.
 - **D.**
@@ -194,6 +215,8 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
 
 ## 2.5 `private void saludar(String argumento, boolean extendido)` (líneas 124–138)
 
+> **F7 (`a3fcdb7`, líneas 165–180):** EHLO anuncia `250-STARTTLS` si hay TLS configurado y la sesión aún no es TLS (RFC 3207 §4.2). La frase de abajo «no se anuncia `STARTTLS`» sigue siendo cierta **solo sin** `--tls-almacen` (`13_TLS_Y_SESION_F7.md` §3.6).
+
 - **A.** Privado; atiende HELO (`false`) y EHLO (`true`).
 - **D.**
   1. Si el argumento está vacío o tiene espacios, 501.
@@ -208,6 +231,8 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
 - **B, C, E, F y G.** Sin observaciones.
 
 ## 2.6 `private void mail(String argumento)` (líneas 140–164; **158–187 desde F3**)
+
+> **F7 (`a3fcdb7`, líneas 182–215):** tras la comprobación de estado y antes del tope de transacciones, con `tlsObligatorio` y sin TLS responde `530 5.7.0 Must issue a STARTTLS command first` (`13_TLS_Y_SESION_F7.md` §3.6).
 
 > **Modificado el 2026-11-25 (F3, `2081c45`, líneas 163–167):** tras la comprobación de estado y **antes** de analizar la ruta, `if (transacciones >= config.maxMensajesSesion())` registra «`c<n>` demasiados mensajes en la sesion» y `cerrar("421 4.7.0 Too many messages in this session, closing connection")`. Se comprueba en `MAIL` (y no en `DATA`) para cortar al empezar la transacción siguiente, sin dejar al cliente enviar `RCPT` en balde. Prueba: `F3-MSG-01` (tope 2: el tercer `MAIL` recibe `421`).
 
@@ -252,6 +277,8 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
 - **B, C, E, F y G.** Sin observaciones.
 
 ## 2.8 `private void data(String argumento)` (líneas 199–226)
+
+> **F7 (`a3fcdb7`, líneas 250–302):** el `Sobre` se crea con el cuarto componente `tlsInfo` (`new Sobre(helo, remitente, destinatarios, tlsInfo)`, línea 266), que la cola guarda como `autenticacion.tls` (`13_TLS_Y_SESION_F7.md` §3.7). La IP pasada a `abrir` sigue siendo `socket.getInetAddress().getHostAddress()`; desde F7 la usa además `Autenticador` para SPF.
 
 > **Modificado el 2026-11-24 (`6a1b793`, H-F1-07):** nueva rama `OCTETO_8_BITS` → `550 5.6.0 8-bit data not allowed: 8BITMIME not offered`. El mensaje válido de 7 bits sigue recibiendo `451 4.3.0` (sin cola durable). Prueba: `I-DAT-04`.
 >

@@ -15,6 +15,8 @@ Dependencias del paquete:
 - lo usan `politicas.ClasificadorPoliticas` (llama a `analizar`) y `politicas.Politica` (lee `Analisis` e `Indicador`);
 - solo JDK: `java.nio.charset`, `java.security`, `java.util`, `java.util.regex` y `java.util.stream`. Ninguna dependencia nueva en el `pom.xml`.
 
+> **Actualizado el 2026-11-25 (revisión `356406a` y F5 `fc258fb`; líneas de `a3fcdb7`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** `AnalizadorMensaje.java` pasa a 579 líneas. La revisión corrige NUEVO-01/02/04 y H-F4-01/02/03/04 en `separar`, `parte`, `hoja`, `revisarExtensiones`, `nombreArchivo` y `parametros`, y añade `nombreArchivo` de 3 argumentos, `continuaciones`, `palabrasCodificadas`, `parametros` de 2 argumentos y la constante `PALABRA_CODIFICADA`. F5 quita el `private` de `Acumulado`, `partesMultipart` y `decodificar` para reutilizarlos en el **nuevo** `ExtractorContenido.java` (143 líneas, A–J en `10_INTEGRACION.md` §7). `Indicador` y `Analisis` no cambian. Lo nuevo, con A–J, en **§4**; las secciones de §3 llevan una nota donde cambian.
+
 ---
 
 # 1. `Indicador.java`
@@ -224,6 +226,8 @@ Imports: `ByteArrayOutputStream`, `StandardCharsets`, `MessageDigest`, `NoSuchAl
 
 ## 3.3 `private static final class Acumulado` (líneas 67–72)
 
+> **F5 (`fc258fb`):** pasa a `static final class Acumulado` (visibilidad de paquete) para que `ExtractorContenido` cree el suyo. Mismos campos.
+
 - **A.** Clase anidada privada, final, sin métodos (constructor implícito).
 - **B.** Estado mutable de **un** análisis.
 - **C.** Campos: `final EnumSet<Indicador> indicadores = EnumSet.noneOf(Indicador.class)`, `final List<Analisis.Adjunto> adjuntos = new ArrayList<>()`, `int partes`, `int urls`.
@@ -298,6 +302,8 @@ Imports: `ByteArrayOutputStream`, `StandardCharsets`, `MessageDigest`, `NoSuchAl
 
 ## 3.8 `static Seccion separar(byte[] m, int inicio, int fin, Acumulado a)` (líneas 128–161)
 
+> **Revisión `356406a` (NUEVO-01, BLOQUEANTE para F6; líneas 128–164 en `a3fcdb7`):** una línea sin `nombre:` válido **ya no corta** la lectura de cabeceras: se marca `ISC_CABECERA_MALFORMADA`, se salta la línea (`pos = siguienteLinea`) y se sigue. Antes (`break`), el resto se trataba como cuerpo y un `Content-Type` posterior quedaba sin ver (adjunto invisible y ENTREGAR). El indicador activa el suelo `SUELO_ANALISIS_INCOMPLETO` (`09_POLITICAS.md` §4). El Javadoc del método conserva la frase antigua («se toma como inicio del cuerpo»), que ya no describe el código (INFORMATIVO). Prueba: `REV-MIM-01`. Lo usa también `ExtractorContenido`.
+
 - **A.** Estático, visibilidad de paquete.
 - **B.** Separar las cabeceras y el cuerpo de la entidad `[inicio, fin)`.
 - **C.** `m`, `inicio`, `fin`, `a`.
@@ -334,6 +340,8 @@ Imports: `ByteArrayOutputStream`, `StandardCharsets`, `MessageDigest`, `NoSuchAl
 
 ## 3.10 `private static void parte(byte[] m, Seccion s, int profundidad, Acumulado a)` (líneas 172–197)
 
+> **Revisión `356406a` (líneas 175–221 en `a3fcdb7`).** (1) NUEVO-04: si la entidad tiene más de un `Content-Type`, `Content-Disposition` o `Content-Transfer-Encoding` → `ISC_MIME_MALFORMADO`. (2) Los parámetros se leen con `parametros(tipoCompleto, a)` (marca repetidos). (3) H-F4-03: `message/rfc822` deja de ser hoja opaca: se trata como hoja (por si tiene nombre) **y** se analiza por dentro con `parte(separar(cuerpo), profundidad + 1)`; con un `Content-Transfer-Encoding` distinto de `7bit`/`8bit`/`binary` → `ISC_MIME_MALFORMADO` (RFC 2046 §5.2.1); en el tope de profundidad → `ISC_LIMITE_ANALISIS`. (4) NUEVO-03: un boundary ausente, vacío o > 70 sigue marcando `ISC_MIME_MALFORMADO`, que ahora activa el suelo. Pruebas: `REV-MIM-03`, `REV-MIM-04`, `REV-MIM-05`.
+
 - **A.** Privado, estático y recursivo.
 - **B.** Recorrer una entidad: dividir un `multipart` o analizar una hoja.
 - **C.** `m`, la `Seccion`, la `profundidad` (0 en la raíz) y el acumulador.
@@ -354,6 +362,8 @@ Imports: `ByteArrayOutputStream`, `StandardCharsets`, `MessageDigest`, `NoSuchAl
 - **J.** «¿Puede un mensaje anidado provocar `StackOverflowError`?» No: a partir de 5 niveles la rama no se abre.
 
 ## 3.11 `private static List<int[]> partesMultipart(byte[] m, int inicio, int fin, String boundary, Acumulado a)` (líneas 203–235)
+
+> **F5 (`fc258fb`):** pasa a visibilidad de paquete (líneas 227–259 en `a3fcdb7`) para `ExtractorContenido.recorrer`. Cuerpo igual.
 
 - **A.** Privado y estático.
 - **B.** Rangos de octetos de las partes de un `multipart` (RFC 2046 §5.1.1).
@@ -388,6 +398,8 @@ Imports: `ByteArrayOutputStream`, `StandardCharsets`, `MessageDigest`, `NoSuchAl
 
 ## 3.13 `private static void hoja(byte[] m, Seccion s, String tipo, Map<String, String> parametrosTipo, Acumulado a)` (líneas 246–270)
 
+> **Revisión `356406a` (NUEVO-02, BLOQUEANTE para F6; líneas 270–294 en `a3fcdb7`).** `ISC_ADJUNTO` y `revisarExtensiones` se aplican a **todo** adjunto, también por encima de `MAX_ADJUNTOS`; el tope solo limita la lista guardada en el estado (y añade `ISC_LIMITE_ANALISIS`). Antes, desde el adjunto 51 no se revisaba la extensión. Los parámetros de `Content-Disposition` se leen con `parametros(disp, a)` y el nombre con `nombreArchivo(disp, tipo, a)` (continuaciones y RFC 2047). Prueba: `REV-MIM-02`.
+
 - **A.** Privado y estático.
 - **B.** Analizar una entidad que no es `multipart`.
 - **C.** `m`, la `Seccion`, el `tipo` en minúsculas, los parámetros de `Content-Type` y el acumulador.
@@ -408,6 +420,8 @@ Imports: `ByteArrayOutputStream`, `StandardCharsets`, `MessageDigest`, `NoSuchAl
 
 ## 3.14 `static void revisarExtensiones(String nombre, Acumulado a)` (líneas 272–287)
 
+> **Revisión `356406a` (H-F4-04; líneas 296–318 en `a3fcdb7`).** (1) Si hay `:` en posición > 0, se revisa **también** lo anterior (recursión): `factura.exe:flujo` (flujo alternativo de NTFS) se detecta. (2) Se quitan los puntos, espacios y tabuladores **finales** antes de partir por `.`: `factura.exe.` y `factura.exe ` se detectan (Windows los ignora al abrir). Prueba: `REV-EXT-01`.
+
 - **A.** Estático, visibilidad de paquete.
 - **B.** Marcar extensiones ejecutables, de macros y dobles.
 - **C.** `nombre` en minúsculas (vacío si no tenía).
@@ -425,6 +439,8 @@ Imports: `ByteArrayOutputStream`, `StandardCharsets`, `MessageDigest`, `NoSuchAl
 - **J.** «¿`informe.docx.pdf` es doble extensión?» No para este indicador: solo se marca la doble extensión cuando la última es ejecutable.
 
 ## 3.15 `static String nombreArchivo(Map<String, String> disposicion, Map<String, String> tipo)` (líneas 290–300)
+
+> **Revisión `356406a` (líneas 321–323 en `a3fcdb7`):** ahora solo delega en `nombreArchivo(disposicion, tipo, new Acumulado())` (§4.1); el cuerpo descrito abajo es el de F4 y lo sustituye el de 3 argumentos.
 
 - **A.** Estático, visibilidad de paquete.
 - **B.** El nombre de archivo de una parte.
@@ -481,6 +497,8 @@ Imports: `ByteArrayOutputStream`, `StandardCharsets`, `MessageDigest`, `NoSuchAl
 
 ## 3.19 `static Map<String, String> parametros(String valor)` (líneas 336–374)
 
+> **Revisión `356406a` (líneas 438–440 en `a3fcdb7`):** ahora delega en `parametros(valor, new Acumulado())` (§4.4); el cuerpo de abajo pasa a ese método, con una diferencia: un parámetro repetido (`putIfAbsent` devuelve no nulo) marca `ISC_MIME_MALFORMADO` (NUEVO-04).
+
 - **A.** Estático, visibilidad de paquete.
 - **B.** Los parámetros `; nombre=valor` de una cabecera (RFC 2045 §5.1).
 - **C.** El valor de la cabecera, posiblemente `null`.
@@ -500,6 +518,8 @@ Imports: `ByteArrayOutputStream`, `StandardCharsets`, `MessageDigest`, `NoSuchAl
 - **J.** «¿Por qué `putIfAbsent`?» Para que un segundo `boundary` o `filename` añadido por un atacante no sustituya al primero, que es el que usa la mayoría de los clientes.
 
 ## 3.20 `private static byte[] decodificar(byte[] m, int inicio, int fin, String codificacion, Acumulado a)` (líneas 376–403)
+
+> **F5 (`fc258fb`):** pasa a visibilidad de paquete (línea 483 en `a3fcdb7`) para `ExtractorContenido.recorrer`. Cuerpo igual.
 
 - **A.** Privado y estático.
 - **B.** El contenido de una hoja según su codificación de transferencia.
@@ -591,3 +611,44 @@ Imports: `ByteArrayOutputStream`, `StandardCharsets`, `MessageDigest`, `NoSuchAl
 - **H.** Repite el patrón de `ColaDurable.digest` y `LectorDatos.digest`; no se comparte para no acoplar `analisis` con `cola`.
 - **I.** `F4-MIM-01`, `F4-MIM-05`.
 - **J.** «¿La huella del adjunto es la del mensaje?» No: la del mensaje la calcula `LectorDatos` sobre todo el contenido; esta es la de cada adjunto decodificado.
+
+---
+
+# 4. Añadidos de la revisión previa a F5 (`356406a`; líneas de `a3fcdb7`)
+
+**Por qué:** la revisión focalizada (`../17_REVISION_FOCALIZADA_PREVIA_F5_F7.md`) encontró evasiones del filtro de adjuntos que F6 habría entregado. **Quién los llama:** `hoja` (`nombreArchivo`, `parametros`), `parte` (`parametros`), `ExtractorContenido.extraer` (`palabrasCodificadas`) y `ExtractorContenido.recorrer` (`nombreArchivo`, `parametros`). **Controles:** un charset desconocido o una codificación inválida marcan `ISC_MIME_MALFORMADO` y dejan el texto como estaba (nunca lanzan); los repetidos también marcan.
+
+## 4.1 `static String nombreArchivo(Map<String,String> disposicion, Map<String,String> tipo, Acumulado a)` (329–346)
+- **A.** Estático de paquete. **B.** Nombre de archivo con continuaciones RFC 2231 §3 y palabras RFC 2047.
+- **C.** Parámetros de `Content-Disposition`, de `Content-Type` y el acumulador.
+- **D.** Para `disposicion` (base `filename`) y luego `tipo` (base `name`): 1) `continuaciones(p, base)` no nulo → lo devuelve; 2) `base*` (extendido) → quita `charset'idioma'` y decodifica `%XX` con `porcentaje`; 3) `base` → `palabrasCodificadas`. Ninguno → `null`.
+- **E.** `hoja`, `ExtractorContenido.recorrer`, el de 2 argumentos.
+- **F.** No lanza.
+- **G.** `filename="=?UTF-8?B?ZmFjdHVyYS5leGU=?="` → `factura.exe`; `filename*0="fact"; filename*1="ura.exe"` → `factura.exe` (`REV-EXT-01`).
+- **H.** Muchos clientes usan RFC 2047 en nombres aunque la norma no lo prevea ahí; ignorarlo permitía ocultar `.exe`.
+- **I.** `REV-EXT-01`.
+- **J.** «¿Y si `filename` y `name` dicen cosas distintas?» Se devuelve **el primero** encontrado (orden: continuaciones, `filename*`, `filename`, luego los de `name`) y solo ese se revisa. Un `Content-Disposition: attachment; filename="a.pdf"` con `Content-Type: …; name="a.exe"`, o un `filename` y un `filename*` distintos, no marcan nada (NUEVO-04 solo detecta el **mismo** parámetro repetido) → **H-DOC-F5F7-05** (MEDIA, evasión del filtro de extensiones; POR_VERIFICAR qué nombre muestran los clientes reales).
+
+## 4.2 `private static String continuaciones(Map<String,String> p, String base)` (349–369)
+A: privado estático. B: unir `base*0[*]`, `base*1[*]`… en orden (RFC 2231 §3). C: parámetros y base. D: para `i` de 0 a `MAX_PARTES-1`: `base*i*` (cifrado) o `base*i` (plano); ninguno → `null` si `i == 0`, si no lo acumulado; cifrado → en el trozo 0 quita `charset'idioma'`; `porcentaje`; plano → tal cual. E: `nombreArchivo` (3). F: no lanza. G: `filename*0*=UTF-8''fact; filename*1*=ura%2Eexe` → `factura.exe` (`REV-EXT-01`). H: se corta en el primer hueco (como la norma). I: `REV-EXT-01`. J: «¿Y un `*0` y un `*0*` a la vez?» Gana el cifrado; ambos son el mismo nombre repetido para `parametros`, que los guarda con claves distintas (no marca).
+
+## 4.3 `private static final Pattern PALABRA_CODIFICADA` (371) y `static String palabrasCodificadas(String valor, Acumulado a)` (377–402)
+- **A.** Constante privada `=\?([^?\s]{1,40})\?([BbQq])\?([^?\s]*)\?=` y método estático de paquete.
+- **B.** Decodificar palabras `=?charset?B|Q?texto?=` (RFC 2047 §4).
+- **C.** Valor y acumulador.
+- **D.** Sin coincidencias → el valor tal cual. Por cada palabra: el texto entre la anterior y esta se añade salvo que sea **solo blanco entre dos palabras codificadas** (RFC 2047 §6.2); `Charset.forName`; `B` → `Base64.getDecoder().decode`; `Q` → `_` = espacio y `quotedPrintable`; `new String(b, cs)`; `IllegalArgumentException` (charset ilegal o no soportado, base64 inválido) → `ISC_MIME_MALFORMADO` y se deja la palabra tal cual; al final, el resto.
+- **E.** `nombreArchivo` (3), `ExtractorContenido.extraer` (cabeceras).
+- **F.** No lanza.
+- **G.** `=?ISO-8859-1?Q?factura=2Eexe?=` → `factura.exe`; `=?charset-inexistente?B?eA==?=` → malformado (`REV-EXT-01`).
+- **H.** Un charset raro no debe romper el análisis ni pasar sin aviso (suelo de análisis incompleto).
+- **I.** `REV-EXT-01`, `F5-CON-01` (asunto).
+- **J.** «¿El decodificador base64 admite saltos?» No (`getDecoder` básico); una palabra con saltos no casa con la expresión, que excluye blancos.
+
+## 4.4 `static Map<String,String> parametros(String valor, Acumulado a)` (443–481)
+A: estático de paquete. B: parámetros `; nombre=valor` (RFC 2045 §5.1) marcando repetidos. C: valor de la cabecera y acumulador. D: igual que el F4 de §3.19 (nombres en minúsculas, valores simples o entre comillas con `\` de escape); `putIfAbsent` ≠ `null` → `ISC_MIME_MALFORMADO` (se conserva el primero). E: `parte`, `hoja`, `ExtractorContenido.recorrer`, el de 1 argumento. F: no lanza. G: `filename="a.txt"; filename="factura.exe"` → malformado y `a.txt` (`REV-MIM-05`). H: un parámetro repetido es ambiguo: cada cliente puede elegir uno distinto. I: `REV-MIM-05`. J: «¿Por qué se queda el primero?» Es lo que ya hacía F4; el suelo retiene el mensaje de todos modos.
+
+## 4.5 Hallazgo de esta sección
+
+| Id | Severidad | Evidencia | Descripción | Estado |
+|---|---|---|---|---|
+| H-DOC-F5F7-05 | MEDIA (evasión del filtro de adjuntos de F4 que F6 entregaría) | `nombreArchivo` (3) 329–346 | Solo se revisa el primer nombre encontrado; nombres distintos en `filename`, `filename*` y `name` no se marcan | NO corregido; POR_VERIFICAR con una prueba y con los clientes de correo reales |

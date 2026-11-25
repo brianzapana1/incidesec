@@ -30,6 +30,11 @@ Las líneas citadas corresponden al estado del 2026-11-20.
 > - `Configuracion.java` pasa a 17 componentes y 217 líneas: F3 añade `maxConexionesPorIp`, `maxComandosSesion`, `maxMensajesSesion`, las constantes `MAX_*` y `conLimitesAbuso`; F4 añade `politicas` y su validación. Secciones §1.0b, §1.1 (nota F3/F4), §1.1c y §1.2 (nota F3/F4).
 > - `Principal.java` pasa a 91 líneas (F4): carga la política, sale con 2 si es inválida, registra versión, huella y conflictos y abre la cola con `ClasificadorPoliticas`. Sección §2.2, nota F4.
 > - Las líneas de las notas «F3/F4» son las de `c7b27fc`.
+>
+> **Actualizado el 2026-11-25 (revisión `356406a`, F5 `fc258fb`, F6 `7baa204` y F7 `a3fcdb7`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.**
+> - `Configuracion.java` **no cambia** (`git diff c7b27fc a3fcdb7` vacío para el archivo).
+> - **Nuevo** `Opciones.java` (126 líneas): opciones de F5 a F7 separadas de `Configuracion` (§3).
+> - `Principal.java` pasa a 200 líneas: `VERSION`, campo estático `remotas`, `main` reescrito (cliente, TLS, DNS, outbox, entrega, integración) y **nuevo** `abrirCola` (§4). Líneas de `a3fcdb7`.
 
 ---
 
@@ -230,6 +235,8 @@ Constructor privado vacío, para que nadie instancie una clase que solo tiene `m
 
 ## 2.2 `public static void main(String[] args)` (líneas 15–40)
 
+> **Reescrito en F5–F7 (`a3fcdb7`, líneas 44–170):** ver §4.2. En particular, la carga de la política pasa a `abrirCola` y una política inválida sale ahora con **3**, no con 2 (§4.3, H-DOC-F5F7-14).
+
 - **A.** Punto de entrada declarado en el manifiesto del JAR (`maven-jar-plugin`, `mainClass`).
 - **B.** Arrancar el receptor F1 con la aceptación **no durable** y pararlo de forma ordenada.
 - **C.** `args`: los de `desdeArgumentos`.
@@ -279,3 +286,76 @@ Constructor privado vacío, para que nadie instancie una clase que solo tiene `m
 > - **H (F4).** Cargar la política **antes** de abrir la cola evita bloquear el cerrojo y ejecutar la recuperación con una configuración que va a fallar. Registrar la huella al arrancar deja constancia de con qué política funcionó el proceso.
 > - **I (F4).** `F4-CFG-01` prueba `politicaDe` y la excepción de configuración, no la salida 2 (llamaría a `System.exit`). Los 9 escenarios manuales de Windows (`../15_IMPLEMENTACION_F4_ANALISIS_Y_POLITICAS.md` §10.2) arrancaron el JAR con política.
 > - **J (F4).** «¿Qué pasa si la política tiene un error?» El servidor no arranca: mejor no recibir correo que recibirlo con reglas que no son las que se escribieron.
+
+---
+
+# 3. `Opciones.java` (F5–F7, nuevo en `fc258fb`; líneas de `a3fcdb7`)
+
+**Dónde vive:** `smtp/src/main/java/com/incidesec/smtp/arranque/Opciones.java`. **Por qué:** añadir las opciones de F5 a F7 sin cambiar el contrato de `Configuracion` (F1–F4) ni sus pruebas. **Quién lo llama:** `Principal.main` (líneas 54–56: `separar` y `desdeArgumentos`), `PruebasF5` (`F5-CFG-01`). **A quién llama:** `URI`, `Path`. **Datos:** argumentos `--clave=valor` con prefijo `--incidesec-`, `--integracion-`, `--buzones`, `--tls-` o `--dns-`. **Controles:** rangos, booleanos estrictos (`true`/`false`), rutas sin controles, exclusiones (`--tls-obligatorio` exige `--tls-almacen`; `--dns-zona` y `--dns-sistema` excluyentes). Ningún secreto llega por argumento: las claves y la contraseña TLS van por el entorno.
+
+## 3.0 `public record Opciones(URI incidesecUrl, long intervaloMs, long timeoutMs, Path buzones, Path almacenTls, boolean tlsObligatorio, Path zonaDns, boolean dnsSistema)` (23–126)
+- **A.** Record público de 8 componentes; constantes `PREFIJOS` (paquete) y `NINGUNA` (pública).
+- **B.** Opciones validadas de integración (F5), entrega (F6) y TLS/DNS (F7).
+- **C.** `incidesecUrl` (`null` = sin integración), `intervaloMs` (500–600 000), `timeoutMs` (500–120 000), `buzones` (`null` = sin entrega), `almacenTls` (`null` = sin STARTTLS), `tlsObligatorio`, `zonaDns` (`null` = sin zona), `dnsSistema`.
+- **D.** Ver miembros. Implícitos: accesores, `equals`, `hashCode`, `toString`.
+- **E.** `Principal.main`. **F.** `IllegalArgumentException` (→ `Principal` sale con 2).
+- **G.** `NINGUNA = (null, 10 000, 15 000, null, null, false, null, false)`.
+- **H.** Separar las opciones nuevas evita tocar `Configuracion`, que ya tenía 17 componentes y su propio esquema.
+- **I.** `F5-CFG-01`. **J.** «¿`--incidesec-url` y `--politicas` a la vez?» Lo rechaza `Principal.main` (una sola fuente de verdad).
+
+## 3.1 Constructor compacto `public Opciones { … }` (28–37)
+A: compacto. B: validar. C: los 8 componentes. D: `rango` de intervalo y timeout; `tlsObligatorio` sin `almacenTls` → «--tls-obligatorio requiere --tls-almacen»; `zonaDns` y `dnsSistema` → «--dns-zona y --dns-sistema son excluyentes». E: `desdeArgumentos`, `NINGUNA`. F: `IllegalArgumentException`. G: `--integracion-intervalo-ms=10` → fuera de rango (`F5-CFG-01`). H: validar en el compacto garantiza que no exista un `Opciones` inválido. I: `F5-CFG-01`. J: «¿Se valida que la URL sea segura?» Aquí no; lo hace `ClienteIncideSec.validarBase`.
+
+## 3.2 `public boolean autenticacion()` (41–43)
+A–J: público; `zonaDns != null || dnsSistema`; lo usa `Principal.main` (línea 84) para crear el `Autenticador`; «¿qué activa?» SPF, DKIM y DMARC y que las condiciones `spf/dkim/dmarc` sean evaluables.
+
+## 3.3 `static List<List<String>> separar(String... args)` (46–53)
+A: estático de paquete. B: repartir los argumentos entre `Configuracion` y `Opciones`. C: argumentos. D: por argumento, si empieza por algún `PREFIJOS` va a la lista `[1]`, si no a `[0]`. E: `Principal.main` (línea 54). F: no lanza. G: `--puerto=2525 --buzones=/x` → `[[--puerto=2525], [--buzones=/x]]`. H: cada parte la valida su clase (clave desconocida = error). I: indirecta (`F5-CFG-01` usa `desdeArgumentos`). J: «¿`--buzonesX=1`?» Va a `Opciones` y falla como clave desconocida.
+
+## 3.4 `public static Opciones desdeArgumentos(List<String> args)` (55–84)
+A: público estático. B: interpretar `--clave=valor`. C: la lista `[1]` de `separar`. D: valores por defecto de `NINGUNA`; por argumento: sin `=` → error; clave = `substring(2, igual)`; `switch`: `incidesec-url` → `uri`; `integracion-intervalo-ms` y `integracion-timeout-ms` → `largo`; `buzones`, `tls-almacen`, `dns-zona` → `ruta`; `tls-obligatorio`, `dns-sistema` → `booleano`; otra → «clave desconocida»; construye (valida el compacto). E: `Principal.main` (línea 56), pruebas. F: `IllegalArgumentException`. G: `--incidesec-url=http://127.0.0.1:8080/api/ingesta/correo --integracion-intervalo-ms=2000` (`F5-CFG-01`). H: el mismo formato que `Configuracion`. I: `F5-CFG-01`. J: «¿Una lista vacía?» Devuelve un valor igual a `NINGUNA`.
+
+## 3.5 Auxiliares `uri(String)` (86–92), `booleano(String, String)` (94–100), `largo(String, String)` (102–108), `ruta(String, String)` (110–119), `rango(String, long, long, long)` (121–125) — A–J común
+A: privados estáticos. B: convertir y validar. C: clave y valor (y límites). D: `new URI` (error → «incidesec-url invalida»); solo `true`/`false`; `Long.parseLong`; ruta no vacía, sin caracteres de control, `Path.of` (error → con el motivo); rango cerrado. E: `desdeArgumentos` y el compacto. F: `IllegalArgumentException` con la clave y, salvo en `uri`, el valor. G: `--dns-sistema=si` → «dns-sistema debe ser true o false». H: un error de configuración nunca arranca a medias. I: `F5-CFG-01`. J: «¿Por qué no aceptar `yes`?» Valores explícitos evitan ambigüedades.
+
+---
+
+# 4. `Principal.java` en F5–F7 (`a3fcdb7`)
+
+**Quién lo llama:** la JVM (`Main-Class`). **A quién llama:** `Opciones`, `Configuracion`, `ClienteIncideSec`, `ContextoTls`, `ResolutorDns`, `Autenticador`, `PoliticasRemotas`, `ClasificadorPoliticas`, `ColaDurable`, `Outbox`, `EntregaMaildir`, `Ordenes`, `Integracion`, `ServidorSmtp`. **Controles:** secretos solo del entorno (`INCIDESEC_SMTP_CLAVE_*`, `INCIDESEC_CF_ACCESS_*`, `INCIDESEC_SMTP_TLS_CLAVE`); en el registro solo el esquema y el anfitrión de la URL y los **nombres** de los ámbitos con clave.
+
+## 4.1 `public static final String VERSION = "0.7.0-F7"` (39) y `private static PoliticasRemotas remotas` (173)
+`VERSION` viaja en `motivoTecnico` (`new Outbox(cola, VERSION)`, línea 110). `remotas` guarda las políticas remotas creadas en `abrirCola` para pasarlas a `Integracion` (línea 119); es estático y mutable porque `abrirCola` devuelve solo la cola (sin pruebas que lo ejerzan; diseño mejorable, INFORMATIVO).
+
+## 4.2 `public static void main(String[] args)` (44–170) — **reescrito**
+- **A.** Público estático. **B.** Arrancar el servidor con las fases activadas por opciones.
+- **C.** Argumentos de `Configuracion` y de `Opciones`.
+- **D.**
+  1. Formato de registro de una línea (igual que antes).
+  2. `Opciones.separar`; `Configuracion.desdeArgumentos(parte 0)`; `Opciones.desdeArgumentos(parte 1)`.
+  3. Con `incidesecUrl`: exige `--directorio-cola`; rechaza `--politicas` («(laboratorio) y --incidesec-url son excluyentes»); crea `ClienteIncideSec` con las claves y el acceso del entorno y `Duration.ofMillis(timeoutMs)`.
+  4. Cualquier `IllegalArgumentException` → «Configuracion invalida: …» y **2**.
+  5. Con `almacenTls`: `INCIDESEC_SMTP_TLS_CLAVE` obligatoria; `ContextoTls.cargar`. Con `autenticacion()`: `ResolutorDns.Zona.cargar(zonaDns)` o `new ResolutorDns.Jndi(3000)`; `new Autenticador(dns, nombreServidor, Instant::now)`. Error (`IllegalArgumentException`, `IOException`, `GeneralSecurityException`) → «Configuracion invalida (TLS o DNS): <clase>: <mensaje>» y **2**.
+  6. Con `--directorio-cola`: `abrirCola(...)`; `IOException` o `RuntimeException` → «No se pudo abrir la cola: …» y **3**.
+  7. Con cliente o `--buzones`: con cliente, `new Outbox(cola, VERSION)` y `cola.observarRechazos(outbox)`; con `--buzones`, `new EntregaMaildir(cola, buzones, nombreServidor, destinatarios, md -> Autenticador.cabecera(md, nombreServidor), Instant::now)` y `entrega = maildir::ejecutar`; `new Integracion(cliente, cola, outbox, remotas, cliente == null ? null : new Ordenes(cola), entrega, intervaloMs)`. `IOException`/`IllegalArgumentException` → cierra la cola y **3**.
+  8. Sin `--directorio-cola` pero con `--buzones` o `--incidesec-url` → **2**.
+  9. `new ServidorSmtp(config, aceptacion, tls, tlsObligatorio)`; `iniciar` (puerto ocupado → cierra la cola y **1**).
+  10. `integracion.iniciar()`; registros «integracion con IncideSec activa: <esquema>://<anfitrión> (claves: [ÁMBITOS])» y «entrega local Maildir activa (laboratorio; no es IMAP ni webmail)».
+  11. *Hook* `smtp-parada`: `integracion.close()`, `servidor.close()`, `cola.close()`.
+  12. Registro del modo (F1 sin cola o cola durable).
+- **E.** Ver arriba. **F.** 1, 2, 3; con el *hook*, 143 tras SIGTERM (paso 10 del guion Ubuntu, PENDIENTE).
+- **G.** Ver `15_GUIONES_F5_F7.md` §1.9 (`arrancar`).
+- **H.** TLS y DNS se cargan **antes** de abrir la cola (no se bloquea el cerrojo con una configuración que va a fallar). La consistencia no depende del *hook*.
+- **I.** Sin prueba automática (`System.exit`). Humo del JAR en Windows según el coordinador (doc 18 §7, doc 20 cabecera); Ubuntu PENDIENTE.
+- **J.** «¿Puede arrancar con integración y sin ninguna clave?» Sí: el cliente se crea y el hilo no llama a nada; el registro muestra `claves: []`.
+
+## 4.3 `private static ColaDurable abrirCola(Configuracion config, ClienteIncideSec cliente, Autenticador autenticador, Logger log)` (175–199) — **nuevo**
+- **A.** Privado estático; `IOException`.
+- **B.** Elegir la fuente de política y abrir la cola con su clasificador.
+- **C.** Configuración, cliente (o `null`), autenticador (o `null`), registro.
+- **D.** Con cliente: `Files.createDirectories(directorioCola)`; `remotas = new PoliticasRemotas(directorioCola.toAbsolutePath(), REAL, autenticador != null)`; fuente `remotas::actual`, origen `INCIDESEC`. Sin cliente: `ClasificadorPoliticas.politicaDe(config.politicas(), autenticador != null)`; registra versión, huella, reglas y predeterminada; avisa de cada conflicto; fuente constante, origen `LOCAL`. Después `ColaDurable.abrir(…, new ClasificadorPoliticas(fuente, origen, AnalizadorMensaje::analizar, autenticador))`.
+- **E.** `main` (línea 99).
+- **F.** `IOException` de la caché remota, de la política local o de la cola.
+- **G.** `--politicas=smtp/scripts/politica-f7.properties --dns-zona=…` → origen `LOCAL` con condiciones `dmarc` y `spf`.
+- **H.** `createDirectories` antes de `PoliticasRemotas` porque la caché vive dentro de la cola; `ColaDurable.abrir` restringe después los permisos.
+- **I.** Indirecta (arranque del JAR). **J.** «¿Qué código de salida da una política local inválida?» **3**, con el mensaje «No se pudo abrir la cola: IOException: politica invalida: …». En F4 era **2** con «Politica invalida: …» (§2.2 nota F4). Es un cambio de comportamiento no documentado en `Principal` (su Javadoc dice «3 cola inutilizable») → **H-DOC-F5F7-14** (BAJA, discrepancia).

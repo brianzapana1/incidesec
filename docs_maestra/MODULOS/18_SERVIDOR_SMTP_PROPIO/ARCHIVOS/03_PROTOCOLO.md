@@ -23,6 +23,8 @@
 
 Campos: `entrada` (el flujo del socket), `limiteNanos` (plazo absoluto), `buffer` (8 KiB) y los índices `pos` y `fin`.
 
+> **F7 (`a3fcdb7`, archivo de 137 líneas):** método nuevo `public int pendientes()` (líneas 59–61) = octetos ya recibidos en `buffer` y aún no leídos (`fin - pos`). Lo usa `SesionSmtp.starttls` para rechazar con `554` el texto en claro pegado a `STARTTLS` (RFC 3207 §6). A–J completo en `13_TLS_Y_SESION_F7.md` §4. Ningún otro método de `protocolo/` cambia.
+
 **Regla central:** **solo** la secuencia CR LF termina una línea (RFC 5321 §2.3.8). Un LF o un CR sueltos **no** la terminan: se guardan dentro del contenido y la línea se marca. Esa es la base contra el *SMTP smuggling*. Si este servidor cortara en el LF y otro solo en el CR LF, los dos verían mensajes distintos en los mismos octetos (`04_PROTOCOLOS_Y_SEGURIDAD.md` §2.3).
 
 ## 1.1 `public LectorLineas(InputStream entrada, long limiteNanos)` (líneas 39–41)

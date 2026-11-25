@@ -284,6 +284,8 @@ Antes: `(sobre, contenido) -> Resultado.NO_DURABLE`. Ahora: `(sobre, sesion, ip)
 
 # 3. `Sobre.java`
 
+> **F7 (`a3fcdb7`, 25 líneas):** el record pasa a `Sobre(String helo, String remitente, List<String> destinatarios, String tls)`. El compacto (líneas 16–19) además convierte `tls == null` en `""`, y hay un **nuevo** constructor de 3 argumentos (22–24) que delega con `tls = ""` (compatibilidad con F1–F6). A–J en `13_TLS_Y_SESION_F7.md` §5.
+
 ## 3.1 Constructor compacto `public Sobre { … }` (líneas 14–16)
 
 - **A–D.** `destinatarios = List.copyOf(destinatarios)`.

@@ -725,3 +725,251 @@ Lectura:
 - **Recepción:** la reserva va antes del `354`; el contenido va por *streaming* a `tmp/`.
 - **F4:** la decisión se toma con el contenido ya sincronizado y antes del punto de aceptación; un rechazo no deja rastro.
 - **Disco:** `estado/` es la fuente de verdad del estado de cada mensaje aceptado; la recuperación aparta lo incoherente y nunca lo borra.
+
+## 11. Flujos IMPLEMENTADOS en F5: integración con IncideSec (2026-11-25, `fc258fb`; código leído en `a3fcdb7`)
+
+> **IMPLEMENTADO y PROBADO EN WINDOWS con un backend SIMULADO; PENDIENTE DE VALIDACIÓN UBUNTU; SIN prueba contra el backend Spring Boot real (F8).** Diagramas de contrato y de recuperación: `18_IMPLEMENTACION_F5_INTEGRACION.md` §3 y §5 (no se repiten). Aquí, el recorrido con los métodos reales. Detalle A–J: `ARCHIVOS/10_INTEGRACION.md`.
+
+### 11.1 Vuelta del hilo `smtp-integracion` (`Integracion.ciclo`)
+
+```mermaid
+sequenceDiagram
+  participant H as Integracion.iniciar (hilo smtp-integracion)
+  participant C as Integracion.canal
+  participant CL as ClienteIncideSec
+  participant O as Ordenes.tratar
+  participant P as PoliticasRemotas.tratar
+  participant E as EntregaMaildir.ejecutar
+  participant OB as Outbox
+  participant API as Backend /api/ingesta/correo
+  loop cada intervaloMs
+    H->>C: ORDENES (si tiene clave ORDENES y no esta en espera)
+    C->>CL: get /ordenes
+    CL->>API: GET con X-Incidesec-Api-Key ORDENES
+    API-->>CL: ordenes
+    C->>O: tratar(orden) y guardar ordenes/id
+    C->>CL: post /ordenes/id/resultado
+    H->>C: CONTENIDO
+    C->>CL: get /ordenes/contenido y post /ordenes/contenido/id con contenidoDe
+    H->>C: POLITICAS (si tiene clave POLITICAS)
+    C->>CL: get /politicas
+    C->>P: tratar(despliegue) y guardar resultados/id
+    C->>CL: post /politicas/id/resultado
+    H->>C: ENTREGA (si hay --buzones)
+    C->>E: ejecutar
+    H->>C: INGESTA (si tiene clave INGESTA)
+    C->>OB: pendientes(100)
+    C->>CL: post lote con idempotenciaClave
+    alt 2xx
+      C->>OB: confirmar o descartar por unidad
+    else 400 o 413 con varias unidades
+      C->>CL: un post por unidad
+    else otro fallo
+      C-->>C: fallos mas 1, proximo = ahora + espera con dispersion o Retry-After
+    end
+  end
+```
+
+### 11.2 Rechazo por política convertido en evento
+
+```mermaid
+flowchart LR
+  D["SesionSmtp.data"] --> CF["BorradorDurable.confirmar"]
+  CF --> CL["ClasificadorPoliticas.clasificar con ipCliente"]
+  CL -- "RECHAZAR o DIFERIR" --> DH["deshacer: nada queda en mensajes ni estado"]
+  DH --> OBS["ObservadorRechazos.rechazado = Outbox.rechazado"]
+  OBS --> RZ[("outbox/rechazos/rid.properties, estado RECHAZADO o DIFERIDO")]
+  DH --> R["550 5.7.1 o 451 4.7.1 al cliente, sin cambios aunque falle el evento"]
+  RZ --> PEN["Outbox.pendientes: unidad R rid con smtpSesionId"]
+  PEN --> ENV["Integracion.enviarLote"] --> CONF["Outbox.confirmar: mover a outbox/enviados/R rid.properties"]
+```
+
+### 11.3 Qué cambia respecto a la propuesta, en F5
+- C-10 (informe a IncideSec): **implementado** con outbox derivado del estado (D-SMTP-F5-01), no con una tabla aparte.
+- C-12/C-13 (órdenes): implementadas con comparar-y-cambiar (`ColaDurable.cambiarEstado`) e idempotencia local (`ordenes/<id>`).
+- C-14 (políticas): caché durable `politicas-incidesec/` y traducción explícita; una condición no evaluable da FALLIDO.
+- C-15 (contenido bajo demanda): `Integracion.contenidoDe` + `ExtractorContenido`, solo texto, lista blanca de cabeceras, SHA-256 verificado.
+
+## 12. Flujos IMPLEMENTADOS en F6: entrega Maildir (2026-11-25, `7baa204`; código leído en `a3fcdb7`)
+
+> **IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** Estados y liberación → entrega: `19_IMPLEMENTACION_F6_ENTREGA.md` §2 y §2.1. Detalle A–J: `ARCHIVOS/11_ENTREGA.md`.
+
+```mermaid
+flowchart TD
+  EJ["EntregaMaildir.ejecutar"] --> IDS["ColaDurable.identificadores, orden alfabetico"]
+  IDS --> LE["ColaDurable.leer"]
+  LE --> ES{"PENDIENTE_ENTREGA o LIBERADO y toca"}
+  ES -- "no" --> SIG["siguiente id"]
+  ES -- "si" --> EN["EntregaMaildir.entregar"]
+  EN --> INT{"tamano y SHA-256 del original coinciden"}
+  INT -- "no" --> FI["entrega.n.estado FALLIDO INTEGRIDAD_FALLIDA, original conservado"]
+  INT -- "si" --> BZ{"buzon con new existe"}
+  BZ -- "no" --> FB["FALLIDO BUZON_INEXISTENTE"]
+  BZ -- "si" --> CP["copia: Return-Path, Received, CabecerasExtra.para, X-IncideSec-Cola, neutralizar"]
+  CP --> YA{"yaEntregado en new o cur"}
+  YA -- "si" --> OK["ENTREGADO, sin duplicar"]
+  YA -- "no" --> PUB["publicar: tmp, fsync, mover a new, fsync de new"]
+  PUB -- "IOException" --> TE["temporal: entrega.intentos y entrega.siguiente = 30 s x 2 elevado a n"]
+  PUB --> OK
+  FI --> UNA["una sola ColaDurable.cambiarEstado con todos los entrega.n"]
+  FB --> UNA
+  OK --> UNA
+  TE --> UNA
+  UNA --> FIN{"quedan pendientes"}
+  FIN -- "no y algun FALLIDO" --> EF["ENTREGA_FALLIDA"]
+  FIN -- "no y ninguno" --> ED["ENTREGADO"]
+  FIN -- "si" --> MISMO["mismo estado, reintento posterior; a los 8 intentos FALLIDO REINTENTOS_AGOTADOS"]
+  ED --> OBE["Outbox.pendientes: unidad id.E con eventos ENTREGA"]
+  EF --> OBE
+```
+
+- Una excepción no comprobada dentro de `copia` (cabecera extra con salto, o la de H-DOC-F5F7-01) **sale de `ejecutar`**: la vuelta se corta en ese mensaje y el canal ENTREGA entra en espera (`04_PROTOCOLOS_Y_SEGURIDAD.md` §6).
+- C-11 (entrega local): implementada solo como Maildir de laboratorio; sin LMTP, IMAP ni siguiente salto.
+
+## 13. Flujos IMPLEMENTADOS en F7: STARTTLS y autenticación del remitente (2026-11-25, `a3fcdb7`)
+
+> **IMPLEMENTADO y PROBADO EN WINDOWS con certificado y DNS de laboratorio; `ResolutorDns.Jndi` NO VALIDADO; PENDIENTE DE VALIDACIÓN UBUNTU.** Secuencia y estados de STARTTLS, árbol DMARC: `20_IMPLEMENTACION_F7_TLS_AUTENTICACION.md` §3 y §4. Detalle A–J: `ARCHIVOS/12_AUTENTICACION.md` y `ARCHIVOS/13_TLS_Y_SESION_F7.md`.
+
+### 13.1 Decisión de un mensaje con autenticación
+
+```mermaid
+sequenceDiagram
+  participant S as SesionSmtp.data
+  participant B as BorradorDurable.confirmar
+  participant K as ClasificadorPoliticas.clasificar
+  participant A as Autenticador.evaluar
+  participant SPF as Spf.evaluar y evaluarHelo
+  participant DK as Dkim.verificar
+  participant DM as Dmarc.evaluar
+  participant DNS as ResolutorDns Zona o Jndi
+  participant P as Politica.evaluar con resultados
+  S->>B: confirmar(octetos, sha256) con Sobre.tls
+  B->>K: clasificar(tmp/id.eml, sobre, ipCliente)
+  K->>K: politica = fuente.get(), una vez
+  K->>A: evaluar(datos, ip, MAIL FROM, HELO)
+  A->>SPF: check_host con la IP del socket
+  SPF->>DNS: txt, direcciones, mx, ptr
+  A->>DK: verificar firmas sobre el original
+  DK->>DNS: txt de s._domainkey.d
+  A->>DM: evaluar(froms, spf si MAIL FROM no vacio, dominios DKIM PASS)
+  DM->>DNS: tree walk de _dmarc, existe para np
+  A-->>K: autenticacion.spf, dkim, dmarc y detalle
+  K->>P: evaluar(analisis, sobre, spf dkim dmarc)
+  P-->>K: Decision, sin resultado una condicion no se cumple
+  K->>K: suelo SUELO_ANALISIS_INCOMPLETO si ENTREGAR o ADVERTIR con analisis incompleto
+  alt RECHAZAR o DIFERIR
+    K-->>B: 550 5.7.1 o 451 4.7.1
+  else ENTREGAR, ADVERTIR o RETENER
+    K-->>B: estado y atributos
+    B->>B: anade autenticacion.tls si Sobre.tls no vacio, fsync y rename
+    B-->>S: 250 queued as id
+  end
+```
+
+### 13.2 Qué cambia respecto a la propuesta, en F7
+- C-04 (STARTTLS): implementado con JSSE, TLS 1.2/1.3, oportunista u obligatorio (`530`), rechazo de texto tras STARTTLS (`554`).
+- C-08 (análisis con DNS): SPF, DKIM y DMARC propios **antes** de decidir; el DNS es de laboratorio.
+- La copia entregada añade `with ESMTPS` y un `Authentication-Results` propio (con el defecto H-DOC-F5F7-01 en su campo `dkim=`).
+
+## 14. Diagrama integral F0–F7 de la implementación real (2026-11-25, `a3fcdb7`)
+
+> Sustituye como vista general al de §10 (que se conserva como estado de F4). Clases y métodos reales de `a3fcdb7`. F0 no tiene código. **PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU** de F2 a F7; F5 solo con backend simulado.
+
+```mermaid
+flowchart TD
+  subgraph F0["F0, preparacion en Ubuntu, sin codigo"]
+    UB["JDK 21, Maven, Python 3 y Git"]
+  end
+  subgraph ARR["Arranque, Principal.main"]
+    OPC["Opciones.separar y desdeArgumentos; Configuracion.desdeArgumentos"]
+    CLI["ClienteIncideSec con claves del entorno"]
+    TLS["ContextoTls.cargar, clave en INCIDESEC_SMTP_TLS_CLAVE"]
+    AUT["ResolutorDns.Zona.cargar o Jndi; new Autenticador"]
+    AC["Principal.abrirCola: PoliticasRemotas o politicaDe; ColaDurable.abrir con ClasificadorPoliticas"]
+    REC["ColaDurable.recuperar, apartarSilencioso"]
+    OBX["new Outbox y cola.observarRechazos"]
+    ENT["new EntregaMaildir con Autenticador.cabecera"]
+    INTG["new Integracion e iniciar"]
+    INI["new ServidorSmtp con tls y tlsObligatorio; iniciar en 127.0.0.1"]
+  end
+  subgraph RED["F1 y F3, red"]
+    ACC["ServidorSmtp.aceptarConexiones, pausa si accept falla"]
+    CUP{"cupos y entrarIp"}
+    ATE["ServidorSmtp.atender"]
+  end
+  subgraph SES["F1, F3 y F7, sesion"]
+    SAT["SesionSmtp.atender"]
+    PRO["procesar, saludar con STARTTLS, mail con 530, rcpt"]
+    STT["SesionSmtp.starttls: pendientes, 220, SSLSocket, handshake"]
+    DAT["SesionSmtp.data con Sobre.tls"]
+  end
+  subgraph REC2["F2, recepcion durable"]
+    QAB["ColaDurable.abrir Sobre, espacio para todas las recepciones"]
+    LD["LectorDatos.leer a borrador.salida"]
+    CONF["BorradorDurable.confirmar"]
+  end
+  subgraph DEC["F4 y F7, decision"]
+    CLA["ClasificadorPoliticas.clasificar con ipCliente"]
+    AU2["Autenticador.evaluar: Spf, Dkim, Dmarc"]
+    ANA["AnalizadorMensaje.analizar"]
+    EVA["Politica.evaluar con autenticacion y suelo"]
+  end
+  subgraph FS["Directorio de la cola"]
+    MSJ[("mensajes")]
+    EST[("estado: PENDIENTE_ENTREGA, RETENIDO, LIBERADO, ENTREGADO, ENTREGA_FALLIDA")]
+    OUT[("outbox: enviados, rechazos, descartados")]
+    POL[("politicas-incidesec y resultados")]
+    ORD[("ordenes")]
+  end
+  subgraph HIL["F5 y F6, hilo smtp-integracion"]
+    CIC["Integracion.ciclo"]
+    ORDN["ordenes: Ordenes.tratar y cambiarEstado"]
+    CONT["contenido: contenidoDe y ExtractorContenido"]
+    POLS["politicas: PoliticasRemotas.tratar"]
+    ENTR["ENTREGA: EntregaMaildir.ejecutar"]
+    ING["ingesta: Outbox.pendientes y enviarLote"]
+  end
+  BZN[("buzones Maildir: tmp, new, cur")]
+  VIS["VisorBuzon.listar, solo lectura"]
+  API["Backend IncideSec /api/ingesta/correo, simulado en las pruebas"]
+  C["Cliente SMTP de laboratorio"] -- "TCP loopback" --> ACC
+  UB -. "compila y ejecuta, pendiente" .-> OPC
+  OPC --> CLI --> TLS --> AUT --> AC --> REC --> OBX --> ENT --> INTG --> INI
+  INI --> ACC --> CUP
+  CUP -- "sin cupo" --> R421["421 4.7.0"]
+  CUP -- "admitida" --> ATE --> SAT --> PRO
+  PRO -- "STARTTLS" --> STT
+  STT -- "texto tras STARTTLS" --> R554["554 y cierre"]
+  STT -- "handshake fallido" --> CER["cierre sin respuesta en claro"]
+  STT -- "ok, repetir EHLO" --> PRO
+  PRO --> DAT --> QAB
+  QAB -- "sin espacio" --> R452["452 4.3.1"]
+  QAB -- "354" --> LD --> CONF --> CLA
+  CLA --> AU2
+  CLA --> ANA --> EVA
+  EVA -- "RECHAZAR o DIFERIR" --> OUT
+  EVA -- "RECHAZAR o DIFERIR" --> RPOL["550 5.7.1 o 451 4.7.1"]
+  EVA -- "ENTREGAR, ADVERTIR o RETENER" --> MSJ
+  EVA -- "ENTREGAR, ADVERTIR o RETENER" --> EST
+  EST --> R250["250 2.0.0 OK queued as id"]
+  INTG --> CIC
+  CIC --> ORDN --> EST
+  ORDN --> ORD
+  CIC --> CONT --> MSJ
+  CIC --> POLS --> POL
+  CIC --> ENTR --> BZN
+  ENTR --> EST
+  CIC --> ING --> OUT
+  ORDN <--> API
+  CONT <--> API
+  POLS <--> API
+  ING <--> API
+  BZN --> VIS
+```
+
+Lectura:
+- **Arranque:** TLS y DNS se cargan antes de abrir la cola; con IncideSec, la política sale de la caché `politicas-incidesec/`; con una política inválida el proceso sale con 3 (H-DOC-F5F7-14).
+- **Sesión:** STARTTLS reinicia el estado; con `--tls-obligatorio`, `MAIL` sin TLS recibe `530`.
+- **Decisión:** autenticación propia, análisis, política con condiciones `spf/dkim/dmarc` y suelo de análisis incompleto, todo **antes** del punto de aceptación.
+- **Después del `250`:** nada se hace en la sesión; el hilo de integración ejecuta órdenes, entrega, políticas e ingesta por turnos y de forma durable.
+- **Lo no validado:** Ubuntu (F2–F7), backend real (F8), DNS real (`Jndi`).

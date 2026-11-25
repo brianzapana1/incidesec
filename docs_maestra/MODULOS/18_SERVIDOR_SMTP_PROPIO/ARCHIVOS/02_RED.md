@@ -3,6 +3,8 @@
 > **Estado: IMPLEMENTADO y PROBADO EN WINDOWS (2026-11-20). NO VALIDADO EN UBUNTU.** Archivo `smtp/src/main/java/com/incidesec/smtp/red/ServidorSmtp.java` (152 líneas). Plantilla A–J como en `01_ARRANQUE.md`.
 >
 > **F3 (2026-11-25, `2081c45`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** El archivo pasa a 196 líneas: campo `porIp`, constante `DEMASIADAS_POR_IP`, cambios en `aceptarConexiones` y `atender`, cuatro métodos nuevos (`entrarIp`, `salirIp`, `conexionesDe`, `direccionesActivas`) y `rechazar` con firma nueva. F4 (`c7b27fc`) no cambia este archivo. Las líneas de las secciones marcadas «F3» son las de `2081c45`, iguales en `c7b27fc`; las secciones no tocadas conservan la numeración de F1. Amenazas y pruebas: `../14_IMPLEMENTACION_F3_ABUSO.md`.
+>
+> **Revisión `356406a` y F7 `a3fcdb7` (2026-11-25): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** El archivo pasa a 216 líneas: la revisión añade `pausa()` (NUEVO-09, §1.5d) y quita la dirección del registro de `atender` (NUEVO-08); F7 añade los campos `tls` y `tlsObligatorio`, el constructor de 4 argumentos y pasa ambos a la sesión. Detalle A–J de F7: `13_TLS_Y_SESION_F7.md` §2.
 
 ## 1.0 La clase
 
@@ -26,6 +28,8 @@
 **Concurrencia:** solo el hilo `smtp-aceptador` usa `escucha` después de `iniciar`; la asignación ocurre antes de `Thread.start`, que garantiza la visibilidad. `activos` es concurrente porque lo modifican el aceptador y los hilos de sesión. `porIp` (F3) también: el aceptador suma (`entrarIp`) y los hilos de sesión restan (`salirIp`); cada cambio de una entrada es atómico (`compute`/`computeIfPresent`).
 
 ## 1.1 `public ServidorSmtp(Configuracion config, Aceptacion aceptacion)` (líneas 43–48)
+
+> **F7 (`a3fcdb7`, líneas 53–55):** ahora delega en el constructor de 4 argumentos con `tls = null` y `tlsObligatorio = false`; el trabajo descrito abajo lo hace el nuevo (líneas 58–66). Ver `13_TLS_Y_SESION_F7.md` §2.2–§2.3.
 
 - **A.** Constructor público. Lo llaman `Principal.main` y `PruebasIntegracion.con`.
 - **B.** Preparar el servidor **sin** abrir el puerto.
@@ -61,6 +65,8 @@
 
 ## 1.3 `private void aceptarConexiones()` (líneas 70–95; **77–109 desde F3**)
 
+> **Revisión `356406a` (NUEVO-09; líneas 87–120 en `a3fcdb7`):** cuando `accept()` falla con el socket abierto, además de registrar la clase de la excepción se llama a `pausa()` (100 ms) antes de continuar. Sin la pausa, un fallo persistente (por ejemplo, sin descriptores de archivo, EMFILE) haría girar el bucle sin descanso llenando el registro. Sin prueba automática (no reproducible sin agotar descriptores).
+
 - **A.** Privado. Es el cuerpo del hilo aceptador.
 - **B.** Aceptar conexiones y aplicar el límite **antes** de crear un hilo.
 - **D.** Mientras `escucha` no esté cerrado:
@@ -81,6 +87,8 @@
 - **J.** «¿Y el límite por IP de `08` §4?» En F1 no estaba implementado. **Implementado en F3** (`2081c45`): `entrarIp` con tope `maxConexionesPorIp` (4 por defecto). En *loopback* todos los clientes son `127.0.0.1`, así que hoy limita a esa dirección (`../14_IMPLEMENTACION_F3_ABUSO.md` §6). L-03 de `../10_IMPLEMENTACION_F1.md` queda resuelto.
 
 ## 1.4 `private void atender(Socket socket, String id)` (líneas 97–108; **111–123 desde F3**)
+
+> **Revisión `356406a` (NUEVO-08) y F7 (`a3fcdb7`, líneas 122–135):** el paso 1 registra solo `«<id> conexion abierta»`, **sin** la dirección remota (dato personal; queda en el estado de la cola, 0600, y en la traza `Received` de la copia entregada). El paso 3 crea la sesión con `new SesionSmtp(socket, config, politica, aceptacion, id, tls, tlsObligatorio)` (`13_TLS_Y_SESION_F7.md` §2.4).
 
 - **A.** Privado. Se ejecuta en el hilo virtual de cada conexión.
 - **B.** Ejecutar una sesión y **siempre** liberar sus recursos.
@@ -150,6 +158,16 @@ Dos consultas triviales, con A–J común.
 - **H.** Lecturas sin bloqueo de un mapa concurrente: el valor puede cambiar justo después, por eso las pruebas esperan con `PruebasAbuso.esperar`.
 - **I.** `F3-IP-01`, `F3-IP-02`, `F3-LEN-01`.
 - **J.** «¿Exponen datos sensibles?» No se usan fuera de las pruebas y no se registran.
+
+## 1.5d `private static void pausa()` (líneas 166–172, **nuevo en la revisión `356406a`**)
+
+- **A.** Privado estático. **B.** Esperar 100 ms tras un `accept()` fallido (NUEVO-09).
+- **C.** Ninguno. **D.** `Thread.sleep(100)`; si se interrumpe, restablece la marca de interrupción (`Thread.currentThread().interrupt()`).
+- **E.** `aceptarConexiones` (rama de error con el socket abierto). **F.** No lanza.
+- **G.** EMFILE persistente → como mucho 10 avisos por segundo en lugar de miles.
+- **H.** Restablecer la interrupción conserva la señal de parada para quien la consulte.
+- **I.** Sin prueba automática (no reproducible sin agotar descriptores; doc 17 §3).
+- **J.** «¿Por qué 100 ms?» Suficiente para no saturar el registro y corto para recuperarse en cuanto haya descriptores.
 
 ## 1.6 `public synchronized void close()` (líneas 121–135)
 

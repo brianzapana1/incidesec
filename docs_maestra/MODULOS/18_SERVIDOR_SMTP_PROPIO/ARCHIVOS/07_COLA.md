@@ -3,6 +3,8 @@
 > **Estado: IMPLEMENTADO y PROBADO EN WINDOWS (2026-11-25, commit local `730c414`). PENDIENTE DE VALIDACIÓN UBUNTU.** Código en `smtp/src/main/java/com/incidesec/smtp/cola/`, leído con `git show 730c414:<ruta>`. Las líneas citadas son las de `730c414`. Diseño, garantías y pruebas: `../13_IMPLEMENTACION_F2_COLA_DURABLE.md`.
 >
 > **Actualizado el 2026-11-25 (F4, commit local `c7b27fc`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** F3 (`2081c45`) no cambia `cola/`. F4 cambia tres archivos: `EstadoMensaje` (2 valores nuevos, §2), `Metadatos` (componente `atributos`, §4) y `ColaDurable` (record `Clasificacion`, interfaz `Clasificador`, segundo `abrir`, campo `clasificador` y clasificación dentro de `confirmar`, §5 y §6.3). Las líneas de las notas «F4» son las de `c7b27fc`. Diseño: `../15_IMPLEMENTACION_F4_ANALISIS_Y_POLITICAS.md`.
+>
+> **Actualizado el 2026-11-25 (revisión `356406a`, F5 `fc258fb` y F7 `a3fcdb7`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** Líneas de `a3fcdb7`. `IdCola` no cambia. `EstadoMensaje` (31 líneas) pasa a 8 valores; `SistemaArchivos` (110) añade `reemplazar`; `Metadatos` (191) añade espacios de atributos, `entrega(int)` y `con`; `ColaDurable` (684) corrige NUEVO-05/06/07 y añade `apartarSilencioso`, `sistemaArchivos`, `ObservadorRechazos`, `observarRechazos`, `identificadores`, `leer`, `contenido`, `cambiarEstado` y el `clasificar` de 3 argumentos. Todo lo nuevo, con A–J, en **§7**; las secciones anteriores llevan una nota «F5–F7» donde cambian.
 
 Plantilla A–J por elemento, como en `01_ARRANQUE.md`:
 - **A.** Firma y anotaciones.
@@ -104,6 +106,8 @@ No tiene constructor explícito: el implícito es público y sin parámetros.
 > - **G (F4).** `estado=RETENIDO` en `F4-INT-01`; `estado=PENDIENTE_ENTREGA` en `F4-INT-03`.
 > - **I (F4).** `F4-INT-01`, `03`, `04` y `05`.
 
+> **Modificado en F5 (`fc258fb`; 8 valores, líneas 14–31).** Se añaden `LIBERADO`, `ENTREGADO`, `ENTREGA_FALLIDA`, `RECHAZADO` y `DIFERIDO`. Desde aquí **sí** hay un valor que significa «entregado» (`ENTREGADO`, F6), y la frase de la «H» de F2 deja de ser cierta. A–J en §7.1.
+
 ---
 
 # 3. `SistemaArchivos.java`
@@ -117,6 +121,7 @@ Imports: `IOException`, `FileChannel`, `FileAlreadyExistsException`, `FileSystem
 - Reúne **las operaciones de disco de las que depende la durabilidad** de la cola: 5 operaciones y la consulta `sincronizaDirectorios`.
 - Existe como interfaz para que las pruebas inyecten un fallo en un paso concreto (`PruebasCola.Falla`). En producción solo se usa `REAL`.
 - Lo que no afecta a la durabilidad (listar, leer, borrar, crear directorios) lo hace `ColaDurable` directamente con `Files`.
+- **F5 (`fc258fb`, líneas 31–38):** método `default void reemplazar(Path origen, Path destino)`, renombrado atómico que **sí** sustituye el destino. A–J en §7.2. Las implementaciones de prueba lo heredan (no lo sobrescriben).
 
 ## 3.1 `FileChannel crear(Path archivo) throws IOException` (línea 24)
 
@@ -362,6 +367,8 @@ Componentes: ver la tabla de `../13_IMPLEMENTACION_F2_COLA_DURABLE.md` §4.2.
 
 ## 4.1 Constructor compacto `public Metadatos { … }` (líneas 42–44)
 
+> **F5 (`fc258fb`; en `a3fcdb7` constantes 38–53 y compacto 55–69).** `MAX_OCTETOS_ARCHIVO` pasa de 64 KiB a **256 KiB** (hasta 100 destinatarios con su entrega); `MAX_ATRIBUTOS` de 64 a **512**; nueva lista `ESPACIOS` (`analisis.`, `decision.`, `orden.`, `entrega.`, `autenticacion.`) y `CLAVE_ATRIBUTO` = `(analisis|decision|orden|entrega|autenticacion)\.[A-Za-z0-9.]{1,60}`; el compacto rechaza además un `entrega.<n>.estado` distinto de `PENDIENTE|ENTREGADO|FALLIDO` («estado de entrega no valido»). `PruebasPoliticas` ajusta su caso de «demasiados atributos» de 70 a 520. Ver §7.3.
+
 - **A.** Constructor canónico compacto del record.
 - **B.** Hacer inmutable la lista de destinatarios.
 - **C.** Los 10 componentes.
@@ -384,6 +391,8 @@ Componentes: ver la tabla de `../13_IMPLEMENTACION_F2_COLA_DURABLE.md` §4.2.
 
 ## 4.2 `public byte[] serializar() throws IOException` (líneas 47–67)
 
+> **F5 (`fc258fb`):** `destinatario.<n>.entrega` ya no es siempre `PENDIENTE`: escribe `entrega(n)` (el valor de `entrega.<n>.estado`, F6). Ver §7.3.
+
 - **A.** Público, de instancia.
 - **B.** Producir el texto del archivo de estado.
 - **C.** Ninguno (usa los componentes).
@@ -404,6 +413,8 @@ Componentes: ver la tabla de `../13_IMPLEMENTACION_F2_COLA_DURABLE.md` §4.2.
 > **Modificado el 2026-11-25 (F4, `c7b27fc`; ahora líneas 64–85).** Antes de `store`, `atributos.forEach(p::setProperty)` añade cada atributo con su clave (`analisis.indicadores=…`, `decision.regla=…`). No se comprueba que el archivo resultante quepa en `MAX_OCTETOS_ARCHIVO`, que `leer` sí exige (H-F4-08, **POR_VERIFICAR**). **I (F4).** `F4-INT-01` lee los atributos del archivo escrito.
 
 ## 4.3 `public static Metadatos leer(byte[] datos, String idEsperado, long maxOctetosMensaje) throws IOException` (líneas 75–128)
+
+> **F5 (`fc258fb`):** recoge como atributos las claves de cualquiera de los 5 `ESPACIOS` (antes solo `analisis.` y `decision.`); `estado=` admite los 8 valores de `EstadoMensaje` (`PruebasCola` cambia su caso «estado inventado» de `ENTREGADO` a `INVENTADO`).
 
 - **A.** Público y estático.
 - **B.** Leer y **validar** un archivo de estado. Lo que no cumple es corrupto: no se «arregla».
@@ -537,6 +548,8 @@ Imports:
 
 ## 5.2b `@FunctionalInterface public interface Clasificador` y `Clasificador.SIN_ANALISIS` (líneas 96–102) — **nuevo el 2026-11-25 (F4)**
 
+> **F7 (`a3fcdb7`, líneas 96–107):** nuevo método `default Clasificacion clasificar(Path contenido, Sobre sobre, String ipCliente)` que por defecto ignora la IP; `BorradorDurable.confirmar` llama ahora a este. A–J en §7.4.
+
 - **A.** Interfaz funcional pública anidada con un método abstracto `Clasificacion clasificar(Path contenido, Sobre sobre) throws IOException` y la constante `SIN_ANALISIS`.
 - **B.** Decidir, con el contenido ya en disco (`tmp/<id>.eml`, forzado y cerrado), si se acepta y con qué estado. Se ejecuta **antes** del punto de aceptación: un rechazo no deja rastro (comentario del código).
 - **C.** `contenido`: la ruta del temporal; `sobre`: el sobre SMTP.
@@ -628,6 +641,8 @@ Imports:
 
 ## 5.6 `private Recuperacion recuperar() throws IOException` (líneas 157–215)
 
+> **Revisión `356406a` (NUEVO-06; en `a3fcdb7` líneas 202–273).** Un archivo de `tmp/` que no se puede borrar ya no aborta el arranque: aviso «cola: no se pudo borrar un temporal (<clase>)» y cuenta como `ignorados`. Los corruptos y huérfanos se apartan con `apartarSilencioso` (§7.5): si falla, cuentan como `ignorados` y quedan donde estaban, **nunca** como aceptados (los vuelve a comprobar `verificar`). Regresión: suite F2.
+
 - **A.** Privado, de instancia.
 - **B.** Dejar la cola coherente tras cualquier interrupción, sin borrar nunca un mensaje que pudo recibir `250`.
 - **C.** Ninguno.
@@ -676,6 +691,8 @@ Imports:
 - **J.** «¿Por qué recalcular la huella al arrancar, si es lento?» Porque es lo único que demuestra que el contenido no cambió desde el `250`.
 
 ## 5.8 `private void apartar(String id, Path destino) throws IOException` (líneas 237–248)
+
+> **Revisión `356406a`:** sin cambios en su cuerpo (líneas 304–315 en `a3fcdb7`); desde la recuperación se llama a través de `apartarSilencioso` (§7.5).
 
 - **A.** Privado, de instancia.
 - **B.** Mover el estado y el contenido de un id a `corruptos/` o `huerfanos/`.
@@ -769,6 +786,8 @@ Imports:
 - **J.** Sin observaciones.
 
 ## 5.14 `public Borrador abrir(Sobre sobre, String sesion, String ipCliente) throws IOException` (líneas 297–324)
+
+> **Revisión `356406a` (NUEVO-05; en `a3fcdb7` líneas 365–393).** La comprobación de espacio libre se mueve **dentro** del bloque sincronizado y exige `espacioUtil ≥ minLibre + (enCurso + 1) · maxOctetosMensaje` (antes, `minLibre + maxOctetosMensaje` fuera del bloque): N recepciones simultáneas ya no pueden violar `minLibre`. Conservador: lo ya escrito por las recepciones en curso se descuenta dos veces (puede dar `452` antes de lo estricto, nunca llenar el disco).
 
 - **A.** `@Override` de `Aceptacion.abrir`, público.
 - **B.** Comprobar las cuotas, reservar un identificador y abrir el borrador, **antes** del `354`.
@@ -955,6 +974,8 @@ Un borrador lo usa un solo hilo (el de su sesión): sus campos no se sincronizan
 
 ## 6.3 `public Respuesta confirmar(long octetosMensaje, String sha256) throws IOException` (líneas 411–448)
 
+> **F5 y F7 (`a3fcdb7`, líneas 569–624).** (1) La clasificación usa `clasificador.clasificar(cuerpoTmp, sobre, ipCliente)` (F7: la IP real para SPF). (2) Si hay rechazo, tras `deshacer()` se avisa al `observador` (`ObservadorRechazos`, F5) dentro de un `try/catch (RuntimeException)`: el evento es informativo y **nunca** cambia la respuesta SMTP. (3) Si `sobre.tls()` no está vacío, se añade `autenticacion.tls` a los atributos (F7). (4) Cualquier `IOException` o `RuntimeException` (incluido un atributo inválido en `new Metadatos`) → `deshacer()` y relanza; `SesionSmtp.confiar` responde `451 4.3.0`. Ver §7.6 y §7.4.
+
 - **A.** `@Override` de `Borrador.confirmar`, público.
 - **B.** Ejecutar el orden de compromiso y devolver el `250` solo si todo terminó.
 - **C.**
@@ -994,6 +1015,8 @@ Un borrador lo usa un solo hilo (el de su sesión): sus campos no se sincronizan
 > - **I (F4).** `F4-INT-01` (RETENIDO), `F4-INT-02` (RECHAZAR y DIFERIR con `sinRastro`), `F4-INT-03` (PENDIENTE_ENTREGA) y `F4-INT-04` (fallo cerrado).
 
 ## 6.4 `private void deshacer()` (líneas 454–468)
+
+> **Revisión `356406a` (NUEVO-07; en `a3fcdb7` líneas 630–646).** Borra `estadoFinal` y `cuerpoFinal` si **existen**, aunque los indicadores `estadoPublicado`/`cuerpoPublicado` no llegaran a activarse (un `mover` que lanza después de renombrar). Es seguro: el identificador es exclusivo de este borrador (`abrir` comprobó que no existía). Regresión: suite F2.
 
 - **A.** Privado.
 - **B.** Borrar todo lo de este borrador. Solo se llama sin `250`.
@@ -1068,3 +1091,74 @@ Un borrador lo usa un solo hilo (el de su sesión): sus campos no se sincronizan
 - **H.** Junto con el *try-with-resources* de la sesión, garantiza que ningún camino deja archivos ni reservas.
 - **I.** `F2-ACE-02`, `F2-LIM-*` y todas las aceptaciones (`enCurso() == 0`).
 - **J.** «¿Qué pasa con la reserva tras un `250`?» Se libera aquí, justo después de responder; mientras tanto el mensaje cuenta dos veces en la cuota, lo que la hace más estricta.
+
+---
+
+# 7. Añadidos de la revisión, F5, F6 y F7 (`356406a`, `fc258fb`, `a3fcdb7`; líneas de `a3fcdb7`)
+
+**Quién usa lo nuevo:** `integracion/Outbox` (`identificadores`, `leer`, `sistemaArchivos`, `directorio`, `observarRechazos` vía `Principal`), `integracion/Ordenes` (`leer`, `cambiarEstado`), `integracion/Integracion.contenidoDe` (`leer`, `contenido`), `entrega/EntregaMaildir` (`identificadores`, `leer`, `contenido`, `cambiarEstado`, `sistemaArchivos`, `Metadatos.entrega/con`), `integracion/PoliticasRemotas` y `Ordenes` (`SistemaArchivos.reemplazar`), `politicas/ClasificadorPoliticas` (`clasificar` de 3 argumentos). **Controles nuevos:** `leer` y `contenido` validan el id con `IdCola.valido` (sin rutas); `cambiarEstado` es comparar-y-cambiar sincronizado y durable, y **nunca** toca el contenido.
+
+## 7.1 `EstadoMensaje` — valores de F5 (líneas 14–31)
+- **A.** Enum de 8 valores: `ACEPTADO`, `PENDIENTE_ENTREGA`, `RETENIDO` (F2/F4) y `LIBERADO`, `ENTREGADO`, `ENTREGA_FALLIDA`, `RECHAZADO`, `DIFERIDO` (F5).
+- **B.** Estados de un mensaje aceptado y, para `RECHAZADO`/`DIFERIDO`, de los eventos de rechazo.
+- **C.** No aplica. **D.** Solo valores; `values`/`valueOf` implícitos.
+- **E.** `Ordenes.resolver`, `EntregaMaildir.ejecutar/entregar`, `Outbox.pendientes/filtrado/rechazado/rechazo`, `Metadatos.leer`.
+- **F.** `valueOf` desconocido → `IOException` en `Metadatos.leer`.
+- **G.** Transiciones del Javadoc: `RETENIDO → LIBERADO` (LIBERAR), `PENDIENTE_ENTREGA|LIBERADO → ENTREGADO|ENTREGA_FALLIDA` (F6), `PENDIENTE_ENTREGA|LIBERADO → RETENIDO` (RETENER); `ACEPTADO → RETENIDO` también lo admite `Ordenes`.
+- **H.** `RECHAZADO` y `DIFERIDO` **nunca** están en `estado/`: solo en `outbox/rechazos/` (no se aceptaron). Liberado ≠ entregado.
+- **I.** `F5-ORD-01`, `F6-ENT-*`, `F5-OUT-04`. **J.** «¿Un `ENTREGA_FALLIDA` se reintenta?» No; los destinatarios entregados constan por destinatario y los fallidos son permanentes.
+
+## 7.2 `SistemaArchivos.reemplazar(Path origen, Path destino)` (líneas 31–38, `default`)
+- **A.** Método por defecto público; `IOException`.
+- **B.** Renombrado atómico que **sí** sustituye un destino existente (nueva versión de un estado o de una caché).
+- **C.** Origen (temporal ya forzado) y destino.
+- **D.** `Files.move(origen, destino, ATOMIC_MOVE, REPLACE_EXISTING)`: `rename(2)` en POSIX; `MoveFileEx` con reemplazo en Windows.
+- **E.** `ColaDurable.cambiarEstado`, `PoliticasRemotas.escribirDurable`, `Ordenes.escribirDurable`.
+- **F.** `AtomicMoveNotSupportedException` si cruza sistemas de archivos; `IOException`.
+- **G.** `tmp/<id>.cambio` → `estado/<id>.properties`.
+- **H.** Quien lee ve el archivo viejo o el nuevo, nunca uno a medias. `mover` sigue sin reemplazar para los casos en que un destino existente es un error.
+- **I.** `F5-COL-01`, `F5-POL-*`, `F5-ORD-*`. **J.** «¿Por qué `default`?» Las implementaciones de prueba (`PruebasCola.Falla`, la anónima de `PruebasF6`) no tienen que cambiar.
+
+## 7.3 `Metadatos.entrega(int n)` (167–169) y `Metadatos.con(EstadoMensaje nuevo, Map<String,String> cambios)` (172–182)
+- **A.** Públicos de instancia.
+- **B.** Estado de entrega del destinatario `n` (1..N); copia con otro estado y atributos combinados.
+- **C.** `n`; estado nuevo y cambios (valor vacío = eliminar el atributo).
+- **D.** `entrega`: `atributos.getOrDefault("entrega.<n>.estado", "PENDIENTE")`. `con`: `TreeMap` de los atributos actuales; por cambio, vacío → `remove`, si no `put`; nuevo `Metadatos` con los mismos campos de control (pasa por el compacto: se revalidan claves, valores y `entrega.*.estado`).
+- **E.** `entrega`: `serializar`, `Outbox.entrega`, `EntregaMaildir.entregar`, pruebas. `con`: `ColaDurable.cambiarEstado`, `EntregaMaildir.entregar` (estado previsto).
+- **F.** `con` lanza `IllegalArgumentException` con un atributo fuera de los espacios (`ajeno.clave`, `F5-COL-01`) o un estado de entrega inválido.
+- **G.** `md.con(LIBERADO, Map.of("orden.liberar.id", id))`.
+- **H.** Inmutabilidad: el registro original no cambia; los campos de control (id, recepción, remitente, destinatarios, octetos, huella, sesión, IP) no se pueden alterar con `con`.
+- **I.** `F5-COL-01`, `F6-ENT-03`, `F6-OUT-01`. **J.** «¿Por qué un valor vacío borra?» Para quitar `entrega.siguiente` al terminar sin otro método.
+
+## 7.4 `ColaDurable.Clasificador.clasificar(Path contenido, Sobre sobre, String ipCliente)` (líneas 101–103, `default`)
+A: método por defecto público; `IOException`. B: clasificar con la IP real del cliente (SPF). C: contenido en `tmp/`, sobre, IP literal. D: por defecto llama a `clasificar(contenido, sobre)` (ignora la IP). E: lo llama `BorradorDurable.confirmar` (línea 581); lo sobrescribe `ClasificadorPoliticas`. F: `IOException`. G: `SIN_ANALISIS` lo hereda. H: mantener la interfaz funcional (una sola abstracta) y compatible con F4. I: `F7-POL-01`. J: «¿De dónde sale la IP?» De `socket.getInetAddress()` en `SesionSmtp.data`, pasada a `abrir` y guardada en el borrador.
+
+## 7.5 `private boolean apartarSilencioso(String id, Path destino)` (294–302) — **revisión `356406a`**
+A: privado. B: apartar sin abortar el arranque (NUEVO-06). C: id y destino (`corruptos/` o `huerfanos/`). D: `apartar(id, destino)`; `true`; `IOException` → aviso «cola: no se pudo apartar <id> (<clase>); queda sin aceptar» y `false`. E: `recuperar`. F: no lanza. G: un archivo sin permisos → `ignorados+1`. H: un archivo no debe dejar sin servicio al servidor; lo no apartado nunca se toma como aceptado. I: suite F2 (regresión). J: «¿Se pierde el archivo?» No: queda donde estaba.
+
+## 7.6 `ObservadorRechazos` y `observarRechazos` (líneas 434–444) — **F5**
+- **`@FunctionalInterface public interface ObservadorRechazos { void rechazado(Sobre sobre, String sesion, String ipCliente, String respuesta, Map<String,String> atributos); }`** — A: interfaz pública funcional. B: recibir los mensajes **no** aceptados por la política. C: sobre, sesión, IP, respuesta (`550 …`/`451 …`), atributos de análisis y decisión. D: lo implementa `Outbox.rechazado`. E: llamado por `BorradorDurable.confirmar` tras `deshacer()`. F: una `RuntimeException` se registra y no cambia la respuesta. G: RECHAZAR `@spam.test` (`F5-OUT-04`). H: `cola` no importa `integracion`. I: `F5-OUT-04`. J: «¿Bloquea la sesión?» Hace un `fsync` pequeño dentro de DATA (mejor esfuerzo).
+- **`private volatile ObservadorRechazos observador`** (440) y **`public void observarRechazos(ObservadorRechazos o)`** (442–444) — A–J: asigna el observador (`volatile`: lo leen los hilos de sesión); lo llama `Principal.main` (línea 111) solo con integración; `F5-OUT-04`; «¿y sin observador?» Los rechazos no se informan.
+
+## 7.7 `public SistemaArchivos sistemaArchivos()` (430–432)
+A–J: público; devuelve `fs`; lo usan `Outbox`, `Ordenes` y `EntregaMaildir` para escribir con las mismas garantías (y los mismos fallos inyectados en pruebas, `F6-ENT-05`); «¿por qué no `REAL` directamente?» Para que las pruebas puedan inyectar fallos.
+
+## 7.8 `public List<String> identificadores()` (447–457)
+A: público; `IOException`. B: ids con estado publicado, ordenados. C: ninguno. D: lista `estado/`; `idDe(p, ".properties")` válido → añade; ordena. E: `Outbox.pendientes`, `EntregaMaildir.ejecutar`. F: `IOException` al listar. G: `[0K3…, 9ZA…]`. H: el id es aleatorio, así que el orden no da prioridad a los más antiguos (comentario del código). I: `F5-OUT-*`, `F6-*`. J: «¿Incluye los temporales?» No: solo `estado/`.
+
+## 7.9 `public java.util.Optional<Metadatos> leer(String id)` (460–472)
+A: público; `IOException`. B: estado de un mensaje. C: id. D: id no válido → vacío; no existe como archivo regular (sin seguir enlaces) → vacío; tamaño > `MAX_OCTETOS_ARCHIVO` → `IOException("estado demasiado grande")`; `Metadatos.leer(bytes, id, maxOctetosMensaje)`. E: `Outbox`, `Ordenes`, `Integracion.contenidoDe`, `EntregaMaildir`, `cambiarEstado`, pruebas. F: `IOException` (corrupto). G: `leer("AAAAAAAAAAAAAAAAAAAA")` → vacío (`F5-ORD-01`). H: un id de la API no puede formar rutas (`IdCola.valido`: 20 `[0-9A-Z]`). I: `F5-*`, `F6-*`. J: «¿Y si lo lee mientras otro hilo lo reemplaza?» `rename` es atómico: ve el viejo o el nuevo.
+
+## 7.10 `public Path contenido(String id)` (475–480)
+A–J: público; id inválido → `IllegalArgumentException`; devuelve `mensajes/<id>.eml` (sin comprobar existencia); lo usan `Integracion.contenidoDe` y `EntregaMaildir.entregar` (que comprueban tamaño y SHA-256); `F5-CON-01`, `F6-ENT-06`; «¿se puede modificar?» El contenido es inmutable: nada en el código lo reescribe.
+
+## 7.11 `public synchronized java.util.Optional<Metadatos> cambiarEstado(String id, Set<EstadoMensaje> desde, EstadoMensaje nuevo, Map<String,String> cambios)` (490–517)
+- **A.** Público, sincronizado; `IOException`.
+- **B.** Transición durable y atómica con comparar-y-cambiar.
+- **C.** Id, estados de partida aceptados, estado nuevo, cambios de atributos.
+- **D.** 1) cola cerrada → `IOException("cola cerrada")`; 2) `leer(id)`; vacío o estado fuera de `desde` → `Optional.empty()`; 3) `actual.con(nuevo, cambios)` y `serializar`; > `MAX_OCTETOS_ARCHIVO` → `IOException`; 4) borra `tmp/<id>.cambio` previo; `fs.crear` + escribir + `fs.forzar`; 5) `fs.reemplazar(tmp/<id>.cambio → estado/<id>.properties)`; 6) `fs.sincronizarDirectorio(estado)`; 7) devuelve el nuevo.
+- **E.** `Ordenes.resolver`, `EntregaMaildir.entregar`, pruebas.
+- **F.** `IOException`; `IllegalArgumentException` de `con`.
+- **G.** `cambiarEstado(id, {PENDIENTE_ENTREGA}, RETENIDO, {orden.retener.id=x})` conserva el SHA-256 (`F5-COL-01`).
+- **H.** Una caída en medio deja el estado anterior completo; el `tmp/<id>.cambio` lo borra la recuperación al arrancar (todo `tmp/` se limpia). `synchronized` sobre la cola serializa las transiciones entre el hilo de integración y cualquier otro.
+- **I.** `F5-COL-01`, `F5-ORD-01`, `F6-ENT-*`. **J.** «¿Puede cambiar el contenido?» No: solo escribe en `estado/`.
