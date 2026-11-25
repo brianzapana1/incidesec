@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.logging.Logger;
 
@@ -69,6 +70,37 @@ public final class ColaDurable implements Aceptacion, AutoCloseable {
     public record Recuperacion(int validos, int temporalesBorrados, int corruptos, int huerfanos, int ignorados) {
     }
 
+    /**
+     * Resultado de clasificar un mensaje válido antes de aceptarlo (F4).
+     *
+     * @param estado    estado con el que se acepta; {@code null} si se rechaza
+     * @param rechazo   respuesta SMTP completa (4xx o 5xx) si NO se acepta; {@code null} si se acepta
+     * @param atributos atributos {@code analisis.*} y {@code decision.*} para el estado
+     */
+    public record Clasificacion(EstadoMensaje estado, String rechazo, Map<String, String> atributos) {
+        public Clasificacion {
+            if ((estado == null) == (rechazo == null)) {
+                throw new IllegalArgumentException("o se acepta con un estado o se rechaza con una respuesta");
+            }
+            if (rechazo != null && !(rechazo.startsWith("4") || rechazo.startsWith("5"))) {
+                throw new IllegalArgumentException("un rechazo debe ser 4xx o 5xx");
+            }
+            atributos = Map.copyOf(atributos);
+        }
+    }
+
+    /**
+     * Decide, con el contenido ya en disco ({@code tmp/<id>.eml}, forzado y cerrado), si se acepta y con qué estado.
+     * Se ejecuta ANTES del punto de aceptación: un rechazo no deja rastro.
+     */
+    @FunctionalInterface
+    public interface Clasificador {
+        Clasificacion clasificar(Path contenido, Sobre sobre) throws IOException;
+
+        /** F2: acepta todo mensaje válido con estado ACEPTADO, sin análisis. */
+        Clasificador SIN_ANALISIS = (contenido, sobre) -> new Clasificacion(EstadoMensaje.ACEPTADO, null, Map.of());
+    }
+
     private final Path base;
     private final Path tmp;
     private final Path mensajes;
@@ -77,6 +109,7 @@ public final class ColaDurable implements Aceptacion, AutoCloseable {
     private final Path huerfanos;
     private final Limites limites;
     private final SistemaArchivos fs;
+    private final Clasificador clasificador;
     private final IdCola ids = new IdCola();
     private final FileChannel canalCerrojo;
     private final FileLock cerrojo;
@@ -86,8 +119,9 @@ public final class ColaDurable implements Aceptacion, AutoCloseable {
     private long octetos;
     private boolean cerrada;
 
-    private ColaDurable(Path base, Limites limites, SistemaArchivos fs, FileChannel canalCerrojo, FileLock cerrojo)
-            throws IOException {
+    private ColaDurable(Path base, Limites limites, SistemaArchivos fs, Clasificador clasificador, FileChannel canalCerrojo,
+                        FileLock cerrojo) throws IOException {
+        this.clasificador = clasificador;
         this.base = base;
         this.tmp = base.resolve(TMP);
         this.mensajes = base.resolve(MENSAJES);
@@ -107,6 +141,12 @@ public final class ColaDurable implements Aceptacion, AutoCloseable {
      * @throws IOException si la estructura es insegura (enlaces simbólicos), otro proceso usa la cola o falla el disco
      */
     public static ColaDurable abrir(Path directorio, Limites limites, SistemaArchivos fs) throws IOException {
+        return abrir(directorio, limites, fs, Clasificador.SIN_ANALISIS);
+    }
+
+    /** Como {@link #abrir(Path, Limites, SistemaArchivos)}, con un clasificador que decide antes de aceptar (F4). */
+    public static ColaDurable abrir(Path directorio, Limites limites, SistemaArchivos fs, Clasificador clasificador)
+            throws IOException {
         Files.createDirectories(directorio, SistemaArchivos.Real.permisos("rwx------"));
         Path base = directorio.toRealPath();
         restringir(base);
@@ -137,7 +177,7 @@ public final class ColaDurable implements Aceptacion, AutoCloseable {
             throw new IOException("la cola ya la usa otro proceso o instancia");
         }
         try {
-            return new ColaDurable(base, limites, fs, canal, lock);
+            return new ColaDurable(base, limites, fs, clasificador, canal, lock);
         } catch (IOException | RuntimeException e) {
             canal.close(); // libera también el cerrojo
             throw e;
@@ -420,8 +460,14 @@ public final class ColaDurable implements Aceptacion, AutoCloseable {
                 }
                 fs.forzar(canal);
                 canal.close();
-                Metadatos md = new Metadatos(id, EstadoMensaje.ACEPTADO, Instant.now(), sobre.helo(), sobre.remitente(),
-                        sobre.destinatarios(), octetosMensaje, sha256, sesion, ipCliente);
+                // F4: análisis y política sobre el contenido ya escrito, antes del punto de aceptación.
+                Clasificacion cl = clasificador.clasificar(cuerpoTmp, sobre);
+                if (cl.rechazo() != null) {
+                    deshacer();
+                    return new Respuesta(cl.rechazo(), null);
+                }
+                Metadatos md = new Metadatos(id, cl.estado(), Instant.now(), sobre.helo(), sobre.remitente(),
+                        sobre.destinatarios(), octetosMensaje, sha256, sesion, ipCliente, cl.atributos());
                 try (FileChannel e = fs.crear(estadoTmp)) {
                     ByteBuffer b = ByteBuffer.wrap(md.serializar());
                     while (b.hasRemaining()) {

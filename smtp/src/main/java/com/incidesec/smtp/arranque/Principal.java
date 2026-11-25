@@ -2,6 +2,8 @@ package com.incidesec.smtp.arranque;
 
 import com.incidesec.smtp.cola.ColaDurable;
 import com.incidesec.smtp.cola.SistemaArchivos;
+import com.incidesec.smtp.politicas.ClasificadorPoliticas;
+import com.incidesec.smtp.politicas.Politica;
 import com.incidesec.smtp.recepcion.Aceptacion;
 import com.incidesec.smtp.red.ServidorSmtp;
 
@@ -37,9 +39,24 @@ public final class Principal {
         ColaDurable cola = null;
         Aceptacion aceptacion = Aceptacion.SIN_PERSISTENCIA_F1;
         if (config.directorioCola() != null) {
+            Politica politica;
+            try {
+                politica = ClasificadorPoliticas.politicaDe(config.politicas());
+            } catch (IOException e) {
+                System.err.println("Politica invalida: " + e.getMessage());
+                System.exit(2);
+                return;
+            }
+            log.info("politica version=" + politica.version() + " sha256=" + politica.huella() + " reglas="
+                    + politica.reglas().size() + " predeterminada=" + politica.predeterminada()
+                    + (config.politicas() == null ? " (sin archivo: predeterminada de laboratorio)" : ""));
+            for (String conflicto : politica.conflictos()) {
+                log.warning("politica: " + conflicto + " (el empate se resuelve por codigo; revisar)");
+            }
             try {
                 cola = ColaDurable.abrir(config.directorioCola(), new ColaDurable.Limites(config.maxMensajesCola(),
-                        config.maxOctetosCola(), config.minLibreOctetos(), config.maxOctetosMensaje()), SistemaArchivos.REAL);
+                        config.maxOctetosCola(), config.minLibreOctetos(), config.maxOctetosMensaje()), SistemaArchivos.REAL,
+                        new ClasificadorPoliticas(politica));
             } catch (IOException e) {
                 System.err.println("No se pudo abrir la cola: " + e.getMessage());
                 System.exit(3);

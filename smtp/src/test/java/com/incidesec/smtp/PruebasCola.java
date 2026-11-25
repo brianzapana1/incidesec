@@ -166,7 +166,7 @@ final class PruebasCola {
     static Metadatos ejemplo(String id) {
         return new Metadatos(id, EstadoMensaje.ACEPTADO, Instant.parse("2026-11-25T12:00:00Z"), "cliente.test",
                 "remitente@origen.test", List.of("buzon@lab.invalid", "otro@lab.invalid"), 5, "a".repeat(64), "c7",
-                "127.0.0.1");
+                "127.0.0.1", Map.of());
     }
 
     /** Fallo inyectado en la operación indicada durante el compromiso: 451 tras el contenido y la cola limpia. */

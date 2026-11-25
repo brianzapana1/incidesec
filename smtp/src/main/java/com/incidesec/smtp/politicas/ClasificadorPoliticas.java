@@ -1,0 +1,87 @@
+package com.incidesec.smtp.politicas;
+
+import com.incidesec.smtp.analisis.Analisis;
+import com.incidesec.smtp.analisis.AnalizadorMensaje;
+import com.incidesec.smtp.analisis.Indicador;
+import com.incidesec.smtp.cola.ColaDurable;
+import com.incidesec.smtp.cola.EstadoMensaje;
+import com.incidesec.smtp.recepcion.Sobre;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.logging.Logger;
+
+/**
+ * Une el análisis local y la política (F4) con la cola: lee el contenido recibido, lo analiza, evalúa la política y
+ * traduce la acción a un estado de la cola o a un rechazo SMTP. Se ejecuta antes del {@code 250}.
+ * <ul>
+ *   <li>ENTREGAR y ADVERTIR: se acepta con estado {@code PENDIENTE_ENTREGA} (la entrega real es F6).</li>
+ *   <li>RETENER: se acepta con estado {@code RETENIDO}.</li>
+ *   <li>RECHAZAR: {@code 550 5.7.1}; DIFERIR: {@code 451 4.7.1}. Nada se guarda.</li>
+ *   <li>Fallo inesperado del análisis: FALLO CERRADO, se acepta RETENIDO con {@code ERROR_ANALISIS}, para no perderlo
+ *       ni entregarlo sin revisar, y para que un mensaje que siempre rompe el análisis no provoque reintentos sin fin.</li>
+ *   <li>Fallo al leer el disco: {@code IOException}; la sesión responde 451.</li>
+ * </ul>
+ */
+public final class ClasificadorPoliticas implements ColaDurable.Clasificador {
+
+    private static final Logger LOG = Logger.getLogger(ClasificadorPoliticas.class.getName());
+    public static final String RECHAZO = "550 5.7.1 Message rejected by policy";
+    public static final String DIFERIDO = "451 4.7.1 Message deferred by policy, try again later";
+
+    private final Politica politica;
+    private final BiFunction<byte[], String, Analisis> analizador;
+
+    public ClasificadorPoliticas(Politica politica) {
+        this(politica, AnalizadorMensaje::analizar);
+    }
+
+    /** Con otro analizador; existe para probar el fallo cerrado ante un error inesperado del análisis. */
+    public ClasificadorPoliticas(Politica politica, BiFunction<byte[], String, Analisis> analizador) {
+        this.politica = politica;
+        this.analizador = analizador;
+    }
+
+    @Override
+    public ColaDurable.Clasificacion clasificar(Path contenido, Sobre sobre) throws IOException {
+        byte[] datos = Files.readAllBytes(contenido); // como mucho maxOctetosMensaje (≤ 10 MiB)
+        Analisis analisis;
+        Politica.Decision decision;
+        try {
+            analisis = analizador.apply(datos, sobre.remitente());
+            decision = politica.evaluar(analisis, sobre);
+        } catch (RuntimeException e) {
+            LOG.warning("politica: fallo inesperado del analisis (" + e.getClass().getSimpleName() + "); se retiene");
+            analisis = new Analisis(Set.of(Indicador.ISC_ERROR_ANALISIS), 0, 0, List.of(), 0);
+            decision = new Politica.Decision(Accion.RETENER, "ERROR_ANALISIS", politica.version(), politica.huella(), List.of());
+        }
+        Map<String, String> atributos = new LinkedHashMap<>(analisis.comoAtributos());
+        atributos.putAll(decision.comoAtributos());
+        LOG.info("politica: accion=" + decision.accion() + " regla=" + decision.regla() + " puntuacion="
+                + analisis.puntuacion() + " indicadores=" + atributos.get("analisis.indicadores"));
+        return switch (decision.accion()) {
+            case ENTREGAR, ADVERTIR -> new ColaDurable.Clasificacion(EstadoMensaje.PENDIENTE_ENTREGA, null, atributos);
+            case RETENER -> new ColaDurable.Clasificacion(EstadoMensaje.RETENIDO, null, atributos);
+            case RECHAZAR -> new ColaDurable.Clasificacion(null, RECHAZO, atributos);
+            case DIFERIR -> new ColaDurable.Clasificacion(null, DIFERIDO, atributos);
+        };
+    }
+
+    /** Lee una política de laboratorio o devuelve la predeterminada si {@code archivo} es {@code null}. */
+    public static Politica politicaDe(Path archivo) throws IOException {
+        if (archivo == null) {
+            return Politica.PREDETERMINADA;
+        }
+        if (Files.isSymbolicLink(archivo) || !Files.isRegularFile(archivo, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("archivo de politica ausente o enlazado");
+        }
+        return Politica.cargar(archivo);
+    }
+}

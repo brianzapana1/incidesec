@@ -32,7 +32,8 @@ public record Configuracion(
         long minLibreOctetos,
         int maxConexionesPorIp,
         int maxComandosSesion,
-        int maxMensajesSesion) {
+        int maxMensajesSesion,
+        Path politicas) {
 
     /** Sufijos de dominios reservados que nunca existen en Internet. */
     private static final List<String> DOMINIOS_RESERVADOS = List.of(".invalid", ".test", ".example", ".localhost");
@@ -82,6 +83,9 @@ public record Configuracion(
         rango("max-conexiones-por-ip", maxConexionesPorIp, 1, maxConexiones);
         rango("max-comandos-sesion", maxComandosSesion, 10, 100_000);
         rango("max-mensajes-sesion", maxMensajesSesion, 1, 1000);
+        if (politicas != null && directorioCola == null) {
+            throw new IllegalArgumentException("--politicas requiere --directorio-cola (sin cola no se acepta correo)");
+        }
         destinatarios = Set.copyOf(destinatarios);
     }
 
@@ -104,21 +108,21 @@ public record Configuracion(
                          int maxErrores) {
         this(puerto, nombreServidor, destinatarios, maxConexiones, maxDestinatarios, maxOctetosMensaje, timeoutLecturaMs,
                 duracionMaxSesionMs, maxErrores, null, MAX_MENSAJES_COLA, MAX_OCTETOS_COLA, MIN_LIBRE_OCTETOS,
-                Math.min(MAX_CONEXIONES_POR_IP, maxConexiones), MAX_COMANDOS_SESION, MAX_MENSAJES_SESION);
+                Math.min(MAX_CONEXIONES_POR_IP, maxConexiones), MAX_COMANDOS_SESION, MAX_MENSAJES_SESION, null);
     }
 
     /** La misma configuración con la cola en {@code directorio}. */
     public Configuracion conCola(Path directorio) {
         return new Configuracion(puerto, nombreServidor, destinatarios, maxConexiones, maxDestinatarios, maxOctetosMensaje,
                 timeoutLecturaMs, duracionMaxSesionMs, maxErrores, directorio, maxMensajesCola, maxOctetosCola,
-                minLibreOctetos, maxConexionesPorIp, maxComandosSesion, maxMensajesSesion);
+                minLibreOctetos, maxConexionesPorIp, maxComandosSesion, maxMensajesSesion, politicas);
     }
 
     /** La misma configuración con otros límites de abuso (F3). */
     public Configuracion conLimitesAbuso(int porIp, int comandos, int mensajes) {
         return new Configuracion(puerto, nombreServidor, destinatarios, maxConexiones, maxDestinatarios, maxOctetosMensaje,
                 timeoutLecturaMs, duracionMaxSesionMs, maxErrores, directorioCola, maxMensajesCola, maxOctetosCola,
-                minLibreOctetos, porIp, comandos, mensajes);
+                minLibreOctetos, porIp, comandos, mensajes, politicas);
     }
 
     /**
@@ -142,6 +146,7 @@ public record Configuracion(
         Integer porIp = null;
         int maxComandos = MAX_COMANDOS_SESION;
         int maxMensajesSesion = MAX_MENSAJES_SESION;
+        Path politicas = null;
         for (String a : args) {
             int igual = a.indexOf('=');
             if (!a.startsWith("--") || igual < 0) {
@@ -166,13 +171,14 @@ public record Configuracion(
                 case "max-conexiones-por-ip" -> porIp = entero(clave, valor);
                 case "max-comandos-sesion" -> maxComandos = entero(clave, valor);
                 case "max-mensajes-sesion" -> maxMensajesSesion = entero(clave, valor);
+                case "politicas" -> politicas = ruta(clave, valor);
                 default -> throw new IllegalArgumentException("clave desconocida: " + clave);
             }
         }
         return new Configuracion(puerto, nombre, destinatarios, maxConexiones, maxDestinatarios,
                 maxOctetos, timeoutLectura, duracionMax, maxErrores, directorioCola, maxMensajesCola, maxOctetosCola,
                 minLibre, porIp == null ? Math.min(MAX_CONEXIONES_POR_IP, maxConexiones) : porIp, maxComandos,
-                maxMensajesSesion);
+                maxMensajesSesion, politicas);
     }
 
     private static long largo(String clave, String valor) {

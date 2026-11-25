@@ -5,6 +5,10 @@ package com.incidesec.smtp.cola;
  * Un mensaje aceptado nunca se borra por cambiar de estado.
  */
 public enum EstadoMensaje {
-    /** F2: aceptado de forma durable y todavía sin decisión de política. */
-    ACEPTADO
+    /** F2: aceptado de forma durable sin decisión de política (cola abierta sin clasificador, o mensaje de F2). */
+    ACEPTADO,
+    /** F4: la política decidió ENTREGAR o ADVERTIR; se conserva hasta que exista la entrega de F6. */
+    PENDIENTE_ENTREGA,
+    /** F4: la política decidió RETENER, o el análisis falló (fallo cerrado); espera una orden de liberación (F5). */
+    RETENIDO
 }

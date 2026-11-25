@@ -9,7 +9,9 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 /**
@@ -27,9 +29,11 @@ import java.util.regex.Pattern;
  * @param sha256        huella del contenido guardado, en hexadecimal en minúsculas
  * @param sesion        identificador interno de la conexión ({@code c<n>}), para cruzar con el registro
  * @param ipCliente     dirección del cliente (en F2 siempre de loopback)
+ * @param atributos     F4: resultado del análisis ({@code analisis.*}) y de la política ({@code decision.*}); vacío en F2
  */
 public record Metadatos(String id, EstadoMensaje estado, Instant recibido, String helo, String remitente,
-                        List<String> destinatarios, long octetos, String sha256, String sesion, String ipCliente) {
+                        List<String> destinatarios, long octetos, String sha256, String sesion, String ipCliente,
+                        Map<String, String> atributos) {
 
     public static final String FORMATO = "incidesec-smtp-cola/1";
     /** Un archivo de estado mayor que esto no se lee: es corrupto (evita cargar en memoria un archivo arbitrario). */
@@ -38,9 +42,22 @@ public record Metadatos(String id, EstadoMensaje estado, Instant recibido, Strin
     private static final Pattern TEXTO = Pattern.compile("[\\x21-\\x7E]{0,512}"); // HELO y MAIL caben en una línea de comando de 512
     private static final Pattern SESION = Pattern.compile("c[0-9]{1,19}");
     private static final Pattern IP = Pattern.compile("[0-9A-Fa-f.:%]{1,64}");
+    /** Solo dos espacios de nombres; nunca pisan los campos de control. */
+    private static final Pattern CLAVE_ATRIBUTO = Pattern.compile("(analisis|decision)\\.[A-Za-z0-9.]{1,60}");
+    private static final Pattern VALOR_ATRIBUTO = Pattern.compile("[\\x20-\\x7E]{0,8192}");
+    static final int MAX_ATRIBUTOS = 64;
 
     public Metadatos {
         destinatarios = List.copyOf(destinatarios);
+        if (atributos.size() > MAX_ATRIBUTOS) {
+            throw new IllegalArgumentException("demasiados atributos");
+        }
+        for (Map.Entry<String, String> e : atributos.entrySet()) {
+            if (!CLAVE_ATRIBUTO.matcher(e.getKey()).matches() || !VALOR_ATRIBUTO.matcher(e.getValue()).matches()) {
+                throw new IllegalArgumentException("atributo no valido");
+            }
+        }
+        atributos = Map.copyOf(new TreeMap<>(atributos));
     }
 
     /** Texto del archivo de estado. */
@@ -61,6 +78,7 @@ public record Metadatos(String id, EstadoMensaje estado, Instant recibido, Strin
         p.setProperty("sha256", sha256);
         p.setProperty("sesion", sesion);
         p.setProperty("ipCliente", ipCliente);
+        atributos.forEach(p::setProperty);
         ByteArrayOutputStream salida = new ByteArrayOutputStream();
         p.store(salida, null); // ISO-8859-1 con escapes \\uXXXX: el archivo es ASCII
         return salida.toByteArray();
@@ -124,7 +142,17 @@ public record Metadatos(String id, EstadoMensaje estado, Instant recibido, Strin
                 || !SESION.matcher(sesion).matches() || !IP.matcher(ip).matches()) {
             throw new IOException("campo de estado con forma no valida");
         }
-        return new Metadatos(id, estado, recibido, helo, remitente, destinatarios, octetos, sha, sesion, ip);
+        Map<String, String> atributos = new TreeMap<>();
+        for (String clave : p.stringPropertyNames()) {
+            if (clave.startsWith("analisis.") || clave.startsWith("decision.")) {
+                atributos.put(clave, p.getProperty(clave));
+            }
+        }
+        try {
+            return new Metadatos(id, estado, recibido, helo, remitente, destinatarios, octetos, sha, sesion, ip, atributos);
+        } catch (IllegalArgumentException e) {
+            throw new IOException("atributo de estado no valido", e);
+        }
     }
 
     private static String requerido(Properties p, String clave) throws IOException {
