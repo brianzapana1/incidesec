@@ -103,10 +103,11 @@
   2. Cierra cada socket de `activos`: la lectura bloqueada de cada sesión lanza una excepción y la sesión termina.
   3. `hilos.shutdown()` y espera hasta 5 s. Si no terminan, lo advierte en el log.
   4. Si interrumpen la espera, restaura el indicador de interrupción.
+  5. Escribe `servidor detenido` con `LOG.info`. Es la última acción, y puede perderse si el *hook* de `java.util.logging` (`LogManager.reset()`) termina antes o si el lector de la tubería ya murió (`../12_APAGADO_Y_REGISTRO_F1.md` §5.6).
 - **F.** No lanza excepciones.
 - **H.** Cerrar los sockets es necesario: si no, una sesión bloqueada en lectura esperaría hasta su tiempo de espera, de 30 s.
 - **I.** `I-PAR-01`: después de `close()`, el cliente ve la conexión cerrada.
-- **J.** Sin observaciones.
+- **J.** «¿`ss` vacío prueba que `close()` se ejecutó?» No: el núcleo libera el puerto al morir el proceso, incluso con `kill -9`. Además, `close()` no comparte cerrojo con `aceptarConexiones()`: un socket aceptado durante la parada puede quedar sin cerrar explícitamente hasta que la JVM termine (impacto bajo; `../12_APAGADO_Y_REGISTRO_F1.md` §5.7).
 
 ## 1.7 Métodos triviales (A–J común)
 

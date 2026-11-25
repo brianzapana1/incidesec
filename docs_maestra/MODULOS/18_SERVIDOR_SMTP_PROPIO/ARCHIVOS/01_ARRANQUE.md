@@ -141,8 +141,8 @@ Constructor privado vacío, para que nadie instancie una clase que solo tiene `m
 - **F.** Códigos de salida:
   - 2: configuración inválida;
   - 1: no puede escuchar;
-  - 0: se para con el *hook*.
+  - con el *hook*: la JVM termina con 130 tras SIGINT y con 143 tras SIGTERM (128 más el número de la señal), no con 0. Corregido el 2026-11-25; el valor real en Ubuntu está POR_VERIFICAR (`../12_APAGADO_Y_REGISTRO_F1.md` §6).
 - **G.** `java -jar target/incidesec-smtp-0.1.0-F1.jar --puerto=2526`.
 - **H.** Distintos códigos de salida permiten que un script o un servicio futuro distinga un error de configuración de un puerto ocupado.
-- **I.** No tiene prueba automática (llamaría a `System.exit`). **Probado a mano en Windows** el 2026-11-20 (transcripción en `06_PRUEBAS.md` §3): arranque, escucha en `127.0.0.1:2525` y parada con `Stop-Process` (la parada ordenada por el *hook* **no** se probó). El *hook* con SIGTERM en Ubuntu: **NO EJECUTADO**.
+- **I.** No tiene prueba automática (llamaría a `System.exit`). **Probado a mano en Windows** el 2026-11-20 (transcripción en `06_PRUEBAS.md` §3): arranque, escucha en `127.0.0.1:2525` y parada con `Stop-Process` (la parada ordenada por el *hook* **no** se probó). En Ubuntu (2026-11-24, DECLARADO): parada con `Ctrl+C` (SIGINT) y puerto liberado según `ss`; el registro capturado con `tee` no muestra `servidor detenido` y está pendiente de evidencia. Análisis completo del apagado en `../12_APAGADO_Y_REGISTRO_F1.md`.
 - **J.** «¿Qué pasa con una sesión abierta al pulsar Ctrl+C?» El *hook* llama a `close()`, que cierra los sockets. La transacción en curso se pierde y el cliente reintenta, porque nunca recibió un 250.

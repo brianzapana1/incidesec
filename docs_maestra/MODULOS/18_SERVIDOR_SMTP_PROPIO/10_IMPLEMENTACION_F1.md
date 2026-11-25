@@ -328,11 +328,12 @@ Esta prueba **no** valida la autenticación por clave ni el endurecimiento de SS
   - UB-F1-02: JAR independiente, escucha exclusiva en *loopback* TCP 2525.
   - UB-F1-03: transacción completa, 6/6 escenarios, salida 0 (451 4.3.0, 550 5.1.1, 550 5.7.1, 250 2.1.5, 550 5.6.0, RSET y NOOP 250, QUIT 221).
   - UB-F1-04: una sola respuesta 550 5.6.0 tras DATA y QUIT 221; registro `DATA octetos=55 defecto=FIN_DE_LINEA_INVALIDO sha256=null respuesta=550`.
-  - UB-F1-05: puerto liberado según `ss`.
+  - UB-F1-05: puerto liberado según `ss`, confirmado en dos ejecuciones anteriores; en la última falta el registro explícito del *hook*.
   - UB-F1-06 (opcional): no ejecutada.
 - **Trazabilidad del JAR:** SHA-256 `204473cb6770ccc0d44e0248211dca4b6f7726504c902d9169ba330c23f6cd7b`. El JAR se generó sobre `e5121dd`; el hash se calculó con `HEAD` en `198693f`. Son commits distintos, pero `git diff e5121dd 198693f -- smtp/` y `git diff e5121dd HEAD -- smtp/` están vacíos (comprobado en Windows el 2026-11-24): las fuentes del servidor son las mismas. El hash no se recalculó en Windows.
+  - **Confirmado por el estudiante en Ubuntu (2026-11-25):** `git diff --exit-code 24fb61d e5121dd -- smtp/` = 0; `git diff --exit-code e5121dd b5fb6c7 -- smtp/` = 0; `git status --short -- smtp/` vacío; el SHA-256 del JAR `incidesec-smtp-0.1.0-F1.jar`, recalculado, es idéntico. El contenido versionado de `smtp/` es equivalente entre esas revisiones.
 - **Observaciones de cierre pendientes:**
-  1. El registro capturado con `tee` en UB-F1-05 no muestra `servidor detenido` (análisis abajo).
+  1. El registro capturado con `tee` en UB-F1-05 no muestra `servidor detenido`. **No** se declara verificado el mensaje de apagado hasta tener evidencia. Revisión completa del apagado, confirmado frente a hipótesis: `12_APAGADO_Y_REGISTRO_F1.md`.
   2. Archivar las evidencias según §7.10 y, solo entonces, marcar ✔ en la columna «Validado en Ubuntu» de §1.
   3. UB-F1-06, opcional.
 

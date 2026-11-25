@@ -20,7 +20,7 @@
 | Archivos de prueba | 5 | 5 (A–J común por archivo) | 100 % |
 | Métodos de prueba (ayudantes y ejecutor) | 36 | 36 (en tabla) | 100 % |
 | Pruebas registradas y ejecutadas en Windows (2026-11-24, `mvn verify` y ejecutor directo) | 68 | 68 correctas | 100 % |
-| Pruebas ejecutadas en Ubuntu | 0 | — | 0 % (**NO EJECUTADAS**) |
+| Pruebas ejecutadas en Ubuntu (UB-F1-01, dos ejecuciones, 2026-11-24) | 68 | 68 correctas (**DECLARADO** por el estudiante; evidencias sin archivar) | 100 % declarado |
 
 **Cobertura de código:** no se midió con una herramienta, porque JaCoCo sería una dependencia nueva sin aprobar. La comprobación por revisión es que cada rama de la tabla de `ARCHIVOS/04_SESION.md` §2.1 tiene al menos una prueba que la recorre, según la columna «I» de cada método.
 
