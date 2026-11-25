@@ -14,6 +14,8 @@
 
 ## 1. Estado por pieza (PROPUESTO / IMPLEMENTADO / PROBADO / VALIDADO EN UBUNTU)
 
+> 2026-11-24: las pruebas funcionales UB-F1-01 a 05 se **superaron en Ubuntu según declara el estudiante** (§7.11). La columna «Validado en Ubuntu» sigue en ✘ hasta archivar las evidencias (§7.10).
+
 | Pieza | Propuesto | Implementado | Probado (Windows) | Validado en Ubuntu |
 |---|---|---|---|---|
 | Escucha en 127.0.0.1:2525 configurable, sin root | ✔ `08` §4 | ✔ `ServidorSmtp` | ✔ `I-CON-02` y `Get-NetTCPConnection` | ✘ |
@@ -165,7 +167,7 @@ flowchart LR
 - Nada del backend cambió. `git status` del 2026-11-20 solo añade `smtp/` y `docs_maestra/` (ver el informe de la tarea).
 - La huella SHA-256 del mensaje completo que calcula `LectorDatos` **no** tiene un campo equivalente en el contrato de ingesta. La ingesta usa SHA-256 en los adjuntos (`adjuntos[].sha256`) y dentro de la identidad del evento (`sha256(dest)`, `09` §1.1). Su uso en F5 queda **POR DECIDIR**.
 
-## 7. Validación en Ubuntu (procedimiento; NO ejecutado)
+## 7. Validación en Ubuntu (procedimiento; ejecutado por el estudiante el 2026-11-24, resultado DECLARADO en §7.11)
 
 > Actualizado el 2026-11-24. Las pruebas de Windows **no** equivalen a pruebas en Ubuntu. Hasta tener la salida literal de cada paso, la columna «Validado en Ubuntu» de §1 sigue en ✘.
 >
@@ -316,6 +318,42 @@ Esta prueba **no** valida la autenticación por clave ni el endurecimiento de SS
 1. Copiar la carpeta `$EVID` a `docs/pruebas/<fecha>/smtp-f1-ubuntu/` en un commit de documentación. No contiene mensajes `.eml` ni secretos; revisarla antes.
 2. Registrar cada prueba en `../15_INFRAESTRUCTURA/LINUX_LAPTOP/04_PRUEBAS_Y_EVIDENCIAS.md` como OP-004, con el commit.
 3. Marcar ✔ en la columna «Validado en Ubuntu» de §1 solo para las filas cubiertas por una salida archivada.
+
+### 7.11 Resultado en Ubuntu (2026-11-24, DECLARADO por el estudiante)
+
+> Las evidencias están en `~/incidesec-lab/evidencias/f1/` de la laptop. Claude **no** las inspeccionó ni están archivadas en el repositorio (§7.10 pendiente). Detalle por prueba: `../15_INFRAESTRUCTURA/LINUX_LAPTOP/04_PRUEBAS_Y_EVIDENCIAS.md`.
+
+- **Pruebas funcionales de F1 en Ubuntu: SUPERADAS (declarado).**
+  - UB-F1-01: 68/68 en dos ejecuciones (`24fb61d` y `e5121dd`).
+  - UB-F1-02: JAR independiente, escucha exclusiva en *loopback* TCP 2525.
+  - UB-F1-03: transacción completa, 6/6 escenarios, salida 0 (451 4.3.0, 550 5.1.1, 550 5.7.1, 250 2.1.5, 550 5.6.0, RSET y NOOP 250, QUIT 221).
+  - UB-F1-04: una sola respuesta 550 5.6.0 tras DATA y QUIT 221; registro `DATA octetos=55 defecto=FIN_DE_LINEA_INVALIDO sha256=null respuesta=550`.
+  - UB-F1-05: puerto liberado según `ss`.
+  - UB-F1-06 (opcional): no ejecutada.
+- **Trazabilidad del JAR:** SHA-256 `204473cb6770ccc0d44e0248211dca4b6f7726504c902d9169ba330c23f6cd7b`. El JAR se generó sobre `e5121dd`; el hash se calculó con `HEAD` en `198693f`. Son commits distintos, pero `git diff e5121dd 198693f -- smtp/` y `git diff e5121dd HEAD -- smtp/` están vacíos (comprobado en Windows el 2026-11-24): las fuentes del servidor son las mismas. El hash no se recalculó en Windows.
+- **Observaciones de cierre pendientes:**
+  1. El registro capturado con `tee` en UB-F1-05 no muestra `servidor detenido` (análisis abajo).
+  2. Archivar las evidencias según §7.10 y, solo entonces, marcar ✔ en la columna «Validado en Ubuntu» de §1.
+  3. UB-F1-06, opcional.
+
+**Análisis del *shutdown hook* (lectura del código, sin cambios):**
+
+- `Principal.main` registra `Runtime.getRuntime().addShutdownHook(new Thread(servidor::close, "smtp-parada"))` solo después de `servidor.iniciar()`.
+- `ServidorSmtp.close()` cierra la escucha y los sockets activos, espera hasta 5 s a los hilos y escribe `LOG.info("servidor detenido")` como **última** acción.
+- El registro usa `java.util.logging` sin configuración propia: el `ConsoleHandler` por defecto escribe en **`System.err`**.
+
+Causas posibles de que falte la línea, de más a menos probable:
+
+1. **`tee` muere a la vez que Java.** `Ctrl+C` envía SIGINT a **todo** el grupo de procesos en primer plano de la terminal, no solo a Java. `tee` sin `-i` termina de inmediato. El *hook* de Java se ejecuta después de recibir la señal, así que su última línea llega a una tubería sin lector. Java ignora SIGPIPE y `PrintStream` descarta el `IOException` en silencio: la línea se pierde sin error visible. Es compatible con lo observado y no indica un fallo del servidor.
+2. **Carrera con el *hook* propio de `java.util.logging`.** `LogManager` registra su propio *shutdown hook*, que llama a `reset()` y quita los manejadores del registrador raíz. La JVM ejecuta los *hooks* en paralelo y sin orden garantizado. Si `reset()` gana, `servidor detenido` no se escribe en ningún sitio, aunque `close()` termine bien. Esta carrera existe con o sin `tee`.
+3. **`2>&1` ausente.** Si la orden fue `java -jar … | tee`, la tubería solo lleva `stdout` y todo el registro va a la terminal, no al archivo. Como el archivo sí contiene la línea DATA de UB-F1-04, es poco probable si se usó el mismo archivo. Hay que confirmarlo con la orden exacta.
+
+`ss` sin el 2525 confirma que el proceso soltó el puerto, pero no que `close()` terminara: el sistema operativo libera el socket al morir el proceso.
+
+Comprobación que puede hacer el estudiante (no ejecutada por Claude):
+- Redirigir el registro a un archivo **sin** `tee`, con `java -jar … > "$EVID/parada.log" 2>&1 &`, parar con `kill -INT <PID>` y leer el archivo.
+- Si `servidor detenido` aparece, la causa era 1.
+- Si sigue faltando con varias repeticiones, la causa es 2 y se registraría como limitación de F1. Una corrección posible, **no** autorizada ni aplicada, es escribir esa línea directamente en `System.err` dentro de `close()`.
 
 ## 8. Qué falta para F2 (persistencia, cola y aceptación durable)
 
