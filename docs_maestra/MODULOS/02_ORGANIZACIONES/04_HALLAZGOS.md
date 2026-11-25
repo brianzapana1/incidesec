@@ -50,6 +50,8 @@
 
 ## H-ORG-03. Dos escritores en `configuracion_organizacion`
 
+> **Reverificado desde Integraciones el 2026-11-24:** vigente (`OrdenCorreoRepositorio.fijarPolitica`, líneas 129–136). Ver `../07_INTEGRACIONES/04_HALLAZGOS.md` H-INT-11.
+
 - **Evidencia:**
   - `integraciones/repositorio/OrdenCorreoRepositorio.java`, líneas 128–135: `INSERT INTO configuracion_organizacion (…) ON CONFLICT (organizacion_id) DO UPDATE SET liberacion_correo, liberacion_directa_max_puntuacion, actualizada_por`;
   - la entidad JPA no mapea esas columnas.

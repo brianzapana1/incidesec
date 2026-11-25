@@ -274,6 +274,8 @@ Prioridades: **P1** = seguridad o comportamiento, antes de la demo; **P2** = seg
 
 ### H-27. `ReautenticacionRequest` duplicado e inconsistente
 
+> **Reverificado el 2026-11-24:** vigente. Dentro de `integraciones` conviven además 128 (`CredencialesDtos`) y 200 (`FuentesDtos`). Ver `MODULOS/07_INTEGRACIONES/04_HALLAZGOS.md` H-27 / H-INT-17.
+
 - **Código.**
   - `seguridad/web/dto/Dtos.java:110`: `@NotBlank @Size(max = 128) @Pattern(regexp = SIN_NUL)`.
   - `integraciones/web/dto/FuentesDtos.java:58`: `@NotBlank @Size(max = 200)`, **sin** `SIN_NUL`. Lo usa `integraciones/web/FuenteController.java:140`.
@@ -404,6 +406,8 @@ HEAD sigue siendo `2fd509b` y ningún fuente de `seguridad/` cambió desde la au
 
 ### H-03. Ciclo `agentes ↔ integraciones`
 
+> **Reverificado el 2026-11-24:** sigue vigente. Detalle y líneas actuales en `MODULOS/07_INTEGRACIONES/04_HALLAZGOS.md` H-03 y `02_MAPA_DE_DEPENDENCIAS.md`.
+
 - **agentes → integraciones:** `agentes/servicio/AgenteService.java`:
   - importa `integraciones.repositorio.FuenteRepositorio` (línea 14);
   - inyecta `integraciones.servicio.VinculacionWazuh` (líneas 38 y 41);
@@ -451,6 +455,8 @@ Además, el **servicio** de otro módulo `integraciones/servicio/WazuhPullServic
 
 ### H-06. SQL sobre tablas de otros módulos
 
+> **Reverificado el 2026-11-24 para `integraciones`:** vigente. `FuenteRepositorio.ultimoSondeo` y `wazuhProgramables` y `OrdenCorreoRepositorio.atascadasSinAlerta` leen `eventos_auditoria` como estado, y `OrdenCorreoRepositorio.fijarPolitica` **escribe** `configuracion_organizacion` (H-ORG-03 / H-INT-11). Ver `MODULOS/07_INTEGRACIONES/04_HALLAZGOS.md`.
+
 Recuento orientativo de las tablas que aparecen tras `FROM`, `JOIN`, `INTO` o `UPDATE` en el SQL de cada módulo (búsqueda del 2026-11-19):
 
 | Módulo | Tablas ajenas |
@@ -469,6 +475,8 @@ Recuento orientativo de las tablas que aparecen tras `FROM`, `JOIN`, `INTO` o `U
 - **Monolito:** compatible.
 
 ### H-07. `integraciones` heterogéneo
+
+> **Reverificado el 2026-11-24:** 53 archivos, 6991 líneas, 157 tipos y 462 métodos y constructores explícitos (`MODULOS/07_INTEGRACIONES/01_INVENTARIO_Y_RESPONSABILIDADES.md`).
 
 - **Contenido:** 53 archivos en `config` (2), `repositorio` (7), `servicio` (29) y `web` (8 más `dto`). Abarca cinco dominios:
   - colector y claves API (`ColectorSecurityConfig`, `AutenticadorColector`, `LimitadorColector`, `ClaveApi`);

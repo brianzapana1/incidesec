@@ -19,7 +19,7 @@
 
 **Lo que esta cifra NO significa:**
 - **No** es cobertura de pruebas, y las pruebas **no** se ejecutaron en esta tarea (`ARCHIVOS/07_PRUEBAS.md` §3 lista lo que no cubren).
-- **Exactitud técnica:** cada afirmación se contrastó con el código. Queda POR_VERIFICAR que `fuentes_integracion.configuracion` nunca contenga secretos, lo que corresponde al bloque de Integraciones.
+- **Exactitud técnica:** cada afirmación se contrastó con el código. El POR_VERIFICAR sobre si `fuentes_integracion.configuracion_no_secreta` puede contener secretos quedó **resuelto** el 2026-11-24 en el bloque de Integraciones: lo que escribe el servidor (`verificacion` y `confirmacion`) no tiene secretos; lo que escribe el cliente bloquea las formas reconocibles, pero un valor aleatorio bajo una clave permitida no se puede descartar estáticamente (`../07_INTEGRACIONES/ARCHIVOS/03_FUENTES.md` §1.4, H-INT-01).
 
 ## 2. Tipos (22)
 

@@ -13,7 +13,7 @@ Documentos de esta carpeta:
 | `04_ARQUITECTURA_MONOLITO_MODULAR.md` | Módulos, capas, dependencias y defensa |
 | `05_TRAZABILIDAD_DOCUMENTAL_ESTADO.md` | Inventario y cobertura de lectura de `docs/estado/`, contradicciones |
 | `EXPLICACION/00_INDICE.md` | Plan de la documentación profunda por archivo (fase 1; sustituido para el backend por `MODULOS/`) |
-| `MODULOS/00_INDICE_MODULOS.md` | Documentación por módulos (fase 2). Seguridad (70/70 archivos) y Organizaciones (9/9 archivos, 78/78 métodos) y Plataforma (10/10 archivos, 99/99 métodos), ambos del 2026-11-24, documentados; el resto, pendiente. |
+| `MODULOS/00_INDICE_MODULOS.md` | Documentación por módulos (fase 2). Seguridad (70/70 archivos) y Organizaciones (9/9 archivos, 78/78 métodos), Plataforma (10/10 archivos, 99/99 métodos) e Integraciones (53/53 archivos, 462/462 métodos), los tres del 2026-11-24, documentados; el resto, pendiente. |
 | `ARQUITECTURA/01_AUDITORIA_Y_PLAN_DE_MEJORA.md` | Hallazgos de arquitectura priorizados y plan de corrección (sin aplicar) |
 | `ARQUITECTURA/INCIDESEC_PLAN_MAESTRO_SMTP_PROPIO_UBUNTU_F0_F9_2026-11-21_v2.md` | Plan maestro pedagógico F0–F9 del servidor SMTP propio, **versión 2.0 vigente**, redactado por ChatGPT; incorporado sin cambios el 2026-11-24 (SHA-256 `ac331a50…2fded`). La versión 1 (2026-11-20) se conserva sin versionar en `Ubuntu/`. Claude documenta el código real en `MODULOS/18_SERVIDOR_SMTP_PROPIO/` |
 | `INFRAESTRUCTURA_GIT/00_INDICE.md` | Conceptos de Git, consolidación en `main` del 2026-11-21 y plan del repositorio privado (push no ejecutado) |
