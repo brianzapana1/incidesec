@@ -19,7 +19,7 @@ Este índice organiza la documentación técnica profunda de IncideSec en **bloq
 | 05_EVIDENCIAS | `evidencias` | 7 (fase 1) | Pendiente | — |
 | 06_RIESGOS | `riesgos` | fase 1: incluido en el núcleo de negocio | Pendiente | — |
 | 07_INTEGRACIONES | `integraciones` (Wazuh, colector, correo, fuentes) | 53 (verificados con `javap`, 2026-11-24) | **Documentado (2026-11-24):** 53/53 archivos, 157/157 tipos y 462/462 métodos y constructores con A–J; 197 pruebas descritas (no ejecutadas en la tarea); 14 flujos; H-03, H-04, H-06, H-07, H-15, H-27 y H-ORG-03 reverificados y H-INT-01 a 18 nuevos, sin corregir. Resuelve el POR_VERIFICAR de Plataforma sobre secretos en la configuración JSON (con una limitación declarada). El servidor SMTP propio **no** está integrado | [`07_INTEGRACIONES/`](07_INTEGRACIONES/00_MAPA_DEL_MODULO.md) |
-| 08_AGENTES | `agentes` | fase 1: módulos de soporte | Pendiente | — |
+| 08_AGENTES | `agentes` | 4 (verificados con `javap`, 2026-11-25) | **Documentado (2026-11-25):** 4/4 archivos, 10/10 tipos y 36/36 métodos y constructores con A–J; SQL V5 (tabla, 4 índices, 3 triggers), frontend y 27 pruebas descritas (no ejecutadas en la tarea); 9 flujos (A-01 a A-09); H-03 reverificado (H-AGE-01) y H-AGE-02 a 12 nuevos, sin corregir. API real: `/api/integraciones/agentes-wazuh` | [`08_AGENTES/`](08_AGENTES/00_MAPA_DEL_MODULO.md) |
 | 09_NOTIFICACIONES | `notificaciones` | fase 1: módulos de soporte | Pendiente | — |
 | 10_IA_BACKEND | `ia` (cliente del servicio Python y de Ollama) | 14 (fase 1) | Pendiente | — |
 | 11_PLATAFORMA | `plataforma` (superadministración, invitaciones) | 10 (verificados con `javap`, 2026-11-24) | **Documentado (2026-11-24):** 10/10 archivos, 22/22 tipos y 99/99 métodos y constructores con A–J; 9 pruebas descritas (no ejecutadas en la tarea); 9 flujos; H-01, H-18 y H-33 reverificados y H-PLA-04 a 12 nuevos, sin corregir | [`11_PLATAFORMA/`](11_PLATAFORMA/00_MAPA_DEL_MODULO.md) |
@@ -100,6 +100,7 @@ MODULOS/<NN_BLOQUE>/
 |---|---|
 | 01_SEGURIDAD | `01_SEGURIDAD/03_FLUJOS_COMPLETOS.md` (ampliado el 2026-11-19 con los §15 a §18; el 2026-11-20, §9 a §13 profundizados y §19 a §23 añadidos) |
 | 02_ORGANIZACIONES | `02_ORGANIZACIONES/03_FLUJOS_COMPLETOS.md` (F-01 a F-07) |
+| 08_AGENTES | `08_AGENTES/03_FLUJOS_COMPLETOS.md` (A-01 a A-09) |
 | 07_INTEGRACIONES | `07_INTEGRACIONES/03_FLUJOS_COMPLETOS.md` (recorrido común del colector, I-01 a I-14 y §9: el servidor SMTP propio, sin integración) |
 | 11_PLATAFORMA | `11_PLATAFORMA/03_FLUJOS_COMPLETOS.md` (P-01 a P-09) |
 | 14_GATEWAY_SMTP_LINUX | `14_GATEWAY_SMTP_LINUX/03_FLUJOS_COMPLETOS.md` (implementación existente) |
@@ -138,3 +139,4 @@ MODULOS/<NN_BLOQUE>/
 | 2026-11-25 (F1 apagado) | 18 | Nuevo `12_APAGADO_Y_REGISTRO_F1.md` (pedagógico: *hook*, señales, sockets, sesiones, `java.util.logging`, `tee` y `ss`; confirmado frente a hipótesis). Ajustes puntuales en `ARCHIVOS/01` (F e I), `ARCHIVOS/02` §1.6 (D y J), `06` (pruebas en Ubuntu), `00_MAPA_PROPUESTA` y `10` §7.11 (trazabilidad confirmada en Ubuntu). Sin cambios de código |
 | 2026-11-25 (SMTP F2 a F4) | 18 y 15/LINUX_LAPTOP | F2 (`bb73b26`, documentado antes): `13`, `ARCHIVOS/07`. F3 y F4 (esta pasada): nuevos `14_IMPLEMENTACION_F3_ABUSO.md`, `15_IMPLEMENTACION_F4_ANALISIS_Y_POLITICAS.md`, `16_VALIDACION_UBUNTU_F2_F4.md`, `ARCHIVOS/08_ANALISIS.md` y `ARCHIVOS/09_POLITICAS.md`; secciones afectadas de `ARCHIVOS/01`, `02`, `04`, `06` y `07`, `06_INDICE` (45 tipos y 175 métodos con `javap -p`; F2 reverificado), `03_FLUJOS_COMPLETOS.md` §7.4 (sustituido), §8, §9 y §10, `06_PREGUNTAS` P33 a P41, `00_MAPA_PROPUESTA` y `10` §1 (límite por IP y L-03). Laptop: filas UB-F2-01 a UB-F4-04 en `04_PRUEBAS_Y_EVIDENCIAS.md`, todas PENDIENTES DE VALIDACIÓN UBUNTU. Sin cambios de código |
 | 2026-11-19 | Transversal | `../ARQUITECTURA/01_AUDITORIA_Y_PLAN_DE_MEJORA.md` (19 hallazgos priorizados, sin aplicar) |
+| 2026-11-25 (Agentes) | 08 | Nuevo bloque `08_AGENTES/` (`00` a `07`, `ARCHIVOS/01` a `07`): solicitud, aprobaci�n con contrase�a, revocaci�n y activo de agentes Wazuh; SQL V5; frontend. H-AGE-01 (= H-03) vigente; H-AGE-02 a 12 Baja o informativos. Sin cambios de c�digo |
