@@ -1,6 +1,8 @@
 # F1 — Pruebas: archivos, ejecución y evidencia
 
 > **Estado (2026-11-24):** **68 pruebas**, todas **EJECUTADAS EN WINDOWS** el 2026-11-24 con 68 correctas y 0 fallos, con `mvn -B -ntp clean verify` y con el ejecutor directo (§3b). Hasta el 2026-11-20 eran 56. En Ubuntu **NO se ejecutaron**. Código en `smtp/src/test/java/com/incidesec/smtp/`.
+>
+> **Estado (2026-11-25, F2, commit local `730c414`):** **99 pruebas registradas** (68 de F1, 29 de `PruebasCola` y 2 nuevas de integración). `mvn -B -ntp verify` en Windows: `BUILD SUCCESS` y `Pruebas ejecutadas: 98, correctas: 98, fallos: 0, omitidas: 1`. La omitida es `F2-RUT-01` (Windows no permite crear enlaces simbólicos sin privilegio). **PENDIENTE DE VALIDACIÓN UBUNTU.** Detalle por prueba: `../13_IMPLEMENTACION_F2_COLA_DURABLE.md` §14 y §3c de este documento.
 
 ## 1. Por qué no hay JUnit
 
@@ -37,6 +39,9 @@ Si se aprueba, la migración es directa: cada `prueba("…", () -> …)` pasa a 
 | `ClientePrueba.java` | 98 | Constructor, `respuesta`, `enviar`, `bruto`, `hayDatos`, `cerradoPorServidor`, `linea` y `close` | Cliente TCP **crudo**: envía los octetos tal cual (ISO-8859-1, un carácter por octeto) para poder enviar CR y LF sueltos. `respuesta` une las líneas `250-`. `cerradoPorServidor` distingue el cierre de un simple silencio |
 | `PruebasUnitarias.java` | 268 | Constructor privado, `lector`, `texto` y `registrar` | 33 pruebas sin red, con `ByteArrayInputStream` (28 hasta el 2026-11-20; nuevas `U-POL-02`, `U-CFG-04`, `U-CFG-05`, `U-LIN-08` y `U-DAT-09`) |
 | `PruebasIntegracion.java` | 483 | Constructor privado, `config`, `base`, `con`, `ConServidor.ejecutar`, `Captura.aceptar` (desde el 2026-11-24 también guarda el `Sobre`), `hastaDestinatario`, `destinatariosDelSobre` (nuevo), `registrar` y `direccionNoLoopback` | 35 pruebas con **TCP real** (28 hasta el 2026-11-20; nuevas `I-RCP-01` a `05`, `I-TMP-03` e `I-DAT-04`) sobre 127.0.0.1 y puerto efímero. `con` arranca y cierra un servidor por prueba (`try`-con-recursos). `Captura` es el doble que dice `DURABLE`, **solo** para probar el camino del 250 |
+| `PruebasIntegracion.java` **desde el 2026-11-25 (F2, `730c414`)** | 543 | `Captura.aceptar` **eliminado**; nuevos `Captura.abrir` (con una clase anónima `Borrador`: `salida`, `confirmar` y `close`), la interfaz `Confirmacion` (`confirmar`) y `confirmaCon` (con otra clase anónima `Borrador`: `salida`, `confirmar` y `close`). 18 métodos | 37 pruebas: nuevas `I-ACE-03` e `I-ACE-04`; `I-ACE-01` cambia (451 al DATA, antes del 354) e `I-CON-01` espera el banner sin «F1». `Captura` guarda lo escrito en un búfer y responde `250 2.0.0 OK` con el id `CAPTURA`; su contador `llamadas` cuenta **confirmaciones**, no aperturas. `confirmaCon(f)` crea una aceptación que descarta el contenido y responde lo que diga `f`, para simular fallos y respuestas de la confirmación |
+| `PruebasSmtp.java` **desde el 2026-11-25 (F2)** | 132 | Nueva clase `Omitida extends RuntimeException` con su constructor. 14 métodos | `ejecutar` registra también `PruebasCola`. Una prueba que lanza `Omitida` se imprime `OMITIDA` con su motivo y **no** cuenta como correcta ni como fallo. Resumen: `Pruebas ejecutadas: <total − omitidas>, correctas: <total − fallos − omitidas>, fallos: <n>, omitidas: <n>` |
+| `PruebasCola.java` (**nuevo el 2026-11-25, F2**) | 626 | Constructor privado; interfaz `ConDirectorio.ejecutar`; ayudantes `enTemporal`, `enviarMensaje`, `idDe`, `nombres`, `sha256`, `sinRastro`, `ejemplo`, `falloEnCompromiso`, `registrar`, `hastaDestinatario2`, `lanzarServidor` y `puertoDe`; clase `Falla` (constructor, `quizas`, `crear`, `forzar`, `mover`, `sincronizarDirectorio`, `espacioUtil` y `sincronizaDirectorios`); en `registrar`, 3 clases anónimas (un `OutputStream` con 2 `write` en `F2-DAT-02`; un `Borrador` con `salida`, `confirmar` y `close` y, dentro, un `OutputStream` con 1 `write` en `F2-FAL-09`). 28 métodos | 29 pruebas de la cola (`F2-*`), en directorios temporales propios con datos ficticios |
 
 - **A–C.** Paquete `com.incidesec.smtp` en `src/test/java`. Solo `PruebasSmtpTest` termina en `Test`; las demás clases no las ejecuta Surefire directamente, sino a través de ella.
 - **`destinatariosDelSobre(conf, esperados, pares…)`:** abre una transacción, envía cada `RCPT` y compara su respuesta, termina DATA contra `Captura` (doble durable) y compara la lista de destinatarios que llegó al `Sobre`. Es la única forma de observar la deduplicación, porque con la aceptación real de F1 el mensaje nunca se entrega.
@@ -46,6 +51,20 @@ Si se aprueba, la migración es directa: cada `prueba("…", () -> …)` pasa a 
 - **H.** Sin dependencias.
 - **I.** Las propias.
 - **J.** «¿Cómo sé que una prueba no pasa siempre?» Durante el desarrollo fallaron 2, y se corrigieron (§4).
+
+**Ayudantes de `PruebasCola` (F2, 2026-11-25):**
+- **`enTemporal(cuerpo)`:** crea `isc-cola-*` en el directorio temporal del sistema, ejecuta la prueba y lo borra entero (`Files.walk` en orden inverso), también si la prueba falla.
+- **`enviarMensaje(c)`:** `hastaDestinatario`, `DATA` (exige el `354`) y el contenido con una línea `..linea con punto`; devuelve la respuesta final.
+- **`idDe(respuesta)`:** exige `250 2.0.0 OK queued as <20 [0-9A-Z]>` y devuelve el id.
+- **`nombres(dir)`:** nombres del directorio, ordenados.
+- **`sha256(byte[])`:** huella independiente de la del servidor.
+- **`Falla(operacion, n)`:** un `SistemaArchivos` que delega en `REAL` y lanza `IOException("falla simulada en <op>")` en la n-ésima llamada de `operacion` (`crear`, `forzar`, `mover` o `sincronizar`). `quizas` cuenta las llamadas bajo `synchronized`. Su campo `volatile long espacio` fija lo que devuelve `espacioUtil` (por defecto `Long.MAX_VALUE`).
+- **`sinRastro(dir)`:** `tmp/`, `mensajes/` y `estado/` vacíos.
+- **`ejemplo(id)`:** unos `Metadatos` ficticios con 2 destinatarios.
+- **`falloEnCompromiso(op, n)`:** abre una cola con `Falla(op, n)`, envía un mensaje, exige `451`, un `NOOP` 250, 0 aceptados, 0 en curso y `sinRastro`. La recuperación al abrir hace 5 llamadas a `sincronizar`, por eso `F2-FAL-06` y `08` usan la 6 y la 7.
+- **`hastaDestinatario2(c)`:** `MAIL` y `RCPT` para una segunda transacción en la misma sesión.
+- **`lanzarServidor(dir)`:** arranca `com.incidesec.smtp.arranque.Principal` en **otra JVM** (`java.home/bin/java -cp <clases>`), con `--puerto=0`, `--max-octetos-mensaje=2048`, `--min-libre-octetos=0` y `--directorio-cola=<dir>`, la entrada desde `NUL` o `/dev/null` y la salida de error unida a la estándar. Usa las clases compiladas, **no** el JAR.
+- **`puertoDe(p)`:** lee la salida del proceso hasta la línea «escuchando en …:<puerto>» (15 s como máximo) y deja un hilo *daemon* vaciándola para que el proceso no se bloquee.
 
 ## 3. Ejecución real del 2026-11-20 (Windows 11, JDK 21.0.9 de Oracle, Maven 3.9.14)
 
@@ -141,6 +160,19 @@ Registro del servidor: `defecto=NINGUNO … respuesta=451`, `defecto=FIN_DE_LINE
 
 **Parada:** se detuvieron el lanzador `javapath` y su proceso hijo de JDK 21 con `Stop-Process`, tras comprobar su línea de órdenes. Después: `Get-NetTCPConnection -LocalPort 2525` sin escucha, ningún `java.exe` con `incidesec-smtp` y el JAR abierto en exclusiva sin error. `Stop-Process` no ejecuta el *shutdown hook*, así que «servidor detenido» no aparece: esa prueba queda para Ubuntu (Ctrl+C).
 
+## 3c. Ejecución del 2026-11-25 (Windows, código de `730c414`, F2)
+
+Datos aportados por quien ejecutó la prueba; este documento no la repitió.
+
+| Ejecución | Resultado literal | Código |
+|---|---|---|
+| `mvn -B -ntp verify` | `BUILD SUCCESS`; `Pruebas ejecutadas: 98, correctas: 98, fallos: 0, omitidas: 1` | 0 (por `BUILD SUCCESS`) |
+| SHA-256 de `target/incidesec-smtp-0.2.0-F2.jar` | `c74e13231ae0a3cc6f1ed54d73a1d896f638e0f8fcfd3c89b34246f5e6a04bf4` | — |
+
+- La omitida es `F2-RUT-01`: Windows no permite crear enlaces simbólicos sin privilegio.
+- La versión de Windows, del JDK y de Maven de esta ejecución: **NO REGISTRADO** en la evidencia aportada.
+- No se registró una prueba manual del JAR con `--directorio-cola` (`smtplib` o similar): **NO EJECUTADA** según la evidencia aportada. `F2-PRO-01` arranca `Principal` real desde las clases compiladas.
+
 ## 4. Fallos encontrados durante el desarrollo (y corregidos)
 
 | Prueba | Fallo | Causa | Corrección |
@@ -160,3 +192,10 @@ Registro del servidor: `defecto=NINGUNO … respuesta=451`, `defecto=FIN_DE_LINE
 | Memoria estable con mensajes grandes (P-LIM-02, medición) | **PROPUESTA** |
 | Prueba de carga y de *fuzzing* del lector | **PROPUESTA** (F2 o posterior) |
 | Cobertura de líneas con una herramienta (JaCoCo) | **NO EJECUTADA**: sería una dependencia nueva. La cobertura que se puede comprobar se razona en `../06_INDICE_METODOS_Y_COBERTURA.md` §2 |
+| F2: las 99 pruebas en Ubuntu sobre ext4, con `F2-RUT-01` ejecutada | **PENDIENTE DE VALIDACIÓN UBUNTU** |
+| F2: comprobar en Ubuntu que el registro **no** muestra «esta plataforma no permite sincronizar directorios» | **PENDIENTE DE VALIDACIÓN UBUNTU** |
+| F2: permisos 0700 y 0600 de la cola (`ls -l`) | **PENDIENTE DE VALIDACIÓN UBUNTU** |
+| F2: `F2-PRO-01` con SIGKILL real en Linux | **PENDIENTE DE VALIDACIÓN UBUNTU** |
+| F2: corte de energía durante el compromiso | **NO EJECUTADA** (no se reinicia el equipo) |
+| F2: claves `--max-mensajes-cola` y `--max-octetos-cola`, sus rangos y los errores de `--directorio-cola` y `--min-libre-octetos` (los valores válidos de estas dos los usa `F2-PRO-01`) | Sin prueba automática |
+| F2: código de salida 3 de `Principal` | Sin prueba automática |

@@ -321,6 +321,8 @@ stateDiagram-v2
 ## 6. Flujo IMPLEMENTADO en F1 (2026-11-20; actualizado el 2026-11-24, `6a1b793`)
 
 > **IMPLEMENTADO y PROBADO EN WINDOWS; NO VALIDADO EN UBUNTU.** Las clases y los métodos de esta sección existen en `smtp/src/main/java/com/incidesec/smtp/`; su explicación por método está en `ARCHIVOS/01` a `05`. Solo hay comunicación **[SMTP]** sobre TCP en *loopback*: no hay [HTTP], [SQL], [DNS] ni [FS].
+>
+> **Nota del 2026-11-25 (F2, `730c414`):** esta sección describe F1 y se conserva. Desde F2, DATA abre un borrador antes del `354`, `Aceptacion.aceptar` y `Resultado` ya no existen, y con `--directorio-cola` hay comunicación **[FS]**. Los flujos vigentes de DATA están en §7; sin `--directorio-cola`, el resultado sigue siendo el `451` de §6.1.
 
 ### 6.1 Recorrido: cliente → TCP → listener → sesión → parser → máquina de estados → respuesta
 
@@ -414,3 +416,137 @@ sequenceDiagram
 | C-08, análisis | **No** |
 | C-09, respuesta final | **Solo 451**; el 250 con cola es F2 |
 | C-10 a C-15 | **No** |
+
+## 7. Flujos IMPLEMENTADOS en F2: cola durable (2026-11-25, commit local `730c414`)
+
+> **IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** Solo con `--directorio-cola`. Comunicación **[SMTP]** en *loopback* y **[FS]** en el directorio de la cola; sigue sin haber [HTTP], [SQL] ni [DNS]. Detalle, garantías y pruebas: `13_IMPLEMENTACION_F2_COLA_DURABLE.md`; métodos: `ARCHIVOS/07_COLA.md`.
+
+### 7.1 DATA con cola
+
+```mermaid
+sequenceDiagram
+  participant C as Cliente
+  participant SE as SesionSmtp
+  participant Q as ColaDurable
+  participant B as BorradorDurable
+  participant LD as LectorDatos
+  participant FS as Sistema de archivos
+  C->>SE: DATA
+  SE->>Q: abrir con Sobre, c-n e IP
+  Q->>Q: cuotas y reserva del id, synchronized
+  Q->>FS: espacioUtil y crear tmp/id.eml
+  Q-->>SE: Borrador
+  SE-->>C: 354
+  C->>SE: contenido y CRLF.CRLF
+  SE->>LD: leer con borrador.salida
+  LD->>B: escribe cada línea sin dot-stuffing y actualiza la SHA-256
+  LD-->>SE: Mensaje sin defecto
+  SE->>B: confirmar con octetos y sha256
+  B->>FS: fsync del contenido, estado en tmp con fsync
+  B->>FS: rename a mensajes y fsync de mensajes
+  B->>FS: rename a estado, punto de aceptación, y fsync de estado
+  B-->>SE: 250 2.0.0 OK queued as id
+  SE-->>C: 250 2.0.0 OK queued as id
+  SE->>B: close, libera la reserva
+```
+
+Pasos:
+1. **[SMTP]** `DATA` en CON_DESTINATARIOS.
+2. **[INT]** `SesionSmtp.data` → `ColaDurable.abrir(Sobre, sesion, ip)`: comprueba que la cola no esté cerrada, el número de mensajes, la cuota de octetos con reserva y el espacio libre; reserva un identificador nuevo.
+3. **[FS]** `SistemaArchivos.crear(tmp/<id>.eml)` con `CREATE_NEW` y 0600.
+4. **[SMTP]** `354`.
+5. **[INT]** + **[FS]** `LectorDatos.leer(…, borrador.salida())` escribe por *streaming* y calcula la huella.
+6. **[INT]** Sin defecto, `SesionSmtp.confiar` → `BorradorDurable.confirmar`.
+7. **[FS]** Orden de compromiso: `fsync` del contenido; estado escrito y sincronizado en `tmp/`; `rename` del contenido a `mensajes/` y `fsync` del directorio; `rename` del estado a `estado/` (**punto de aceptación**) y `fsync` del directorio.
+8. **[SMTP]** `250 2.0.0 OK queued as <id>`. Registro: `… respuesta=250 cola=<id>`.
+9. **[INT]** `borrador.close()` libera la reserva.
+
+Respuestas alternativas:
+
+| Momento | Causa | Respuesta | Qué queda en disco |
+|---|---|---|---|
+| Al DATA | Cola llena o sin espacio | `452 4.3.1 Insufficient system storage` | Nada |
+| Al DATA | Falla la apertura (por ejemplo, `crear`) o la cola está cerrada | `451 4.3.0 Temporary failure accepting message, try again later` | Nada |
+| Tras el contenido | Tamaño, CR o LF suelto, línea larga, 8 bits o NUL | `552 5.3.4` o `550 5.6.0` | Nada (`close` → `deshacer`) |
+| Tras el contenido | El disco falla al escribir (`FALLO_DESTINO`) | `451 4.3.0` | Nada |
+| Tras el contenido | Falla cualquier paso del compromiso | `451 4.3.0` | Nada (`deshacer`) |
+| Durante el contenido | El cliente se desconecta | Ninguna | Nada |
+| Tras el compromiso | El `250` no llega al cliente | — | Un par válido: duplicado posible si reintenta |
+
+### 7.2 Recuperación al arrancar
+
+```mermaid
+flowchart TD
+  P["Principal.main con directorio de cola"] --> A["ColaDurable.abrir"]
+  A --> E{"¿Subdirectorio enlazado o archivo en su lugar?"}
+  E -- sí --> X3["IOException, código de salida 3"]
+  E -- no --> L{"¿tryLock de cola.lock concedido?"}
+  L -- no --> X3
+  L -- sí --> R["recuperar"]
+  R --> T["Borrar tmp"]
+  T --> V["Verificar cada estado: forma, tamaño y SHA-256"]
+  V --> CO["Incoherentes a corruptos"]
+  V --> OK["Coherentes: aceptados y octetos"]
+  CO --> H["Contenidos sin estado a huerfanos"]
+  OK --> H
+  H --> S["fsync de los 5 directorios y registro de la recuperación"]
+  S --> SRV["ServidorSmtp.iniciar en 127.0.0.1"]
+```
+
+1. **[INT]** `Principal.main` llama a `ColaDurable.abrir(directorio, Limites, SistemaArchivos.REAL)` **antes** de abrir el puerto: ningún cliente se atiende con la cola sin recuperar.
+2. **[FS]** Crea la estructura si falta (0700), rechaza los subdirectorios enlazados y toma el cerrojo de `cola.lock`.
+3. **[FS]** `recuperar`: borra `tmp/`, verifica cada par, aparta los incoherentes a `corruptos/` y los contenidos sin estado a `huerfanos/`, y sincroniza los directorios.
+4. **[INT]** Registra `cola: recuperacion validos=… temporales_borrados=… corruptos=… huerfanos=… ignorados=…` y los avisos.
+5. Si algo falla, «No se pudo abrir la cola» y código de salida 3; el puerto no llega a abrirse.
+
+### 7.3 Cola llena
+
+1. **[SMTP]** `DATA`.
+2. **[INT]** `ColaDurable.abrir` lanza `Aceptacion.SinEspacio` con un motivo fijo («maximo de mensajes en cola», «cuota de octetos de la cola» o «espacio libre insuficiente en el disco»).
+3. **[INT]** `SesionSmtp.data` registra «DATA sin espacio en la cola: `<motivo>`» y reinicia la transacción.
+4. **[SMTP]** `452 4.3.1 Insufficient system storage`, **sin** `354`. La sesión sigue en LISTO: el cliente puede enviar `NOOP`, `QUIT` u otra transacción (`F2-LIM-01`).
+
+### 7.4 Diagrama integral F0–F2 (provisional)
+
+> **Provisional:** resume lo que existe a `730c414`. F0 es la preparación en Ubuntu (`08_FASE_F0_Y_PRIMER_HITO.md`), sin código propio. Se rehará cuando F3 cambie el recorrido.
+
+```mermaid
+flowchart LR
+  subgraph F0["F0, preparación"]
+    U["Ubuntu, JDK 21 y Maven, declarados por el estudiante"]
+  end
+  subgraph F1["F1, protocolo"]
+    SRV["ServidorSmtp, 127.0.0.1 y cupos"]
+    SES["SesionSmtp, máquina de estados"]
+    LL["LectorLineas, CRLF estricto"]
+    POL["PoliticaDestinatarios, antirrelay"]
+    LD["LectorDatos, dot-stuffing, límites y defectos"]
+  end
+  subgraph F2["F2, cola durable"]
+    ACE["Aceptacion, abrir, Borrador y confirmar"]
+    COLA["ColaDurable, cuotas, compromiso y recuperación"]
+    FS[("tmp, mensajes, estado, corruptos y huerfanos")]
+  end
+  C["Cliente SMTP de laboratorio"] -- "TCP loopback" --> SRV
+  U -. "compila y ejecuta, pendiente para F2" .-> SRV
+  SRV --> SES
+  SES --> LL
+  SES --> POL
+  SES --> LD
+  SES --> ACE
+  LD -- "streaming" --> ACE
+  ACE -- "sin directorio de cola" --> F1R["451, modo F1"]
+  ACE -- "con directorio de cola" --> COLA
+  COLA --> FS
+  COLA -- "solo tras el compromiso" --> OK250["250 queued as id"]
+```
+
+### 7.5 Qué cambia respecto a la propuesta, en F2
+
+| Conexión propuesta | En F2 |
+|---|---|
+| C-07, DATA y recepción | Implementada por *streaming* a `tmp/<id>.eml`, con SHA-256 incremental |
+| C-08, análisis | **No** (F4) |
+| C-09, respuesta final y aceptación | **Implementada**: `250 2.0.0 OK queued as <id>` solo tras el compromiso; 451 ante cualquier fallo; 452 sin sitio. Sin cabecera `Received` (decisión F2 pendiente de revisión, `13` §12 d) |
+| C-10 a C-15 | **No** (F5 y F6) |
+| §3, estados del mensaje | Solo `ACEPTADO`, con la entrega `PENDIENTE` por destinatario |

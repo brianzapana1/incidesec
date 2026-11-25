@@ -161,3 +161,22 @@ Porque la autorización de F1 exige aprobar primero cualquier dependencia. Las 6
 - F9: puerto 25 y MX.
 
 Ninguna está aprobada todavía.
+
+## 4. F2 implementado: cola durable (2026-11-25, commit local `730c414`)
+
+> **IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** Desde esta fecha, la línea «F2: cola durable y aceptación» de P27 está implementada (DP-SMTP-03 autorizado el 2026-11-25); las demás fases siguen sin aprobar. Detalle: `13_IMPLEMENTACION_F2_COLA_DURABLE.md`.
+
+**P28. ¿En qué momento exacto el servidor acepta un mensaje?**
+Cuando el estado `tmp/<id>.properties` se renombra a `estado/<id>.properties` y se hace `fsync` del directorio `estado/`. Antes ya se hizo `fsync` del contenido, se escribió y sincronizó el estado en `tmp/`, se movió el contenido a `mensajes/` y se sincronizó ese directorio. Solo después se responde `250 2.0.0 OK queued as <id>`. Si cualquier paso falla, se responde `451` y se retira todo (`F2-FAL-02` a `08`).
+
+**P29. ¿Por qué no basta con cerrar el archivo, o con un `rename` atómico?**
+Cerrar no lleva nada al disco: los datos pueden seguir en la *page cache*. El `rename` es atómico (nadie ve un estado intermedio), pero su nuevo nombre no es durable hasta el `fsync` del directorio. Hacen falta las dos cosas: `fsync` del archivo antes del `rename` y `fsync` del directorio después.
+
+**P30. ¿Tus pruebas demuestran que el mensaje sobrevive a un corte de luz?**
+No. En Windows, Java no puede sincronizar un directorio y el programa lo avisa en el registro. Las 98 pruebas que pasaron en Windows prueban la **lógica**: los fallos inyectados en cada paso, la recuperación y que matar el proceso (`F2-PRO-01`) no pierde un mensaje confirmado. Matar el proceso no vacía la *page cache*, así que no equivale a un corte. La validación en Ubuntu con ext4 está pendiente y el corte de energía no se ha probado.
+
+**P31. ¿Puede haber mensajes duplicados?**
+Sí. Si el `250` se pierde (el cliente se corta tras el compromiso, `F2-ACK-01`) o el proceso cae justo después del punto de aceptación, el mensaje queda aceptado y el cliente reintenta. SMTP no permite saber si el cliente leyó la respuesta, y la RFC 5321 prefiere un duplicado a una pérdida. F2 garantiza «al menos una vez»; no hay deduplicación por huella.
+
+**P32. ¿Qué hace la recuperación con lo que encuentra al arrancar?**
+Borra `tmp/` (nada de ahí recibió `250`). Verifica cada estado de `estado/` (forma, tamaño y SHA-256 del contenido): los coherentes son aceptados y los incoherentes se apartan a `corruptos/`. Los contenidos sin estado se apartan a `huerfanos/`. Nunca borra nada fuera de `tmp/` y lo apartado se revisa a mano (`F2-REC-01` y `F2-REC-02`).

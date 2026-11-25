@@ -37,8 +37,8 @@
 | Antirrelay con lista explícita de `lab.invalid` | ✔ (por dominio en `08`) | ✔ por **buzón** | ✔ `I-REL-01` | ✘ |
 | Registro sin contenido ni direcciones | ✔ | ✔ | ✔ `I-LOG-01` | ✘ |
 | Huella SHA-256 del mensaje validado | ✔ | ✔ (solo en el log) | ✔ `U-DAT-01` | ✘ |
-| **Aceptación durable y `250 queued as <id>`** | ✔ `08` §5 y §6 | ✘ **(F2)**: responde 451 | ✔ `I-ACE-02` (nunca 250) | ✘ |
-| Escritura en `tmp/<id>.eml` | ✔ `08` §4 | ✘ (F2) | — | ✘ |
+| **Aceptación durable y `250 queued as <id>`** | ✔ `08` §5 y §6 | ✘ en F1 (responde 451). **F2 (2026-11-25, `730c414`): IMPLEMENTADO** con `--directorio-cola` (`ColaDurable`, `13_IMPLEMENTACION_F2_COLA_DURABLE.md`) | ✔ `I-ACE-02` (nunca 250 en modo F1). **F2: PROBADO EN WINDOWS** (`F2-ACE-01`, `F2-FAL-01` a `09`, `F2-PRO-01`, `I-ACE-04`) | ✘ **PENDIENTE DE VALIDACIÓN UBUNTU** |
+| Escritura en `tmp/<id>.eml` | ✔ `08` §4 | ✘ en F1. **F2 (2026-11-25, `730c414`): IMPLEMENTADO** por *streaming* (`BorradorDurable`, `13` §4) | **F2: PROBADO EN WINDOWS** (`F2-ACE-01`, `F2-ACE-02`, `F2-DAT-03`) | ✘ **PENDIENTE DE VALIDACIÓN UBUNTU** |
 | STARTTLS, AUTH, SPF, DKIM, DMARC, MIME, cola, entrega, integración con IncideSec | ✔ (`07`, F2 a F9) | ✘ | — | ✘ |
 
 ## 2. Arquitectura real

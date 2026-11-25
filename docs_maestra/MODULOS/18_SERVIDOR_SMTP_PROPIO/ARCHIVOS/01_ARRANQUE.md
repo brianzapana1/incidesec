@@ -21,6 +21,11 @@ Las líneas citadas corresponden al estado del 2026-11-20.
 | `Configuracion.java` | 107 | `record` con 9 componentes, constante `DOMINIOS_RESERVADOS`, constructor compacto y 3 métodos estáticos |
 | `Principal.java` | 41 | Constructor privado y `main` |
 
+> **Actualizado el 2026-11-25 (F2, commit local `730c414`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.**
+> - `Configuracion.java` pasa a 182 líneas: 13 componentes, 3 constantes públicas de la cola, un constructor de compatibilidad de 9 argumentos, `conCola` y 2 métodos estáticos nuevos (`largo` y `ruta`). Secciones §1.0a, §1.1a y §1.4.
+> - `Principal.java` pasa a 74 líneas: abre la cola si hay `--directorio-cola`, tiene el código de salida 3 y el *hook* cierra servidor y cola. Sección §2.2, nota F2.
+> - Las líneas de las notas «F2» son las de `730c414`; las del resto, las del 2026-11-20.
+
 ---
 
 # 1. `Configuracion.java`
@@ -42,6 +47,20 @@ Las líneas citadas corresponden al estado del 2026-11-20.
 `DOMINIOS_RESERVADOS = [".invalid", ".test", ".example", ".localhost"]` son los sufijos reservados por las RFC 2606 y 6761, que nunca existen en Internet.
 
 **No hay componente de dirección de escucha:** 127.0.0.1 está fijo en `ServidorSmtp.loopback()`. Es una decisión de seguridad: una opción para escuchar en todas las interfaces se puede activar por error, y una que no existe no.
+
+## 1.0a Componentes nuevos de F2 (2026-11-25, `730c414`, líneas 19–33 y 83–85)
+
+| Componente | Tipo | Predeterminado | Rango aceptado | Clave | Uso |
+|---|---|---|---|---|---|
+| `directorioCola` | `Path` | `null` (modo F1: todo DATA válido da 451) | No vacío y sin caracteres de control (`ruta`) | `--directorio-cola` | `Principal.main` → `ColaDurable.abrir` |
+| `maxMensajesCola` | `int` | `MAX_MENSAJES_COLA` = 1000 | 1–1 000 000 | `--max-mensajes-cola` | `ColaDurable.Limites.maxMensajes` |
+| `maxOctetosCola` | `long` | `MAX_OCTETOS_COLA` = 256 MiB | `maxOctetosMensaje` – 64 GiB | `--max-octetos-cola` | `ColaDurable.Limites.maxOctetos` |
+| `minLibreOctetos` | `long` | `MIN_LIBRE_OCTETOS` = 64 MiB | 0 – 1 TiB | `--min-libre-octetos` | `ColaDurable.Limites.minLibre` |
+
+- Las tres constantes son `public static final` (líneas 83–85).
+- El mínimo de `maxOctetosCola` es `maxOctetosMensaje`: con la reserva de la cola (`octetos + (enCurso + 1) × maxOctetosMensaje ≤ maxOctetos`), una cuota menor no admitiría ni un mensaje.
+- **Nuevo sentido de `PRESUPUESTO_MENSAJES` (32 MiB, línea 42):** en F1 limitaba la memoria de los mensajes guardados enteros. Desde F2 el contenido va por *streaming* a disco, y el tope se conserva como **límite conservador de la carga simultánea** (`maxConexiones × maxOctetosMensaje`). El comentario `shortcut:` del código dice ahora «revisarlo si F4 necesita más memoria por análisis». El mensaje de error pasa a «(carga simultanea maxima)».
+- Las rutas las indica el operador por la línea de órdenes, nunca un cliente SMTP.
 
 ## 1.1 Constructor compacto `public Configuracion { … }` (líneas 36–69)
 
@@ -83,6 +102,34 @@ Las líneas citadas corresponden al estado del 2026-11-20.
 - **I.** `U-CFG-03`: 10 configuraciones inválidas, incluidas `--puerto=25`, `--destinatarios=yo@gmail.com` y `--max-octetos-mensaje=20000000`.
 - **J.** «¿Por qué no se puede usar un dominio real?» Porque F1 no tiene SPF, DKIM, TLS ni cola: anunciar un dominio real sería engañar al remitente.
 
+> **Modificado el 2026-11-25 (F2, `730c414`; ahora líneas 44–81).** «C» pasa a 13 componentes. «D» paso 4 aplica 9 rangos (los 6 anteriores más `max-mensajes-cola`, `max-octetos-cola` y `min-libre-octetos`, tabla de §1.0a). `directorioCola` no se valida aquí: lo valida `ruta` al leerlo de la línea de órdenes, y `null` es válido. Pruebas: los rangos nuevos **no** tienen prueba automática propia; `F2-PRO-01` arranca con `--directorio-cola` y `--min-libre-octetos=0`.
+
+## 1.1a `public Configuracion(int puerto, String nombreServidor, Set<String> destinatarios, int maxConexiones, int maxDestinatarios, int maxOctetosMensaje, int timeoutLecturaMs, long duracionMaxSesionMs, int maxErrores)` (líneas 88–93) — **nuevo el 2026-11-25 (F2)**
+
+- **A.** Constructor público, no canónico.
+- **B.** Mantener la forma de 9 argumentos de F1: una configuración **sin** cola durable.
+- **C.** Los 9 componentes de F1.
+- **D.** `this(…, null, MAX_MENSAJES_COLA, MAX_OCTETOS_COLA, MIN_LIBRE_OCTETOS)`: delega en el canónico, que valida todo.
+- **E.** Lo llama `PruebasIntegracion.config` (las pruebas de protocolo).
+- **F.** `IllegalArgumentException` del constructor canónico.
+- **G.** `new Configuracion(0, "smtp.lab.invalid", Set.of("buzon@lab.invalid", "otro@lab.invalid"), …)`.
+- **H.** Evita tocar todas las pruebas de F1 al añadir 4 componentes.
+- **I.** Todas las pruebas `I-*`.
+- **J.** Sin observaciones.
+
+## 1.1b `public Configuracion conCola(Path directorio)` (líneas 96–100) — **nuevo el 2026-11-25 (F2)**
+
+- **A.** Método público de instancia.
+- **B.** Obtener la misma configuración con la cola en `directorio`.
+- **C.** `directorio`.
+- **D.** `new Configuracion(…, directorio, maxMensajesCola, maxOctetosCola, minLibreOctetos)` con los demás componentes iguales.
+- **E.** **Sin llamadores** en `730c414` (ni en `main` ni en las pruebas).
+- **F.** `IllegalArgumentException` del constructor canónico.
+- **G.** `config.conCola(Path.of("/var/lib/incidesec-smtp"))`.
+- **H.** Pensado para pruebas que partan de una configuración F1. Hoy no se usa: candidato a eliminarse si F3 no lo necesita.
+- **I.** Ninguna.
+- **J.** Sin observaciones.
+
 ## 1.2 `public static Configuracion desdeArgumentos(String... args)` (líneas 75–107)
 
 - **A.** Fábrica pública y estática. La llama `Principal.main`.
@@ -102,6 +149,8 @@ Las líneas citadas corresponden al estado del 2026-11-20.
 - **I.** `U-CFG-01` (valores predeterminados), `U-CFG-02` (análisis) y `U-CFG-03` (claves y formatos inválidos).
 - **J.** «¿Una clave mal escrita se ignora?» No: falla el arranque. Un error tipográfico en `max-conexiones` no deja el límite sin efecto en silencio.
 
+> **Modificado el 2026-11-25 (F2, `730c414`; ahora líneas 106–147).** Inicializa 13 variables (`directorioCola = null` y las tres de la cola con sus constantes) y el `switch` admite 4 claves nuevas: `directorio-cola` → `ruta`, `max-mensajes-cola` → `entero`, `max-octetos-cola` → `largo` y `min-libre-octetos` → `largo`. Llama al constructor canónico de 13 argumentos. Ejemplo: `--directorio-cola=/var/lib/incidesec-smtp --max-mensajes-cola=500`.
+
 ## 1.3 Métodos auxiliares (A–J común)
 
 | Método (líneas) | Qué hace | Error |
@@ -115,6 +164,26 @@ Las líneas citadas corresponden al estado del 2026-11-20.
 - **H.** Los mensajes llevan la clave, para que el estudiante sepa qué corregir.
 - **I.** `U-CFG-03`.
 - **J.** Sin observaciones.
+
+Desde `730c414`, `entero` está en las líneas 169–175 y `rango` en 177–181.
+
+## 1.4 Métodos auxiliares nuevos de F2 (2026-11-25, `730c414`)
+
+| Método (líneas) | Qué hace | Error |
+|---|---|---|
+| `private static long largo(String clave, String valor)` (149–155) | `Long.parseLong(valor)` | Convierte `NumberFormatException` en `IllegalArgumentException("<clave> debe ser un numero entero: <valor>")` |
+| `private static Path ruta(String clave, String valor)` (158–167) | Si `valor.isBlank()` o algún carácter es de control (`Character::isISOControl`), lanza «`<clave>` invalido». Si no, `Path.of(valor)`; una `InvalidPathException` se convierte en `IllegalArgumentException("<clave> invalido: <motivo>")` | `IllegalArgumentException` |
+
+- **A.** Privados y estáticos. Los usa `desdeArgumentos`.
+- **B.** `largo` admite los tamaños de la cola, que no caben en un `int` (64 GiB). `ruta` convierte el texto del operador en un `Path`.
+- **C.** La clave (para el mensaje) y el valor.
+- **D.** Lo de la tabla.
+- **E.** Usan `Long.parseLong`, `Character.isISOControl` y `Path.of`.
+- **F.** `IllegalArgumentException`, que `Principal` convierte en el código de salida 2.
+- **G.** `--directorio-cola=` (vacío) → «directorio-cola invalido».
+- **H.** Rechazar los caracteres de control evita rutas con saltos de línea o NUL, que confundirían el registro o el sistema de archivos. `ruta` no comprueba que el directorio exista: lo crea `ColaDurable.abrir`.
+- **I.** **Sin prueba automática** (ni de valores válidos ni de errores), salvo `--directorio-cola` válido en `F2-PRO-01`.
+- **J.** «¿Puede un cliente SMTP influir en la ruta de la cola?» No: solo la línea de órdenes del operador.
 
 ---
 
@@ -146,3 +215,19 @@ Constructor privado vacío, para que nadie instancie una clase que solo tiene `m
 - **H.** Distintos códigos de salida permiten que un script o un servicio futuro distinga un error de configuración de un puerto ocupado.
 - **I.** No tiene prueba automática (llamaría a `System.exit`). **Probado a mano en Windows** el 2026-11-20 (transcripción en `06_PRUEBAS.md` §3): arranque, escucha en `127.0.0.1:2525` y parada con `Stop-Process` (la parada ordenada por el *hook* **no** se probó). En Ubuntu (2026-11-24, DECLARADO): parada con `Ctrl+C` (SIGINT) y puerto liberado según `ss`; el registro capturado con `tee` no muestra `servidor detenido` y está pendiente de evidencia. Análisis completo del apagado en `../12_APAGADO_Y_REGISTRO_F1.md`.
 - **J.** «¿Qué pasa con una sesión abierta al pulsar Ctrl+C?» El *hook* llama a `close()`, que cierra los sockets. La transacción en curso se pierde y el cliente reintenta, porque nunca recibió un 250.
+
+> **Modificado el 2026-11-25 (F2, `730c414`; ahora líneas 22–73).**
+> - **B (F2).** Arrancar el receptor en modo F1 (sin `--directorio-cola`) o con la cola durable, y pararlo de forma ordenada.
+> - **D (F2).** Tras el paso 2:
+>   1. `log = Logger.getLogger(Principal.class.getName())`; `cola = null`; `aceptacion = Aceptacion.SIN_PERSISTENCIA_F1`.
+>   2. Si `config.directorioCola() != null`: `ColaDurable.abrir(directorio, new ColaDurable.Limites(maxMensajesCola, maxOctetosCola, minLibreOctetos, maxOctetosMensaje), SistemaArchivos.REAL)`. Si lanza `IOException`, escribe «No se pudo abrir la cola: `<mensaje>`» en `stderr` y termina con `System.exit(3)`. Si no, `aceptacion = cola`.
+>   3. `new ServidorSmtp(config, aceptacion)`.
+>   4. `servidor.iniciar()`. Si el puerto está ocupado, escribe el error, **cierra la cola** si existe y termina con `System.exit(1)`.
+>   5. El *shutdown hook* (hilo `smtp-parada`) llama a `servidor.close()` y, si hay cola, a `colaFinal.close()`. `colaFinal` es una copia final de `cola`, necesaria para usarla dentro de la lambda.
+>   6. Registra en INFO «modo F1: sin cola durable; todo DATA valido recibe 451 (no se acepta correo)» o «cola durable activa: un DATA valido recibe 250 solo tras el compromiso en disco».
+> - **E (F2).** Usa además `ColaDurable`, `ColaDurable.Limites` y `SistemaArchivos.REAL`.
+> - **F (F2).** Códigos de salida propios: 2 configuración inválida, 1 puerto ocupado, **3 cola inutilizable** (estructura insegura, otro proceso con el cerrojo o fallo de disco). Solo se captura `IOException`: una `RuntimeException` de la recuperación (por ejemplo, `DirectoryIteratorException`) saldría de `main` sin el código 3.
+> - **G (F2).** `java -jar target/incidesec-smtp-0.2.0-F2.jar --directorio-cola=<ruta> --puerto=2525`.
+> - **H (F2).** La durabilidad **no** depende del *hook*: sin él (`kill -9`, corte), la recuperación al arrancar deja la cola coherente (comentario de la clase). Cerrar la cola en el *hook* solo suelta el cerrojo antes.
+> - **I (F2).** `F2-PRO-01` lanza `Principal` en otra JVM con `--directorio-cola`, `--puerto=0`, `--max-octetos-mensaje=2048` y `--min-libre-octetos=0`, y lo mata con `destroyForcibly()`. El código 3 y el cierre de la cola en el *hook* **no** tienen prueba automática.
+> - **J (F2).** «¿Qué pasa si arrancas dos servidores con la misma cola?» El segundo no obtiene el cerrojo y termina con el código 3.

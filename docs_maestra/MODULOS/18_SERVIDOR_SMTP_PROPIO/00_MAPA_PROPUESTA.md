@@ -34,8 +34,10 @@ Documento rector: `../../ARQUITECTURA/02_SERVIDOR_CORREO_PROPIO_UBUNTU.md`, con 
 | `10_IMPLEMENTACION_F1.md` | **Implementado (F1):** estado por pieza, arquitectura real, inventario, dependencias, limitaciones, procedimiento en Ubuntu y requisitos de F2 |
 | `12_APAGADO_Y_REGISTRO_F1.md` | **Revisión del F1 implementado (2026-11-25):** *shutdown hook*, SIGINT y SIGTERM, cierre de sockets y sesiones, carrera con `java.util.logging`, qué prueba `ss`; confirmado frente a hipótesis |
 | `11_ESTRATEGIA_DESPLIEGUE_UBUNTU_AZURE.md` | **PROPUESTA, no implementada:** laboratorio Ubuntu frente a recepción pública en Azure, alternativas (Java en Azure, túnel, mantener Postfix), `mayecy.com`, amenazas por fase, migración y reversión, Maildir frente a Dovecot (F6) |
-| `06_INDICE_METODOS_Y_COBERTURA.md` | Índice de los 19 tipos y los 50 métodos de F1 tras `6a1b793` (100 % con A–J) |
+| `13_IMPLEMENTACION_F2_COLA_DURABLE.md` | **Implementado (F2, 2026-11-25, `730c414`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** Cola durable en archivos: estado por pieza, diseño, orden de compromiso y punto de aceptación, `fsync` en Windows frente a ext4, recuperación, cuotas, concurrencia, garantías SMTP, apagado, seguridad, ajustes respecto a DP-SMTP-03, diagramas, las 31 pruebas de F2 y defensa |
+| `06_INDICE_METODOS_Y_COBERTURA.md` | Índice de los 19 tipos y los 50 métodos de F1 tras `6a1b793` (100 % con A–J); desde F2 (`730c414`), 31 tipos y 112 métodos (100 % con A–J) |
 | `ARCHIVOS/01` a `06` | Explicación por archivo y método (A–J) y pruebas ejecutadas |
+| `ARCHIVOS/07_COLA.md` | **F2:** A–J de cada tipo, constructor y método de `cola/` (`IdCola`, `EstadoMensaje`, `SistemaArchivos`, `Metadatos`, `ColaDurable` y `BorradorDurable`) |
 | `09_COMPATIBILIDAD_CONTRATOS_INCIDESEC.md` | Contratos reutilizables, dependencias de Postfix y Rspamd y evolución compatible E0 a E3 |
 
 ## 4. Mapa de la propuesta

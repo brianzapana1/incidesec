@@ -1,11 +1,13 @@
 # F1 — `sesion/`: `EstadoSesion` y `SesionSmtp`
 
 > **Estado: IMPLEMENTADO y PROBADO EN WINDOWS (2026-11-20). NO VALIDADO EN UBUNTU.** Código en `smtp/src/main/java/com/incidesec/smtp/sesion/`. Plantilla A–J como en `01_ARRANQUE.md`.
+>
+> **Actualizado el 2026-11-25 (F2, commit local `730c414`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** Cambian el banner (§2.3), `data` (§2.8) y `confiar` (§2.9); se añaden `TEMPORAL` y `rechazo` (§2.9a). Las líneas de esas secciones son las de `730c414`.
 
 | Archivo | Líneas | Contenido |
 |---|---:|---|
 | `EstadoSesion.java` | 17 | Enum con 6 valores |
-| `SesionSmtp.java` | 271 | Clase final, 3 constantes, 12 campos, constructor, 11 métodos y la interfaz privada `Accion` |
+| `SesionSmtp.java` | 271 (302 desde `730c414`) | Clase final, 3 constantes (4 desde F2, con `TEMPORAL`), 12 campos, constructor, 11 métodos (12 desde F2, con `rechazo`) y la interfaz privada `Accion` |
 
 ---
 
@@ -42,6 +44,8 @@ Campos:
 
 **Regla de registro:** solo se registran el verbo, el estado, los octetos, la huella SHA-256 y el código de respuesta. **Nunca** se registran los argumentos (direcciones) ni el contenido. Lo comprueba `I-LOG-01`.
 
+Desde F2 (`730c414`), la línea de DATA añade el identificador de cola si hubo aceptación: `c<n> DATA octetos=<n> defecto=<D> sha256=<h> respuesta=<3 dígitos> cola=<id>`. Los avisos nuevos son «`c<n>` DATA sin espacio en la cola: `<motivo fijo>`» y «`c<n>` fallo al preparar la aceptacion: `<clase>`».
+
 ## 2.1 Tabla completa de comandos, respuestas y transiciones (implementada)
 
 `*` significa cualquier estado salvo `DATOS` y `CERRADA`. «Igual» significa que el estado no cambia.
@@ -73,14 +77,19 @@ Campos:
 | * | `DATA x` | Con argumento | `501 5.5.4 Syntax: DATA` | Igual | `data` |
 | SALUDO, LISTO | `DATA` | — | `503 5.5.1 Bad sequence of commands` | Igual | `data` |
 | TRANSACCION | `DATA` | Sin destinatarios | `554 5.5.1 No valid recipients` | Igual | `data` |
-| CON_DESTINATARIOS | `DATA` | — | `354 End data with <CR><LF>.<CR><LF>` | DATOS | `data` |
+| CON_DESTINATARIOS | `DATA` | F2: la aceptación no tiene sitio (`SinEspacio`) | `452 4.3.1 Insufficient system storage` | LISTO (se reinicia la transacción) | `data` |
+| CON_DESTINATARIOS | `DATA` | F2: falla la apertura del borrador | `451 4.3.0 Temporary failure accepting message, try again later` | LISTO (se reinicia la transacción) | `data` |
+| CON_DESTINATARIOS | `DATA` | Borrador abierto | `354 End data with <CR><LF>.<CR><LF>` | DATOS | `data` |
 | DATOS | … `CRLF.CRLF` | Tamaño superado | `552 5.3.4 Message size exceeds fixed limit` | LISTO | `data` |
 | DATOS | … `CRLF.CRLF` | Un CR o un LF suelto en el contenido | `550 5.6.0 Bare CR or LF not allowed in message` | LISTO | `data` |
 | DATOS | … `CRLF.CRLF` | Una línea de más de 1000 octetos | `550 5.6.0 Message line too long` | LISTO | `data` |
 | DATOS | … `CRLF.CRLF` | Un octeto ≥ 0x80 (no se anuncia 8BITMIME) | `550 5.6.0 8-bit data not allowed: 8BITMIME not offered` | LISTO | `data` |
-| DATOS | … `CRLF.CRLF` | Válido; aceptación **no** durable (F1) | `451 4.3.0 Message validated but not stored: no durable queue in F1, try again later` | LISTO | `confiar` |
-| DATOS | … `CRLF.CRLF` | Válido; la aceptación lanza una excepción | `451 4.3.0 Temporary failure accepting message, try again later` | LISTO | `confiar` |
-| DATOS | … `CRLF.CRLF` | Válido; aceptación `DURABLE` (solo con el doble de prueba; F2) | `250 2.0.0 OK` | LISTO | `confiar` |
+| DATOS | … `CRLF.CRLF` | F2: un octeto NUL (0x00) | `550 5.6.0 NUL octet not allowed in message` | LISTO | `data` |
+| DATOS | … `CRLF.CRLF` | F2: el destino falló al escribir (`FALLO_DESTINO`) | `451 4.3.0 Temporary failure accepting message, try again later` | LISTO | `data` |
+| DATOS | … `CRLF.CRLF` | Válido; aceptación **no** durable (F1, sin `--directorio-cola`) | `451 4.3.0 Message validated but not stored: no durable queue in F1, try again later` (`Aceptacion.RESPUESTA_F1`) | LISTO | `confiar` |
+| DATOS | … `CRLF.CRLF` | Válido; `confirmar` lanza una excepción, o devuelve un `250` sin identificador de cola | `451 4.3.0 Temporary failure accepting message, try again later` | LISTO | `confiar` |
+| DATOS | … `CRLF.CRLF` | Válido; `confirmar` devuelve otra respuesta (por ejemplo, un `4xx`) | Esa respuesta, tal cual (`F2-REG-02`) | LISTO | `confiar` |
+| DATOS | … `CRLF.CRLF` | Válido; compromiso completo en la cola (F2) | `250 2.0.0 OK queued as <id>` | LISTO | `confiar` |
 | * | `RSET` | Sin argumento | `250 2.0.0 OK` | LISTO, o SALUDO si no hubo saludo | `procesar` |
 | * | `RSET x` o `QUIT x` | Con argumento | `501 5.5.4 Syntax: <VERBO> takes no arguments` | Igual | `sinArgumento` |
 | * | `NOOP [x]` | — | `250 2.0.0 OK` | Igual | `procesar` |
@@ -103,7 +112,7 @@ Campos:
 | 354 | 3xx, intermedia | Enviar el contenido |
 | 421 | 4xx, transitoria | El servicio cierra la conexión. El cliente puede reintentar |
 | 451 | 4xx | Error local: el remitente **conserva** el mensaje y reintenta. Por eso F1 lo usa en lugar del 250 |
-| 452 | 4xx | Demasiados destinatarios en esta transacción |
+| 452 | 4xx | Demasiados destinatarios en esta transacción; desde F2, también `4.3.1` (cola llena o sin espacio, antes del 354) |
 | 500, 501 | 5xx, permanente | Comando o argumento incorrectos |
 | 502 | 5xx | Comando no implementado |
 | 503 | 5xx | Secuencia incorrecta |
@@ -113,7 +122,7 @@ Campos:
 | 555 | 5xx | Parámetros de MAIL o RCPT no reconocidos |
 
 **Diferencias con `08` §5** (diseño frente a implementación):
-1. **DATA válido: 451, no 250.** Lo exige la autorización de F1: sin cola durable no se confirma la aceptación.
+1. **DATA válido: 451, no 250.** Lo exige la autorización de F1: sin cola durable no se confirma la aceptación. **Desde F2 (`730c414`)**, con `--directorio-cola` el DATA válido recibe `250 2.0.0 OK queued as <id>` tras el compromiso en disco; sin esa opción sigue el 451.
 2. HELO y EHLO se admiten en **cualquier** estado y reinician la transacción, como dice la RFC 5321 §4.1.4. La tabla de `08` solo los listaba en SALUDO y LISTO.
 3. El CR o LF suelto en DATA da `550 5.6.0` y vuelve a LISTO, como en `08`. En los comandos da `500 5.5.2`, que `08` no especificaba.
 4. Los errores se cuentan en **total** (cada respuesta 5xx), no seguidos.
@@ -138,7 +147,7 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
 - **D.**
   1. Crea `LectorLineas` con el plazo `nanoTime() + duracionMaxSesionMs × 10⁶` y la `Espera` `restanteMs -> socket.setSoTimeout(Math.min(restanteMs, timeoutLecturaMs))` (`03_PROTOCOLO.md` §1.1a).
   2. Las dos reglas quedan juntas: el tiempo de lectura corta al cliente callado y el plazo corta al lento, sin que uno alargue al otro.
-  3. Envuelve la salida en `BufferedOutputStream` y envía el banner 220.
+  3. Envuelve la salida en `BufferedOutputStream` y envía el banner 220. **Desde el 2026-11-25 (F2, `730c414`, línea 66)** el banner es `220 <nombreServidor> ESMTP IncideSec-SMTP laboratorio`, sin «F1», porque el mismo programa funciona en modo F1 o con cola. Prueba: `I-CON-01`.
   4. Mientras el estado no sea `CERRADA`:
      - `lector.leer(512)`. Si devuelve `null`, el cliente cerró sin QUIT: lo registra en el log y termina;
      - `procesar(linea)`;
@@ -149,6 +158,7 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
 - **H.** Al convertir **cualquier** fallo de E/S en el fin de la sesión, un error de un cliente nunca afecta a otro.
 - **I.** `I-CON-01`, `I-SEQ-03`, `I-TMP-01`, `I-TMP-02`, `I-TMP-03`, `I-DES-01` e `I-PAR-01`.
 - **J.** «¿Qué pasa con un mensaje a medias si el cliente se corta?» Se descarta: nunca se llamó a `Aceptacion` (`I-DES-01`, 0 llamadas) y el cliente no recibió ningún 250, así que reintentará.
+  - Desde F2, sí se llamó a `Aceptacion.abrir` (antes del 354), pero no a `confirmar`: la `EOFException` sale del `try (borrador)` de `data` y `close` borra `tmp/<id>.eml` (`F2-ACE-02`). `I-DES-01` sigue en 0 porque `Captura.llamadas` cuenta confirmaciones, no aperturas.
 - **C, E y G.** Sin observaciones.
 
 ## 2.4 `private void procesar(LectorLineas.Linea linea)` (líneas 90–122)
@@ -226,6 +236,28 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
 ## 2.8 `private void data(String argumento)` (líneas 199–226)
 
 > **Modificado el 2026-11-24 (`6a1b793`, H-F1-07):** nueva rama `OCTETO_8_BITS` → `550 5.6.0 8-bit data not allowed: 8BITMIME not offered`. El mensaje válido de 7 bits sigue recibiendo `451 4.3.0` (sin cola durable). Prueba: `I-DAT-04`.
+>
+> **Modificado el 2026-11-25 (F2, `730c414`; ahora líneas 199–248).** El paso 2 de «D» de abajo ya no es directo: entre las comprobaciones de secuencia y el `354` se abre el borrador. Ejecución actual:
+> 1. Con argumento, 501. En TRANSACCION, `554 5.5.1`. En cualquier estado que no sea CON_DESTINATARIOS, 503.
+> 2. **Reserva antes del 354:** `aceptacion.abrir(new Sobre(helo, remitente, destinatarios), id, socket.getInetAddress().getHostAddress())`.
+>    - `Aceptacion.SinEspacio`: registra «DATA sin espacio en la cola: `<motivo>`», `reiniciarTransaccion()` y responde `452 4.3.1 Insufficient system storage`.
+>    - Cualquier otra `Exception`: registra «fallo al preparar la aceptacion: `<clase>`», `reiniciarTransaccion()` y responde `TEMPORAL` (`451 4.3.0`).
+>    - En los dos casos el cliente **no** recibe `354` y no envía el contenido.
+> 3. `try (borrador)`: estado `DATOS` y `354`.
+> 4. `LectorDatos.leer(lector, maxOctetosMensaje, borrador.salida())`: el contenido va por *streaming* al borrador.
+> 5. `switch` sobre el defecto, que da una `Aceptacion.Respuesta`:
+>    - `TAMANO_EXCEDIDO`, `FIN_DE_LINEA_INVALIDO`, `LINEA_DEMASIADO_LARGA`, `OCTETO_8_BITS` y `OCTETO_NUL` → `rechazo(<552 o 550 5.6.0>)`;
+>    - `FALLO_DESTINO` → `rechazo(TEMPORAL)`;
+>    - `NINGUNO` → `confiar(borrador, mensaje)`.
+> 6. Registra octetos, defecto, huella, los 3 dígitos y, si hay, `cola=<id>`.
+> 7. `reiniciarTransaccion()` y responde. Si esa escritura falla, el mensaje ya es durable: el cliente reintentará y habrá un duplicado, no una pérdida (comentario del código).
+> 8. Al salir del `try`, `borrador.close()`: si no se confirmó, descarta el contenido parcial; también si la conexión se corta (la `IOException` se propaga a `atender`).
+>
+> - **H (F2).** Reservar antes del `354` evita que el cliente transfiera un mensaje que no se puede guardar. El *try-with-resources* garantiza que ningún camino deja un borrador ni una reserva.
+> - **I (F2).** `F2-ACE-01`, `F2-ACE-02`, `F2-LIM-01` a `03`, `F2-FAL-01` y `09`, `I-ACE-01` (451 al DATA) e `I-ACE-03`.
+> - **J (F2).** «¿Por qué 452 al DATA y no tras el contenido?» Porque así el cliente no envía hasta 1 MiB en balde. Matiz normativo: la secuencia de RFC 5321 §4.3.2 solo enumera `503` y `554` como respuestas de error directas a DATA (los `451` y `452` aparecen tras el contenido). Un cliente debe decidir solo por el código y tratar todo `4yz` como transitorio (§4.2.1), así que debería reintentar. La interoperabilidad con clientes reales: **POR_VERIFICAR** (solo se probó con el cliente propio de las pruebas).
+>
+> Los pasos 2 a 4 del «D» original (debajo) describen F1 y se conservan como historia.
 
 - **A.** Privado.
 - **D.**
@@ -244,6 +276,17 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
 - **B, C, E y G.** Sin observaciones.
 
 ## 2.9 `private String confiar(LectorDatos.Mensaje mensaje)` (líneas 229–241)
+
+> **Modificado el 2026-11-25 (F2, `730c414`).** Ahora es `private Aceptacion.Respuesta confiar(Aceptacion.Borrador borrador, LectorDatos.Mensaje mensaje)` (líneas 257–268). Antes: `private String confiar(LectorDatos.Mensaje mensaje)`.
+> - **D (F2).**
+>   1. `r = borrador.confirmar(mensaje.octetos(), mensaje.sha256())`.
+>   2. Si `r.linea()` empieza por `250` y `r.idCola()` es `null`, lanza `IllegalStateException("250 sin identificador de cola")`: un `250` sin custodia demostrable no se acepta.
+>   3. Si no, devuelve `r` tal cual: un `250 … queued as <id>`, el `RESPUESTA_F1` del modo F1 o la respuesta que decida la aceptación (por ejemplo, un `4xx`).
+>   4. Ante cualquier `Exception`, registra «fallo al aceptar el mensaje: `<clase>`» y devuelve `rechazo(TEMPORAL)`.
+> - **I (F2).** `F2-ACE-01`, `F2-FAL-02` a `08`, `I-ACE-03`, `I-ACE-04`, `F2-REG-01` y `F2-REG-02`.
+> - **J (F2).** «¿Qué pasa si `confirmar` devuelve 250 sin id?» La sesión responde 451 (`I-ACE-04`). Con `ColaDurable` no ocurre, pero la sesión no confía en eso.
+>
+> El texto de abajo describe la versión F1 y se conserva como historia; la regla «nunca 250 sin aceptación durable» sigue igual.
 
 - **A.** Privado; lo llama `data` cuando no hay defecto.
 - **B.** Aplicar la regla de F1: **nunca 250 sin aceptación durable**.
@@ -270,7 +313,22 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
 - **I.** `I-SMTP-04` y el `503` tras DATA de `I-SMTP-03`.
 - **B, C, E, F, G y J.** Sin observaciones.
 
+## 2.9a `TEMPORAL` y `private static Aceptacion.Respuesta rechazo(String linea)` (líneas 250–254) — **nuevos el 2026-11-25 (F2)**
+
+- **A.** `private static final String TEMPORAL = "451 4.3.0 Temporary failure accepting message, try again later"` y un método privado y estático.
+- **B.** Un único texto para todo fallo temporal de la aceptación, y una forma breve de construir una respuesta sin identificador de cola.
+- **C.** `linea`: la respuesta SMTP.
+- **D.** `rechazo` devuelve `new Aceptacion.Respuesta(linea, null)`.
+- **E.** Los usan `data` (defectos, `FALLO_DESTINO` y fallo al abrir) y `confiar` (excepciones).
+- **F.** No lanza excepciones.
+- **G.** `rechazo("552 5.3.4 Message size exceeds fixed limit")`.
+- **H.** Con `idCola == null` ninguna de estas respuestas puede registrarse como aceptación (`cola=` no aparece).
+- **I.** Todas las ramas de defecto (`I-DAT-*`, `F2-DAT-*`, `F2-ACE-02`) y las de fallo (`F2-FAL-*`, `I-ACE-*`).
+- **J.** Sin observaciones.
+
 ## 2.11 Métodos auxiliares (A–J común)
+
+Desde `730c414` las líneas son: `Accion` 277–279, `sinArgumento` 281–287, `cerrar` 289–292 y `responder` 295–301 (y `reiniciarTransaccion`, §2.10, 271–275). Su cuerpo no cambió.
 
 | Método (líneas) | Qué hace |
 |---|---|
