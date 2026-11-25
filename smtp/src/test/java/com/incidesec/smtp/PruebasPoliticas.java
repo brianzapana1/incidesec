@@ -50,7 +50,7 @@ final class PruebasPoliticas {
     }
 
     private static final Sobre SOBRE = new Sobre("cliente.test", "remitente@origen.test", List.of("buzon@lab.invalid"));
-    private static final String CABECERAS_OK = "From: Ana <ana@origen.test>\r\nTo: buzon@lab.invalid\r\n"
+    static final String CABECERAS_OK = "From: Ana <ana@origen.test>\r\nTo: buzon@lab.invalid\r\n"
             + "Date: Wed, 25 Nov 2026 10:00:00 -0400\r\nMessage-ID: <1@origen.test>\r\nSubject: prueba\r\n";
     private static final ColaDurable.Limites LIMITES = new ColaDurable.Limites(100, 10L * 1024 * 1024, 0, 64 * 1024);
 
@@ -369,7 +369,7 @@ final class PruebasPoliticas {
             lanza(IOException.class, () -> Metadatos.leer((texto + "\ndecision.accion=a\\u0007b\n")
                     .getBytes(StandardCharsets.ISO_8859_1), base.id(), 2048));
             StringBuilder muchos = new StringBuilder(texto);
-            for (int i = 0; i < 70; i++) {
+            for (int i = 0; i < 520; i++) {
                 muchos.append("\nanalisis.x").append(i).append("=1");
             }
             lanza(IOException.class, () -> Metadatos.leer(muchos.toString().getBytes(StandardCharsets.ISO_8859_1), base.id(), 2048));

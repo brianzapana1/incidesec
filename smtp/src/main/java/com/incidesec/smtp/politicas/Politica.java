@@ -227,6 +227,11 @@ public final class Politica {
         return new Politica(version, predeterminada, reglas);
     }
 
+    /** {@code true} si este servidor sabe evaluar la condición {@code campo} (F5 lo usa para traducir políticas remotas). */
+    public static boolean evaluable(String campo) {
+        return CONDICIONES.contains(campo);
+    }
+
     private static int entero(String v, int min, int max, String que) {
         try {
             int x = Integer.parseInt(v == null ? "" : v.strip());

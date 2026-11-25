@@ -422,6 +422,94 @@ public final class ColaDurable implements Aceptacion, AutoCloseable {
         return base;
     }
 
+    public SistemaArchivos sistemaArchivos() {
+        return fs;
+    }
+
+    /** Recibe los mensajes NO aceptados por la política (F5: evento de rechazo); nunca altera la respuesta SMTP. */
+    @FunctionalInterface
+    public interface ObservadorRechazos {
+        void rechazado(Sobre sobre, String sesion, String ipCliente, String respuesta, Map<String, String> atributos);
+    }
+
+    private volatile ObservadorRechazos observador;
+
+    public void observarRechazos(ObservadorRechazos o) {
+        this.observador = o;
+    }
+
+    /** Identificadores con estado publicado, ordenados (los más antiguos no tienen prioridad: el id es aleatorio). */
+    public List<String> identificadores() throws IOException {
+        List<String> r = new ArrayList<>();
+        for (Path p : listar(estado)) {
+            String id = idDe(p, EXT_ESTADO);
+            if (id != null) {
+                r.add(id);
+            }
+        }
+        r.sort(null);
+        return r;
+    }
+
+    /** Estado del mensaje {@code id}; vacío si no existe (o no es un identificador válido). */
+    public java.util.Optional<Metadatos> leer(String id) throws IOException {
+        if (!IdCola.valido(id)) {
+            return java.util.Optional.empty();
+        }
+        Path e = estado.resolve(id + EXT_ESTADO);
+        if (!Files.isRegularFile(e, LinkOption.NOFOLLOW_LINKS)) {
+            return java.util.Optional.empty();
+        }
+        if (Files.size(e) > Metadatos.MAX_OCTETOS_ARCHIVO) {
+            throw new IOException("estado demasiado grande");
+        }
+        return java.util.Optional.of(Metadatos.leer(Files.readAllBytes(e), id, limites.maxOctetosMensaje()));
+    }
+
+    /** Contenido inmutable del mensaje {@code id} tal como se recibió (para F5 contenido bajo demanda y F6). */
+    public Path contenido(String id) {
+        if (!IdCola.valido(id)) {
+            throw new IllegalArgumentException("identificador de cola invalido");
+        }
+        return mensajes.resolve(id + EXT_CUERPO);
+    }
+
+    /**
+     * Transición de estado durable y atómica (F5/F6). Solo se aplica si el estado actual está en {@code desde}
+     * (comparar y cambiar). Escribe {@code tmp/<id>.cambio} con {@code fsync}, lo renombra sobre {@code estado/<id>} y
+     * sincroniza el directorio. Una caída en medio deja el estado anterior completo (el temporal se borra al arrancar).
+     * Nunca toca el contenido.
+     *
+     * @return el estado nuevo, o vacío si el mensaje no existe o no estaba en un estado de {@code desde}
+     */
+    public synchronized java.util.Optional<Metadatos> cambiarEstado(String id, Set<EstadoMensaje> desde, EstadoMensaje nuevo,
+                                                                     Map<String, String> cambios) throws IOException {
+        if (cerrada) {
+            throw new IOException("cola cerrada");
+        }
+        java.util.Optional<Metadatos> actual = leer(id);
+        if (actual.isEmpty() || !desde.contains(actual.get().estado())) {
+            return java.util.Optional.empty();
+        }
+        Metadatos md = actual.get().con(nuevo, cambios);
+        byte[] datos = md.serializar();
+        if (datos.length > Metadatos.MAX_OCTETOS_ARCHIVO) {
+            throw new IOException("estado resultante demasiado grande");
+        }
+        Path temporal = tmp.resolve(id + ".cambio");
+        Files.deleteIfExists(temporal); // de un intento anterior fallido en esta misma ejecución
+        try (FileChannel c = fs.crear(temporal)) {
+            ByteBuffer b = ByteBuffer.wrap(datos);
+            while (b.hasRemaining()) {
+                c.write(b);
+            }
+            fs.forzar(c);
+        }
+        fs.reemplazar(temporal, estado.resolve(id + EXT_ESTADO));
+        fs.sincronizarDirectorio(estado);
+        return java.util.Optional.of(md);
+    }
+
     /** Suelta el cerrojo. Los borradores abiertos ya no pueden reservar; los compromisos en curso terminan solos. */
     @Override
     public synchronized void close() {
@@ -488,6 +576,14 @@ public final class ColaDurable implements Aceptacion, AutoCloseable {
                 Clasificacion cl = clasificador.clasificar(cuerpoTmp, sobre);
                 if (cl.rechazo() != null) {
                     deshacer();
+                    ObservadorRechazos o = observador;
+                    if (o != null) {
+                        try {
+                            o.rechazado(sobre, sesion, ipCliente, cl.rechazo(), cl.atributos());
+                        } catch (RuntimeException ex) { // el evento es informativo: nunca cambia la respuesta
+                            LOG.warning("cola: el observador de rechazos fallo: " + ex.getClass().getSimpleName());
+                        }
+                    }
                     return new Respuesta(cl.rechazo(), null);
                 }
                 Metadatos md = new Metadatos(id, cl.estado(), Instant.now(), sobre.helo(), sobre.remitente(),

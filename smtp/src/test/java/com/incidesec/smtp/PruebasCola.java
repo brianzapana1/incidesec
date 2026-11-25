@@ -227,7 +227,7 @@ final class PruebasCola {
             String bueno = new String(ejemplo(id).serializar(), StandardCharsets.ISO_8859_1);
             Map<String, String> casos = new java.util.LinkedHashMap<>();
             casos.put("id de otro archivo", bueno.replace("id=" + id, "id=ZZZZZZZZZZZZZZZZZZZZ"));
-            casos.put("estado inventado", bueno.replace("estado=ACEPTADO", "estado=ENTREGADO"));
+            casos.put("estado inventado", bueno.replace("estado=ACEPTADO", "estado=INVENTADO"));
             casos.put("formato desconocido", bueno.replace("formato=incidesec-smtp-cola/1", "formato=otro/9"));
             casos.put("sha256 no hexadecimal", bueno.replace("sha256=" + "a".repeat(64), "sha256=../../x"));
             casos.put("tamano mayor que el maximo", bueno.replace("octetos=5", "octetos=99999"));

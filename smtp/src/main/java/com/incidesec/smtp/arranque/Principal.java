@@ -1,22 +1,35 @@
 package com.incidesec.smtp.arranque;
 
+import com.incidesec.smtp.analisis.AnalizadorMensaje;
 import com.incidesec.smtp.cola.ColaDurable;
 import com.incidesec.smtp.cola.SistemaArchivos;
+import com.incidesec.smtp.integracion.ClienteIncideSec;
+import com.incidesec.smtp.integracion.Integracion;
+import com.incidesec.smtp.integracion.Ordenes;
+import com.incidesec.smtp.integracion.Outbox;
+import com.incidesec.smtp.integracion.PoliticasRemotas;
 import com.incidesec.smtp.politicas.ClasificadorPoliticas;
 import com.incidesec.smtp.politicas.Politica;
 import com.incidesec.smtp.recepcion.Aceptacion;
 import com.incidesec.smtp.red.ServidorSmtp;
 
 import java.io.IOException;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
 
 /**
  * Punto de entrada: {@code java -jar incidesec-smtp-<version>.jar [--clave=valor ...]}.
  * Códigos de salida propios: 2 configuración inválida, 1 puerto ocupado, 3 cola inutilizable.
  * La durabilidad de la cola NO depende de este *shutdown hook*: sin él (kill -9, corte), la recuperación al arrancar
- * deja la cola coherente.
+ * deja la cola coherente, y el outbox, las órdenes y las políticas se reconcilian solos.
  */
 public final class Principal {
+
+    /** Versión del servidor; viaja en {@code motivoTecnico} de cada evento (procedencia). */
+    public static final String VERSION = "0.5.0-F5";
 
     private Principal() {
     }
@@ -28,8 +41,24 @@ public final class Principal {
                     "%1$tF %1$tT.%1$tL %4$s %3$s - %5$s%6$s%n");
         }
         Configuracion config;
+        Opciones opciones;
+        ClienteIncideSec cliente = null;
         try {
-            config = Configuracion.desdeArgumentos(args);
+            List<List<String>> partes = Opciones.separar(args);
+            config = Configuracion.desdeArgumentos(partes.get(0).toArray(String[]::new));
+            opciones = Opciones.desdeArgumentos(partes.get(1));
+            if (opciones.incidesecUrl() != null) {
+                if (config.directorioCola() == null) {
+                    throw new IllegalArgumentException("--incidesec-url requiere --directorio-cola");
+                }
+                if (config.politicas() != null) {
+                    // Una sola fuente de verdad: con IncideSec, la política la administra IncideSec.
+                    throw new IllegalArgumentException("--politicas (laboratorio) y --incidesec-url son excluyentes");
+                }
+                Map<String, String> entorno = System.getenv();
+                cliente = new ClienteIncideSec(opciones.incidesecUrl(), ClienteIncideSec.clavesDelEntorno(entorno),
+                        ClienteIncideSec.accesoDelEntorno(entorno), Duration.ofMillis(opciones.timeoutMs()));
+            }
         } catch (IllegalArgumentException e) {
             System.err.println("Configuracion invalida: " + e.getMessage());
             System.exit(2);
@@ -37,32 +66,29 @@ public final class Principal {
         }
         Logger log = Logger.getLogger(Principal.class.getName());
         ColaDurable cola = null;
+        Integracion integracion = null;
         Aceptacion aceptacion = Aceptacion.SIN_PERSISTENCIA_F1;
         if (config.directorioCola() != null) {
-            Politica politica;
             try {
-                politica = ClasificadorPoliticas.politicaDe(config.politicas());
-            } catch (IOException e) {
-                System.err.println("Politica invalida: " + e.getMessage());
-                System.exit(2);
-                return;
-            }
-            log.info("politica version=" + politica.version() + " sha256=" + politica.huella() + " reglas="
-                    + politica.reglas().size() + " predeterminada=" + politica.predeterminada()
-                    + (config.politicas() == null ? " (sin archivo: predeterminada de laboratorio)" : ""));
-            for (String conflicto : politica.conflictos()) {
-                log.warning("politica: " + conflicto + " (el empate se resuelve por codigo; revisar)");
-            }
-            try {
-                cola = ColaDurable.abrir(config.directorioCola(), new ColaDurable.Limites(config.maxMensajesCola(),
-                        config.maxOctetosCola(), config.minLibreOctetos(), config.maxOctetosMensaje()), SistemaArchivos.REAL,
-                        new ClasificadorPoliticas(politica));
+                cola = abrirCola(config, cliente, log);
             } catch (IOException | RuntimeException e) { // NUEVO-06: un error inesperado también sale con 3
                 System.err.println("No se pudo abrir la cola: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                 System.exit(3);
                 return;
             }
             aceptacion = cola;
+            if (cliente != null) {
+                try {
+                    Outbox outbox = new Outbox(cola, VERSION);
+                    cola.observarRechazos(outbox); // los RECHAZAR y DIFERIR también son eventos para IncideSec
+                    integracion = new Integracion(cliente, cola, outbox, remotas, new Ordenes(cola), null, opciones.intervaloMs());
+                } catch (IOException e) {
+                    System.err.println("No se pudo preparar la integracion: " + e.getMessage());
+                    cola.close();
+                    System.exit(3);
+                    return;
+                }
+            }
         }
         ServidorSmtp servidor = new ServidorSmtp(config, aceptacion);
         try {
@@ -75,8 +101,17 @@ public final class Principal {
             System.exit(1);
             return;
         }
+        if (integracion != null) {
+            integracion.iniciar();
+            log.info("integracion con IncideSec activa: " + opciones.incidesecUrl().getScheme() + "://"
+                    + opciones.incidesecUrl().getHost() + " (claves: " + ClienteIncideSec.clavesDelEntorno(System.getenv()).keySet() + ")");
+        }
         ColaDurable colaFinal = cola;
+        Integracion integracionFinal = integracion;
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            if (integracionFinal != null) {
+                integracionFinal.close();
+            }
             servidor.close();
             if (colaFinal != null) {
                 colaFinal.close();
@@ -87,5 +122,33 @@ public final class Principal {
         } else {
             log.info("cola durable activa: un DATA valido recibe 250 solo tras el compromiso en disco");
         }
+    }
+
+    /** Políticas remotas de la última apertura (las usa el trabajador de integración). */
+    private static PoliticasRemotas remotas;
+
+    private static ColaDurable abrirCola(Configuracion config, ClienteIncideSec cliente, Logger log) throws IOException {
+        Supplier<Politica> fuente;
+        String origen;
+        if (cliente != null) {
+            java.nio.file.Files.createDirectories(config.directorioCola()); // ColaDurable.abrir restringe los permisos
+            remotas = new PoliticasRemotas(config.directorioCola().toAbsolutePath(), SistemaArchivos.REAL);
+            fuente = remotas::actual;
+            origen = "INCIDESEC";
+        } else {
+            Politica politica = ClasificadorPoliticas.politicaDe(config.politicas());
+            log.info("politica version=" + politica.version() + " sha256=" + politica.huella() + " reglas="
+                    + politica.reglas().size() + " predeterminada=" + politica.predeterminada()
+                    + (config.politicas() == null ? " (sin archivo: predeterminada de laboratorio)" : ""));
+            for (String conflicto : politica.conflictos()) {
+                log.warning("politica: " + conflicto + " (el empate se resuelve por codigo; revisar)");
+            }
+            fuente = () -> politica;
+            origen = "LOCAL";
+        }
+        ColaDurable cola = ColaDurable.abrir(config.directorioCola(), new ColaDurable.Limites(config.maxMensajesCola(),
+                config.maxOctetosCola(), config.minLibreOctetos(), config.maxOctetosMensaje()), SistemaArchivos.REAL,
+                new ClasificadorPoliticas(fuente, origen, AnalizadorMensaje::analizar));
+        return cola;
     }
 }

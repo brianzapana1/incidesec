@@ -37,15 +37,20 @@ public record Metadatos(String id, EstadoMensaje estado, Instant recibido, Strin
 
     public static final String FORMATO = "incidesec-smtp-cola/1";
     /** Un archivo de estado mayor que esto no se lee: es corrupto (evita cargar en memoria un archivo arbitrario). */
-    public static final int MAX_OCTETOS_ARCHIVO = 64 * 1024;
+    public static final int MAX_OCTETOS_ARCHIVO = 256 * 1024; // F6: hasta 100 destinatarios con su entrega
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern TEXTO = Pattern.compile("[\\x21-\\x7E]{0,512}"); // HELO y MAIL caben en una línea de comando de 512
     private static final Pattern SESION = Pattern.compile("c[0-9]{1,19}");
     private static final Pattern IP = Pattern.compile("[0-9A-Fa-f.:%]{1,64}");
-    /** Solo dos espacios de nombres; nunca pisan los campos de control. */
-    private static final Pattern CLAVE_ATRIBUTO = Pattern.compile("(analisis|decision)\\.[A-Za-z0-9.]{1,60}");
+    /**
+     * Espacios de nombres de atributos; nunca pisan los campos de control. analisis/decision: F4; orden: F5;
+     * entrega: F6 ({@code entrega.<n>.estado} da el valor de {@code destinatario.<n>.entrega}); autenticacion: F7.
+     */
+    static final List<String> ESPACIOS = List.of("analisis.", "decision.", "orden.", "entrega.", "autenticacion.");
+    private static final Pattern CLAVE_ATRIBUTO = Pattern.compile("(analisis|decision|orden|entrega|autenticacion)\\.[A-Za-z0-9.]{1,60}");
     private static final Pattern VALOR_ATRIBUTO = Pattern.compile("[\\x20-\\x7E]{0,8192}");
-    static final int MAX_ATRIBUTOS = 64;
+    private static final Pattern ENTREGA = Pattern.compile("PENDIENTE|ENTREGADO|FALLIDO");
+    static final int MAX_ATRIBUTOS = 512;
 
     public Metadatos {
         destinatarios = List.copyOf(destinatarios);
@@ -55,6 +60,9 @@ public record Metadatos(String id, EstadoMensaje estado, Instant recibido, Strin
         for (Map.Entry<String, String> e : atributos.entrySet()) {
             if (!CLAVE_ATRIBUTO.matcher(e.getKey()).matches() || !VALOR_ATRIBUTO.matcher(e.getValue()).matches()) {
                 throw new IllegalArgumentException("atributo no valido");
+            }
+            if (e.getKey().startsWith("entrega.") && e.getKey().endsWith(".estado") && !ENTREGA.matcher(e.getValue()).matches()) {
+                throw new IllegalArgumentException("estado de entrega no valido");
             }
         }
         atributos = Map.copyOf(new TreeMap<>(atributos));
@@ -72,7 +80,7 @@ public record Metadatos(String id, EstadoMensaje estado, Instant recibido, Strin
         p.setProperty("destinatarios", Integer.toString(destinatarios.size()));
         for (int i = 0; i < destinatarios.size(); i++) {
             p.setProperty("destinatario." + (i + 1), destinatarios.get(i));
-            p.setProperty("destinatario." + (i + 1) + ".entrega", "PENDIENTE");
+            p.setProperty("destinatario." + (i + 1) + ".entrega", entrega(i + 1));
         }
         p.setProperty("octetos", Long.toString(octetos));
         p.setProperty("sha256", sha256);
@@ -144,7 +152,7 @@ public record Metadatos(String id, EstadoMensaje estado, Instant recibido, Strin
         }
         Map<String, String> atributos = new TreeMap<>();
         for (String clave : p.stringPropertyNames()) {
-            if (clave.startsWith("analisis.") || clave.startsWith("decision.")) {
+            if (ESPACIOS.stream().anyMatch(clave::startsWith)) {
                 atributos.put(clave, p.getProperty(clave));
             }
         }
@@ -153,6 +161,24 @@ public record Metadatos(String id, EstadoMensaje estado, Instant recibido, Strin
         } catch (IllegalArgumentException e) {
             throw new IOException("atributo de estado no valido", e);
         }
+    }
+
+    /** Estado de entrega del destinatario {@code n} (1..N): PENDIENTE, ENTREGADO o FALLIDO. */
+    public String entrega(int n) {
+        return atributos.getOrDefault("entrega." + n + ".estado", "PENDIENTE");
+    }
+
+    /** Copia con otro estado y los atributos combinados; un valor vacío en {@code cambios} elimina ese atributo. */
+    public Metadatos con(EstadoMensaje nuevo, Map<String, String> cambios) {
+        Map<String, String> a = new TreeMap<>(atributos);
+        cambios.forEach((k, v) -> {
+            if (v.isEmpty()) {
+                a.remove(k);
+            } else {
+                a.put(k, v);
+            }
+        });
+        return new Metadatos(id, nuevo, recibido, helo, remitente, destinatarios, octetos, sha256, sesion, ipCliente, a);
     }
 
     private static String requerido(Properties p, String clave) throws IOException {

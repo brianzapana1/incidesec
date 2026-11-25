@@ -64,7 +64,7 @@ public final class AnalizadorMensaje {
     }
 
     /** Acumulador mutable de un análisis; solo lo usa un hilo. */
-    private static final class Acumulado {
+    static final class Acumulado {
         final EnumSet<Indicador> indicadores = EnumSet.noneOf(Indicador.class);
         final List<Analisis.Adjunto> adjuntos = new ArrayList<>();
         int partes;
@@ -224,7 +224,7 @@ public final class AnalizadorMensaje {
      * Rangos de las partes de un multipart (RFC 2046 §5.1.1). El CR LF que precede a un delimitador pertenece al
      * delimitador. Sin delimitador de cierre, o sin ninguna parte, se marca MIME malformado.
      */
-    private static List<int[]> partesMultipart(byte[] m, int inicio, int fin, String boundary, Acumulado a) {
+    static List<int[]> partesMultipart(byte[] m, int inicio, int fin, String boundary, Acumulado a) {
         String delimitador = "--" + boundary;
         List<int[]> rangos = new ArrayList<>();
         int abierta = -1;
@@ -480,7 +480,7 @@ public final class AnalizadorMensaje {
         return r;
     }
 
-    private static byte[] decodificar(byte[] m, int inicio, int fin, String codificacion, Acumulado a) {
+    static byte[] decodificar(byte[] m, int inicio, int fin, String codificacion, Acumulado a) {
         byte[] bruto = Arrays.copyOfRange(m, inicio, Math.max(inicio, fin));
         switch (codificacion) {
             case "7bit", "8bit", "binary" -> {

@@ -29,6 +29,14 @@ public interface SistemaArchivos {
     /** Renombrado atómico dentro del mismo sistema de archivos; nunca reemplaza un destino existente. */
     void mover(Path origen, Path destino) throws IOException;
 
+    /**
+     * Renombrado atómico que SÍ sustituye un destino existente (F5: nueva versión de un estado o de una caché).
+     * rename(2) en POSIX; MoveFileEx con reemplazo en Windows. Quien lee ve el archivo viejo o el nuevo, nunca uno a medias.
+     */
+    default void reemplazar(Path origen, Path destino) throws IOException {
+        Files.move(origen, destino, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+    }
+
     /** Lleva al almacenamiento las entradas del directorio (nombres creados, renombrados o borrados). */
     void sincronizarDirectorio(Path directorio) throws IOException;
 

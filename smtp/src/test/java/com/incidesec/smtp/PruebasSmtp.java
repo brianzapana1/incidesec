@@ -62,6 +62,7 @@ public final class PruebasSmtp {
         PruebasCola.registrar();
         PruebasAbuso.registrar();
         PruebasPoliticas.registrar();
+        PruebasF5.registrar();
         PruebasAbuso.registrarRevisionDelRegistro(); // siempre la última
         int fallos = 0;
         int omitidas = 0;

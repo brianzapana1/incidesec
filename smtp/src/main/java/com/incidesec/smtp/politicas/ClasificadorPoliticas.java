@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
 
 /**
@@ -40,7 +41,8 @@ public final class ClasificadorPoliticas implements ColaDurable.Clasificador {
     static final Set<Indicador> INCOMPLETO = Set.of(Indicador.ISC_CABECERA_MALFORMADA, Indicador.ISC_MIME_MALFORMADO,
             Indicador.ISC_LIMITE_ANALISIS, Indicador.ISC_ERROR_ANALISIS);
 
-    private final Politica politica;
+    private final Supplier<Politica> fuente;
+    private final String origen;
     private final BiFunction<byte[], String, Analisis> analizador;
 
     public ClasificadorPoliticas(Politica politica) {
@@ -49,12 +51,23 @@ public final class ClasificadorPoliticas implements ColaDurable.Clasificador {
 
     /** Con otro analizador; existe para probar el fallo cerrado ante un error inesperado del análisis. */
     public ClasificadorPoliticas(Politica politica, BiFunction<byte[], String, Analisis> analizador) {
-        this.politica = politica;
+        this(() -> politica, "LOCAL", analizador);
+    }
+
+    /**
+     * F5: la política vigente se pide a {@code fuente} en cada mensaje (la sincronización con IncideSec la sustituye
+     * de forma atómica). {@code origen} queda en {@code decision.politica.origen}: LOCAL (archivo de laboratorio) o
+     * INCIDESEC (descargada y confirmada).
+     */
+    public ClasificadorPoliticas(Supplier<Politica> fuente, String origen, BiFunction<byte[], String, Analisis> analizador) {
+        this.fuente = fuente;
+        this.origen = origen;
         this.analizador = analizador;
     }
 
     @Override
     public ColaDurable.Clasificacion clasificar(Path contenido, Sobre sobre) throws IOException {
+        Politica politica = fuente.get(); // una sola lectura: todo el mensaje se decide con la misma versión
         byte[] datos = Files.readAllBytes(contenido); // como mucho maxOctetosMensaje (≤ 10 MiB)
         Analisis analisis;
         Politica.Decision decision;
@@ -74,6 +87,7 @@ public final class ClasificadorPoliticas implements ColaDurable.Clasificador {
         }
         Map<String, String> atributos = new LinkedHashMap<>(analisis.comoAtributos());
         atributos.putAll(decision.comoAtributos());
+        atributos.put("decision.politica.origen", origen);
         LOG.info("politica: accion=" + decision.accion() + " regla=" + decision.regla() + " puntuacion="
                 + analisis.puntuacion() + " indicadores=" + atributos.get("analisis.indicadores"));
         return switch (decision.accion()) {
