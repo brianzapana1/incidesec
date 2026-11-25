@@ -63,7 +63,7 @@ public final class SesionSmtp {
                     System.nanoTime() + config.duracionMaxSesionMs() * 1_000_000L,
                     restanteMs -> socket.setSoTimeout(Math.min(restanteMs, config.timeoutLecturaMs())));
             salida = new BufferedOutputStream(socket.getOutputStream());
-            responder("220 " + config.nombreServidor() + " ESMTP IncideSec-SMTP F1 laboratorio");
+            responder("220 " + config.nombreServidor() + " ESMTP IncideSec-SMTP laboratorio");
             while (estado != EstadoSesion.CERRADA) {
                 LectorLineas.Linea linea = lector.leer(MAX_LINEA_COMANDO);
                 if (linea == null) {
@@ -209,34 +209,61 @@ public final class SesionSmtp {
             responder(SECUENCIA);
             return;
         }
-        estado = EstadoSesion.DATOS;
-        responder("354 End data with <CR><LF>.<CR><LF>");
-        LectorDatos.Mensaje mensaje = LectorDatos.leer(lector, config.maxOctetosMensaje());
-        String respuesta = switch (mensaje.defecto()) {
-            case TAMANO_EXCEDIDO -> "552 5.3.4 Message size exceeds fixed limit";
-            case FIN_DE_LINEA_INVALIDO -> "550 5.6.0 Bare CR or LF not allowed in message";
-            case LINEA_DEMASIADO_LARGA -> "550 5.6.0 Message line too long";
-            case OCTETO_8_BITS -> "550 5.6.0 8-bit data not allowed: 8BITMIME not offered";
-            case NINGUNO -> confiar(mensaje);
-        };
-        LOG.info(id + " DATA octetos=" + mensaje.octetos() + " defecto=" + mensaje.defecto()
-                + " sha256=" + mensaje.sha256() + " respuesta=" + respuesta.substring(0, 3));
-        reiniciarTransaccion();
-        responder(respuesta);
+        // F2: el espacio se reserva ANTES del 354; si no hay, el cliente no envía el contenido en balde.
+        Aceptacion.Borrador borrador;
+        try {
+            borrador = aceptacion.abrir(new Sobre(helo, remitente, destinatarios), id,
+                    socket.getInetAddress().getHostAddress());
+        } catch (Aceptacion.SinEspacio e) {
+            LOG.warning(id + " DATA sin espacio en la cola: " + e.getMessage());
+            reiniciarTransaccion();
+            responder("452 4.3.1 Insufficient system storage");
+            return;
+        } catch (Exception e) {
+            LOG.warning(id + " fallo al preparar la aceptacion: " + e.getClass().getSimpleName());
+            reiniciarTransaccion();
+            responder(TEMPORAL);
+            return;
+        }
+        try (borrador) { // cerrarlo sin confirmar descarta el contenido parcial (también si la conexión se corta)
+            estado = EstadoSesion.DATOS;
+            responder("354 End data with <CR><LF>.<CR><LF>");
+            LectorDatos.Mensaje mensaje = LectorDatos.leer(lector, config.maxOctetosMensaje(), borrador.salida());
+            Aceptacion.Respuesta respuesta = switch (mensaje.defecto()) {
+                case TAMANO_EXCEDIDO -> rechazo("552 5.3.4 Message size exceeds fixed limit");
+                case FIN_DE_LINEA_INVALIDO -> rechazo("550 5.6.0 Bare CR or LF not allowed in message");
+                case LINEA_DEMASIADO_LARGA -> rechazo("550 5.6.0 Message line too long");
+                case OCTETO_8_BITS -> rechazo("550 5.6.0 8-bit data not allowed: 8BITMIME not offered");
+                case OCTETO_NUL -> rechazo("550 5.6.0 NUL octet not allowed in message");
+                case FALLO_DESTINO -> rechazo(TEMPORAL);
+                case NINGUNO -> confiar(borrador, mensaje);
+            };
+            LOG.info(id + " DATA octetos=" + mensaje.octetos() + " defecto=" + mensaje.defecto()
+                    + " sha256=" + mensaje.sha256() + " respuesta=" + respuesta.linea().substring(0, 3)
+                    + (respuesta.idCola() == null ? "" : " cola=" + respuesta.idCola()));
+            reiniciarTransaccion();
+            // Si esta escritura falla, el mensaje ya es durable: el cliente reintentará y habrá un duplicado, no una pérdida.
+            responder(respuesta.linea());
+        }
     }
 
-    /** Entrega el mensaje válido a {@link Aceptacion}. Sin aceptación durable nunca devuelve 250. */
-    private String confiar(LectorDatos.Mensaje mensaje) {
+    private static final String TEMPORAL = "451 4.3.0 Temporary failure accepting message, try again later";
+
+    private static Aceptacion.Respuesta rechazo(String linea) {
+        return new Aceptacion.Respuesta(linea, null);
+    }
+
+    /** Pide la aceptación durable del mensaje válido. Ante cualquier fallo responde 451, nunca 250. */
+    private Aceptacion.Respuesta confiar(Aceptacion.Borrador borrador, LectorDatos.Mensaje mensaje) {
         try {
-            Aceptacion.Resultado r = aceptacion.aceptar(
-                    new Sobre(helo, remitente, destinatarios), mensaje.contenido());
-            if (r == Aceptacion.Resultado.DURABLE) {
-                return "250 2.0.0 OK";
+            Aceptacion.Respuesta r = borrador.confirmar(mensaje.octetos(), mensaje.sha256());
+            if (r.linea().startsWith("250") && r.idCola() == null) {
+                throw new IllegalStateException("250 sin identificador de cola");
             }
-            return "451 4.3.0 Message validated but not stored: no durable queue in F1, try again later";
+            return r;
         } catch (Exception e) {
             LOG.warning(id + " fallo al aceptar el mensaje: " + e.getClass().getSimpleName());
-            return "451 4.3.0 Temporary failure accepting message, try again later";
+            return rechazo(TEMPORAL);
         }
     }
 

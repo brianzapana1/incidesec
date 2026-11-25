@@ -22,6 +22,15 @@ public final class PruebasSmtp {
         void ejecutar() throws Exception;
     }
 
+    /** Una prueba que no aplica en este sistema (por ejemplo, enlaces simbólicos sin privilegio en Windows). No es un éxito. */
+    static final class Omitida extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        Omitida(String motivo) {
+            super(motivo);
+        }
+    }
+
     private static final Map<String, Prueba> PRUEBAS = new LinkedHashMap<>();
     /** Mensajes de registro capturados de todo el paquete, para comprobar que no filtran contenido. */
     static final List<String> REGISTRO = java.util.Collections.synchronizedList(new ArrayList<>());
@@ -50,19 +59,24 @@ public final class PruebasSmtp {
         capturarRegistro();
         PruebasUnitarias.registrar();
         PruebasIntegracion.registrar();
+        PruebasCola.registrar();
         int fallos = 0;
+        int omitidas = 0;
         for (Map.Entry<String, Prueba> e : PRUEBAS.entrySet()) {
             long inicio = System.nanoTime();
             try {
                 e.getValue().ejecutar();
                 System.out.printf("OK     %-70s %5d ms%n", e.getKey(), (System.nanoTime() - inicio) / 1_000_000);
+            } catch (Omitida o) {
+                omitidas++;
+                System.out.printf("OMITIDA %-69s %s%n", e.getKey(), o.getMessage());
             } catch (Throwable t) {
                 fallos++;
                 System.out.printf("FALLO  %-70s %s%n", e.getKey(), t);
             }
         }
-        System.out.printf("%nPruebas ejecutadas: %d, correctas: %d, fallos: %d%n",
-                PRUEBAS.size(), PRUEBAS.size() - fallos, fallos);
+        System.out.printf("%nPruebas ejecutadas: %d, correctas: %d, fallos: %d, omitidas: %d%n",
+                PRUEBAS.size() - omitidas, PRUEBAS.size() - fallos - omitidas, fallos, omitidas);
         return fallos;
     }
 

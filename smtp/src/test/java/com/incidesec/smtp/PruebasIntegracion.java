@@ -58,19 +58,61 @@ final class PruebasIntegracion {
         }
     }
 
-    /** Aceptación de prueba que dice ser durable y guarda lo recibido (solo para probar la ruta del 250). */
+    /**
+     * Aceptación de prueba que dice ser durable y guarda lo recibido en memoria (solo para probar la ruta del 250 sin
+     * disco). {@code llamadas} cuenta las confirmaciones, no las aperturas.
+     */
     static final class Captura implements Aceptacion {
         final AtomicReference<byte[]> contenido = new AtomicReference<>();
         final AtomicReference<com.incidesec.smtp.recepcion.Sobre> sobre = new AtomicReference<>();
         final AtomicInteger llamadas = new AtomicInteger();
 
         @Override
-        public Resultado aceptar(com.incidesec.smtp.recepcion.Sobre s, byte[] datos) {
-            llamadas.incrementAndGet();
-            sobre.set(s);
-            contenido.set(datos);
-            return Resultado.DURABLE;
+        public Borrador abrir(com.incidesec.smtp.recepcion.Sobre s, String sesion, String ip) {
+            java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+            return new Borrador() {
+                @Override
+                public java.io.OutputStream salida() {
+                    return buf;
+                }
+
+                @Override
+                public Respuesta confirmar(long octetos, String sha256) {
+                    llamadas.incrementAndGet();
+                    sobre.set(s);
+                    contenido.set(buf.toByteArray());
+                    return new Respuesta("250 2.0.0 OK", "CAPTURA");
+                }
+
+                @Override
+                public void close() {
+                }
+            };
         }
+    }
+
+    /** Borrador que descarta el contenido y responde lo que diga {@code confirmar}; para simular fallos. */
+    @FunctionalInterface
+    interface Confirmacion {
+        Aceptacion.Respuesta confirmar() throws IOException;
+    }
+
+    static Aceptacion confirmaCon(Confirmacion f) {
+        return (sobre, sesion, ip) -> new Aceptacion.Borrador() {
+            @Override
+            public java.io.OutputStream salida() {
+                return java.io.OutputStream.nullOutputStream();
+            }
+
+            @Override
+            public Aceptacion.Respuesta confirmar(long octetos, String sha256) throws IOException {
+                return f.confirmar();
+            }
+
+            @Override
+            public void close() {
+            }
+        };
     }
 
     static void hastaDestinatario(ClientePrueba c) throws IOException {
@@ -83,7 +125,7 @@ final class PruebasIntegracion {
     static void registrar() {
         prueba("I-CON-01 banner, QUIT y cierre por el servidor", () -> con(base(), Aceptacion.SIN_PERSISTENCIA_F1, s -> {
             try (ClientePrueba c = new ClientePrueba(s.puerto())) {
-                igual("220 smtp.lab.invalid ESMTP IncideSec-SMTP F1 laboratorio", c.respuesta());
+                igual("220 smtp.lab.invalid ESMTP IncideSec-SMTP laboratorio", c.respuesta());
                 igual("221 2.0.0 Bye", c.enviar("QUIT"));
                 verdadero(c.cerradoPorServidor(), "el servidor debia cerrar tras QUIT");
             }
@@ -405,14 +447,32 @@ final class PruebasIntegracion {
             }
             empieza("220 ", r);
         }));
-        prueba("I-ACE-01 fallo de la aceptacion: 451 y la sesion sigue", () -> con(base(), (sobre, datos) -> {
-            throw new IOException("disco lleno simulado");
+        prueba("I-ACE-01 fallo al abrir la aceptacion: 451 antes del 354 y la sesion sigue", () -> con(base(), (sobre, sesion, ip) -> {
+            throw new IOException("disco averiado simulado");
         }, s -> {
+            try (ClientePrueba c = new ClientePrueba(s.puerto())) {
+                hastaDestinatario(c);
+                igual("451 4.3.0 Temporary failure accepting message, try again later", c.enviar("DATA"));
+                igual("250 2.0.0 OK", c.enviar("NOOP"));
+                igual("250 2.1.0 OK", c.enviar("MAIL FROM:<remitente@origen.test>"));
+            }
+        }));
+        prueba("I-ACE-03 fallo al confirmar: 451 tras el contenido y la sesion sigue", () -> con(base(), confirmaCon(() -> {
+            throw new IOException("fsync fallido simulado");
+        }), s -> {
             try (ClientePrueba c = new ClientePrueba(s.puerto())) {
                 hastaDestinatario(c);
                 c.enviar("DATA");
                 igual("451 4.3.0 Temporary failure accepting message, try again later", c.enviar("hola\r\n."));
                 igual("250 2.0.0 OK", c.enviar("NOOP"));
+            }
+        }));
+        prueba("I-ACE-04 un 250 sin identificador de cola se trata como fallo: 451", () -> con(base(),
+                confirmaCon(() -> new Aceptacion.Respuesta("250 2.0.0 OK", null)), s -> {
+            try (ClientePrueba c = new ClientePrueba(s.puerto())) {
+                hastaDestinatario(c);
+                c.enviar("DATA");
+                empieza("451 ", c.enviar("hola\r\n."));
             }
         }));
         prueba("I-ACE-02 la aceptacion F1 nunca responde 250", () -> con(base(), Aceptacion.SIN_PERSISTENCIA_F1, s -> {

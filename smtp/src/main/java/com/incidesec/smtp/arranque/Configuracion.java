@@ -3,14 +3,18 @@ package com.incidesec.smtp.arranque;
 import com.incidesec.smtp.destinatarios.PoliticaDestinatarios;
 import com.incidesec.smtp.protocolo.RutaSmtp;
 
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
 /**
- * Parámetros del receptor F1. La dirección de escucha NO es configurable: siempre 127.0.0.1.
+ * Parámetros del receptor. La dirección de escucha NO es configurable: siempre 127.0.0.1.
  * Los destinatarios permitidos solo pueden pertenecer a dominios reservados (RFC 2606 y 6761).
+ * Sin {@code directorioCola} el receptor se comporta como F1 (responde 451 a todo DATA válido); con él, usa la cola
+ * durable de F2 ({@code com.incidesec.smtp.cola.ColaDurable}).
  */
 public record Configuracion(
         int puerto,
@@ -21,15 +25,19 @@ public record Configuracion(
         int maxOctetosMensaje,
         int timeoutLecturaMs,
         long duracionMaxSesionMs,
-        int maxErrores) {
+        int maxErrores,
+        Path directorioCola,
+        int maxMensajesCola,
+        long maxOctetosCola,
+        long minLibreOctetos) {
 
     /** Sufijos de dominios reservados que nunca existen en Internet. */
     private static final List<String> DOMINIOS_RESERVADOS = List.of(".invalid", ".test", ".example", ".localhost");
 
     /**
-     * Tope de {@code maxConexiones × maxOctetosMensaje} (32 MiB). En F1 cada mensaje vive en memoria y
-     * puede ocupar hasta unas 3 veces su tamaño mientras se lee (crecimiento del búfer y copia final).
-     * shortcut: tope fijo, no derivado del heap; F2 lo sustituye por streaming a disco.
+     * Tope de {@code maxConexiones × maxOctetosMensaje} (32 MiB). En F1 cada mensaje vivía en memoria; desde F2 el
+     * contenido va por streaming a disco y el tope se conserva como límite conservador de la carga simultánea.
+     * shortcut: tope fijo, no derivado del heap; revisarlo si F4 necesita más memoria por análisis.
      */
     static final long PRESUPUESTO_MENSAJES = 32L * 1024 * 1024;
 
@@ -60,12 +68,35 @@ public record Configuracion(
         rango("max-octetos-mensaje", maxOctetosMensaje, 1, 10 * 1024 * 1024);
         if ((long) maxConexiones * maxOctetosMensaje > PRESUPUESTO_MENSAJES) {
             throw new IllegalArgumentException("max-conexiones x max-octetos-mensaje supera "
-                    + PRESUPUESTO_MENSAJES / (1024 * 1024) + " MiB (los mensajes de F1 se guardan en memoria)");
+                    + PRESUPUESTO_MENSAJES / (1024 * 1024) + " MiB (carga simultanea maxima)");
         }
         rango("timeout-lectura-ms", timeoutLecturaMs, 100, 600_000);
         rango("duracion-max-sesion-ms", duracionMaxSesionMs, 100, 3_600_000);
         rango("max-errores", maxErrores, 1, 100);
+        rango("max-mensajes-cola", maxMensajesCola, 1, 1_000_000);
+        rango("max-octetos-cola", maxOctetosCola, maxOctetosMensaje, 64L * 1024 * 1024 * 1024);
+        rango("min-libre-octetos", minLibreOctetos, 0, 1024L * 1024 * 1024 * 1024);
         destinatarios = Set.copyOf(destinatarios);
+    }
+
+    /** Valores predeterminados de la cola: 1000 mensajes, 256 MiB y 64 MiB libres siempre. */
+    public static final int MAX_MENSAJES_COLA = 1000;
+    public static final long MAX_OCTETOS_COLA = 256L * 1024 * 1024;
+    public static final long MIN_LIBRE_OCTETOS = 64L * 1024 * 1024;
+
+    /** Configuración sin cola durable (comportamiento F1); la usan las pruebas de protocolo. */
+    public Configuracion(int puerto, String nombreServidor, Set<String> destinatarios, int maxConexiones,
+                         int maxDestinatarios, int maxOctetosMensaje, int timeoutLecturaMs, long duracionMaxSesionMs,
+                         int maxErrores) {
+        this(puerto, nombreServidor, destinatarios, maxConexiones, maxDestinatarios, maxOctetosMensaje, timeoutLecturaMs,
+                duracionMaxSesionMs, maxErrores, null, MAX_MENSAJES_COLA, MAX_OCTETOS_COLA, MIN_LIBRE_OCTETOS);
+    }
+
+    /** La misma configuración con la cola en {@code directorio}. */
+    public Configuracion conCola(Path directorio) {
+        return new Configuracion(puerto, nombreServidor, destinatarios, maxConexiones, maxDestinatarios, maxOctetosMensaje,
+                timeoutLecturaMs, duracionMaxSesionMs, maxErrores, directorio, maxMensajesCola, maxOctetosCola,
+                minLibreOctetos);
     }
 
     /**
@@ -82,6 +113,10 @@ public record Configuracion(
         int timeoutLectura = 30_000;
         long duracionMax = 300_000;
         int maxErrores = 10;
+        Path directorioCola = null;
+        int maxMensajesCola = MAX_MENSAJES_COLA;
+        long maxOctetosCola = MAX_OCTETOS_COLA;
+        long minLibre = MIN_LIBRE_OCTETOS;
         for (String a : args) {
             int igual = a.indexOf('=');
             if (!a.startsWith("--") || igual < 0) {
@@ -99,11 +134,36 @@ public record Configuracion(
                 case "timeout-lectura-ms" -> timeoutLectura = entero(clave, valor);
                 case "duracion-max-sesion-ms" -> duracionMax = entero(clave, valor);
                 case "max-errores" -> maxErrores = entero(clave, valor);
+                case "directorio-cola" -> directorioCola = ruta(clave, valor);
+                case "max-mensajes-cola" -> maxMensajesCola = entero(clave, valor);
+                case "max-octetos-cola" -> maxOctetosCola = largo(clave, valor);
+                case "min-libre-octetos" -> minLibre = largo(clave, valor);
                 default -> throw new IllegalArgumentException("clave desconocida: " + clave);
             }
         }
         return new Configuracion(puerto, nombre, destinatarios, maxConexiones, maxDestinatarios,
-                maxOctetos, timeoutLectura, duracionMax, maxErrores);
+                maxOctetos, timeoutLectura, duracionMax, maxErrores, directorioCola, maxMensajesCola, maxOctetosCola,
+                minLibre);
+    }
+
+    private static long largo(String clave, String valor) {
+        try {
+            return Long.parseLong(valor);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(clave + " debe ser un numero entero: " + valor);
+        }
+    }
+
+    /** Ruta indicada por el operador (nunca por un cliente SMTP); se rechaza vacía o con octetos de control. */
+    private static Path ruta(String clave, String valor) {
+        if (valor.isBlank() || valor.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException(clave + " invalido");
+        }
+        try {
+            return Path.of(valor);
+        } catch (InvalidPathException e) {
+            throw new IllegalArgumentException(clave + " invalido: " + e.getReason());
+        }
     }
 
     private static int entero(String clave, String valor) {
