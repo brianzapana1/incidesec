@@ -3,6 +3,7 @@ package com.incidesec.smtp.arranque;
 import com.incidesec.smtp.analisis.AnalizadorMensaje;
 import com.incidesec.smtp.cola.ColaDurable;
 import com.incidesec.smtp.cola.SistemaArchivos;
+import com.incidesec.smtp.entrega.EntregaMaildir;
 import com.incidesec.smtp.integracion.ClienteIncideSec;
 import com.incidesec.smtp.integracion.Integracion;
 import com.incidesec.smtp.integracion.Ordenes;
@@ -15,6 +16,7 @@ import com.incidesec.smtp.red.ServidorSmtp;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -29,7 +31,7 @@ import java.util.logging.Logger;
 public final class Principal {
 
     /** Versión del servidor; viaja en {@code motivoTecnico} de cada evento (procedencia). */
-    public static final String VERSION = "0.5.0-F5";
+    public static final String VERSION = "0.6.0-F6";
 
     private Principal() {
     }
@@ -77,18 +79,32 @@ public final class Principal {
                 return;
             }
             aceptacion = cola;
-            if (cliente != null) {
+            if (cliente != null || opciones.buzones() != null) {
                 try {
-                    Outbox outbox = new Outbox(cola, VERSION);
-                    cola.observarRechazos(outbox); // los RECHAZAR y DIFERIR también son eventos para IncideSec
-                    integracion = new Integracion(cliente, cola, outbox, remotas, new Ordenes(cola), null, opciones.intervaloMs());
-                } catch (IOException e) {
-                    System.err.println("No se pudo preparar la integracion: " + e.getMessage());
+                    Outbox outbox = null;
+                    if (cliente != null) {
+                        outbox = new Outbox(cola, VERSION);
+                        cola.observarRechazos(outbox); // los RECHAZAR y DIFERIR también son eventos para IncideSec
+                    }
+                    Integracion.Paso entrega = null;
+                    if (opciones.buzones() != null) { // F6: entrega local de laboratorio
+                        EntregaMaildir maildir = new EntregaMaildir(cola, opciones.buzones(), config.nombreServidor(),
+                                config.destinatarios(), md -> List.of(), Instant::now);
+                        entrega = maildir::ejecutar;
+                    }
+                    integracion = new Integracion(cliente, cola, outbox, remotas, cliente == null ? null : new Ordenes(cola), entrega,
+                            opciones.intervaloMs());
+                } catch (IOException | IllegalArgumentException e) {
+                    System.err.println("No se pudo preparar la integracion o la entrega: " + e.getMessage());
                     cola.close();
                     System.exit(3);
                     return;
                 }
             }
+        } else if (opciones.buzones() != null || opciones.incidesecUrl() != null) {
+            System.err.println("Configuracion invalida: --buzones e --incidesec-url requieren --directorio-cola");
+            System.exit(2);
+            return;
         }
         ServidorSmtp servidor = new ServidorSmtp(config, aceptacion);
         try {
@@ -103,8 +119,13 @@ public final class Principal {
         }
         if (integracion != null) {
             integracion.iniciar();
-            log.info("integracion con IncideSec activa: " + opciones.incidesecUrl().getScheme() + "://"
-                    + opciones.incidesecUrl().getHost() + " (claves: " + ClienteIncideSec.clavesDelEntorno(System.getenv()).keySet() + ")");
+            if (cliente != null) {
+                log.info("integracion con IncideSec activa: " + opciones.incidesecUrl().getScheme() + "://"
+                        + opciones.incidesecUrl().getHost() + " (claves: " + ClienteIncideSec.clavesDelEntorno(System.getenv()).keySet() + ")");
+            }
+            if (opciones.buzones() != null) {
+                log.info("entrega local Maildir activa (laboratorio; no es IMAP ni webmail)");
+            }
         }
         ColaDurable colaFinal = cola;
         Integracion integracionFinal = integracion;
