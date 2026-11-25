@@ -1,0 +1,15 @@
+# Zona DNS de LABORATORIO para F7 (SPF, DKIM, DMARC). Solo dominios reservados (.test, RFC 2606 / RFC 6761).
+# No es un servidor DNS: el receptor la lee con --dns-zona y no consulta DNS reales ni a terceros.
+# Formato: nombre TIPO valor  (TXT entre comillas; TEMPFAIL simula un fallo transitorio)
+
+# Remitente legitimo: SPF autoriza al cliente de laboratorio (loopback) y DMARC exige alineacion.
+bueno.test TXT "v=spf1 ip4:127.0.0.1 -all"
+_dmarc.bueno.test TXT "v=DMARC1; p=reject"
+
+# Dominio suplantado: publica DMARC p=reject pero no autoriza a nadie por SPF; sin firma DKIM, DMARC falla.
+ejemplo.test TXT "v=spf1 -all"
+_dmarc.ejemplo.test TXT "v=DMARC1; p=reject"
+
+# DNS caido para probar TEMPERROR
+caido.test TEMPFAIL
+_dmarc.caido.test TEMPFAIL

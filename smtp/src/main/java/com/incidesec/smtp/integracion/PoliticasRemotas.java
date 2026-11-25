@@ -69,6 +69,7 @@ public final class PoliticasRemotas {
     private final Path dir;
     private final Path resultados;
     private final SistemaArchivos fs;
+    private final boolean autenticacion;
     private final AtomicReference<Politica> vigente = new AtomicReference<>();
     /** Configuración aplicada por politicaId (texto JSON tal como lo firmó IncideSec). */
     private final Map<String, String> aplicadas = new TreeMap<>();
@@ -78,6 +79,12 @@ public final class PoliticasRemotas {
      * permisivo que lo que IncideSec confirmó (falta una regla de RECHAZAR, por ejemplo).
      */
     public PoliticasRemotas(Path directorioCola, SistemaArchivos fs) throws IOException {
+        this(directorioCola, fs, false);
+    }
+
+    /** @param autenticacion F7: el servidor evalúa SPF/DKIM/DMARC, así que esas condiciones son evaluables */
+    public PoliticasRemotas(Path directorioCola, SistemaArchivos fs, boolean autenticacion) throws IOException {
+        this.autenticacion = autenticacion;
         this.fs = fs;
         this.dir = crear(directorioCola.resolve(DIR));
         this.resultados = crear(dir.resolve("resultados"));
@@ -93,7 +100,7 @@ public final class PoliticasRemotas {
             aplicadas.put(id, Files.readString(f, StandardCharsets.UTF_8));
         }
         try {
-            vigente.set(construir(aplicadas));
+            vigente.set(construir(aplicadas, autenticacion));
         } catch (Invalido e) {
             throw new IOException("cache de politicas no valida: " + e.codigo);
         }
@@ -162,7 +169,7 @@ public final class PoliticasRemotas {
         } else {
             candidato.remove(politicaId);
         }
-        Politica nueva = construir(candidato); // valida el CONJUNTO antes de tocar nada
+        Politica nueva = construir(candidato, autenticacion); // valida el CONJUNTO antes de tocar nada
         Path archivo = dir.resolve(politicaId + ".json");
         if (tipo.equals("PUBLICAR")) {
             escribirDurable(archivo, config.getBytes(StandardCharsets.UTF_8));
@@ -179,7 +186,7 @@ public final class PoliticasRemotas {
     }
 
     /** Valida y traduce todas las configuraciones a una {@link Politica} propia; ENTREGAR si ninguna coincide. */
-    static Politica construir(Map<String, String> configs) throws Invalido {
+    static Politica construir(Map<String, String> configs, boolean autenticacion) throws Invalido {
         Properties p = new Properties();
         p.setProperty("formato", Politica.FORMATO);
         p.setProperty("version", "1");
@@ -188,10 +195,10 @@ public final class PoliticasRemotas {
         int i = 0;
         for (String config : configs.values()) {
             i++;
-            traducir(leerConfig(config), i, p);
+            traducir(leerConfig(config), i, p, autenticacion);
         }
         try {
-            return Politica.desde(p);
+            return Politica.desde(p, autenticacion);
         } catch (IllegalArgumentException e) {
             throw new Invalido("POLITICA_INVALIDA");
         }
@@ -210,7 +217,7 @@ public final class PoliticasRemotas {
         return cfg;
     }
 
-    private static void traducir(Map<String, Object> cfg, int i, Properties p) throws Invalido {
+    private static void traducir(Map<String, Object> cfg, int i, Properties p, boolean autenticacion) throws Invalido {
         String pre = "regla." + i + ".";
         if (!(cfg.get("codigo") instanceof String codigo) || !(cfg.get("accion") instanceof String accion)
                 || !(cfg.get("prioridad") instanceof BigDecimal prioridad) || !(cfg.get("version") instanceof BigDecimal)) {
@@ -251,7 +258,7 @@ public final class PoliticasRemotas {
                 }
                 destino = "indicadores";
             }
-            if (!Politica.evaluable(destino)) {
+            if (!Politica.evaluable(destino, autenticacion)) {
                 throw new Invalido("CONDICION_NO_EVALUABLE:" + campo);
             }
             p.setProperty(pre + destino, String.join(",", valores));

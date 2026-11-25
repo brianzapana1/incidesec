@@ -3,6 +3,7 @@ package com.incidesec.smtp.politicas;
 import com.incidesec.smtp.analisis.Analisis;
 import com.incidesec.smtp.analisis.AnalizadorMensaje;
 import com.incidesec.smtp.analisis.Indicador;
+import com.incidesec.smtp.autenticacion.Autenticador;
 import com.incidesec.smtp.cola.ColaDurable;
 import com.incidesec.smtp.cola.EstadoMensaje;
 import com.incidesec.smtp.recepcion.Sobre;
@@ -60,20 +61,49 @@ public final class ClasificadorPoliticas implements ColaDurable.Clasificador {
      * INCIDESEC (descargada y confirmada).
      */
     public ClasificadorPoliticas(Supplier<Politica> fuente, String origen, BiFunction<byte[], String, Analisis> analizador) {
+        this(fuente, origen, analizador, null);
+    }
+
+    /** F7: con autenticación SPF/DKIM/DMARC propia antes de decidir; {@code null} = sin autenticación. */
+    public ClasificadorPoliticas(Supplier<Politica> fuente, String origen, BiFunction<byte[], String, Analisis> analizador,
+                                 Autenticador autenticador) {
         this.fuente = fuente;
         this.origen = origen;
         this.analizador = analizador;
+        this.autenticador = autenticador;
     }
+
+    private final Autenticador autenticador;
 
     @Override
     public ColaDurable.Clasificacion clasificar(Path contenido, Sobre sobre) throws IOException {
+        return clasificar(contenido, sobre, null);
+    }
+
+    @Override
+    public ColaDurable.Clasificacion clasificar(Path contenido, Sobre sobre, String ipCliente) throws IOException {
         Politica politica = fuente.get(); // una sola lectura: todo el mensaje se decide con la misma versión
         byte[] datos = Files.readAllBytes(contenido); // como mucho maxOctetosMensaje (≤ 10 MiB)
+        Map<String, String> auth = Map.of();
+        if (autenticador != null && ipCliente != null) {
+            try {
+                auth = autenticador.evaluar(datos, ipCliente, sobre.remitente(), sobre.helo());
+            } catch (RuntimeException e) { // un fallo propio no se convierte en PASS: queda sin resultado
+                LOG.warning("autenticacion: fallo inesperado (" + e.getClass().getSimpleName() + ")");
+                auth = Map.of("autenticacion.motivo", "ERROR_INTERNO");
+            }
+        }
+        Map<String, String> resultados = new LinkedHashMap<>();
+        for (String k : List.of("spf", "dkim", "dmarc")) {
+            if (auth.containsKey("autenticacion." + k)) {
+                resultados.put(k, auth.get("autenticacion." + k));
+            }
+        }
         Analisis analisis;
         Politica.Decision decision;
         try {
             analisis = analizador.apply(datos, sobre.remitente());
-            decision = politica.evaluar(analisis, sobre);
+            decision = politica.evaluar(analisis, sobre, resultados);
         } catch (RuntimeException e) {
             LOG.warning("politica: fallo inesperado del analisis (" + e.getClass().getSimpleName() + "); se retiene");
             analisis = new Analisis(Set.of(Indicador.ISC_ERROR_ANALISIS), 0, 0, List.of(), 0);
@@ -88,6 +118,7 @@ public final class ClasificadorPoliticas implements ColaDurable.Clasificador {
         Map<String, String> atributos = new LinkedHashMap<>(analisis.comoAtributos());
         atributos.putAll(decision.comoAtributos());
         atributos.put("decision.politica.origen", origen);
+        atributos.putAll(auth);
         LOG.info("politica: accion=" + decision.accion() + " regla=" + decision.regla() + " puntuacion="
                 + analisis.puntuacion() + " indicadores=" + atributos.get("analisis.indicadores"));
         return switch (decision.accion()) {
@@ -100,12 +131,16 @@ public final class ClasificadorPoliticas implements ColaDurable.Clasificador {
 
     /** Lee una política de laboratorio o devuelve la predeterminada si {@code archivo} es {@code null}. */
     public static Politica politicaDe(Path archivo) throws IOException {
+        return politicaDe(archivo, false);
+    }
+
+    public static Politica politicaDe(Path archivo, boolean autenticacion) throws IOException {
         if (archivo == null) {
             return Politica.PREDETERMINADA;
         }
         if (Files.isSymbolicLink(archivo) || !Files.isRegularFile(archivo, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("archivo de politica ausente o enlazado");
         }
-        return Politica.cargar(archivo);
+        return Politica.cargar(archivo, autenticacion);
     }
 }

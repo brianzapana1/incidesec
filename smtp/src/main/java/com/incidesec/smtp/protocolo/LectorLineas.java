@@ -53,6 +53,14 @@ public final class LectorLineas {
     }
 
     /**
+     * Octetos ya recibidos y aún no leídos. F7: tras {@code STARTTLS} debe ser 0; si el cliente envió más texto plano
+     * detrás del comando, ese texto NO puede pasar a la sesión cifrada (inyección de comandos, RFC 3207 §6).
+     */
+    public int pendientes() {
+        return fin - pos;
+    }
+
+    /**
      * Lee una línea.
      *
      * @param maxOctetos límite de la línea, CR LF incluido (512 para comandos, 1000 para DATA)

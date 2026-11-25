@@ -14,6 +14,8 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,8 +35,14 @@ public final class SesionSmtp {
     private static final Pattern SIZE = Pattern.compile("(?i)SIZE=([0-9]{1,10})");
     private static final String SECUENCIA = "503 5.5.1 Bad sequence of commands";
 
-    private final Socket socket;
+    /** Socket actual: el TCP original o, tras STARTTLS, el {@link SSLSocket} montado sobre él (F7). */
+    private Socket socket;
     private final Configuracion config;
+    private final SSLSocketFactory tls;
+    private final boolean tlsObligatorio;
+    /** Protocolo y suite tras STARTTLS; vacío mientras la sesión es texto plano. */
+    private String tlsInfo = "";
+    private long limiteNanos;
     private final PoliticaDestinatarios politica;
     private final Aceptacion aceptacion;
     private final String id;
@@ -52,6 +60,14 @@ public final class SesionSmtp {
 
     public SesionSmtp(Socket socket, Configuracion config, PoliticaDestinatarios politica,
                       Aceptacion aceptacion, String id) {
+        this(socket, config, politica, aceptacion, id, null, false);
+    }
+
+    /** F7: {@code tls} no nulo anuncia y acepta STARTTLS (RFC 3207). */
+    public SesionSmtp(Socket socket, Configuracion config, PoliticaDestinatarios politica,
+                      Aceptacion aceptacion, String id, SSLSocketFactory tls, boolean tlsObligatorio) {
+        this.tls = tls;
+        this.tlsObligatorio = tlsObligatorio;
         this.socket = socket;
         this.config = config;
         this.politica = politica;
@@ -63,8 +79,8 @@ public final class SesionSmtp {
     public void atender() {
         try {
             // Cada lectura espera lo menor entre el tiempo de lectura y lo que le queda a la sesión (H-F1-05).
-            lector = new LectorLineas(socket.getInputStream(),
-                    System.nanoTime() + config.duracionMaxSesionMs() * 1_000_000L,
+            limiteNanos = System.nanoTime() + config.duracionMaxSesionMs() * 1_000_000L;
+            lector = new LectorLineas(socket.getInputStream(), limiteNanos,
                     restanteMs -> socket.setSoTimeout(Math.min(restanteMs, config.timeoutLecturaMs())));
             salida = new BufferedOutputStream(socket.getOutputStream());
             responder("220 " + config.nombreServidor() + " ESMTP IncideSec-SMTP laboratorio");
@@ -133,7 +149,14 @@ public final class SesionSmtp {
             case "NOOP" -> responder("250 2.0.0 OK");
             case "VRFY" -> responder("252 2.5.0 Cannot VRFY user");
             case "QUIT" -> sinArgumento(c, () -> cerrar("221 2.0.0 Bye"));
-            case "EXPN", "HELP", "STARTTLS", "AUTH", "BDAT", "ETRN", "TURN" ->
+            case "STARTTLS" -> {
+                if (tls == null) {
+                    responder("502 5.5.1 Command not implemented");
+                } else {
+                    starttls(c);
+                }
+            }
+            case "EXPN", "HELP", "AUTH", "BDAT", "ETRN", "TURN" ->
                     responder("502 5.5.1 Command not implemented");
             default -> responder("500 5.5.2 Command not recognized");
         }
@@ -151,13 +174,18 @@ public final class SesionSmtp {
             return;
         }
         // Solo se anuncia lo implementado: SIZE (parámetro de MAIL) y los códigos ampliados que ya se envían.
+        // F7: STARTTLS solo si está configurado y la sesión aún no es TLS (RFC 3207 §4.2: no se anuncia tras el handshake).
         responder("250-" + config.nombreServidor() + "\r\n250-SIZE " + config.maxOctetosMensaje()
-                + "\r\n250 ENHANCEDSTATUSCODES");
+                + (tls != null && tlsInfo.isEmpty() ? "\r\n250-STARTTLS" : "") + "\r\n250 ENHANCEDSTATUSCODES");
     }
 
     private void mail(String argumento) throws IOException {
         if (estado != EstadoSesion.LISTO) {
             responder(estado == EstadoSesion.SALUDO ? SECUENCIA : "503 5.5.1 Nested MAIL command");
+            return;
+        }
+        if (tlsObligatorio && tlsInfo.isEmpty()) {
+            responder("530 5.7.0 Must issue a STARTTLS command first"); // RFC 3207 §4
             return;
         }
         if (transacciones >= config.maxMensajesSesion()) {
@@ -235,7 +263,7 @@ public final class SesionSmtp {
         // F2: el espacio se reserva ANTES del 354; si no hay, el cliente no envía el contenido en balde.
         Aceptacion.Borrador borrador;
         try {
-            borrador = aceptacion.abrir(new Sobre(helo, remitente, destinatarios), id,
+            borrador = aceptacion.abrir(new Sobre(helo, remitente, destinatarios, tlsInfo), id,
                     socket.getInetAddress().getHostAddress());
         } catch (Aceptacion.SinEspacio e) {
             LOG.warning(id + " DATA sin espacio en la cola: " + e.getMessage());
@@ -289,6 +317,53 @@ public final class SesionSmtp {
             LOG.warning(id + " fallo al aceptar el mensaje: " + e.getClass().getSimpleName());
             return rechazo(TEMPORAL);
         }
+    }
+
+    /**
+     * STARTTLS (RFC 3207). Tras {@code 220} el MISMO socket TCP pasa a TLS con JSSE; si el handshake falla, la conexión
+     * se cierra (nunca se vuelve en silencio a texto plano). Después todo el conocimiento SMTP previo se olvida (§4.2):
+     * vuelve a SALUDO y el cliente debe repetir EHLO. Texto plano ya recibido detrás de STARTTLS no pasa a la sesión
+     * cifrada: se rechaza y se cierra (inyección de comandos, §6).
+     */
+    private void starttls(Comando c) throws IOException {
+        if (!c.argumento().isEmpty()) {
+            responder("501 5.5.4 Syntax: STARTTLS");
+            return;
+        }
+        if (!tlsInfo.isEmpty()) {
+            responder("503 5.5.1 TLS already active");
+            return;
+        }
+        if (estado != EstadoSesion.SALUDO && estado != EstadoSesion.LISTO) {
+            responder(SECUENCIA); // no en mitad de una transacción
+            return;
+        }
+        if (lector.pendientes() > 0) {
+            LOG.warning(id + " datos en texto plano tras STARTTLS; se cierra la conexion");
+            cerrar("554 5.5.1 Error: data after STARTTLS");
+            return;
+        }
+        responder("220 2.0.0 Ready to start TLS");
+        SSLSocket s = (SSLSocket) tls.createSocket(socket, socket.getInetAddress().getHostAddress(), socket.getPort(), true);
+        s.setUseClientMode(false);
+        s.setEnabledProtocols(java.util.Arrays.stream(s.getSupportedProtocols())
+                .filter(p -> p.equals("TLSv1.3") || p.equals("TLSv1.2")).toArray(String[]::new)); // RFC 8996: sin TLS 1.0/1.1
+        s.setSoTimeout(config.timeoutLecturaMs());
+        try {
+            s.startHandshake();
+        } catch (IOException e) {
+            LOG.info(id + " handshake TLS fallido: " + e.getClass().getSimpleName());
+            estado = EstadoSesion.CERRADA; // sin respuesta en claro: el canal ya no es SMTP en texto plano
+            return;
+        }
+        socket = s;
+        lector = new LectorLineas(s.getInputStream(), limiteNanos,
+                restanteMs -> socket.setSoTimeout(Math.min(restanteMs, config.timeoutLecturaMs())));
+        salida = new BufferedOutputStream(s.getOutputStream());
+        tlsInfo = s.getSession().getProtocol() + " " + s.getSession().getCipherSuite();
+        helo = null;
+        reiniciarTransaccion(); // estado SALUDO: hay que repetir EHLO
+        LOG.info(id + " sesion TLS establecida: " + tlsInfo);
     }
 
     /** Descarta la transacción en curso; el estado vuelve a LISTO, o a SALUDO si no hubo HELO/EHLO. */

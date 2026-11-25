@@ -46,6 +46,9 @@ public final class Politica {
     static final Set<String> CONDICIONES = Set.of("indicadores", "puntuacionMinima", "dominiosDestino", "remitentes",
             "adjuntosSha256");
     static final Set<String> NO_EVALUABLES = Set.of("spf", "dkim", "dmarc", "simbolos");
+    /** F7: condiciones de autenticación; evaluables solo si el servidor evalúa SPF/DKIM/DMARC de verdad. */
+    static final Set<String> AUTENTICACION = Set.of("spf", "dkim", "dmarc");
+    private static final Set<String> RESULTADOS = Set.of("PASS", "FAIL", "SOFTFAIL", "NEUTRAL", "NONE", "TEMPERROR", "PERMERROR");
     private static final Pattern CODIGO = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,79}");
     private static final String ETIQUETA = "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?";
     private static final Pattern DOMINIO = Pattern.compile(ETIQUETA + "(\\." + ETIQUETA + ")+");
@@ -69,6 +72,20 @@ public final class Politica {
 
         /** Y entre condiciones, O dentro de cada lista. */
         public boolean cumple(Analisis analisis, Sobre sobre) {
+            return cumple(analisis, sobre, Map.of());
+        }
+
+        /**
+         * F7: con los resultados propios de autenticación ({@code spf}, {@code dkim}, {@code dmarc}). Una condición de
+         * autenticación sin resultado (no evaluado) NO se cumple: lo desconocido nunca equivale a PASS.
+         */
+        public boolean cumple(Analisis analisis, Sobre sobre, Map<String, String> autenticacion) {
+            for (String campo : AUTENTICACION) {
+                List<String> esperados = listas.get(campo);
+                if (esperados != null && !esperados.contains(autenticacion.getOrDefault(campo, "NO_EVALUADO"))) {
+                    return false;
+                }
+            }
             if (puntuacionMinima != null && BigDecimal.valueOf(analisis.puntuacion()).compareTo(puntuacionMinima) < 0) {
                 return false;
             }
@@ -148,6 +165,10 @@ public final class Politica {
 
     /** Carga y valida un archivo {@code .properties}; un enlace simbólico o un archivo mayor de 256 KiB se rechazan. */
     public static Politica cargar(Path archivo) throws IOException {
+        return cargar(archivo, false);
+    }
+
+    public static Politica cargar(Path archivo, boolean autenticacion) throws IOException {
         if (!Files.isRegularFile(archivo, LinkOption.NOFOLLOW_LINKS) || Files.size(archivo) > 256 * 1024) {
             throw new IOException("archivo de politica ausente, enlazado o demasiado grande");
         }
@@ -158,7 +179,7 @@ public final class Politica {
             throw new IOException("archivo de politica ilegible", e);
         }
         try {
-            return desde(p);
+            return desde(p, autenticacion);
         } catch (IllegalArgumentException e) {
             throw new IOException("politica invalida: " + e.getMessage(), e);
         }
@@ -170,6 +191,11 @@ public final class Politica {
      * @throws IllegalArgumentException con un motivo sin datos sensibles
      */
     public static Politica desde(Properties p) {
+        return desde(p, false);
+    }
+
+    /** @param autenticacion {@code true} si el servidor evalúa SPF, DKIM y DMARC (F7, {@code --dns-zona} o {@code --dns-sistema}) */
+    public static Politica desde(Properties p, boolean autenticacion) {
         if (!FORMATO.equals(p.getProperty("formato"))) {
             throw new IllegalArgumentException("formato desconocido");
         }
@@ -190,11 +216,11 @@ public final class Politica {
                 throw new IllegalArgumentException("clave desconocida o fuera de rango");
             }
             String campo = m.group(2);
-            if (NO_EVALUABLES.contains(campo)) {
+            if (NO_EVALUABLES.contains(campo) && !(autenticacion && AUTENTICACION.contains(campo))) {
                 throw new IllegalArgumentException("condicion " + campo + " no evaluable por este servidor (SPF/DKIM/DMARC llegan en F7; "
                         + "no hay simbolos de Rspamd)");
             }
-            if (!CONDICIONES.contains(campo) && !Set.of("codigo", "prioridad", "accion").contains(campo)) {
+            if (!CONDICIONES.contains(campo) && !AUTENTICACION.contains(campo) && !Set.of("codigo", "prioridad", "accion").contains(campo)) {
                 throw new IllegalArgumentException("condicion desconocida: " + campo);
             }
             porRegla.computeIfAbsent(Integer.parseInt(m.group(1)), k -> new TreeMap<>()).put(campo, p.getProperty(clave));
@@ -229,7 +255,11 @@ public final class Politica {
 
     /** {@code true} si este servidor sabe evaluar la condición {@code campo} (F5 lo usa para traducir políticas remotas). */
     public static boolean evaluable(String campo) {
-        return CONDICIONES.contains(campo);
+        return evaluable(campo, false);
+    }
+
+    public static boolean evaluable(String campo, boolean autenticacion) {
+        return CONDICIONES.contains(campo) || (autenticacion && AUTENTICACION.contains(campo));
     }
 
     private static int entero(String v, int min, int max, String que) {
@@ -274,6 +304,7 @@ public final class Politica {
                 case "dominiosDestino" -> v.length() <= 253 && DOMINIO.matcher(v = v.toLowerCase(Locale.ROOT)).matches();
                 case "remitentes" -> v.length() <= 320 && REMITENTE.matcher(v = v.toLowerCase(Locale.ROOT)).matches();
                 case "adjuntosSha256" -> SHA256.matcher(v = v.toLowerCase(Locale.ROOT)).matches();
+                case "spf", "dkim", "dmarc" -> RESULTADOS.contains(v = v.toUpperCase(Locale.ROOT));
                 default -> false;
             };
             if (!ok) {
@@ -298,7 +329,12 @@ public final class Politica {
 
     /** Decide la acción para un mensaje analizado; nunca lanza. */
     public Decision evaluar(Analisis analisis, Sobre sobre) {
-        List<String> coincidentes = reglas.stream().filter(r -> r.cumple(analisis, sobre)).map(Regla::codigo).toList();
+        return evaluar(analisis, sobre, Map.of());
+    }
+
+    /** F7: con los resultados de autenticación propios. */
+    public Decision evaluar(Analisis analisis, Sobre sobre, Map<String, String> autenticacion) {
+        List<String> coincidentes = reglas.stream().filter(r -> r.cumple(analisis, sobre, autenticacion)).map(Regla::codigo).toList();
         if (coincidentes.isEmpty()) {
             return new Decision(predeterminada, "PREDETERMINADA", version, huella, coincidentes);
         }

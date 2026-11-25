@@ -47,7 +47,17 @@ public final class ServidorSmtp implements AutoCloseable {
     private final AtomicLong contador = new AtomicLong();
     private ServerSocket escucha;
 
+    private final javax.net.ssl.SSLSocketFactory tls;
+    private final boolean tlsObligatorio;
+
     public ServidorSmtp(Configuracion config, Aceptacion aceptacion) {
+        this(config, aceptacion, null, false);
+    }
+
+    /** F7: con STARTTLS ({@code tls} no nulo) y, si {@code tlsObligatorio}, exigiéndolo antes de MAIL. */
+    public ServidorSmtp(Configuracion config, Aceptacion aceptacion, javax.net.ssl.SSLSocketFactory tls, boolean tlsObligatorio) {
+        this.tls = tls;
+        this.tlsObligatorio = tlsObligatorio;
         this.config = config;
         this.aceptacion = aceptacion;
         this.politica = new PoliticaDestinatarios(config.destinatarios());
@@ -113,7 +123,7 @@ public final class ServidorSmtp implements AutoCloseable {
         // NUEVO-08: el registro no lleva la dirección del cliente (dato personal); queda en el estado de la cola (0600).
         LOG.info(id + " conexion abierta");
         try (socket) {
-            new SesionSmtp(socket, config, politica, aceptacion, id).atender();
+            new SesionSmtp(socket, config, politica, aceptacion, id, tls, tlsObligatorio).atender();
         } catch (IOException e) {
             LOG.fine(id + " error al cerrar el socket: " + e.getClass().getSimpleName());
         } finally {

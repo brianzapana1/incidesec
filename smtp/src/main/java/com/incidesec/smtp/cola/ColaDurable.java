@@ -97,6 +97,11 @@ public final class ColaDurable implements Aceptacion, AutoCloseable {
     public interface Clasificador {
         Clasificacion clasificar(Path contenido, Sobre sobre) throws IOException;
 
+        /** F7: con la IP real del cliente (SPF). Por defecto la ignora. */
+        default Clasificacion clasificar(Path contenido, Sobre sobre, String ipCliente) throws IOException {
+            return clasificar(contenido, sobre);
+        }
+
         /** F2: acepta todo mensaje válido con estado ACEPTADO, sin análisis. */
         Clasificador SIN_ANALISIS = (contenido, sobre) -> new Clasificacion(EstadoMensaje.ACEPTADO, null, Map.of());
     }
@@ -573,7 +578,7 @@ public final class ColaDurable implements Aceptacion, AutoCloseable {
                 fs.forzar(canal);
                 canal.close();
                 // F4: análisis y política sobre el contenido ya escrito, antes del punto de aceptación.
-                Clasificacion cl = clasificador.clasificar(cuerpoTmp, sobre);
+                Clasificacion cl = clasificador.clasificar(cuerpoTmp, sobre, ipCliente);
                 if (cl.rechazo() != null) {
                     deshacer();
                     ObservadorRechazos o = observador;
@@ -586,8 +591,13 @@ public final class ColaDurable implements Aceptacion, AutoCloseable {
                     }
                     return new Respuesta(cl.rechazo(), null);
                 }
+                Map<String, String> atributos = cl.atributos();
+                if (!sobre.tls().isEmpty()) { // F7: el mensaje llegó por una sesión cifrada
+                    atributos = new java.util.TreeMap<>(atributos);
+                    atributos.put("autenticacion.tls", sobre.tls());
+                }
                 Metadatos md = new Metadatos(id, cl.estado(), Instant.now(), sobre.helo(), sobre.remitente(),
-                        sobre.destinatarios(), octetosMensaje, sha256, sesion, ipCliente, cl.atributos());
+                        sobre.destinatarios(), octetosMensaje, sha256, sesion, ipCliente, atributos);
                 try (FileChannel e = fs.crear(estadoTmp)) {
                     ByteBuffer b = ByteBuffer.wrap(md.serializar());
                     while (b.hasRemaining()) {

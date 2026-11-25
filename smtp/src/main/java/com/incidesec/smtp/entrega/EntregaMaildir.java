@@ -208,7 +208,7 @@ public final class EntregaMaildir {
         c.append("Return-Path: <").append(md.remitente()).append(">\r\n");
         // RFC 5321 §4.4: traza de recepción. Se fecha con el instante de la aceptación, no con el de la entrega.
         c.append("Received: from ").append(HELO_SEGURO.matcher(md.helo()).replaceAll("_")).append(" ([").append(md.ipCliente())
-                .append("])\r\n\tby ").append(servidor).append(" (IncideSec-SMTP) with ESMTP id ").append(md.id())
+                .append("])\r\n\tby ").append(servidor).append(" (IncideSec-SMTP) with ").append(md.atributos().containsKey("autenticacion.tls") ? "ESMTPS" : "ESMTP").append(" id ").append(md.id())
                 .append("\r\n\tfor <").append(buzon).append(">; ").append(FECHA.format(md.recibido())).append("\r\n");
         for (String h : extra.para(md)) {
             if (h.indexOf('\r') >= 0 || h.indexOf('\n') >= 0) {
@@ -222,8 +222,22 @@ public final class EntregaMaildir {
         c.append("X-IncideSec-Cola: ").append(md.id()).append("; sha256-original=").append(md.sha256()).append("\r\n");
         ByteArrayOutputStream r = new ByteArrayOutputStream(original.length + c.length());
         r.writeBytes(c.toString().getBytes(StandardCharsets.US_ASCII));
-        r.writeBytes(original);
+        r.writeBytes(neutralizar(original, servidor));
         return r.toByteArray();
+    }
+
+    /**
+     * RFC 8601 §5: un Authentication-Results que YA venía en el mensaje y dice ser de este servidor (mismo authserv-id)
+     * es falso; en la copia se renombra a {@code X-IncideSec-AR-Externo} para que ningún lector lo tome por propio.
+     * Solo se tocan las cabeceras de la copia; el original de la cola queda intacto.
+     */
+    static byte[] neutralizar(byte[] original, String servidor) {
+        String m = new String(original, StandardCharsets.ISO_8859_1);
+        int fin = m.indexOf("\r\n\r\n");
+        String cab = fin < 0 ? m : m.substring(0, fin + 2);
+        Pattern p = Pattern.compile("(?im)^Authentication-Results:(?=[ \\t]*" + Pattern.quote(servidor) + "(?:[ \\t;]|\\r$))");
+        String nueva = p.matcher(cab).replaceAll("X-IncideSec-AR-Externo:");
+        return nueva.equals(cab) ? original : (nueva + m.substring(cab.length())).getBytes(StandardCharsets.ISO_8859_1);
     }
 
     private static boolean yaEntregado(Path buzon, String nombre) throws IOException {

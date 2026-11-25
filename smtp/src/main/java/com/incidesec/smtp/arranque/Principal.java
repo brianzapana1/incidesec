@@ -1,6 +1,8 @@
 package com.incidesec.smtp.arranque;
 
 import com.incidesec.smtp.analisis.AnalizadorMensaje;
+import com.incidesec.smtp.autenticacion.Autenticador;
+import com.incidesec.smtp.autenticacion.ResolutorDns;
 import com.incidesec.smtp.cola.ColaDurable;
 import com.incidesec.smtp.cola.SistemaArchivos;
 import com.incidesec.smtp.entrega.EntregaMaildir;
@@ -12,9 +14,12 @@ import com.incidesec.smtp.integracion.PoliticasRemotas;
 import com.incidesec.smtp.politicas.ClasificadorPoliticas;
 import com.incidesec.smtp.politicas.Politica;
 import com.incidesec.smtp.recepcion.Aceptacion;
+import com.incidesec.smtp.red.ContextoTls;
 import com.incidesec.smtp.red.ServidorSmtp;
 
 import java.io.IOException;
+import java.security.GeneralSecurityException;
+import javax.net.ssl.SSLSocketFactory;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -31,7 +36,7 @@ import java.util.logging.Logger;
 public final class Principal {
 
     /** Versión del servidor; viaja en {@code motivoTecnico} de cada evento (procedencia). */
-    public static final String VERSION = "0.6.0-F6";
+    public static final String VERSION = "0.7.0-F7";
 
     private Principal() {
     }
@@ -66,13 +71,32 @@ public final class Principal {
             System.exit(2);
             return;
         }
+        SSLSocketFactory tls = null;
+        Autenticador autenticador = null;
+        try {
+            if (opciones.almacenTls() != null) { // F7: STARTTLS
+                String clave = System.getenv("INCIDESEC_SMTP_TLS_CLAVE");
+                if (clave == null || clave.isEmpty()) {
+                    throw new IllegalArgumentException("--tls-almacen requiere la variable INCIDESEC_SMTP_TLS_CLAVE");
+                }
+                tls = ContextoTls.cargar(opciones.almacenTls(), clave.toCharArray());
+            }
+            if (opciones.autenticacion()) { // F7: SPF, DKIM y DMARC con DNS de laboratorio o del sistema
+                ResolutorDns dns = opciones.zonaDns() != null ? ResolutorDns.Zona.cargar(opciones.zonaDns()) : new ResolutorDns.Jndi(3000);
+                autenticador = new Autenticador(dns, config.nombreServidor(), Instant::now);
+            }
+        } catch (IllegalArgumentException | IOException | GeneralSecurityException e) {
+            System.err.println("Configuracion invalida (TLS o DNS): " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            System.exit(2);
+            return;
+        }
         Logger log = Logger.getLogger(Principal.class.getName());
         ColaDurable cola = null;
         Integracion integracion = null;
         Aceptacion aceptacion = Aceptacion.SIN_PERSISTENCIA_F1;
         if (config.directorioCola() != null) {
             try {
-                cola = abrirCola(config, cliente, log);
+                cola = abrirCola(config, cliente, autenticador, log);
             } catch (IOException | RuntimeException e) { // NUEVO-06: un error inesperado también sale con 3
                 System.err.println("No se pudo abrir la cola: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                 System.exit(3);
@@ -89,7 +113,7 @@ public final class Principal {
                     Integracion.Paso entrega = null;
                     if (opciones.buzones() != null) { // F6: entrega local de laboratorio
                         EntregaMaildir maildir = new EntregaMaildir(cola, opciones.buzones(), config.nombreServidor(),
-                                config.destinatarios(), md -> List.of(), Instant::now);
+                                config.destinatarios(), md -> Autenticador.cabecera(md, config.nombreServidor()), Instant::now);
                         entrega = maildir::ejecutar;
                     }
                     integracion = new Integracion(cliente, cola, outbox, remotas, cliente == null ? null : new Ordenes(cola), entrega,
@@ -106,7 +130,7 @@ public final class Principal {
             System.exit(2);
             return;
         }
-        ServidorSmtp servidor = new ServidorSmtp(config, aceptacion);
+        ServidorSmtp servidor = new ServidorSmtp(config, aceptacion, tls, opciones.tlsObligatorio());
         try {
             servidor.iniciar();
         } catch (IOException e) {
@@ -148,16 +172,17 @@ public final class Principal {
     /** Políticas remotas de la última apertura (las usa el trabajador de integración). */
     private static PoliticasRemotas remotas;
 
-    private static ColaDurable abrirCola(Configuracion config, ClienteIncideSec cliente, Logger log) throws IOException {
+    private static ColaDurable abrirCola(Configuracion config, ClienteIncideSec cliente, Autenticador autenticador, Logger log)
+            throws IOException {
         Supplier<Politica> fuente;
         String origen;
         if (cliente != null) {
             java.nio.file.Files.createDirectories(config.directorioCola()); // ColaDurable.abrir restringe los permisos
-            remotas = new PoliticasRemotas(config.directorioCola().toAbsolutePath(), SistemaArchivos.REAL);
+            remotas = new PoliticasRemotas(config.directorioCola().toAbsolutePath(), SistemaArchivos.REAL, autenticador != null);
             fuente = remotas::actual;
             origen = "INCIDESEC";
         } else {
-            Politica politica = ClasificadorPoliticas.politicaDe(config.politicas());
+            Politica politica = ClasificadorPoliticas.politicaDe(config.politicas(), autenticador != null);
             log.info("politica version=" + politica.version() + " sha256=" + politica.huella() + " reglas="
                     + politica.reglas().size() + " predeterminada=" + politica.predeterminada()
                     + (config.politicas() == null ? " (sin archivo: predeterminada de laboratorio)" : ""));
@@ -169,7 +194,7 @@ public final class Principal {
         }
         ColaDurable cola = ColaDurable.abrir(config.directorioCola(), new ColaDurable.Limites(config.maxMensajesCola(),
                 config.maxOctetosCola(), config.minLibreOctetos(), config.maxOctetosMensaje()), SistemaArchivos.REAL,
-                new ClasificadorPoliticas(fuente, origen, AnalizadorMensaje::analizar));
+                new ClasificadorPoliticas(fuente, origen, AnalizadorMensaje::analizar, autenticador));
         return cola;
     }
 }
