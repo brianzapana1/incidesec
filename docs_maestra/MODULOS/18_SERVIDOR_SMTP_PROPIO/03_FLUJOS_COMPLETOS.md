@@ -509,6 +509,8 @@ flowchart TD
 ### 7.4 Diagrama integral F0–F2 (provisional)
 
 > **Provisional:** resume lo que existe a `730c414`. F0 es la preparación en Ubuntu (`08_FASE_F0_Y_PRIMER_HITO.md`), sin código propio. Se rehará cuando F3 cambie el recorrido.
+>
+> **Sustituido el 2026-11-25 por el diagrama integral F0–F4 de §10** (con clases y métodos reales de `c7b27fc`). Se conserva como historia.
 
 ```mermaid
 flowchart LR
@@ -550,3 +552,176 @@ flowchart LR
 | C-09, respuesta final y aceptación | **Implementada**: `250 2.0.0 OK queued as <id>` solo tras el compromiso; 451 ante cualquier fallo; 452 sin sitio. Sin cabecera `Received` (decisión F2 pendiente de revisión, `13` §12 d) |
 | C-10 a C-15 | **No** (F5 y F6) |
 | §3, estados del mensaje | Solo `ACEPTADO`, con la entrega `PENDIENTE` por destinatario |
+
+## 8. Flujos IMPLEMENTADOS en F3: controles de abuso (2026-11-25, commit local `2081c45`)
+
+> **IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** Solo **[SMTP]** e **[INT]**; no añade [FS], [HTTP], [SQL] ni [DNS]. Amenazas, límites y pruebas: `14_IMPLEMENTACION_F3_ABUSO.md`; métodos: `ARCHIVOS/02_RED.md` §1.3 a §1.5c y `ARCHIVOS/04_SESION.md` §2.3, §2.6 y §2.8.
+
+### 8.1 Admisión de una conexión con cupo global y por IP
+
+```mermaid
+sequenceDiagram
+  participant C as Cliente
+  participant A as ServidorSmtp.aceptarConexiones
+  participant S as Semaphore cupos
+  participant M as porIp
+  participant H as Hilo virtual atender
+  C->>A: conexion TCP a 127.0.0.1
+  A->>S: tryAcquire
+  alt sin cupo global
+    A-->>C: 421 4.7.0 Too many connections, try again later
+  else hay cupo global
+    A->>M: entrarIp con compute
+    alt la IP ya tiene maxConexionesPorIp
+      A->>S: release
+      A-->>C: 421 4.7.0 Too many connections from your address
+    else admitida
+      A->>H: execute atender
+      H-->>C: 220 banner
+      Note over H: al terminar, salirIp y release en finally
+    end
+  end
+```
+
+Pasos:
+1. **[SMTP]** Conexión TCP en *loopback*.
+2. **[INT]** `cupos.tryAcquire()`; sin cupo, `rechazar(socket, DEMASIADAS_CONEXIONES, …)`.
+3. **[INT]** `entrarIp(ip)` con `ConcurrentHashMap.compute`; si la IP está en el tope, `cupos.release()` y `rechazar(socket, DEMASIADAS_POR_IP, …)`.
+4. **[INT]** Hilo virtual con `atender`; al terminar, `salirIp` (borra la entrada a 0) y `cupos.release()`.
+
+### 8.2 Límites dentro de la sesión
+
+| Momento | Control | Respuesta | Método |
+|---|---|---|---|
+| Cada línea de comando, antes de procesarla | `++comandos > maxComandosSesion` | `421 4.7.0 Too many commands, closing connection` y cierre | `SesionSmtp.atender` |
+| `MAIL` en LISTO | `transacciones >= maxMensajesSesion` | `421 4.7.0 Too many messages in this session, closing connection` y cierre | `SesionSmtp.mail` |
+| `DATA` aceptado, antes del `354` | `transacciones++` | — | `SesionSmtp.data` |
+| Cualquier momento | `RuntimeException` inesperada | `421 4.3.0 Internal error, closing connection` | `SesionSmtp.atender` |
+| Sin cambios desde F1/F2 | Errores, tiempo de lectura, duración, tamaño, cuotas | `421 4.7.0`, `421 4.4.2`, `552 5.3.4`, `452 4.3.1` | `atender`, `LectorDatos`, `ColaDurable.abrir` |
+
+### 8.3 Qué cambia respecto a la propuesta, en F3
+
+| Conexión propuesta | En F3 |
+|---|---|
+| C-02, conexión y saludo | Límite por IP **implementado** (concurrencia, no tasa) |
+| C-05 a C-07 | Topes de comandos y mensajes por sesión **implementados** |
+| C-08 a C-15 | Sin cambios (F4 en adelante) |
+
+## 9. Flujos IMPLEMENTADOS en F4: análisis y políticas (2026-11-25, commit local `c7b27fc`)
+
+> **IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** Comunicación **[INT]** y **[FS]** (lectura de `tmp/<id>.eml` y del archivo de política); sigue sin [HTTP], [SQL] ni [DNS]: el análisis **no** hace conexiones de red. Diseño, D-SMTP-F4-01 y pruebas: `15_IMPLEMENTACION_F4_ANALISIS_Y_POLITICAS.md`; métodos: `ARCHIVOS/08_ANALISIS.md`, `ARCHIVOS/09_POLITICAS.md` y `ARCHIVOS/07_COLA.md` §5.2a, §5.2b, §5.4a y §6.3.
+
+### 9.1 Arranque con política
+
+1. **[INT]** `Principal.main` → `Configuracion.desdeArgumentos`: `--politicas` sin `--directorio-cola` → salida 2.
+2. **[FS]** `ClasificadorPoliticas.politicaDe(ruta)` → `Politica.cargar`: archivo regular sin enlaces, ≤ 256 KiB, `Properties.load` y `Politica.desde` (esquema cerrado). Error → «Politica invalida: …» y salida 2. Sin `--politicas`, `Politica.PREDETERMINADA`.
+3. **[INT]** Registro `politica version=… sha256=… reglas=… predeterminada=…` y un aviso por cada `PRIORIDAD_IGUAL`.
+4. **[FS]** `ColaDurable.abrir(…, new ClasificadorPoliticas(politica))` con la recuperación de F2.
+5. **[INT]** `ServidorSmtp.iniciar`.
+
+### 9.2 Final de DATA con análisis y decisión
+
+Secuencia completa en `15_IMPLEMENTACION_F4_ANALISIS_Y_POLITICAS.md` §9.2. Resumen:
+1. **[FS]** `BorradorDurable.confirmar`: `flush`, comprobación de tamaño, `fsync` y cierre de `tmp/<id>.eml`.
+2. **[INT]** + **[FS]** `ClasificadorPoliticas.clasificar(tmp/<id>.eml, sobre)` → `Files.readAllBytes` → `AnalizadorMensaje.analizar` → `Politica.evaluar`.
+3. RECHAZAR o DIFERIR → `deshacer()` y **[SMTP]** `550 5.7.1 Message rejected by policy` o `451 4.7.1 Message deferred by policy, try again later`; nada queda en disco.
+4. ENTREGAR, ADVERTIR o RETENER → `Metadatos` con `PENDIENTE_ENTREGA` o `RETENIDO` y los atributos `analisis.*` y `decision.*`, compromiso de F2 y **[SMTP]** `250 2.0.0 OK queued as <id>`.
+5. `RuntimeException` en el análisis o la evaluación → fallo cerrado: `RETENIDO`, `decision.regla=ERROR_ANALISIS`, `250`.
+
+| Momento | Causa | Respuesta | Qué queda en disco |
+|---|---|---|---|
+| Arranque | Política inválida | Ninguna: el proceso sale con 2 | Nada (la cola ni se abre) |
+| Tras el contenido | RECHAZAR | `550 5.7.1 Message rejected by policy` | Nada |
+| Tras el contenido | DIFERIR | `451 4.7.1 Message deferred by policy, try again later` | Nada |
+| Tras el contenido | ENTREGAR o ADVERTIR | `250 … queued as <id>` | Par válido con `estado=PENDIENTE_ENTREGA` |
+| Tras el contenido | RETENER o fallo cerrado | `250 … queued as <id>` | Par válido con `estado=RETENIDO` |
+| Tras el contenido | Falla la lectura de `tmp/` o un atributo no es válido | `451 4.3.0` | Nada (`deshacer`) |
+
+### 9.3 Qué cambia respecto a la propuesta, en F4
+
+| Conexión propuesta | En F4 |
+|---|---|
+| C-08, análisis y políticas | **Implementado** el análisis local (cabeceras, MIME, adjuntos, enlaces) y la política de laboratorio. **No** SPF, DKIM ni DMARC (F7), ni DNS |
+| C-09, respuesta final | `250`, `550 5.7.1` o `451 4.7.1` según la política, antes del `250` |
+| C-14, sincronización de políticas | **No**: política local de laboratorio; la sincronización con IncideSec es F5 |
+| §3, estados del mensaje | `ACEPTADO` (sin clasificador), `PENDIENTE_ENTREGA` y `RETENIDO`. Ningún estado de entrega (F6) |
+| C-10 a C-13 y C-15 | **No** (F5 y F6) |
+
+## 10. Diagrama integral F0–F4 de la implementación real (2026-11-25, `c7b27fc`)
+
+> Sustituye al provisional de §7.4. Clases y métodos reales de `c7b27fc`. F0 no tiene código: es la preparación en Ubuntu. **PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU** de F2 a F4.
+
+```mermaid
+flowchart TD
+  subgraph F0["F0, preparacion en Ubuntu, sin codigo"]
+    UB["JDK 21, Maven, Python 3 y Git, declarados por el estudiante"]
+  end
+  subgraph ARR["Arranque, Principal.main"]
+    CFG["Configuracion.desdeArgumentos, 17 componentes"]
+    POLDE["ClasificadorPoliticas.politicaDe y Politica.cargar"]
+    ABR["ColaDurable.abrir con Clasificador"]
+    REC["ColaDurable.recuperar, verificar y apartar"]
+    INI["ServidorSmtp.iniciar en 127.0.0.1"]
+  end
+  subgraph RED["F1 y F3, red"]
+    ACC["ServidorSmtp.aceptarConexiones"]
+    CUP{"cupos.tryAcquire y entrarIp"}
+    ATE["ServidorSmtp.atender en hilo virtual"]
+  end
+  subgraph SES["F1 y F3, sesion"]
+    SAT["SesionSmtp.atender, tope de comandos y error interno"]
+    LL["LectorLineas.leer, CRLF estricto"]
+    PRO["SesionSmtp.procesar, saludar, mail con tope de mensajes, rcpt"]
+    PD["PoliticaDestinatarios.evaluar, antirrelay"]
+    DAT["SesionSmtp.data, transacciones mas 1"]
+  end
+  subgraph REC2["F2, recepcion durable"]
+    QAB["ColaDurable.abrir Sobre, cuotas y reserva"]
+    LD["LectorDatos.leer a borrador.salida, streaming y SHA-256"]
+    CONF["BorradorDurable.confirmar, fsync de tmp id.eml"]
+  end
+  subgraph F4["F4, analisis y politica"]
+    CLA["ClasificadorPoliticas.clasificar"]
+    ANA["AnalizadorMensaje.analizar, cabeceras, MIME, adjuntos y enlaces"]
+    EVA["Politica.evaluar, primera regla por prioridad o predeterminada"]
+  end
+  subgraph FS["SistemaArchivos.REAL, directorio de la cola"]
+    TMP[("tmp")]
+    MSJ[("mensajes")]
+    EST[("estado con PENDIENTE_ENTREGA o RETENIDO")]
+    APA[("corruptos y huerfanos")]
+  end
+  C["Cliente SMTP de laboratorio"] -- "TCP loopback" --> ACC
+  UB -. "compila y ejecuta, pendiente F2 a F4" .-> CFG
+  CFG --> POLDE --> ABR --> REC --> INI
+  REC -- "incoherentes" --> APA
+  INI --> ACC --> CUP
+  CUP -- "sin cupo" --> R421["421 4.7.0"]
+  CUP -- "admitida" --> ATE --> SAT
+  SAT --> LL --> PRO
+  PRO --> PD
+  PRO --> DAT
+  SAT -- "abuso o RuntimeException" --> R421B["421 4.7.0 o 4.3.0"]
+  DAT --> QAB
+  QAB -- "sin espacio" --> R452["452 4.3.1"]
+  QAB -- "354" --> LD
+  LD --> TMP
+  LD -- "defecto" --> R55X["550 5.6.0 o 552"]
+  LD -- "sin defecto" --> CONF
+  CONF --> CLA
+  CLA -- "readAllBytes" --> TMP
+  CLA --> ANA --> EVA
+  EVA -- "RECHAZAR o DIFERIR, deshacer" --> RPOL["550 5.7.1 o 451 4.7.1"]
+  EVA -- "ENTREGAR, ADVERTIR o RETENER" --> CONF2["Metadatos con atributos, mover y fsync de directorios"]
+  CONF2 --> MSJ
+  CONF2 --> EST
+  CONF2 --> R250["250 2.0.0 OK queued as id"]
+```
+
+Lectura:
+- **Arranque:** la política se carga y valida **antes** de abrir la cola; la cola se recupera **antes** de abrir el puerto.
+- **Red:** el cupo global y el cupo por IP se comprueban en el hilo aceptador, antes de crear el hilo de la sesión.
+- **Sesión:** los topes de F3 cortan con `421`; el antirrelay de F1 sigue igual.
+- **Recepción:** la reserva va antes del `354`; el contenido va por *streaming* a `tmp/`.
+- **F4:** la decisión se toma con el contenido ya sincronizado y antes del punto de aceptación; un rechazo no deja rastro.
+- **Disco:** `estado/` es la fuente de verdad del estado de cada mensaje aceptado; la recuperación aparta lo incoherente y nunca lo borra.

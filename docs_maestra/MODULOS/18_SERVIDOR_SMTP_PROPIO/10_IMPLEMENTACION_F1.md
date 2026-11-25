@@ -20,7 +20,7 @@
 |---|---|---|---|---|
 | Escucha en 127.0.0.1:2525 configurable, sin root | ✔ `08` §4 | ✔ `ServidorSmtp` | ✔ `I-CON-02` y `Get-NetTCPConnection` | ✘ |
 | Límite global de conexiones (421) | ✔ | ✔ | ✔ `I-LIM-05` | ✘ |
-| Límite por IP | ✔ `08` §4 | ✘ (L-03) | — | ✘ |
+| Límite por IP | ✔ `08` §4 | ✘ (L-03) en F1. **F3 (2026-11-25, `2081c45`): IMPLEMENTADO** (`ServidorSmtp.entrarIp`/`salirIp`, tope `maxConexionesPorIp` = 4; concurrencia, no tasa; en *loopback* equivale a `127.0.0.1`; `14_IMPLEMENTACION_F3_ABUSO.md`) | **F3: PROBADO EN WINDOWS** (`F3-IP-01`, `F3-IP-02`) | ✘ **PENDIENTE DE VALIDACIÓN UBUNTU** |
 | Banner, HELO, EHLO, MAIL, RCPT, DATA, RSET, NOOP, QUIT | ✔ | ✔ `SesionSmtp` | ✔ `I-SMTP`, `I-SEQ` | ✘ |
 | VRFY 252; 502 para los no implementados; 500 para los desconocidos | ✔ | ✔ | ✔ `I-SMTP-05` | ✘ |
 | Máquina de estados explícita | ✔ `08` §5 | ✔ `EstadoSesion` | ✔ | ✘ |
@@ -118,7 +118,7 @@ flowchart LR
 |---|---|---|---|
 | L-01 | No hay persistencia: todo DATA válido recibe `451 4.3.0` | Ningún mensaje queda aceptado. Un remitente real reintentaría hasta rendirse | F2 |
 | L-02 | El mensaje se guarda en memoria durante la validación (hasta `maxOctetosMensaje` × `maxConexiones`, 8 MiB con los valores predeterminados; desde el 2026-11-24, el producto tiene un tope de 32 MiB, H-F1-06) | Aceptable con estos límites; no escala | F2 (*streaming* a disco) |
-| L-03 | No hay límite por IP | Irrelevante en *loopback*; necesario antes de escuchar en la red | Antes de F9 |
+| L-03 | No hay límite por IP | Irrelevante en *loopback*; necesario antes de escuchar en la red | Antes de F9. **Resuelto en F3** (2026-11-25, `2081c45`): límite de conexiones simultáneas por IP; el límite de **tasa** sigue sin implementar (`14_IMPLEMENTACION_F3_ABUSO.md` §6) |
 | L-04 | `RutaSmtp` no admite partes locales entre comillas, literales de IP ni `<postmaster>` sin dominio (RFC 5321 §4.5.1 lo exige) | `RCPT TO:<postmaster>` da 501. `postmaster@lab.invalid` sí se acepta | F3 |
 | L-05 | No hay 8BITMIME, SMTPUTF8, PIPELINING anunciado, CHUNKING ni DSN | Los clientes usan 7 bits y sin parámetros. Desde el 2026-11-24, un octeto ≥ 0x80 en DATA da `550 5.6.0` (H-F1-07). Los comandos encadenados funcionan igualmente (`I-SEQ-04`) | Por decidir |
 | L-06 | No hay STARTTLS ni AUTH (502) | Todo viaja en claro, aceptable solo en *loopback* | F7 |

@@ -1,8 +1,12 @@
-# 18 — Índice de métodos y cobertura documental (F1 y F2)
+# 18 — Índice de métodos y cobertura documental (F1 a F4)
 
 > Creado el 2026-11-20 con la implementación F1 (`10_IMPLEMENTACION_F1.md`). El inventario se verificó con `javap -p` sobre `smtp/target/classes`, compilado ese día desde las fuentes actuales. **Reverificado con `javap -p` el 2026-11-24** tras `6a1b793`.
 >
 > **Actualizado el 2026-11-25 con F2 (commit local `730c414`, `13_IMPLEMENTACION_F2_COLA_DURABLE.md`).** El recuento se hizo **a mano sobre `git show 730c414:<ruta>`**, declaración por declaración, porque el árbol de trabajo de `smtp/` cambia en paralelo con F3 y `javap` no estaba disponible en el entorno de esta sincronización. La lista de `smtp/target/classes` (que puede ser ya de F3) contiene las clases esperadas, incluidas `Aceptacion$1` y `ColaDurable$BorradorDurable`. Reverificar con `javap -p` sobre un compilado de `730c414`: **POR_VERIFICAR**.
+>
+> **Actualizado el 2026-11-25 con F3 (`2081c45`, `14_IMPLEMENTACION_F3_ABUSO.md`) y F4 (`c7b27fc`, `15_IMPLEMENTACION_F4_ANALISIS_Y_POLITICAS.md`).** Inventario **verificado con `javap -p`** (JDK 21, `C:\Program Files\Java\jdk-21\bin\javap.exe`) sobre `smtp/target/classes` y `smtp/target/test-classes`, compilados el 2026-11-25 a las 03:47 desde `c7b27fc` (el árbol de `smtp/` coincide con `c7b27fc`: `git diff c7b27fc -- smtp/` vacío). Se filtraron los miembros implícitos (accesores, `equals`, `hashCode`, `toString`, `values`, `valueOf`, `$values`, constructores implícitos, `static {}` y lambdas) y cada miembro restante se contrastó con `git show c7b27fc:<ruta>`. El recuento de F2 (31 tipos y 112 métodos) queda **reverificado** de forma indirecta: los miembros de F2 tienen en `c7b27fc` las mismas firmas, salvo los cambios de F3/F4 que se descuentan en §1. F3 se cuenta sobre el código de `2081c45`; `ServidorSmtp`, `SesionSmtp` y `PruebasAbuso` no cambian entre `2081c45` y `c7b27fc`.
+>
+> **Clases sintéticas fuera del recuento:** `ClasificadorPoliticas$1` y `SesionSmtp$1`, que el compilador genera para los `switch` sobre enums (tablas de ordinales); no corresponden a ninguna declaración del código.
 >
 > **Criterio adicional desde F2:** las **clases anónimas con métodos explícitos** (`Aceptacion$1`, y en las pruebas los `Borrador` y `OutputStream` anónimos) cuentan como tipo y sus métodos como métodos, igual que el `Handler` anónimo de `PruebasSmtp`. Los inicializadores estáticos (`<clinit>`) no cuentan.
 >
@@ -47,6 +51,50 @@ Cómo se llega a 73 métodos de prueba: `PruebasSmtp` 14 (13 + el constructor de
 
 Cómo se llega a 99 pruebas: 33 unitarias + 37 de integración (35 + `I-ACE-03` + `I-ACE-04`) + 29 de `PruebasCola`.
 
+**Totales desde F3 (`2081c45`):**
+
+| Medida | Total | Explicado completo | Porcentaje |
+|---|---:|---:|---:|
+| Archivos de `main` | 17 (sin archivos nuevos) | 17 | 100 % |
+| Tipos de `main` | 31 (sin tipos nuevos) | 31 | 100 % |
+| Métodos y constructores explícitos de `main` | 117 (112 + `conLimitesAbuso` + `entrarIp`, `salirIp`, `conexionesDe` y `direccionesActivas`) | 117 | 100 % |
+| Archivos de prueba | 7 (6 + `PruebasAbuso`) | 7 (A–J común por archivo) | 100 % |
+| Métodos de prueba | 81 (73 + 8 de `PruebasAbuso`: constructor, `esperar`, `registrar`, `registrarRevisionDelRegistro` y 4 de sus 2 clases anónimas) | 81 (en tabla) | 100 % |
+| Pruebas registradas | 111 (99 + 12 `F3-*`) | — | — |
+| Pruebas ejecutadas en Windows (2026-11-25, `mvn -B -ntp verify`) | 110 (1 OMITIDA: `F2-RUT-01`) | 110 correctas | 100 % de las ejecutadas |
+| Pruebas de F3 ejecutadas en Ubuntu | 0 | — | **PENDIENTE DE VALIDACIÓN UBUNTU** |
+
+**Totales desde F4 (`c7b27fc`, verificados con `javap -p`):**
+
+| Medida | Total | Explicado completo | Porcentaje |
+|---|---:|---:|---:|
+| Archivos de `main` | 23 (17 + 3 de `analisis/` + 3 de `politicas/`) | 23 | 100 % |
+| Tipos de `main` | 45 | 45 | 100 % |
+| Métodos y constructores explícitos de `main` | 175 | 175 | 100 % |
+| Archivos de prueba | 8 (7 + `PruebasPoliticas`) | 8 (A–J común por archivo) | 100 % |
+| Métodos de prueba | 92 (81 + 11 de `PruebasPoliticas`) | 92 (en tabla) | 100 % |
+| Pruebas registradas | 132 (111 + 21 `F4-*`) | — | — |
+| Pruebas ejecutadas en Windows (2026-11-25, `mvn -B -ntp verify`, JDK 21.0.9) | 131 (1 OMITIDA: `F2-RUT-01`) | 131 correctas | 100 % de las ejecutadas |
+| Pruebas de F2 a F4 ejecutadas en Ubuntu | 0 | — | **PENDIENTE DE VALIDACIÓN UBUNTU** (`16_VALIDACION_UBUNTU_F2_F4.md`) |
+
+Cómo se llega a 45 tipos: 31 de F2 + 2 de `cola/` (`ColaDurable.Clasificacion` y `ColaDurable.Clasificador`) + 7 de `analisis/` (`Indicador`, `Analisis`, `Analisis.Adjunto`, `AnalizadorMensaje`, `AnalizadorMensaje.Cabecera`, `AnalizadorMensaje.Seccion` y `AnalizadorMensaje.Acumulado`) + 5 de `politicas/` (`Accion`, `Politica`, `Politica.Regla`, `Politica.Decision` y `ClasificadorPoliticas`). `javap` lista 47 clases en `smtp/target/classes`: las 45 y las 2 sintéticas.
+
+Cómo se llega a 175 métodos (por archivo): `Configuracion` 9, `Principal` 2, `ServidorSmtp` 14, `LectorLineas` 7, `Comando` 1, `RutaSmtp` 2, `EstadoSesion` 0, `SesionSmtp` 14, `LectorDatos` 6, `Aceptacion` 8, `Sobre` 1, `PoliticaDestinatarios` 5, `IdCola` 2, `EstadoMensaje` 0, `SistemaArchivos` 14, `Metadatos` 4, `ColaDurable` 31 (23 + 8 de `BorradorDurable`), `Indicador` 2, `Analisis` 3, `AnalizadorMensaje` 24 (22 + 2 de `Seccion`), `Accion` 0, `Politica` 22 (17 + 3 de `Regla` + 2 de `Decision`) y `ClasificadorPoliticas` 4. Suma: 9 + 2 + 14 + 7 + 1 + 2 + 0 + 14 + 6 + 8 + 1 + 5 + 2 + 0 + 14 + 4 + 31 + 2 + 3 + 24 + 0 + 22 + 4 = 175. Por fase: F2 112; F3 +5 (117); F4 +58 (3 de `cola/`, 29 de `analisis/` y 26 de `politicas/`).
+
+Cómo se llega a 92 métodos de prueba: los 73 de F2 (§1, sin cambios: `PruebasCola.ejemplo` y `PruebasSmtp.ejecutar` cambian su cuerpo, no su número), 8 de `PruebasAbuso` (4 de la clase, 3 de su `Borrador` anónimo y 1 del `OutputStream` anónimo interior) y 11 de `PruebasPoliticas` (constructor y 10 estáticos).
+
+**Cobertura documental frente a cobertura de pruebas.** El 100 % de estas tablas es **documental**: cada elemento tiene su sección A–J. No dice qué porcentaje del código recorren las pruebas, que no se ha medido con ninguna herramienta.
+
+Ramas sin prueba automática añadidas por F3 y F4:
+- `Principal.main`: la salida 2 por política inválida y el registro de conflictos (`System.exit`);
+- `ServidorSmtp.aceptarConexiones`: la rama `RejectedExecutionException` con `salirIp`;
+- `SesionSmtp.atender`: la rama en que el `421 4.3.0` no se puede escribir;
+- `Configuracion.conCola` (sigue sin llamadores);
+- `AnalizadorMensaje.sha256` y `Politica.sha256`: la rama `NoSuchAlgorithmException`;
+- `Politica.cargar`: archivo de más de 256 KiB, enlace simbólico (en Windows) y `\u` mal formado;
+- `ClasificadorPoliticas.clasificar`: la `IOException` de `Files.readAllBytes`;
+- `Metadatos` con un `decision.coincidentes` de más de 8192 caracteres (H-F4-07).
+
 **Cobertura de código:** no se midió con una herramienta, porque JaCoCo sería una dependencia nueva sin aprobar. La comprobación por revisión es que cada rama de la tabla de `ARCHIVOS/04_SESION.md` §2.1 tiene al menos una prueba que la recorre, según la columna «I» de cada método.
 
 Ramas sin prueba automática:
@@ -71,29 +119,34 @@ Ramas sin prueba automática añadidas por F2 (`730c414`):
 
 | Archivo | Línea | Tipo | Elemento | Estado | Documento |
 |---|---:|---|---|---|---|
-| `arranque/Configuracion.java` | 19 | TIPO | `record Configuracion` (9 componentes; **13 desde F2**, `730c414`) | EXPLICADO_COMPLETO | `ARCHIVOS/01_ARRANQUE.md` §1.0 y §1.0a |
-| `arranque/Configuracion.java` | 44 | CONSTRUCTOR | `Configuracion` (compacto, modificado en F2: 3 rangos nuevos) | EXPLICADO_COMPLETO | §1.1 (nota F2) |
-| `arranque/Configuracion.java` | 88 | CONSTRUCTOR | `Configuracion(int, String, Set, int, int, int, int, long, int)` (**nuevo, F2**) | EXPLICADO_COMPLETO | §1.1a |
-| `arranque/Configuracion.java` | 96 | METODO | `conCola(Path)` (**nuevo, F2**; sin llamadores) | EXPLICADO_COMPLETO | §1.1b |
-| `arranque/Configuracion.java` | 106 | METODO | `desdeArgumentos(String...)` (modificado en F2: 4 claves) | EXPLICADO_COMPLETO | §1.2 (nota F2) |
-| `arranque/Configuracion.java` | 149 | METODO | `largo(String, String)` (**nuevo, F2**) | EXPLICADO_COMPLETO (trivial) | §1.4 |
-| `arranque/Configuracion.java` | 158 | METODO | `ruta(String, String)` (**nuevo, F2**) | EXPLICADO_COMPLETO | §1.4 |
-| `arranque/Configuracion.java` | 169 | METODO | `entero(String, String)` | EXPLICADO_COMPLETO (trivial) | §1.3 |
-| `arranque/Configuracion.java` | 177 | METODO | `rango(String, long, long, long)` | EXPLICADO_COMPLETO (trivial) | §1.3 |
-| `arranque/Principal.java` | 17 | TIPO | `final class Principal` | EXPLICADO_COMPLETO | `ARCHIVOS/01_ARRANQUE.md` §2 |
-| `arranque/Principal.java` | 19 | CONSTRUCTOR | `Principal()` privado | EXPLICADO_COMPLETO (trivial) | §2.1 |
-| `arranque/Principal.java` | 22 | METODO | `main(String[])` (modificado en F2: cola, código 3 y *hook*) | EXPLICADO_COMPLETO | §2.2 (nota F2) |
-| `red/ServidorSmtp.java` | 28 | TIPO | `final class ServidorSmtp implements AutoCloseable` | EXPLICADO_COMPLETO | `ARCHIVOS/02_RED.md` §1.0 |
-| `red/ServidorSmtp.java` | 43 | CONSTRUCTOR | `ServidorSmtp(Configuracion, Aceptacion)` | EXPLICADO_COMPLETO | §1.1 |
-| `red/ServidorSmtp.java` | 51 | METODO | `iniciar()` | EXPLICADO_COMPLETO | §1.2 |
-| `red/ServidorSmtp.java` | 61 | METODO | `puerto()` | EXPLICADO_COMPLETO (trivial) | §1.7 |
-| `red/ServidorSmtp.java` | 66 | METODO | `direccion()` | EXPLICADO_COMPLETO (trivial) | §1.7 |
-| `red/ServidorSmtp.java` | 70 | METODO | `aceptarConexiones()` | EXPLICADO_COMPLETO | §1.3 |
-| `red/ServidorSmtp.java` | 97 | METODO | `atender(Socket, String)` | EXPLICADO_COMPLETO | §1.4 |
-| `red/ServidorSmtp.java` | 110 | METODO | `rechazar(Socket)` | EXPLICADO_COMPLETO | §1.5 |
-| `red/ServidorSmtp.java` | 121 | METODO | `close()` | EXPLICADO_COMPLETO | §1.6 |
-| `red/ServidorSmtp.java` | 137 | METODO | `cerrarSilencioso(AutoCloseable)` | EXPLICADO_COMPLETO (trivial) | §1.7 |
-| `red/ServidorSmtp.java` | 145 | METODO | `loopback()` | EXPLICADO_COMPLETO (trivial) | §1.7 |
+| `arranque/Configuracion.java` | 19 | TIPO | `record Configuracion` (9 componentes; 13 desde F2, `730c414`; **16 desde F3 y 17 desde F4**) | EXPLICADO_COMPLETO | `ARCHIVOS/01_ARRANQUE.md` §1.0, §1.0a y §1.0b |
+| `arranque/Configuracion.java` | 48 | CONSTRUCTOR | `Configuracion` (compacto; F2: 3 rangos; **F3: 3 rangos más; F4: `--politicas` exige cola**) | EXPLICADO_COMPLETO | §1.1 (notas F2 y F3/F4) |
+| `arranque/Configuracion.java` | 106 | CONSTRUCTOR | `Configuracion(int, String, Set, int, int, int, int, long, int)` (nuevo en F2; **modificado en F3/F4**: valores por defecto de los componentes nuevos) | EXPLICADO_COMPLETO | §1.1a |
+| `arranque/Configuracion.java` | 115 | METODO | `conCola(Path)` (nuevo en F2; **modificado en F3/F4**; sigue sin llamadores) | EXPLICADO_COMPLETO | §1.1b |
+| `arranque/Configuracion.java` | 122 | METODO | `conLimitesAbuso(int, int, int)` (**nuevo, F3**) | EXPLICADO_COMPLETO | §1.1c |
+| `arranque/Configuracion.java` | 132 | METODO | `desdeArgumentos(String...)` (F2: 4 claves; **F3: 3 claves; F4: `politicas`**) | EXPLICADO_COMPLETO | §1.2 (notas F2 y F3/F4) |
+| `arranque/Configuracion.java` | 184 | METODO | `largo(String, String)` (nuevo en F2) | EXPLICADO_COMPLETO (trivial) | §1.4 |
+| `arranque/Configuracion.java` | 193 | METODO | `ruta(String, String)` (nuevo en F2; desde F4 también para `--politicas`) | EXPLICADO_COMPLETO | §1.4 |
+| `arranque/Configuracion.java` | 204 | METODO | `entero(String, String)` | EXPLICADO_COMPLETO (trivial) | §1.3 |
+| `arranque/Configuracion.java` | 212 | METODO | `rango(String, long, long, long)` | EXPLICADO_COMPLETO (trivial) | §1.3 |
+| `arranque/Principal.java` | 19 | TIPO | `final class Principal` | EXPLICADO_COMPLETO | `ARCHIVOS/01_ARRANQUE.md` §2 |
+| `arranque/Principal.java` | 21 | CONSTRUCTOR | `Principal()` privado | EXPLICADO_COMPLETO (trivial) | §2.1 |
+| `arranque/Principal.java` | 24 | METODO | `main(String[])` (F2: cola, código 3 y *hook*; **F4: política, salida 2, registro de versión, huella y conflictos, `ClasificadorPoliticas`**) | EXPLICADO_COMPLETO | §2.2 (notas F2 y F4) |
+| `red/ServidorSmtp.java` | 28 | TIPO | `final class ServidorSmtp implements AutoCloseable` (**F3:** campo `porIp` y constante `DEMASIADAS_POR_IP`) | EXPLICADO_COMPLETO | `ARCHIVOS/02_RED.md` §1.0 |
+| `red/ServidorSmtp.java` | 50 | CONSTRUCTOR | `ServidorSmtp(Configuracion, Aceptacion)` | EXPLICADO_COMPLETO | §1.1 |
+| `red/ServidorSmtp.java` | 58 | METODO | `iniciar()` | EXPLICADO_COMPLETO | §1.2 |
+| `red/ServidorSmtp.java` | 68 | METODO | `puerto()` | EXPLICADO_COMPLETO (trivial) | §1.7 |
+| `red/ServidorSmtp.java` | 73 | METODO | `direccion()` | EXPLICADO_COMPLETO (trivial) | §1.7 |
+| `red/ServidorSmtp.java` | 77 | METODO | `aceptarConexiones()` (**modificado en F3**: cupo por IP) | EXPLICADO_COMPLETO | §1.3 |
+| `red/ServidorSmtp.java` | 111 | METODO | `atender(Socket, String)` (**modificado en F3**: `salirIp`) | EXPLICADO_COMPLETO | §1.4 |
+| `red/ServidorSmtp.java` | 154 | METODO | `rechazar(Socket, byte[], String)` (**firma nueva en F3**; antes `rechazar(Socket)` en la línea 110) | EXPLICADO_COMPLETO | §1.5 |
+| `red/ServidorSmtp.java` | 126 | METODO | `entrarIp(InetAddress)` (**nuevo, F3**) | EXPLICADO_COMPLETO | §1.5a |
+| `red/ServidorSmtp.java` | 140 | METODO | `salirIp(InetAddress)` (**nuevo, F3**) | EXPLICADO_COMPLETO | §1.5b |
+| `red/ServidorSmtp.java` | 145 | METODO | `conexionesDe(InetAddress)` (**nuevo, F3**) | EXPLICADO_COMPLETO (trivial) | §1.5c |
+| `red/ServidorSmtp.java` | 150 | METODO | `direccionesActivas()` (**nuevo, F3**) | EXPLICADO_COMPLETO (trivial) | §1.5c |
+| `red/ServidorSmtp.java` | 165 | METODO | `close()` | EXPLICADO_COMPLETO | §1.6 |
+| `red/ServidorSmtp.java` | 181 | METODO | `cerrarSilencioso(AutoCloseable)` | EXPLICADO_COMPLETO (trivial) | §1.7 |
+| `red/ServidorSmtp.java` | 189 | METODO | `loopback()` | EXPLICADO_COMPLETO (trivial) | §1.7 |
 | `protocolo/LectorLineas.java` | 14 | TIPO | `final class LectorLineas` | EXPLICADO_COMPLETO | `ARCHIVOS/03_PROTOCOLO.md` §1.0 |
 | `protocolo/LectorLineas.java` | 21 | TIPO | `record Linea` | EXPLICADO_COMPLETO | §1.0 |
 | `protocolo/LectorLineas.java` | 26 | TIPO | `interface Espera` (nuevo, 2026-11-24) | EXPLICADO_COMPLETO | §1.1a |
@@ -110,22 +163,22 @@ Ramas sin prueba automática añadidas por F2 (`730c414`):
 | `protocolo/RutaSmtp.java` | 25 | METODO | `analizar(String, String)` | EXPLICADO_COMPLETO | §3.1 |
 | `protocolo/RutaSmtp.java` | 50 | METODO | `buzonValido(String)` | EXPLICADO_COMPLETO | §3.2 |
 | `sesion/EstadoSesion.java` | 4 | TIPO | `enum EstadoSesion` (6 valores) | EXPLICADO_COMPLETO | `ARCHIVOS/04_SESION.md` §1 |
-| `sesion/SesionSmtp.java` | 28 | TIPO | `final class SesionSmtp` | EXPLICADO_COMPLETO | `ARCHIVOS/04_SESION.md` §2.0 y §2.1 |
-| `sesion/SesionSmtp.java` | 49 | CONSTRUCTOR | `SesionSmtp(Socket, Configuracion, PoliticaDestinatarios, Aceptacion, String)` | EXPLICADO_COMPLETO (trivial) | §2.2 |
-| `sesion/SesionSmtp.java` | 59 | METODO | `atender()` (modificado; en F2, banner sin «F1») | EXPLICADO_COMPLETO | §2.3 |
-| `sesion/SesionSmtp.java` | 89 | METODO | `procesar(Linea)` | EXPLICADO_COMPLETO | §2.4 |
-| `sesion/SesionSmtp.java` | 123 | METODO | `saludar(String, boolean)` | EXPLICADO_COMPLETO | §2.5 |
-| `sesion/SesionSmtp.java` | 139 | METODO | `mail(String)` | EXPLICADO_COMPLETO | §2.6 |
-| `sesion/SesionSmtp.java` | 166 | METODO | `rcpt(String)` (modificado) | EXPLICADO_COMPLETO | §2.7 |
-| `sesion/SesionSmtp.java` | 199 | METODO | `data(String)` (modificado; en F2, reserva antes del 354 y `try (borrador)`) | EXPLICADO_COMPLETO | §2.8 (nota F2) |
-| `sesion/SesionSmtp.java` | 252 | METODO | `rechazo(String)` (**nuevo, F2**) | EXPLICADO_COMPLETO (trivial) | §2.9a |
-| `sesion/SesionSmtp.java` | 257 | METODO | `confiar(Borrador, Mensaje)` (**firma nueva en F2**; antes `confiar(Mensaje)` en la línea 225) | EXPLICADO_COMPLETO | §2.9 (nota F2) |
-| `sesion/SesionSmtp.java` | 271 | METODO | `reiniciarTransaccion()` | EXPLICADO_COMPLETO | §2.10 |
-| `sesion/SesionSmtp.java` | 277 | TIPO | `interface Accion` | EXPLICADO_COMPLETO (trivial) | §2.11 |
-| `sesion/SesionSmtp.java` | 278 | METODO | `Accion.ejecutar()` | EXPLICADO_COMPLETO (trivial) | §2.11 |
-| `sesion/SesionSmtp.java` | 281 | METODO | `sinArgumento(Comando, Accion)` | EXPLICADO_COMPLETO (trivial) | §2.11 |
-| `sesion/SesionSmtp.java` | 289 | METODO | `cerrar(String)` | EXPLICADO_COMPLETO (trivial) | §2.11 |
-| `sesion/SesionSmtp.java` | 295 | METODO | `responder(String)` | EXPLICADO_COMPLETO (trivial) | §2.11 |
+| `sesion/SesionSmtp.java` | 28 | TIPO | `final class SesionSmtp` (**F3:** campos `comandos` y `transacciones`) | EXPLICADO_COMPLETO | `ARCHIVOS/04_SESION.md` §2.0 y §2.1 |
+| `sesion/SesionSmtp.java` | 53 | CONSTRUCTOR | `SesionSmtp(Socket, Configuracion, PoliticaDestinatarios, Aceptacion, String)` | EXPLICADO_COMPLETO (trivial) | §2.2 |
+| `sesion/SesionSmtp.java` | 63 | METODO | `atender()` (modificado; en F2, banner sin «F1»; **F3: tope de comandos y `catch (RuntimeException)` con 421 4.3.0**) | EXPLICADO_COMPLETO | §2.3 (nota F3) |
+| `sesion/SesionSmtp.java` | 108 | METODO | `procesar(Linea)` | EXPLICADO_COMPLETO | §2.4 |
+| `sesion/SesionSmtp.java` | 142 | METODO | `saludar(String, boolean)` | EXPLICADO_COMPLETO | §2.5 |
+| `sesion/SesionSmtp.java` | 158 | METODO | `mail(String)` (**modificado en F3**: tope de mensajes) | EXPLICADO_COMPLETO | §2.6 (nota F3) |
+| `sesion/SesionSmtp.java` | 189 | METODO | `rcpt(String)` (modificado) | EXPLICADO_COMPLETO | §2.7 |
+| `sesion/SesionSmtp.java` | 222 | METODO | `data(String)` (modificado; en F2, reserva antes del 354 y `try (borrador)`; **F3: `transacciones++`**) | EXPLICADO_COMPLETO | §2.8 (notas F2 y F3) |
+| `sesion/SesionSmtp.java` | 276 | METODO | `rechazo(String)` (nuevo en F2) | EXPLICADO_COMPLETO (trivial) | §2.9a |
+| `sesion/SesionSmtp.java` | 281 | METODO | `confiar(Borrador, Mensaje)` (firma nueva en F2; antes `confiar(Mensaje)` en la línea 225) | EXPLICADO_COMPLETO | §2.9 (nota F2) |
+| `sesion/SesionSmtp.java` | 295 | METODO | `reiniciarTransaccion()` | EXPLICADO_COMPLETO | §2.10 |
+| `sesion/SesionSmtp.java` | 301 | TIPO | `interface Accion` | EXPLICADO_COMPLETO (trivial) | §2.11 |
+| `sesion/SesionSmtp.java` | 302 | METODO | `Accion.ejecutar()` | EXPLICADO_COMPLETO (trivial) | §2.11 |
+| `sesion/SesionSmtp.java` | 305 | METODO | `sinArgumento(Comando, Accion)` | EXPLICADO_COMPLETO (trivial) | §2.11 |
+| `sesion/SesionSmtp.java` | 313 | METODO | `cerrar(String)` | EXPLICADO_COMPLETO (trivial) | §2.11 |
+| `sesion/SesionSmtp.java` | 319 | METODO | `responder(String)` | EXPLICADO_COMPLETO (trivial) | §2.11 |
 | `recepcion/LectorDatos.java` | 19 | TIPO | `final class LectorDatos` | EXPLICADO_COMPLETO | `ARCHIVOS/05_RECEPCION_Y_DESTINATARIOS.md` §1 |
 | `recepcion/LectorDatos.java` | 30 | TIPO | `enum Defecto` (5 valores desde el 2026-11-24; **7 desde F2**: `OCTETO_NUL` y `FALLO_DESTINO`) | EXPLICADO_COMPLETO | §1.0 |
 | `recepcion/LectorDatos.java` | 40 | TIPO | `record Mensaje` | EXPLICADO_COMPLETO | §1.0 |
@@ -163,7 +216,7 @@ Ramas sin prueba automática añadidas por F2 (`730c414`):
 | `cola/IdCola.java` | 12 | TIPO | `final class IdCola` (**nuevo, F2**) | EXPLICADO_COMPLETO | `ARCHIVOS/07_COLA.md` §1.0 |
 | `cola/IdCola.java` | 21 | METODO | `nuevo()` | EXPLICADO_COMPLETO | §1.1 |
 | `cola/IdCola.java` | 30 | METODO | `valido(String)` | EXPLICADO_COMPLETO | §1.2 |
-| `cola/EstadoMensaje.java` | 7 | TIPO | `enum EstadoMensaje` (1 valor) (**nuevo, F2**) | EXPLICADO_COMPLETO | `ARCHIVOS/07_COLA.md` §2 |
+| `cola/EstadoMensaje.java` | 7 | TIPO | `enum EstadoMensaje` (1 valor, nuevo en F2; **3 valores desde F4**: `PENDIENTE_ENTREGA` y `RETENIDO`) | EXPLICADO_COMPLETO | `ARCHIVOS/07_COLA.md` §2 (nota F4) |
 | `cola/SistemaArchivos.java` | 21 | TIPO | `interface SistemaArchivos` y la constante `REAL` (**nuevo, F2**) | EXPLICADO_COMPLETO | `ARCHIVOS/07_COLA.md` §3.0 y §3.7 |
 | `cola/SistemaArchivos.java` | 24 | METODO | `crear(Path)` | EXPLICADO_COMPLETO | §3.1 |
 | `cola/SistemaArchivos.java` | 27 | METODO | `forzar(FileChannel)` | EXPLICADO_COMPLETO | §3.2 |
@@ -180,55 +233,131 @@ Ramas sin prueba automática añadidas por F2 (`730c414`):
 | `cola/SistemaArchivos.java` | 83 | METODO | `Real.sincronizarDirectorio(Path)` | EXPLICADO_COMPLETO | §3.14 |
 | `cola/SistemaArchivos.java` | 93 | METODO | `Real.espacioUtil(Path)` | EXPLICADO_COMPLETO | §3.15 |
 | `cola/SistemaArchivos.java` | 98 | METODO | `Real.sincronizaDirectorios()` | EXPLICADO_COMPLETO | §3.16 |
-| `cola/Metadatos.java` | 31 | TIPO | `record Metadatos` (10 componentes) (**nuevo, F2**) | EXPLICADO_COMPLETO | `ARCHIVOS/07_COLA.md` §4.0 |
-| `cola/Metadatos.java` | 42 | CONSTRUCTOR | `Metadatos` (compacto) | EXPLICADO_COMPLETO | §4.1 |
-| `cola/Metadatos.java` | 47 | METODO | `serializar()` | EXPLICADO_COMPLETO | §4.2 |
-| `cola/Metadatos.java` | 75 | METODO | `leer(byte[], String, long)` | EXPLICADO_COMPLETO | §4.3 |
-| `cola/Metadatos.java` | 130 | METODO | `requerido(Properties, String)` | EXPLICADO_COMPLETO (trivial) | §4.4 |
-| `cola/ColaDurable.java` | 46 | TIPO | `final class ColaDurable implements Aceptacion, AutoCloseable` (**nuevo, F2**) | EXPLICADO_COMPLETO | `ARCHIVOS/07_COLA.md` §5.0 |
-| `cola/ColaDurable.java` | 65 | TIPO | `record Limites` | EXPLICADO_COMPLETO | §5.1 |
-| `cola/ColaDurable.java` | 69 | TIPO | `record Recuperacion` | EXPLICADO_COMPLETO | §5.2 |
-| `cola/ColaDurable.java` | 89 | CONSTRUCTOR | `ColaDurable(Path, Limites, SistemaArchivos, FileChannel, FileLock)` privado | EXPLICADO_COMPLETO | §5.3 |
-| `cola/ColaDurable.java` | 109 | METODO | `abrir(Path, Limites, SistemaArchivos)` estático | EXPLICADO_COMPLETO | §5.4 |
-| `cola/ColaDurable.java` | 147 | METODO | `restringir(Path)` | EXPLICADO_COMPLETO (trivial) | §5.5 |
-| `cola/ColaDurable.java` | 157 | METODO | `recuperar()` | EXPLICADO_COMPLETO | §5.6 |
-| `cola/ColaDurable.java` | 218 | METODO | `verificar(String)` | EXPLICADO_COMPLETO | §5.7 |
-| `cola/ColaDurable.java` | 237 | METODO | `apartar(String, Path)` | EXPLICADO_COMPLETO | §5.8 |
-| `cola/ColaDurable.java` | 250 | METODO | `listar(Path)` | EXPLICADO_COMPLETO (trivial) | §5.9 |
-| `cola/ColaDurable.java` | 259 | METODO | `idDe(Path, String)` | EXPLICADO_COMPLETO | §5.10 |
-| `cola/ColaDurable.java` | 268 | METODO | `tamanoDe(Path)` | EXPLICADO_COMPLETO (trivial) | §5.11 |
-| `cola/ColaDurable.java` | 278 | METODO | `sha256(Path)` | EXPLICADO_COMPLETO | §5.12 |
-| `cola/ColaDurable.java` | 289 | METODO | `digest()` | EXPLICADO_COMPLETO (trivial) | §5.13 |
-| `cola/ColaDurable.java` | 298 | METODO | `abrir(Sobre, String, String)` (`@Override`) | EXPLICADO_COMPLETO | §5.14 |
-| `cola/ColaDurable.java` | 326 | METODO | `existe(String)` | EXPLICADO_COMPLETO | §5.15 |
-| `cola/ColaDurable.java` | 337 | METODO | `liberar(String)` | EXPLICADO_COMPLETO (trivial) | §5.16 |
-| `cola/ColaDurable.java` | 341 | METODO | `recuperacion()` | EXPLICADO_COMPLETO (trivial) | §5.17 |
-| `cola/ColaDurable.java` | 345 | METODO | `aceptados()` | EXPLICADO_COMPLETO (trivial) | §5.18 |
-| `cola/ColaDurable.java` | 349 | METODO | `octetos()` | EXPLICADO_COMPLETO (trivial) | §5.19 |
-| `cola/ColaDurable.java` | 353 | METODO | `enCurso()` | EXPLICADO_COMPLETO (trivial) | §5.20 |
-| `cola/ColaDurable.java` | 357 | METODO | `directorio()` | EXPLICADO_COMPLETO (trivial) | §5.21 |
-| `cola/ColaDurable.java` | 363 | METODO | `close()` | EXPLICADO_COMPLETO | §5.22 |
-| `cola/ColaDurable.java` | 377 | TIPO | `final class BorradorDurable implements Borrador` (interna) | EXPLICADO_COMPLETO | §6.0 |
-| `cola/ColaDurable.java` | 393 | CONSTRUCTOR | `BorradorDurable(String, Sobre, String, String)` | EXPLICADO_COMPLETO | §6.1 |
-| `cola/ColaDurable.java` | 407 | METODO | `BorradorDurable.salida()` | EXPLICADO_COMPLETO (trivial) | §6.2 |
-| `cola/ColaDurable.java` | 412 | METODO | `BorradorDurable.confirmar(long, String)` | EXPLICADO_COMPLETO | §6.3 |
-| `cola/ColaDurable.java` | 454 | METODO | `BorradorDurable.deshacer()` | EXPLICADO_COMPLETO | §6.4 |
-| `cola/ColaDurable.java` | 470 | METODO | `BorradorDurable.cerrarSilencioso()` | EXPLICADO_COMPLETO (trivial) | §6.5 |
-| `cola/ColaDurable.java` | 478 | METODO | `BorradorDurable.borrar(Path)` | EXPLICADO_COMPLETO (trivial) | §6.6 |
-| `cola/ColaDurable.java` | 486 | METODO | `BorradorDurable.sincronizarSilencioso(Path)` | EXPLICADO_COMPLETO (trivial) | §6.7 |
-| `cola/ColaDurable.java` | 495 | METODO | `BorradorDurable.close()` | EXPLICADO_COMPLETO | §6.8 |
+| `cola/Metadatos.java` | 34 | TIPO | `record Metadatos` (10 componentes, nuevo en F2; **11 desde F4**: `atributos`) | EXPLICADO_COMPLETO | `ARCHIVOS/07_COLA.md` §4.0 (nota F4) |
+| `cola/Metadatos.java` | 50 | CONSTRUCTOR | `Metadatos` (compacto; **modificado en F4**: valida los atributos) | EXPLICADO_COMPLETO | §4.1 (nota F4) |
+| `cola/Metadatos.java` | 64 | METODO | `serializar()` (**modificado en F4**: escribe los atributos) | EXPLICADO_COMPLETO | §4.2 (nota F4) |
+| `cola/Metadatos.java` | 93 | METODO | `leer(byte[], String, long)` (**modificado en F4**: lee y valida `analisis.*` y `decision.*`) | EXPLICADO_COMPLETO | §4.3 (nota F4) |
+| `cola/Metadatos.java` | 158 | METODO | `requerido(Properties, String)` | EXPLICADO_COMPLETO (trivial) | §4.4 |
+| `cola/ColaDurable.java` | 47 | TIPO | `final class ColaDurable implements Aceptacion, AutoCloseable` (nuevo en F2; **F4:** campo `clasificador`) | EXPLICADO_COMPLETO | `ARCHIVOS/07_COLA.md` §5.0 |
+| `cola/ColaDurable.java` | 66 | TIPO | `record Limites` | EXPLICADO_COMPLETO | §5.1 |
+| `cola/ColaDurable.java` | 70 | TIPO | `record Recuperacion` | EXPLICADO_COMPLETO | §5.2 |
+| `cola/ColaDurable.java` | 80 | TIPO | `record Clasificacion` (**nuevo, F4**) | EXPLICADO_COMPLETO | §5.2a |
+| `cola/ColaDurable.java` | 81 | CONSTRUCTOR | `Clasificacion` (compacto, **nuevo, F4**) | EXPLICADO_COMPLETO | §5.2a |
+| `cola/ColaDurable.java` | 97 | TIPO | `interface Clasificador` con `SIN_ANALISIS` (**nuevo, F4**) | EXPLICADO_COMPLETO | §5.2b |
+| `cola/ColaDurable.java` | 98 | METODO | `Clasificador.clasificar(Path, Sobre)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §5.2b |
+| `cola/ColaDurable.java` | 122 | CONSTRUCTOR | `ColaDurable(Path, Limites, SistemaArchivos, Clasificador, FileChannel, FileLock)` privado (**firma nueva en F4**; antes sin `Clasificador`, línea 89) | EXPLICADO_COMPLETO | §5.3 (nota F4) |
+| `cola/ColaDurable.java` | 143 | METODO | `abrir(Path, Limites, SistemaArchivos)` estático (**modificado en F4**: delega con `SIN_ANALISIS`) | EXPLICADO_COMPLETO | §5.4 (nota F4) |
+| `cola/ColaDurable.java` | 148 | METODO | `abrir(Path, Limites, SistemaArchivos, Clasificador)` estático (**nuevo, F4**) | EXPLICADO_COMPLETO | §5.4a |
+| `cola/ColaDurable.java` | 187 | METODO | `restringir(Path)` | EXPLICADO_COMPLETO (trivial) | §5.5 |
+| `cola/ColaDurable.java` | 197 | METODO | `recuperar()` | EXPLICADO_COMPLETO | §5.6 |
+| `cola/ColaDurable.java` | 258 | METODO | `verificar(String)` | EXPLICADO_COMPLETO | §5.7 |
+| `cola/ColaDurable.java` | 277 | METODO | `apartar(String, Path)` | EXPLICADO_COMPLETO | §5.8 |
+| `cola/ColaDurable.java` | 290 | METODO | `listar(Path)` | EXPLICADO_COMPLETO (trivial) | §5.9 |
+| `cola/ColaDurable.java` | 299 | METODO | `idDe(Path, String)` | EXPLICADO_COMPLETO | §5.10 |
+| `cola/ColaDurable.java` | 308 | METODO | `tamanoDe(Path)` | EXPLICADO_COMPLETO (trivial) | §5.11 |
+| `cola/ColaDurable.java` | 318 | METODO | `sha256(Path)` | EXPLICADO_COMPLETO | §5.12 |
+| `cola/ColaDurable.java` | 329 | METODO | `digest()` | EXPLICADO_COMPLETO (trivial) | §5.13 |
+| `cola/ColaDurable.java` | 338 | METODO | `abrir(Sobre, String, String)` (`@Override`) | EXPLICADO_COMPLETO | §5.14 |
+| `cola/ColaDurable.java` | 366 | METODO | `existe(String)` | EXPLICADO_COMPLETO | §5.15 |
+| `cola/ColaDurable.java` | 377 | METODO | `liberar(String)` | EXPLICADO_COMPLETO (trivial) | §5.16 |
+| `cola/ColaDurable.java` | 381 | METODO | `recuperacion()` | EXPLICADO_COMPLETO (trivial) | §5.17 |
+| `cola/ColaDurable.java` | 385 | METODO | `aceptados()` | EXPLICADO_COMPLETO (trivial) | §5.18 |
+| `cola/ColaDurable.java` | 389 | METODO | `octetos()` | EXPLICADO_COMPLETO (trivial) | §5.19 |
+| `cola/ColaDurable.java` | 393 | METODO | `enCurso()` | EXPLICADO_COMPLETO (trivial) | §5.20 |
+| `cola/ColaDurable.java` | 397 | METODO | `directorio()` | EXPLICADO_COMPLETO (trivial) | §5.21 |
+| `cola/ColaDurable.java` | 403 | METODO | `close()` | EXPLICADO_COMPLETO | §5.22 |
+| `cola/ColaDurable.java` | 417 | TIPO | `final class BorradorDurable implements Borrador` (interna) | EXPLICADO_COMPLETO | §6.0 |
+| `cola/ColaDurable.java` | 433 | CONSTRUCTOR | `BorradorDurable(String, Sobre, String, String)` | EXPLICADO_COMPLETO | §6.1 |
+| `cola/ColaDurable.java` | 447 | METODO | `BorradorDurable.salida()` | EXPLICADO_COMPLETO (trivial) | §6.2 |
+| `cola/ColaDurable.java` | 452 | METODO | `BorradorDurable.confirmar(long, String)` (**modificado en F4**: clasificar antes del punto de aceptación) | EXPLICADO_COMPLETO | §6.3 (nota F4) |
+| `cola/ColaDurable.java` | 500 | METODO | `BorradorDurable.deshacer()` | EXPLICADO_COMPLETO | §6.4 |
+| `cola/ColaDurable.java` | 516 | METODO | `BorradorDurable.cerrarSilencioso()` | EXPLICADO_COMPLETO (trivial) | §6.5 |
+| `cola/ColaDurable.java` | 524 | METODO | `BorradorDurable.borrar(Path)` | EXPLICADO_COMPLETO (trivial) | §6.6 |
+| `cola/ColaDurable.java` | 532 | METODO | `BorradorDurable.sincronizarSilencioso(Path)` | EXPLICADO_COMPLETO (trivial) | §6.7 |
+| `cola/ColaDurable.java` | 541 | METODO | `BorradorDurable.close()` | EXPLICADO_COMPLETO | §6.8 |
+| `analisis/Indicador.java` | 9 | TIPO | `enum Indicador` (17 valores con peso) (**nuevo, F4**) | EXPLICADO_COMPLETO | `ARCHIVOS/08_ANALISIS.md` §1.0 |
+| `analisis/Indicador.java` | 47 | CONSTRUCTOR | `Indicador(int)` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §1.1 |
+| `analisis/Indicador.java` | 51 | METODO | `peso()` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §1.2 |
+| `analisis/Analisis.java` | 20 | TIPO | `record Analisis` (5 componentes) (**nuevo, F4**) | EXPLICADO_COMPLETO | `ARCHIVOS/08_ANALISIS.md` §2.0 |
+| `analisis/Analisis.java` | 28 | TIPO | `record Adjunto` (**nuevo, F4**) | EXPLICADO_COMPLETO | §2.1 |
+| `analisis/Analisis.java` | 31 | CONSTRUCTOR | `Analisis` (compacto) (**nuevo, F4**) | EXPLICADO_COMPLETO | §2.2 |
+| `analisis/Analisis.java` | 37 | METODO | `adjuntosSha256()` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §2.3 |
+| `analisis/Analisis.java` | 42 | METODO | `comoAtributos()` (**nuevo, F4**) | EXPLICADO_COMPLETO | §2.4 |
+| `analisis/AnalizadorMensaje.java` | 27 | TIPO | `final class AnalizadorMensaje` (**nuevo, F4**) | EXPLICADO_COMPLETO | `ARCHIVOS/08_ANALISIS.md` §3.0 |
+| `analisis/AnalizadorMensaje.java` | 47 | TIPO | `record Cabecera` (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.1 |
+| `analisis/AnalizadorMensaje.java` | 51 | TIPO | `record Seccion` (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.2 |
+| `analisis/AnalizadorMensaje.java` | 52 | METODO | `Seccion.valor(String)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.2.1 |
+| `analisis/AnalizadorMensaje.java` | 61 | METODO | `Seccion.cuantas(String)` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §3.2.2 |
+| `analisis/AnalizadorMensaje.java` | 67 | TIPO | `final class Acumulado` (privada, sin métodos) (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.3 |
+| `analisis/AnalizadorMensaje.java` | 74 | CONSTRUCTOR | `AnalizadorMensaje()` privado (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §3.4 |
+| `analisis/AnalizadorMensaje.java` | 81 | METODO | `analizar(byte[], String)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.5 |
+| `analisis/AnalizadorMensaje.java` | 111 | METODO | `finDeLinea(byte[], int, int)` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §3.6 |
+| `analisis/AnalizadorMensaje.java` | 120 | METODO | `siguienteLinea(int, int)` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §3.7 |
+| `analisis/AnalizadorMensaje.java` | 128 | METODO | `separar(byte[], int, int, Acumulado)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.8 |
+| `analisis/AnalizadorMensaje.java` | 163 | METODO | `agregar(List, String, StringBuilder, Acumulado)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.9 |
+| `analisis/AnalizadorMensaje.java` | 172 | METODO | `parte(byte[], Seccion, int, Acumulado)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.10 |
+| `analisis/AnalizadorMensaje.java` | 203 | METODO | `partesMultipart(byte[], int, int, String, Acumulado)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.11 |
+| `analisis/AnalizadorMensaje.java` | 238 | METODO | `stripFinal(String)` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §3.12 |
+| `analisis/AnalizadorMensaje.java` | 246 | METODO | `hoja(byte[], Seccion, String, Map, Acumulado)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.13 |
+| `analisis/AnalizadorMensaje.java` | 272 | METODO | `revisarExtensiones(String, Acumulado)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.14 |
+| `analisis/AnalizadorMensaje.java` | 290 | METODO | `nombreArchivo(Map, Map)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.15 |
+| `analisis/AnalizadorMensaje.java` | 302 | METODO | `porcentaje(String)` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §3.16 |
+| `analisis/AnalizadorMensaje.java` | 317 | METODO | `sanear(String)` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §3.17 |
+| `analisis/AnalizadorMensaje.java` | 326 | METODO | `tipo(String)` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §3.18 |
+| `analisis/AnalizadorMensaje.java` | 336 | METODO | `parametros(String)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.19 |
+| `analisis/AnalizadorMensaje.java` | 376 | METODO | `decodificar(byte[], int, int, String, Acumulado)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.20 |
+| `analisis/AnalizadorMensaje.java` | 406 | METODO | `quotedPrintable(byte[], Acumulado)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.21 |
+| `analisis/AnalizadorMensaje.java` | 424 | METODO | `hex(char)` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §3.22 |
+| `analisis/AnalizadorMensaje.java` | 428 | METODO | `contarEnlaces(String, Acumulado)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.23 |
+| `analisis/AnalizadorMensaje.java` | 441 | METODO | `dominio(String)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.24 |
+| `analisis/AnalizadorMensaje.java` | 465 | METODO | `sha256(byte[])` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §3.25 |
+| `politicas/Accion.java` | 9 | TIPO | `enum Accion` (5 valores) (**nuevo, F4**) | EXPLICADO_COMPLETO | `ARCHIVOS/09_POLITICAS.md` §1 |
+| `politicas/Politica.java` | 41 | TIPO | `final class Politica` y `PREDETERMINADA` (**nuevo, F4**) | EXPLICADO_COMPLETO | `ARCHIVOS/09_POLITICAS.md` §2.0 |
+| `politicas/Politica.java` | 63 | TIPO | `record Regla` (**nuevo, F4**) | EXPLICADO_COMPLETO | §2.1 |
+| `politicas/Politica.java` | 66 | CONSTRUCTOR | `Regla` (compacto) (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §2.1.1 |
+| `politicas/Politica.java` | 71 | METODO | `Regla.cumple(Analisis, Sobre)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §2.1.2 |
+| `politicas/Politica.java` | 96 | METODO | `Regla.canonica()` (**nuevo, F4**) | EXPLICADO_COMPLETO | §2.1.3 |
+| `politicas/Politica.java` | 114 | TIPO | `record Decision` (**nuevo, F4**) | EXPLICADO_COMPLETO | §2.2 |
+| `politicas/Politica.java` | 116 | CONSTRUCTOR | `Decision` (compacto) (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §2.2.1 |
+| `politicas/Politica.java` | 121 | METODO | `Decision.comoAtributos()` (**nuevo, F4**) | EXPLICADO_COMPLETO | §2.2.2 |
+| `politicas/Politica.java` | 140 | CONSTRUCTOR | `Politica(int, Accion, List)` privado (**nuevo, F4**) | EXPLICADO_COMPLETO | §2.3 |
+| `politicas/Politica.java` | 148 | METODO | `cargar(Path)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §2.4 |
+| `politicas/Politica.java` | 170 | METODO | `desde(Properties)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §2.5 |
+| `politicas/Politica.java` | 228 | METODO | `entero(String, int, int, String)` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §2.6 |
+| `politicas/Politica.java` | 240 | METODO | `accion(String)` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §2.7 |
+| `politicas/Politica.java` | 248 | METODO | `puntuacion(String, int)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §2.8 |
+| `politicas/Politica.java` | 261 | METODO | `lista(String, String, int)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §2.9 |
+| `politicas/Politica.java` | 283 | METODO | `esIndicador(String)` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §2.10 |
+| `politicas/Politica.java` | 293 | METODO | `evaluar(Analisis, Sobre)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §2.11 |
+| `politicas/Politica.java` | 306 | METODO | `conflictos()` (**nuevo, F4**) | EXPLICADO_COMPLETO | §2.12 |
+| `politicas/Politica.java` | 318 | METODO | `canonica()` (**nuevo, F4**) | EXPLICADO_COMPLETO | §2.13 |
+| `politicas/Politica.java` | 328 | METODO | `sha256(String)` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §2.14 |
+| `politicas/Politica.java` | 336 | METODO | `dominio(String)` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §2.15 |
+| `politicas/Politica.java` | 341 | METODO | `version()` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §2.16 |
+| `politicas/Politica.java` | 345 | METODO | `predeterminada()` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §2.16 |
+| `politicas/Politica.java` | 349 | METODO | `reglas()` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §2.16 |
+| `politicas/Politica.java` | 354 | METODO | `huella()` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §2.16 |
+| `politicas/ClasificadorPoliticas.java` | 33 | TIPO | `final class ClasificadorPoliticas implements ColaDurable.Clasificador` (**nuevo, F4**) | EXPLICADO_COMPLETO | `ARCHIVOS/09_POLITICAS.md` §3.0 |
+| `politicas/ClasificadorPoliticas.java` | 42 | CONSTRUCTOR | `ClasificadorPoliticas(Politica)` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §3.1 |
+| `politicas/ClasificadorPoliticas.java` | 47 | CONSTRUCTOR | `ClasificadorPoliticas(Politica, BiFunction)` (**nuevo, F4**) | EXPLICADO_COMPLETO (trivial) | §3.2 |
+| `politicas/ClasificadorPoliticas.java` | 53 | METODO | `clasificar(Path, Sobre)` (`@Override`) (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.3 |
+| `politicas/ClasificadorPoliticas.java` | 78 | METODO | `politicaDe(Path)` (**nuevo, F4**) | EXPLICADO_COMPLETO | §3.4 |
 | `test/PruebasSmtp.java` | — | ARCHIVO | 13 métodos (ejecutor, `ejecutar`, aserciones y captura del registro); **14 desde F2** (constructor de `Omitida`) | EXPLICADO_COMPLETO (A–J común) | `ARCHIVOS/06_PRUEBAS.md` §2 |
 | `test/ClientePrueba.java` | — | ARCHIVO | 8 métodos | EXPLICADO_COMPLETO (A–J común) | §2 |
 | `test/PruebasUnitarias.java` | — | ARCHIVO | 4 métodos y 33 pruebas | EXPLICADO_COMPLETO (A–J común) | §2 y §3 |
 | `test/PruebasIntegracion.java` | — | ARCHIVO | 10 métodos y 35 pruebas; **18 métodos y 37 pruebas desde F2** (`Captura.aceptar` eliminado; `Captura.abrir`, `Confirmacion.confirmar`, `confirmaCon` y 6 métodos de 2 `Borrador` anónimos) | EXPLICADO_COMPLETO (A–J común) | §2, §3 y §3b |
 | `test/PruebasSmtpTest.java` | — | ARCHIVO | 1 método (`testSuiteCompletaF1`), nuevo el 2026-11-24 | EXPLICADO_COMPLETO (A–J común) | §1 y §2 |
-| `test/PruebasCola.java` | — | ARCHIVO | 28 métodos y 29 pruebas (**nuevo, F2**) | EXPLICADO_COMPLETO (A–J común) | `ARCHIVOS/06_PRUEBAS.md` §2 y `13_IMPLEMENTACION_F2_COLA_DURABLE.md` §14 |
+| `test/PruebasCola.java` | — | ARCHIVO | 28 métodos y 29 pruebas (nuevo en F2; **F4:** `ejemplo` pasa `Map.of()` como atributos) | EXPLICADO_COMPLETO (A–J común) | `ARCHIVOS/06_PRUEBAS.md` §2 y `13_IMPLEMENTACION_F2_COLA_DURABLE.md` §14 |
+| `test/PruebasAbuso.java` | — | ARCHIVO | 8 métodos y 12 pruebas (**nuevo, F3**) | EXPLICADO_COMPLETO (A–J común) | `ARCHIVOS/06_PRUEBAS.md` §2 y `14_IMPLEMENTACION_F3_ABUSO.md` §5 |
+| `test/PruebasPoliticas.java` | — | ARCHIVO | 11 métodos y 21 pruebas (**nuevo, F4**) | EXPLICADO_COMPLETO (A–J común) | `ARCHIVOS/06_PRUEBAS.md` §2 y `15_IMPLEMENTACION_F4_ANALISIS_Y_POLITICAS.md` §10 |
 
 **Recuento de `main`:**
 - 19 filas de tipo;
 - 50 filas de método o constructor: 4 + 2 + 10 + 7 + 1 + 2 + 0 + 13 + 4 + 1 + 1 + 5 (desde el 2026-11-24; antes 45).
 
 **Recuento de `main` desde F2 (`730c414`):** 31 filas de tipo y 112 filas de método o constructor sin `ELIMINADO` (contadas en la tabla de arriba el 2026-11-25), más 3 filas `ELIMINADO` (`Resultado`, `aceptar` y `tiene8Bits`). Desglose en §1.
+
+**Recuento de `main` desde F4 (`c7b27fc`):** 45 filas de tipo y 175 filas de método o constructor (24 `CONSTRUCTOR` y 151 `METODO`) sin `ELIMINADO`, contadas con `awk` sobre la tabla de arriba el 2026-11-25 y coincidentes con `javap -p`; las 3 filas `ELIMINADO` siguen igual. F3 y F4 no eliminan ningún elemento; cambian de firma `ServidorSmtp.rechazar` (F3) y el constructor privado de `ColaDurable` (F4), anotados con «antes» en su fila.
 
 ## 3. Registro de cambios
 
@@ -237,3 +366,5 @@ Ramas sin prueba automática añadidas por F2 (`730c414`):
 | 2026-11-20 | Creación con la implementación F1 (sin confirmar en Git): 12 archivos, 18 tipos y 45 métodos `EXPLICADO_COMPLETO` |
 | 2026-11-24 | `6a1b793` (H-F1-01, 03, 05, 06 y 07): 1 tipo y 5 métodos nuevos (`Espera`, `Espera.fijar`, constructor de 3 parámetros, `tiene8Bits`, `buzonCanonico` y `clave`); 7 modificados (`Configuracion`, `llenar`, `atender`, `rcpt`, `data`, `LectorDatos.leer` y el constructor de `PoliticaDestinatarios`); `PruebasSmtpTest` nuevo; 68 pruebas. Líneas reverificadas en los archivos modificados |
 | 2026-11-25 | `730c414` (F2, cola durable): 5 archivos nuevos en `cola/` (9 tipos y 48 métodos); en `Aceptacion`, 4 tipos y 8 métodos nuevos, y `Resultado` y `aceptar` **ELIMINADOS**; en `LectorDatos`, 3 métodos nuevos (`leer` de 3 parámetros, `octetoInvalido` y `digest`) y `tiene8Bits` **ELIMINADO**; en `Configuracion`, 4 nuevos (constructor de 9 argumentos, `conCola`, `largo` y `ruta`); en `SesionSmtp`, `rechazo` nuevo y `confiar` con firma nueva; modificados `Configuracion` (compacto), `desdeArgumentos`, `Principal.main`, `atender`, `data`, `LectorDatos.leer(LectorLineas, int)` y `sha256`. `PruebasCola` nuevo; 99 pruebas (98 ejecutadas y correctas en Windows, 1 OMITIDA). Totales: 17 archivos, 31 tipos y 112 métodos. Recuento a mano sobre `git show 730c414`; `javap` **POR_VERIFICAR** |
+| 2026-11-25 | `2081c45` (F3, controles de abuso): en `ServidorSmtp`, 4 métodos nuevos (`entrarIp`, `salirIp`, `conexionesDe`, `direccionesActivas`), `rechazar` con firma nueva y `aceptarConexiones` y `atender` modificados; en `SesionSmtp`, `atender`, `mail` y `data` modificados; en `Configuracion`, `conLimitesAbuso` nuevo y el compacto, el de 9 argumentos, `conCola` y `desdeArgumentos` modificados. `PruebasAbuso` nuevo; 111 pruebas (110 correctas en Windows, 1 OMITIDA). Totales: 17 archivos, 31 tipos y 117 métodos |
+| 2026-11-25 | `c7b27fc` (F4, análisis y políticas): 6 archivos nuevos en `analisis/` y `politicas/` (12 tipos y 55 métodos); en `ColaDurable`, 2 tipos y 3 métodos nuevos (`Clasificacion` y su compacto, `Clasificador.clasificar` y `abrir` de 4 parámetros), constructor privado con firma nueva y `abrir` de 3 parámetros y `confirmar` modificados; `EstadoMensaje` con 3 valores; `Metadatos` con `atributos` (compacto, `serializar` y `leer` modificados); `Configuracion` con `politicas`; `Principal.main` modificado. `PruebasPoliticas` nuevo; 132 pruebas (131 correctas en Windows, 1 OMITIDA). Totales: 23 archivos, 45 tipos y 175 métodos, **verificados con `javap -p`**; el recuento de F2 queda reverificado. Líneas de los archivos modificados actualizadas a `c7b27fc` |

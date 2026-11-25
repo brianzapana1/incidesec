@@ -3,6 +3,8 @@
 > **Estado (2026-11-24):** **68 pruebas**, todas **EJECUTADAS EN WINDOWS** el 2026-11-24 con 68 correctas y 0 fallos, con `mvn -B -ntp clean verify` y con el ejecutor directo (§3b). Hasta el 2026-11-20 eran 56. En Ubuntu **NO se ejecutaron**. Código en `smtp/src/test/java/com/incidesec/smtp/`.
 >
 > **Estado (2026-11-25, F2, commit local `730c414`):** **99 pruebas registradas** (68 de F1, 29 de `PruebasCola` y 2 nuevas de integración). `mvn -B -ntp verify` en Windows: `BUILD SUCCESS` y `Pruebas ejecutadas: 98, correctas: 98, fallos: 0, omitidas: 1`. La omitida es `F2-RUT-01` (Windows no permite crear enlaces simbólicos sin privilegio). **PENDIENTE DE VALIDACIÓN UBUNTU.** Detalle por prueba: `../13_IMPLEMENTACION_F2_COLA_DURABLE.md` §14 y §3c de este documento.
+>
+> **Estado (2026-11-25, F3 `2081c45` y F4 `c7b27fc`):** F3 añade `PruebasAbuso` (12 pruebas): **111 registradas**, 110 correctas y 1 OMITIDA en Windows. F4 añade `PruebasPoliticas` (21 pruebas): **132 registradas**; `mvn -B -ntp verify` en Windows (JDK 21.0.9) dio 131 correctas, 0 fallos y 1 OMITIDA (`F2-RUT-01`). **PENDIENTE DE VALIDACIÓN UBUNTU** (`../16_VALIDACION_UBUNTU_F2_F4.md`). Detalle por prueba: `../14_IMPLEMENTACION_F3_ABUSO.md` §5 y `../15_IMPLEMENTACION_F4_ANALISIS_Y_POLITICAS.md` §10; ejecución en §3d.
 
 ## 1. Por qué no hay JUnit
 
@@ -42,6 +44,10 @@ Si se aprueba, la migración es directa: cada `prueba("…", () -> …)` pasa a 
 | `PruebasIntegracion.java` **desde el 2026-11-25 (F2, `730c414`)** | 543 | `Captura.aceptar` **eliminado**; nuevos `Captura.abrir` (con una clase anónima `Borrador`: `salida`, `confirmar` y `close`), la interfaz `Confirmacion` (`confirmar`) y `confirmaCon` (con otra clase anónima `Borrador`: `salida`, `confirmar` y `close`). 18 métodos | 37 pruebas: nuevas `I-ACE-03` e `I-ACE-04`; `I-ACE-01` cambia (451 al DATA, antes del 354) e `I-CON-01` espera el banner sin «F1». `Captura` guarda lo escrito en un búfer y responde `250 2.0.0 OK` con el id `CAPTURA`; su contador `llamadas` cuenta **confirmaciones**, no aperturas. `confirmaCon(f)` crea una aceptación que descarta el contenido y responde lo que diga `f`, para simular fallos y respuestas de la confirmación |
 | `PruebasSmtp.java` **desde el 2026-11-25 (F2)** | 132 | Nueva clase `Omitida extends RuntimeException` con su constructor. 14 métodos | `ejecutar` registra también `PruebasCola`. Una prueba que lanza `Omitida` se imprime `OMITIDA` con su motivo y **no** cuenta como correcta ni como fallo. Resumen: `Pruebas ejecutadas: <total − omitidas>, correctas: <total − fallos − omitidas>, fallos: <n>, omitidas: <n>` |
 | `PruebasCola.java` (**nuevo el 2026-11-25, F2**) | 626 | Constructor privado; interfaz `ConDirectorio.ejecutar`; ayudantes `enTemporal`, `enviarMensaje`, `idDe`, `nombres`, `sha256`, `sinRastro`, `ejemplo`, `falloEnCompromiso`, `registrar`, `hastaDestinatario2`, `lanzarServidor` y `puertoDe`; clase `Falla` (constructor, `quizas`, `crear`, `forzar`, `mover`, `sincronizarDirectorio`, `espacioUtil` y `sincronizaDirectorios`); en `registrar`, 3 clases anónimas (un `OutputStream` con 2 `write` en `F2-DAT-02`; un `Borrador` con `salida`, `confirmar` y `close` y, dentro, un `OutputStream` con 1 `write` en `F2-FAL-09`). 28 métodos | 29 pruebas de la cola (`F2-*`), en directorios temporales propios con datos ficticios |
+| `PruebasAbuso.java` (**nuevo el 2026-11-25, F3, `2081c45`**) | 262 | Constructor privado; `esperar(BooleanSupplier)` (hasta 150 × 20 ms = 3 s); `registrar` (11 pruebas); `registrarRevisionDelRegistro` (`F3-LOG-01`); en `F3-EXC-01`, una clase anónima `Borrador` (`salida`, `confirmar` y `close`) con, dentro, un `OutputStream` anónimo (`write`, que lanza `IllegalStateException`). 8 métodos | 12 pruebas de abuso (`F3-*`). Reutiliza `PruebasIntegracion.config`, `base`, `con`, `hastaDestinatario` y `Captura`, y `PruebasCola.enTemporal`, `enviarMensaje`, `hastaDestinatario2`, `idDe`, `nombres` y `sinRastro`. `F3-LOG-01` lee `PruebasSmtp.REGISTRO` bajo su monitor |
+| `PruebasPoliticas.java` (**nuevo el 2026-11-25, F4, `c7b27fc`**) | 404 | Constructor privado y 10 ayudantes estáticos: `correo` (texto a octetos US-ASCII), `analizar`, `ind` (solo los indicadores), `sha256`, `multipart(boundary, partes…)`, `adjunto(nombre, datos)` (base64 con `Base64.getMimeEncoder`), `politica(texto)` (`Properties` + `Politica.desde`), `enviar(cola, remitente, texto)` (sesión completa con *dot-stuffing*; devuelve la respuesta a DATA), `estado(dir, id)` (`Metadatos.leer` del archivo de estado) y `registrar`. Constantes `SOBRE`, `CABECERAS_OK`, `LIMITES` y `POLITICA` (la misma política que `smtp/scripts/politica-laboratorio.properties`, con `version=3`). 11 métodos | 21 pruebas `F4-*` con correos **sintéticos**: analizador, esquema y semántica de la política, integración con la cola real y regresión de F2 |
+| `PruebasSmtp.java` **desde F3/F4** | 134 (F3) y 135 (F4) | Sin métodos nuevos (14) | F3: `ejecutar` registra `PruebasAbuso.registrar()` y, **siempre la última**, `PruebasAbuso.registrarRevisionDelRegistro()`. F4: registra `PruebasPoliticas.registrar()` entre las dos |
+| `PruebasCola.java` **desde F4** | 626 | Sin métodos nuevos (28) | `ejemplo(id)` pasa `Map.of()` como `atributos` de `Metadatos` (componente nuevo). `PruebasAbuso` y `PruebasPoliticas` reutilizan sus ayudantes |
 
 - **A–C.** Paquete `com.incidesec.smtp` en `src/test/java`. Solo `PruebasSmtpTest` termina en `Test`; las demás clases no las ejecuta Surefire directamente, sino a través de ella.
 - **`destinatariosDelSobre(conf, esperados, pares…)`:** abre una transacción, envía cada `RCPT` y compara su respuesta, termina DATA contra `Captura` (doble durable) y compara la lista de destinatarios que llegó al `Sobre`. Es la única forma de observar la deduplicación, porque con la aceptación real de F1 el mensaje nunca se entrega.
@@ -173,6 +179,21 @@ Datos aportados por quien ejecutó la prueba; este documento no la repitió.
 - La versión de Windows, del JDK y de Maven de esta ejecución: **NO REGISTRADO** en la evidencia aportada.
 - No se registró una prueba manual del JAR con `--directorio-cola` (`smtplib` o similar): **NO EJECUTADA** según la evidencia aportada. `F2-PRO-01` arranca `Principal` real desde las clases compiladas.
 
+## 3d. Ejecuciones del 2026-11-25 (Windows 11, JDK 21.0.9, F3 y F4)
+
+Datos aportados por Claude principal; este documento no repitió ninguna ejecución.
+
+| Ejecución | Código | Resultado |
+|---|---|---|
+| `mvn -B -ntp verify` | `2081c45` (F3) | 110 correctas, 0 fallos, 1 OMITIDA |
+| `mvn -B -ntp verify` | `c7b27fc` (F4) | 131 correctas, 0 fallos, 1 OMITIDA |
+| SHA-256 de `incidesec-smtp-0.4.0-F4.jar` | `c7b27fc` | `27db00221899666958d38bbdf1404355033ef3e72009dbf2962d6d49e4f15446` |
+| JAR con `--puerto=2526 --directorio-cola=<temporal> --politicas=smtp/scripts/politica-laboratorio.properties` y `python -I smtp/scripts/escenarios_f2_f4.py 2526` | `c7b27fc` | **9/9 OK**, salida 0; registro `politica version=1 sha256=76bb4fff…187c79 reglas=4`; adjunto `factura.pdf.exe` → `RETENIDO` con `retener-ejecutables`; HTML → `PENDIENTE_ENTREGA` con `advertir-html` |
+
+- La omitida es siempre `F2-RUT-01` (enlaces simbólicos en Windows).
+- La versión de Maven de estas ejecuciones: **NO REGISTRADO** en la evidencia aportada.
+- La parada del JAR de la prueba manual: **NO REGISTRADO**.
+
 ## 4. Fallos encontrados durante el desarrollo (y corregidos)
 
 | Prueba | Fallo | Causa | Corrección |
@@ -199,3 +220,8 @@ Datos aportados por quien ejecutó la prueba; este documento no la repitió.
 | F2: corte de energía durante el compromiso | **NO EJECUTADA** (no se reinicia el equipo) |
 | F2: claves `--max-mensajes-cola` y `--max-octetos-cola`, sus rangos y los errores de `--directorio-cola` y `--min-libre-octetos` (los valores válidos de estas dos los usa `F2-PRO-01`) | Sin prueba automática |
 | F2: código de salida 3 de `Principal` | Sin prueba automática |
+| F2-F4: las 132 pruebas en Ubuntu (sin omitidas), los 9 escenarios con el JAR, permisos, `kill -9` y SIGINT | **PENDIENTE DE VALIDACIÓN UBUNTU** (`../16_VALIDACION_UBUNTU_F2_F4.md`) |
+| F3: dos o más direcciones IP distintas, y límite de tasa por tiempo | **NO EJECUTADA** (solo hay *loopback*) / **NO IMPLEMENTADO** |
+| F4: código de salida 2 por política inválida en `Principal` | Sin prueba automática (`F4-CFG-01` prueba la excepción) |
+| F4: tiempo y memoria del análisis con mensajes de 10 MiB | **NO EJECUTADA** (H-F4-05) |
+| F4: evasiones conocidas (RFC 2047, continuaciones RFC 2231, punto final, `message/rfc822`) | Sin prueba; registradas como hallazgos H-F4-01 a 04 |

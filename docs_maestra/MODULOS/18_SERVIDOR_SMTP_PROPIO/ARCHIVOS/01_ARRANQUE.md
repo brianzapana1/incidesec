@@ -25,6 +25,11 @@ Las líneas citadas corresponden al estado del 2026-11-20.
 > - `Configuracion.java` pasa a 182 líneas: 13 componentes, 3 constantes públicas de la cola, un constructor de compatibilidad de 9 argumentos, `conCola` y 2 métodos estáticos nuevos (`largo` y `ruta`). Secciones §1.0a, §1.1a y §1.4.
 > - `Principal.java` pasa a 74 líneas: abre la cola si hay `--directorio-cola`, tiene el código de salida 3 y el *hook* cierra servidor y cola. Sección §2.2, nota F2.
 > - Las líneas de las notas «F2» son las de `730c414`; las del resto, las del 2026-11-20.
+>
+> **Actualizado el 2026-11-25 (F3 `2081c45` y F4 `c7b27fc`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.**
+> - `Configuracion.java` pasa a 17 componentes y 217 líneas: F3 añade `maxConexionesPorIp`, `maxComandosSesion`, `maxMensajesSesion`, las constantes `MAX_*` y `conLimitesAbuso`; F4 añade `politicas` y su validación. Secciones §1.0b, §1.1 (nota F3/F4), §1.1c y §1.2 (nota F3/F4).
+> - `Principal.java` pasa a 91 líneas (F4): carga la política, sale con 2 si es inválida, registra versión, huella y conflictos y abre la cola con `ClasificadorPoliticas`. Sección §2.2, nota F4.
+> - Las líneas de las notas «F3/F4» son las de `c7b27fc`.
 
 ---
 
@@ -61,6 +66,19 @@ Las líneas citadas corresponden al estado del 2026-11-20.
 - El mínimo de `maxOctetosCola` es `maxOctetosMensaje`: con la reserva de la cola (`octetos + (enCurso + 1) × maxOctetosMensaje ≤ maxOctetos`), una cuota menor no admitiría ni un mensaje.
 - **Nuevo sentido de `PRESUPUESTO_MENSAJES` (32 MiB, línea 42):** en F1 limitaba la memoria de los mensajes guardados enteros. Desde F2 el contenido va por *streaming* a disco, y el tope se conserva como **límite conservador de la carga simultánea** (`maxConexiones × maxOctetosMensaje`). El comentario `shortcut:` del código dice ahora «revisarlo si F4 necesita más memoria por análisis». El mensaje de error pasa a «(carga simultanea maxima)».
 - Las rutas las indica el operador por la línea de órdenes, nunca un cliente SMTP.
+
+## 1.0b Componentes nuevos de F3 y F4 (2026-11-25, `c7b27fc`, líneas 32–36 y 97–103)
+
+| Componente | Tipo | Predeterminado | Rango aceptado | Clave | Uso |
+|---|---|---|---|---|---|
+| `maxConexionesPorIp` (F3) | `int` | `min(MAX_CONEXIONES_POR_IP, maxConexiones)` = 4 con los valores por defecto | 1 – `maxConexiones` | `--max-conexiones-por-ip` | `ServidorSmtp.entrarIp` (421 por dirección) |
+| `maxComandosSesion` (F3) | `int` | `MAX_COMANDOS_SESION` = 1000 | 10 – 100 000 | `--max-comandos-sesion` | `SesionSmtp.atender` (421) |
+| `maxMensajesSesion` (F3) | `int` | `MAX_MENSAJES_SESION` = 20 | 1 – 1000 | `--max-mensajes-sesion` | `SesionSmtp.mail` (421) |
+| `politicas` (F4) | `Path` | `null` (política `PREDETERMINADA`: ENTREGAR, versión 0) | No vacío y sin caracteres de control (`ruta`); exige `directorioCola` | `--politicas` | `Principal.main` → `ClasificadorPoliticas.politicaDe` |
+
+- Las tres constantes F3 son `public static final` (líneas 101–103). Su comentario: «Una sesión legítima de laboratorio usa unas decenas de comandos; estos topes solo cortan abusos».
+- El por IP nunca supera el global: el valor por defecto se recorta con `Math.min` (en `desdeArgumentos` y en el constructor de 9 argumentos), y un valor explícito mayor que `maxConexiones` falla el rango.
+- `PRESUPUESTO_MENSAJES` no cambia en F4, aunque su comentario pedía revisarlo si el análisis necesitaba memoria (hallazgo H-F4-05 de `../15_IMPLEMENTACION_F4_ANALISIS_Y_POLITICAS.md`).
 
 ## 1.1 Constructor compacto `public Configuracion { … }` (líneas 36–69)
 
@@ -104,12 +122,14 @@ Las líneas citadas corresponden al estado del 2026-11-20.
 
 > **Modificado el 2026-11-25 (F2, `730c414`; ahora líneas 44–81).** «C» pasa a 13 componentes. «D» paso 4 aplica 9 rangos (los 6 anteriores más `max-mensajes-cola`, `max-octetos-cola` y `min-libre-octetos`, tabla de §1.0a). `directorioCola` no se valida aquí: lo valida `ruta` al leerlo de la línea de órdenes, y `null` es válido. Pruebas: los rangos nuevos **no** tienen prueba automática propia; `F2-PRO-01` arranca con `--directorio-cola` y `--min-libre-octetos=0`.
 
+> **Modificado el 2026-11-25 (F3 `2081c45` y F4 `c7b27fc`; ahora líneas 48–90).** «C» pasa a 17 componentes. «D» paso 4 aplica 12 rangos: los 9 anteriores más `max-conexiones-por-ip` (1 – `maxConexiones`), `max-comandos-sesion` (10 – 100 000) y `max-mensajes-sesion` (1 – 1000). **F4:** si `politicas != null` y `directorioCola == null`, lanza `IllegalArgumentException("--politicas requiere --directorio-cola (sin cola no se acepta correo)")`: sin cola, todo DATA recibe 451 y una política no tendría efecto. Pruebas: `F3-CFG-01` (5 valores fuera de rango) y `F4-CFG-01` (`--politicas` sin cola).
+
 ## 1.1a `public Configuracion(int puerto, String nombreServidor, Set<String> destinatarios, int maxConexiones, int maxDestinatarios, int maxOctetosMensaje, int timeoutLecturaMs, long duracionMaxSesionMs, int maxErrores)` (líneas 88–93) — **nuevo el 2026-11-25 (F2)**
 
 - **A.** Constructor público, no canónico.
 - **B.** Mantener la forma de 9 argumentos de F1: una configuración **sin** cola durable.
 - **C.** Los 9 componentes de F1.
-- **D.** `this(…, null, MAX_MENSAJES_COLA, MAX_OCTETOS_COLA, MIN_LIBRE_OCTETOS)`: delega en el canónico, que valida todo.
+- **D.** `this(…, null, MAX_MENSAJES_COLA, MAX_OCTETOS_COLA, MIN_LIBRE_OCTETOS)`: delega en el canónico, que valida todo. **Desde F3/F4 (líneas 106–112)** pasa además `Math.min(MAX_CONEXIONES_POR_IP, maxConexiones)`, `MAX_COMANDOS_SESION`, `MAX_MENSAJES_SESION` y `politicas = null`.
 - **E.** Lo llama `PruebasIntegracion.config` (las pruebas de protocolo).
 - **F.** `IllegalArgumentException` del constructor canónico.
 - **G.** `new Configuracion(0, "smtp.lab.invalid", Set.of("buzon@lab.invalid", "otro@lab.invalid"), …)`.
@@ -123,12 +143,25 @@ Las líneas citadas corresponden al estado del 2026-11-20.
 - **B.** Obtener la misma configuración con la cola en `directorio`.
 - **C.** `directorio`.
 - **D.** `new Configuracion(…, directorio, maxMensajesCola, maxOctetosCola, minLibreOctetos)` con los demás componentes iguales.
-- **E.** **Sin llamadores** en `730c414` (ni en `main` ni en las pruebas).
+- **E.** **Sin llamadores** en `730c414` (ni en `main` ni en las pruebas). **Sigue sin llamadores en `c7b27fc`** (`git grep conCola c7b27fc -- smtp/src` solo encuentra la declaración, línea 115); F3 y F4 solo le añadieron los componentes nuevos.
 - **F.** `IllegalArgumentException` del constructor canónico.
 - **G.** `config.conCola(Path.of("/var/lib/incidesec-smtp"))`.
 - **H.** Pensado para pruebas que partan de una configuración F1. Hoy no se usa: candidato a eliminarse si F3 no lo necesita.
 - **I.** Ninguna.
 - **J.** Sin observaciones.
+
+## 1.1c `public Configuracion conLimitesAbuso(int porIp, int comandos, int mensajes)` (líneas 122–127) — **nuevo el 2026-11-25 (F3)**
+
+- **A.** Método público de instancia.
+- **B.** La misma configuración con otros límites de abuso.
+- **C.** `porIp` (conexiones simultáneas por dirección), `comandos` (por sesión) y `mensajes` (por sesión).
+- **D.** `new Configuracion(…, porIp, comandos, mensajes, politicas)` con los demás componentes iguales; el constructor canónico valida los rangos.
+- **E.** Solo lo llaman las pruebas: `F3-IP-01` (`conLimitesAbuso(2, 1000, 20)`), `F3-CMD-01` (`4, 10, 20`), `F3-MSG-01` (`4, 1000, 2`) y `F3-REG-01` (`1, 20, 1`).
+- **F.** `IllegalArgumentException` si un valor está fuera de rango.
+- **G.** `base().conLimitesAbuso(4, 10, 20)`.
+- **H.** Permite probar topes bajos sin cambiar el constructor de 9 argumentos que usan las pruebas de F1. Mismo patrón que `conCola` (que sigue sin llamadores).
+- **I.** `F3-IP-01`, `F3-CMD-01`, `F3-MSG-01`, `F3-REG-01`.
+- **J.** «¿Lo usa producción?» No: en producción los límites llegan por `desdeArgumentos`.
 
 ## 1.2 `public static Configuracion desdeArgumentos(String... args)` (líneas 75–107)
 
@@ -150,6 +183,8 @@ Las líneas citadas corresponden al estado del 2026-11-20.
 - **J.** «¿Una clave mal escrita se ignora?» No: falla el arranque. Un error tipográfico en `max-conexiones` no deja el límite sin efecto en silencio.
 
 > **Modificado el 2026-11-25 (F2, `730c414`; ahora líneas 106–147).** Inicializa 13 variables (`directorioCola = null` y las tres de la cola con sus constantes) y el `switch` admite 4 claves nuevas: `directorio-cola` → `ruta`, `max-mensajes-cola` → `entero`, `max-octetos-cola` → `largo` y `min-libre-octetos` → `largo`. Llama al constructor canónico de 13 argumentos. Ejemplo: `--directorio-cola=/var/lib/incidesec-smtp --max-mensajes-cola=500`.
+
+> **Modificado el 2026-11-25 (F3 `2081c45` y F4 `c7b27fc`; ahora líneas 132–182).** Cuatro claves más: `max-conexiones-por-ip` → `entero` (guardada en un `Integer porIp`, `null` si no se indica), `max-comandos-sesion` → `entero`, `max-mensajes-sesion` → `entero` y `politicas` → `ruta`. Al construir, `porIp == null ? Math.min(MAX_CONEXIONES_POR_IP, maxConexiones) : porIp`: el valor por defecto se adapta a un `--max-conexiones` menor que 4, y uno explícito se valida tal cual. Llama al constructor canónico de 17 argumentos. Pruebas: `F3-CFG-01` (predeterminados 4/1000/20, valores explícitos y `--max-conexiones=2` → por IP 2) y `F4-CFG-01` (`--politicas` leído).
 
 ## 1.3 Métodos auxiliares (A–J común)
 
@@ -231,3 +266,16 @@ Constructor privado vacío, para que nadie instancie una clase que solo tiene `m
 > - **H (F2).** La durabilidad **no** depende del *hook*: sin él (`kill -9`, corte), la recuperación al arrancar deja la cola coherente (comentario de la clase). Cerrar la cola en el *hook* solo suelta el cerrojo antes.
 > - **I (F2).** `F2-PRO-01` lanza `Principal` en otra JVM con `--directorio-cola`, `--puerto=0`, `--max-octetos-mensaje=2048` y `--min-libre-octetos=0`, y lo mata con `destroyForcibly()`. El código 3 y el cierre de la cola en el *hook* **no** tienen prueba automática.
 > - **J (F2).** «¿Qué pasa si arrancas dos servidores con la misma cola?» El segundo no obtiene el cerrojo y termina con el código 3.
+
+> **Modificado el 2026-11-25 (F4, `c7b27fc`; ahora líneas 24–90).**
+> - **D (F4).** Dentro del `if (config.directorioCola() != null)`, **antes** de abrir la cola:
+>   1. `politica = ClasificadorPoliticas.politicaDe(config.politicas())`. Si lanza `IOException`, escribe «Politica invalida: `<mensaje>`» en `stderr` y termina con `System.exit(2)` (el mismo código que una configuración inválida: es un error del operador).
+>   2. Registra en INFO `politica version=<v> sha256=<huella> reglas=<n> predeterminada=<accion>`, más « (sin archivo: predeterminada de laboratorio)» si no hay `--politicas`. En Windows (2026-11-25): `politica version=1 sha256=76bb4fff…187c79 reglas=4`.
+>   3. Por cada `politica.conflictos()`, una advertencia `politica: PRIORIDAD_IGUAL <a> <b> (el empate se resuelve por codigo; revisar)`.
+>   4. `ColaDurable.abrir(…, SistemaArchivos.REAL, new ClasificadorPoliticas(politica))`: la sobrecarga de 4 parámetros. Desde F4, el JAR **siempre** clasifica cuando hay cola; el estado `ACEPTADO` ya no lo produce `Principal`.
+> - **E (F4).** Usa además `ClasificadorPoliticas` y `Politica`.
+> - **F (F4).** El código 2 cubre ahora también la política inválida. Una `RuntimeException` al cargar la política (no debería: `cargar` convierte las de validación) saldría de `main` sin código propio.
+> - **G (F4).** `java -jar smtp/target/incidesec-smtp-0.4.0-F4.jar --puerto=2526 --directorio-cola=<temporal> --politicas=smtp/scripts/politica-laboratorio.properties` (ejecución de Windows del 2026-11-25).
+> - **H (F4).** Cargar la política **antes** de abrir la cola evita bloquear el cerrojo y ejecutar la recuperación con una configuración que va a fallar. Registrar la huella al arrancar deja constancia de con qué política funcionó el proceso.
+> - **I (F4).** `F4-CFG-01` prueba `politicaDe` y la excepción de configuración, no la salida 2 (llamaría a `System.exit`). Los 9 escenarios manuales de Windows (`../15_IMPLEMENTACION_F4_ANALISIS_Y_POLITICAS.md` §10.2) arrancaron el JAR con política.
+> - **J (F4).** «¿Qué pasa si la política tiene un error?» El servidor no arranca: mejor no recibir correo que recibirlo con reglas que no son las que se escribieron.

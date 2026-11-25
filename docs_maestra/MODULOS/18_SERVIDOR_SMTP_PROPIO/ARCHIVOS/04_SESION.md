@@ -3,6 +3,8 @@
 > **Estado: IMPLEMENTADO y PROBADO EN WINDOWS (2026-11-20). NO VALIDADO EN UBUNTU.** Código en `smtp/src/main/java/com/incidesec/smtp/sesion/`. Plantilla A–J como en `01_ARRANQUE.md`.
 >
 > **Actualizado el 2026-11-25 (F2, commit local `730c414`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** Cambian el banner (§2.3), `data` (§2.8) y `confiar` (§2.9); se añaden `TEMPORAL` y `rechazo` (§2.9a). Las líneas de esas secciones son las de `730c414`.
+>
+> **Actualizado el 2026-11-25 (F3, commit local `2081c45`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** `SesionSmtp.java` pasa a 326 líneas: campos `comandos` y `transacciones` (§2.0), tope de comandos y `catch (RuntimeException)` en `atender` (§2.3), tope de mensajes en `mail` (§2.6) y `transacciones++` en `data` (§2.8). Filas nuevas en la tabla §2.1. F4 (`c7b27fc`) no cambia este archivo, pero sí lo que devuelve `confirmar` (`550 5.7.1` y `451 4.7.1` de la política, §2.1). Las líneas de las notas F3 son las de `2081c45`, iguales en `c7b27fc`.
 
 | Archivo | Líneas | Contenido |
 |---|---:|---|
@@ -40,7 +42,8 @@ Constantes:
 Campos:
 - inyectados: `socket`, `config`, `politica`, `aceptacion` e `id`;
 - de E/S: `salida` y `lector`;
-- de estado: `estado`, `helo`, `remitente`, `destinatarios` y `errores`.
+- de estado: `estado`, `helo`, `remitente`, `destinatarios` y `errores`;
+- **F3 (`2081c45`, líneas 48–51):** `int comandos` (líneas de comando leídas, tope `maxComandosSesion`) e `int transacciones` (transacciones que llegaron al `354`, tope `maxMensajesSesion`). No se reinician con `RSET` ni con `HELO`/`EHLO`: cuentan toda la conexión.
 
 **Regla de registro:** solo se registran el verbo, el estado, los octetos, la huella SHA-256 y el código de respuesta. **Nunca** se registran los argumentos (direcciones) ni el contenido. Lo comprueba `I-LOG-01`.
 
@@ -54,6 +57,9 @@ Desde F2 (`730c414`), la línea de DATA añade el identificador de cola si hubo 
 |---|---|---|---|---|---|
 | (conexión) | — | Hay cupo | `220 smtp.lab.invalid ESMTP IncideSec-SMTP F1 laboratorio` | SALUDO | `atender` |
 | (conexión) | — | Sin cupo | `421 4.7.0 Too many connections, try again later` y cierre | — | `ServidorSmtp.rechazar` |
+| (conexión) | — | F3: hay cupo global, pero la IP ya tiene `maxConexionesPorIp` | `421 4.7.0 Too many connections from your address, try again later` y cierre | — | `ServidorSmtp.rechazar` |
+| * | Cualquier línea | F3: es la línea número `maxComandosSesion + 1` (se comprueba antes de procesarla) | `421 4.7.0 Too many commands, closing connection` y cierre | CERRADA | `atender` |
+| LISTO | `MAIL` | F3: `transacciones ≥ maxMensajesSesion` (se comprueba antes de la sintaxis) | `421 4.7.0 Too many messages in this session, closing connection` y cierre | CERRADA | `mail` |
 | * | Línea de más de 512 octetos | — | `500 5.5.6 Line too long` | Igual | `procesar` |
 | * | Línea con un CR o un LF suelto | — | `500 5.5.2 Bare CR or LF not allowed` | Igual | `procesar` |
 | * | Octeto fuera de 0x20–0x7E | — | `500 5.5.2 Syntax error: invalid characters` | Igual | `procesar` |
@@ -90,6 +96,9 @@ Desde F2 (`730c414`), la línea de DATA añade el identificador de cola si hubo 
 | DATOS | … `CRLF.CRLF` | Válido; `confirmar` lanza una excepción, o devuelve un `250` sin identificador de cola | `451 4.3.0 Temporary failure accepting message, try again later` | LISTO | `confiar` |
 | DATOS | … `CRLF.CRLF` | Válido; `confirmar` devuelve otra respuesta (por ejemplo, un `4xx`) | Esa respuesta, tal cual (`F2-REG-02`) | LISTO | `confiar` |
 | DATOS | … `CRLF.CRLF` | Válido; compromiso completo en la cola (F2) | `250 2.0.0 OK queued as <id>` | LISTO | `confiar` |
+| DATOS | … `CRLF.CRLF` | F4: válido y la política decide RECHAZAR (`confirmar` devuelve el rechazo) | `550 5.7.1 Message rejected by policy`; nada queda en la cola | LISTO | `confiar` |
+| DATOS | … `CRLF.CRLF` | F4: válido y la política decide DIFERIR | `451 4.7.1 Message deferred by policy, try again later`; nada queda en la cola | LISTO | `confiar` |
+| * (también DATOS) | — | F3: una `RuntimeException` inesperada en cualquier punto de la sesión | `421 4.3.0 Internal error, closing connection` (si se puede escribir) | — | `atender` |
 | * | `RSET` | Sin argumento | `250 2.0.0 OK` | LISTO, o SALUDO si no hubo saludo | `procesar` |
 | * | `RSET x` o `QUIT x` | Con argumento | `501 5.5.4 Syntax: <VERBO> takes no arguments` | Igual | `sinArgumento` |
 | * | `NOOP [x]` | — | `250 2.0.0 OK` | Igual | `procesar` |
@@ -141,6 +150,13 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
 > - **Qué cambió:** ya no fija `setSoTimeout(timeoutLecturaMs)` una sola vez. Crea el lector con una `Espera` que, antes de cada lectura, fija `min(restante de la sesión, timeoutLecturaMs)`.
 > - **Riesgo que corrige:** una lectura iniciada justo antes del plazo bloqueaba hasta `timeoutLecturaMs` de más.
 > - **Prueba:** `I-TMP-03`.
+>
+> **Modificado el 2026-11-25 (F3, `2081c45`; ahora líneas 63–106).**
+> - **Tope de comandos (líneas 77–82):** tras leer cada línea (y antes de `procesar`), `if (++comandos > config.maxComandosSesion())` registra «`c<n>` demasiados comandos en la sesion», llama a `cerrar("421 4.7.0 Too many commands, closing connection")` y termina. Cuenta **todas** las líneas de comando, válidas o no; las líneas del contenido de DATA no pasan por aquí (las lee `LectorDatos`).
+> - **Error interno (líneas 97–105):** `catch (RuntimeException e)` registra «`c<n>` error interno en estado `<E>`: `<Clase>`» (solo el nombre de la clase, nunca el mensaje) e intenta `responder("421 4.3.0 Internal error, closing connection")`; si esa escritura falla con `IOException` o `RuntimeException`, lo registra en FINE. Después `atender` termina y `ServidorSmtp.atender` cierra el socket.
+> - **Por qué:** un `NOOP` en bucle no suma errores y retenía la sesión hasta `duracionMaxSesionMs`; una excepción no comprobada salía del hilo con una traza que podía llevar datos del cliente.
+> - **No captura `Error`** (H-F3-01 de `../14_IMPLEMENTACION_F3_ABUSO.md`).
+> - **Pruebas:** `F3-CMD-01` y `F3-EXC-01`.
 
 - **A.** Público. Lo llama `ServidorSmtp.atender` en el hilo virtual.
 - **B.** El ciclo de vida de la conexión: banner, bucle de comandos y salida. **No** cierra el socket (lo hace el llamador con `try (socket)`).
@@ -191,11 +207,13 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
 - **J.** «Si no anuncias PIPELINING, ¿qué pasa si el cliente encadena comandos?» Se responden en orden (`I-SEQ-04`, P-SEQ-06), porque el lector conserva el búfer. No se rechaza ni se ejecuta nada fuera de orden.
 - **B, C, E, F y G.** Sin observaciones.
 
-## 2.6 `private void mail(String argumento)` (líneas 140–164)
+## 2.6 `private void mail(String argumento)` (líneas 140–164; **158–187 desde F3**)
+
+> **Modificado el 2026-11-25 (F3, `2081c45`, líneas 163–167):** tras la comprobación de estado y **antes** de analizar la ruta, `if (transacciones >= config.maxMensajesSesion())` registra «`c<n>` demasiados mensajes en la sesion» y `cerrar("421 4.7.0 Too many messages in this session, closing connection")`. Se comprueba en `MAIL` (y no en `DATA`) para cortar al empezar la transacción siguiente, sin dejar al cliente enviar `RCPT` en balde. Prueba: `F3-MSG-01` (tope 2: el tercer `MAIL` recibe `421`).
 
 - **A.** Privado.
 - **D.**
-  1. Estado distinto de LISTO: SALUDO da 503 (`SECUENCIA`); con una transacción abierta, `503 Nested MAIL command`.
+  1. Estado distinto de LISTO: SALUDO da 503 (`SECUENCIA`); con una transacción abierta, `503 Nested MAIL command`. (F3: aquí va el tope de mensajes de la nota.)
   2. `RutaSmtp.analizar(argumento, "FROM:")`; si devuelve `null`, `501 5.1.7`.
   3. Si hay parámetros, deben ser exactamente `SIZE=n` (sin distinguir mayúsculas, hasta 10 dígitos). Otro parámetro da `555 5.5.4`; un n mayor que el máximo, `552 5.3.4`.
   4. Guarda `remitente`, el estado pasa a TRANSACCION y responde `250 2.1.0 OK`.
@@ -256,6 +274,10 @@ Trivial: guarda `socket`, `config`, `politica`, `aceptacion` e `id`. Lo llama `S
 > - **H (F2).** Reservar antes del `354` evita que el cliente transfiera un mensaje que no se puede guardar. El *try-with-resources* garantiza que ningún camino deja un borrador ni una reserva.
 > - **I (F2).** `F2-ACE-01`, `F2-ACE-02`, `F2-LIM-01` a `03`, `F2-FAL-01` y `09`, `I-ACE-01` (451 al DATA) e `I-ACE-03`.
 > - **J (F2).** «¿Por qué 452 al DATA y no tras el contenido?» Porque así el cliente no envía hasta 1 MiB en balde. Matiz normativo: la secuencia de RFC 5321 §4.3.2 solo enumera `503` y `554` como respuestas de error directas a DATA (los `451` y `452` aparecen tras el contenido). Un cliente debe decidir solo por el código y tratar todo `4yz` como transitorio (§4.2.1), así que debería reintentar. La interoperabilidad con clientes reales: **POR_VERIFICAR** (solo se probó con el cliente propio de las pruebas).
+>
+> **Modificado el 2026-11-25 (F3, `2081c45`; ahora líneas 222–272).** En el paso 3, al entrar en el `try (borrador)` y antes del `354`, `transacciones++` (línea 253). Cuenta toda transacción que llega al `354`, también las que luego se rechazan por defecto de contenido o, desde F4, por la política (H-F3-03). Prueba: `F3-MSG-01`.
+>
+> **F4 (`c7b27fc`) no cambia `data`**, pero `confiar` puede recibir ahora de `confirmar` una respuesta de rechazo de la política: `550 5.7.1 Message rejected by policy` o `451 4.7.1 Message deferred by policy, try again later`, sin identificador de cola. `confiar` la devuelve tal cual (la rama «otra respuesta» de F2) y `data` la registra y responde. Pruebas: `F4-INT-02`.
 >
 > Los pasos 2 a 4 del «D» original (debajo) describen F1 y se conservan como historia.
 

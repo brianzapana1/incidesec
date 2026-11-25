@@ -36,6 +36,20 @@
 | UB-F1-04 (*smuggling* por socket directo) | 2026-11-24 | **SUPERADA (DECLARADA)**: guion original extraído con AWK de `10_IMPLEMENTACION_F1.md` §7.7 y ejecutado con `socket` de Python. **Una sola** respuesta `550 5.6.0` tras DATA, seguida de QUIT `221`; código de salida 0. Registro Java: `DATA octetos=55 defecto=FIN_DE_LINEA_INVALIDO sha256=null respuesta=550` | Ídem |
 | UB-F1-05 (parada y puerto liberado) | 2026-11-24 | **SUPERADA CON OBSERVACIÓN (DECLARADA)**: liberación del puerto 2525 confirmada con `ss` en dos ejecuciones anteriores. **Observación abierta:** el último registro capturado con `tee` **no** contiene `servidor detenido`; el mensaje de apagado **no** se declara verificado hasta tener evidencia. Revisión en `../../18_SERVIDOR_SMTP_PROPIO/12_APAGADO_Y_REGISTRO_F1.md`. El puerto liberado no prueba por sí solo que el *hook* terminó: el sistema operativo libera el socket al morir el proceso | Ídem |
 | UB-F1-06 (prueba por túnel SSH, opcional) | — | NO EJECUTADA | — |
+| UB-F2-01 (entorno: commit, `smtp/` sin cambios, cola sobre ext4) | — | **PENDIENTE DE VALIDACIÓN UBUNTU** | Guía y criterios en `../../18_SERVIDOR_SMTP_PROPIO/16_VALIDACION_UBUNTU_F2_F4.md` §6; guion `smtp/scripts/validar-f2-f4-ubuntu.sh`; evidencias esperadas en `~/incidesec-lab/evidencias/f2-f4/<fecha>-<commit>/` |
+| UB-F2-02 (`mvn verify`: 132/132, sin omitidas) | — | **PENDIENTE DE VALIDACIÓN UBUNTU** | Ídem (`maven-verify.txt`) |
+| UB-F2-03 (huella del JAR `0.4.0-F4`) | — | **PENDIENTE DE VALIDACIÓN UBUNTU** | Ídem (`jar-sha256.txt`) |
+| UB-F2-04 (escucha solo en 127.0.0.1:2525) | — | **PENDIENTE DE VALIDACIÓN UBUNTU** | Ídem (`ss-escucha.txt`) |
+| UB-F2-05 (aceptación `250 queued as` y NUL `550 5.6.0`) | — | **PENDIENTE DE VALIDACIÓN UBUNTU** | Ídem (`escenarios.txt`) |
+| UB-F2-06 (3 estados en la cola y `tmp/` vacío) | — | **PENDIENTE DE VALIDACIÓN UBUNTU** | Ídem (`cola-listado.txt`) |
+| UB-F2-07 (permisos 700 y 600) | — | **PENDIENTE DE VALIDACIÓN UBUNTU** | Ídem (`cola-listado.txt`) |
+| UB-F2-08 (recuperación `validos=3` tras `kill -9`) | — | **PENDIENTE DE VALIDACIÓN UBUNTU** | Ídem (`ss-tras-kill9.txt`, `servidor-2.log`) |
+| UB-F3-01 (NOOP, *relay* y `%-hack` con la cola activa) | — | **PENDIENTE DE VALIDACIÓN UBUNTU** | Ídem (`escenarios.txt`) |
+| UB-F3-02 (las 12 pruebas `F3-*` en la suite) | — | **PENDIENTE DE VALIDACIÓN UBUNTU** | Ídem (`maven-verify.txt`) |
+| UB-F4-01 (RETENER, RECHAZAR, DIFERIR y ADVERTIR con la política de laboratorio) | — | **PENDIENTE DE VALIDACIÓN UBUNTU** | Ídem (`escenarios.txt`, `cola-listado.txt`) |
+| UB-F4-02 (registro de la política con la misma huella que en Windows) | — | **PENDIENTE DE VALIDACIÓN UBUNTU** | Ídem (`servidor-1.log`) |
+| UB-F4-03 (registros sin direcciones ni contenido) | — | **PENDIENTE DE VALIDACIÓN UBUNTU** | Ídem (`servidor-1.log`, `servidor-2.log`) |
+| UB-F4-04 (SIGINT: código 130, puerto libre y observación de UB-F1-05) | — | **PENDIENTE DE VALIDACIÓN UBUNTU**. Riesgo detectado al revisar el guion (`16` §2, R2): en un guion no interactivo, el proceso en segundo plano puede heredar SIGINT ignorado y el paso 8 quedarse esperando (**POR_VERIFICAR**) | Ídem (`parada.txt`) |
 | F0-FW-01 (`ufw`) | — | NO EJECUTADA | — |
 | F0-OS-01 (`lsb_release -a`) | — | NO EJECUTADA | — |
 

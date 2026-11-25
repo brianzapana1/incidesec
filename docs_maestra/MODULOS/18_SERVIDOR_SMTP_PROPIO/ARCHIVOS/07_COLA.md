@@ -1,6 +1,8 @@
 # F2 — `cola/`: `IdCola`, `EstadoMensaje`, `SistemaArchivos`, `Metadatos` y `ColaDurable`
 
 > **Estado: IMPLEMENTADO y PROBADO EN WINDOWS (2026-11-25, commit local `730c414`). PENDIENTE DE VALIDACIÓN UBUNTU.** Código en `smtp/src/main/java/com/incidesec/smtp/cola/`, leído con `git show 730c414:<ruta>`. Las líneas citadas son las de `730c414`. Diseño, garantías y pruebas: `../13_IMPLEMENTACION_F2_COLA_DURABLE.md`.
+>
+> **Actualizado el 2026-11-25 (F4, commit local `c7b27fc`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** F3 (`2081c45`) no cambia `cola/`. F4 cambia tres archivos: `EstadoMensaje` (2 valores nuevos, §2), `Metadatos` (componente `atributos`, §4) y `ColaDurable` (record `Clasificacion`, interfaz `Clasificador`, segundo `abrir`, campo `clasificador` y clasificación dentro de `confirmar`, §5 y §6.3). Las líneas de las notas «F4» son las de `c7b27fc`. Diseño: `../15_IMPLEMENTACION_F4_ANALISIS_Y_POLITICAS.md`.
 
 Plantilla A–J por elemento, como en `01_ARRANQUE.md`:
 - **A.** Firma y anotaciones.
@@ -93,6 +95,14 @@ No tiene constructor explícito: el implícito es público y sin parámetros.
 - **H.** Ningún valor significa «entregado», porque la entrega es F6. Un mensaje aceptado nunca se borra por cambiar de estado. Los demás estados de la propuesta (`03_FLUJOS_COMPLETOS.md` §3) se añadirán cuando exista su código.
 - **I.** `F2-MET-01`, `F2-MET-02` y `F2-ACE-01`.
 - **J.** «¿Por qué un enum de un solo valor?» Para que el formato del archivo ya tenga el campo y la validación, y F4 añada valores sin cambiar el formato.
+
+> **Modificado el 2026-11-25 (F4, `c7b27fc`; ahora 3 valores, líneas 7–14).** `public enum EstadoMensaje { ACEPTADO, PENDIENTE_ENTREGA, RETENIDO }`.
+> - `ACEPTADO`: aceptado sin decisión de política (cola abierta sin clasificador, o mensaje guardado por F2). Desde F4 `Principal` siempre abre la cola con `ClasificadorPoliticas`, así que el JAR ya no lo produce; sigue siendo válido al leer (`F4-INT-05`).
+> - `PENDIENTE_ENTREGA`: la política decidió ENTREGAR o ADVERTIR; se conserva hasta la entrega de F6. **No** significa entregado.
+> - `RETENIDO`: la política decidió RETENER, o el análisis falló (fallo cerrado); espera una orden de liberación (F5).
+> - El formato `incidesec-smtp-cola/1` no cambia: los estados de F2 siguen siendo válidos y la recuperación los cuenta igual.
+> - **G (F4).** `estado=RETENIDO` en `F4-INT-01`; `estado=PENDIENTE_ENTREGA` en `F4-INT-03`.
+> - **I (F4).** `F4-INT-01`, `03`, `04` y `05`.
 
 ---
 
@@ -342,6 +352,14 @@ Imports: `RutaSmtp`, `ByteArrayInputStream`, `ByteArrayOutputStream`, `IOExcepti
 
 Componentes: ver la tabla de `../13_IMPLEMENTACION_F2_COLA_DURABLE.md` §4.2.
 
+> **Modificado el 2026-11-25 (F4, `c7b27fc`; ahora 11 componentes y 165 líneas, líneas 34–165).** Componente nuevo `Map<String, String> atributos`: el resultado del análisis (`analisis.*`) y de la política (`decision.*`); vacío en F2. Imports nuevos: `Map` y `TreeMap`. Constantes nuevas:
+>
+> | Constante | Valor | Para qué |
+> |---|---|---|
+> | `private static final Pattern CLAVE_ATRIBUTO` (línea 46) | `(analisis\|decision)\.[A-Za-z0-9.]{1,60}` | Solo dos espacios de nombres: un atributo nunca pisa un campo de control (`estado`, `sha256`, `destinatario.1`…) |
+> | `private static final Pattern VALOR_ATRIBUTO` (línea 47) | `[\x20-\x7E]{0,8192}` | ASCII imprimible, sin caracteres de control, como mucho 8192 |
+> | `static final int MAX_ATRIBUTOS` (línea 48) | 64 | Tope de atributos por mensaje |
+
 ## 4.1 Constructor compacto `public Metadatos { … }` (líneas 42–44)
 
 - **A.** Constructor canónico compacto del record.
@@ -354,6 +372,15 @@ Componentes: ver la tabla de `../13_IMPLEMENTACION_F2_COLA_DURABLE.md` §4.2.
 - **H.** El `Sobre` ya copia la lista, pero el record no debe depender de eso. No valida los demás campos: los valida `leer`, al cruzar la frontera del disco.
 - **I.** `F2-MET-01` (la igualdad del record leído).
 - **J.** Sin observaciones.
+
+> **Modificado el 2026-11-25 (F4, `c7b27fc`; ahora líneas 50–61).** Tras copiar los destinatarios:
+> 1. si `atributos.size() > MAX_ATRIBUTOS`, `IllegalArgumentException("demasiados atributos")`;
+> 2. bucle sobre las entradas: una clave que no cumple `CLAVE_ATRIBUTO` o un valor que no cumple `VALOR_ATRIBUTO` → `IllegalArgumentException("atributo no valido")`;
+> 3. `atributos = Map.copyOf(new TreeMap<>(atributos))`: copia inmutable (el `TreeMap` intermedio solo comprueba que no haya claves nulas; `Map.copyOf` no conserva el orden).
+> - **C (F4).** 11 componentes. **E (F4).** Lo llaman `confirmar` (con `cl.atributos()`), `leer` y `PruebasCola.ejemplo` (con `Map.of()`).
+> - **F (F4).** `IllegalArgumentException`; en `confirmar` provoca `deshacer()` y el `451 4.3.0` de `SesionSmtp.confiar` (H-F4-07: un `decision.coincidentes` de más de 8192 caracteres).
+> - **H (F4).** A diferencia de los campos de F2, los atributos **sí** se validan al construir, porque los produce el análisis de un contenido controlado por el remitente; un nombre o un valor inesperado no debe llegar al disco.
+> - **I (F4).** `F4-INT-06` (dos `Clasificacion` y los atributos manipulados) y todas las `F4-INT-*`.
 
 ## 4.2 `public byte[] serializar() throws IOException` (líneas 47–67)
 
@@ -373,6 +400,8 @@ Componentes: ver la tabla de `../13_IMPLEMENTACION_F2_COLA_DURABLE.md` §4.2.
 - **H.** El orden de las líneas no está garantizado (`Properties` es una tabla hash), y no importa porque se lee por clave. Alternativa: JSON, descartada sin dependencias (`13` §12 a).
 - **I.** `F2-MET-01` (todos los octetos < 0x80 e ida y vuelta exacta).
 - **J.** «¿Qué pasa con un buzón con caracteres no ASCII?» `store` lo escapa como `\uXXXX`. En F2 no ocurre: `RutaSmtp.buzonValido` no los admite.
+
+> **Modificado el 2026-11-25 (F4, `c7b27fc`; ahora líneas 64–85).** Antes de `store`, `atributos.forEach(p::setProperty)` añade cada atributo con su clave (`analisis.indicadores=…`, `decision.regla=…`). No se comprueba que el archivo resultante quepa en `MAX_OCTETOS_ARCHIVO`, que `leer` sí exige (H-F4-08, **POR_VERIFICAR**). **I (F4).** `F4-INT-01` lee los atributos del archivo escrito.
 
 ## 4.3 `public static Metadatos leer(byte[] datos, String idEsperado, long maxOctetosMensaje) throws IOException` (líneas 75–128)
 
@@ -402,6 +431,13 @@ Componentes: ver la tabla de `../13_IMPLEMENTACION_F2_COLA_DURABLE.md` §4.2.
   - No se leen las claves `destinatario.<n>.entrega`: hoy siempre valen `PENDIENTE`.
 - **I.** `F2-MET-01` y `F2-MET-02` (10 manipulaciones y el archivo de 64 KiB + 1), `F2-REC-01` (estado que «no es un estado») y `F2-ACE-01`.
 - **J.** «¿Por qué validar lo que escribió tu propio programa?» Porque el disco es una frontera: otro proceso, un operador o un error de hardware pueden cambiarlo, y la entrega (F6) confiará en estos datos.
+
+> **Modificado el 2026-11-25 (F4, `c7b27fc`; ahora líneas 93–156).** Tras el paso 9:
+> - 9b. Recorre `p.stringPropertyNames()` y copia a un `TreeMap` las claves que empiezan por `analisis.` o `decision.`. Las demás claves desconocidas se **ignoran** (como en F2).
+> - 10. Construye el record dentro de un `try`: si el constructor compacto lanza `IllegalArgumentException` (atributo con forma inválida o más de 64), `IOException("atributo de estado no valido", e)`.
+> - `EstadoMensaje.valueOf` acepta ahora `PENDIENTE_ENTREGA` y `RETENIDO`.
+> - **G (F4).** `decision.accion=a\u0007b` (un carácter de control) o 70 atributos `analisis.x<n>` → `IOException`; `extra.clave=ignorada` → se ignora y el record es igual al original (`F4-INT-06`).
+> - **I (F4).** `F4-INT-05` (recuperación con `validos == 2` de un estado F2 y uno F4) y `F4-INT-06`.
 
 ## 4.4 `private static String requerido(Properties p, String clave) throws IOException` (líneas 130–136)
 
@@ -449,6 +485,9 @@ Imports:
 | `enCurso` | `Set<String>` (`HashSet`) | `synchronized (this)` |
 | `recuperacion` | `Recuperacion` | Final, fijado en el constructor |
 | `aceptados`, `octetos`, `cerrada` | `int`, `long`, `boolean` | `synchronized (this)` |
+| `clasificador` (**F4**, línea 112) | `Clasificador` | Final; se llama **fuera** de toda sección sincronizada |
+
+> **F4 (`c7b27fc`, ahora 552 líneas):** import nuevo `java.util.Map`; record `Clasificacion` (§5.2a), interfaz `Clasificador` (§5.2b), segundo `abrir` (§5.4a) y el campo `clasificador`.
 
 ## 5.1 `public record Limites(int maxMensajes, long maxOctetos, long minLibre, int maxOctetosMensaje)` (líneas 65–66)
 
@@ -480,7 +519,39 @@ Imports:
 - **I.** `F2-REC-01`, `F2-REC-02`, `F2-RUT-01`, `F2-CON-01` y `F2-PRO-01`.
 - **J.** Sin observaciones.
 
+## 5.2a `public record Clasificacion(EstadoMensaje estado, String rechazo, Map<String, String> atributos)` y su constructor compacto (líneas 80–90) — **nuevo el 2026-11-25 (F4)**
+
+- **A.** Record público anidado con constructor compacto.
+- **B.** El resultado de clasificar un mensaje válido antes de aceptarlo: **o** se acepta con un estado, **o** se rechaza con una respuesta SMTP.
+- **C.** `estado` (`null` si se rechaza); `rechazo` (respuesta completa `4xx` o `5xx` si **no** se acepta; `null` si se acepta); `atributos` (`analisis.*` y `decision.*`).
+- **D.** Constructor compacto:
+  1. `(estado == null) == (rechazo == null)` → `IllegalArgumentException("o se acepta con un estado o se rechaza con una respuesta")`: exactamente uno de los dos.
+  2. Un `rechazo` que no empieza por `4` ni por `5` → `IllegalArgumentException("un rechazo debe ser 4xx o 5xx")`: un clasificador no puede colar un `250`.
+  3. `atributos = Map.copyOf(atributos)`.
+- **E.** Lo crean `ClasificadorPoliticas.clasificar` y `Clasificador.SIN_ANALISIS`; lo lee `BorradorDurable.confirmar`.
+- **F.** `IllegalArgumentException`; `NullPointerException` con atributos `null`.
+- **G.** `new Clasificacion(null, "550 5.7.1 Message rejected by policy", atributos)`; `new Clasificacion(null, "250 OK", Map.of())` → error (`F4-INT-06`).
+- **H.** El tipo hace imposibles los estados ambiguos (aceptar **y** rechazar, o ninguno). El `250` solo lo puede producir `confirmar`, tras el compromiso.
+- **I.** `F4-INT-06` (dos combinaciones inválidas) y todas las `F4-INT-*`.
+- **J.** «¿Puede un clasificador aceptar un mensaje sin estado?» No: el constructor lo impide.
+
+## 5.2b `@FunctionalInterface public interface Clasificador` y `Clasificador.SIN_ANALISIS` (líneas 96–102) — **nuevo el 2026-11-25 (F4)**
+
+- **A.** Interfaz funcional pública anidada con un método abstracto `Clasificacion clasificar(Path contenido, Sobre sobre) throws IOException` y la constante `SIN_ANALISIS`.
+- **B.** Decidir, con el contenido ya en disco (`tmp/<id>.eml`, forzado y cerrado), si se acepta y con qué estado. Se ejecuta **antes** del punto de aceptación: un rechazo no deja rastro (comentario del código).
+- **C.** `contenido`: la ruta del temporal; `sobre`: el sobre SMTP.
+- **D.** `SIN_ANALISIS = (contenido, sobre) -> new Clasificacion(EstadoMensaje.ACEPTADO, null, Map.of())`: el comportamiento de F2.
+- **E.** Implementaciones: `SIN_ANALISIS` y `politicas.ClasificadorPoliticas`. La llama `BorradorDurable.confirmar`.
+- **F.** `IOException` si no se puede leer el contenido.
+- **G.** `ColaDurable.abrir(dir, limites, fs, new ClasificadorPoliticas(politica))`.
+- **H.** La interfaz vive en `cola` y la implementa `politicas`: así `cola` no depende del análisis (inversión de dependencias). `@FunctionalInterface` permite lambdas, como `SIN_ANALISIS`. `throws IOException` deja que un fallo de lectura acabe en `451`, no en un fallo cerrado.
+- **I.** `F4-REG-01` (`SIN_ANALISIS` → `ACEPTADO`), `F4-INT-01` a `05`.
+- **J.** «¿Por qué el clasificador recibe la ruta y no los octetos?» Para no obligar a la cola a leer el mensaje en memoria si el clasificador no lo necesita (`SIN_ANALISIS` no lo lee).
+
 ## 5.3 `private ColaDurable(Path base, Limites limites, SistemaArchivos fs, FileChannel canalCerrojo, FileLock cerrojo) throws IOException` (líneas 89–102)
+
+> **Modificado el 2026-11-25 (F4, `c7b27fc`; ahora líneas 122–135).** Firma nueva: `private ColaDurable(Path base, Limites limites, SistemaArchivos fs, Clasificador clasificador, FileChannel canalCerrojo, FileLock cerrojo) throws IOException`. Antes: `private ColaDurable(Path base, Limites limites, SistemaArchivos fs, FileChannel canalCerrojo, FileLock cerrojo)`. El primer paso guarda `this.clasificador = clasificador`; el resto no cambia.
+
 
 - **A.** Constructor privado.
 - **B.** Guardar el estado y ejecutar la recuperación.
@@ -526,6 +597,21 @@ Imports:
   - Alternativa: `flock` externo (`13` §12 e).
 - **I.** `F2-CER-01`, `F2-RUT-01` (OMITIDA en Windows) y todas las pruebas con cola.
 - **J.** «¿Qué impide que dos servidores escriban en la misma cola?» El cerrojo de `cola.lock`, que el sistema operativo suelta solo si el proceso muere.
+
+> **Modificado el 2026-11-25 (F4, `c7b27fc`; ahora líneas 143–145).** Este `abrir` de 3 parámetros solo delega: `return abrir(directorio, limites, fs, Clasificador.SIN_ANALISIS)`. Toda la lógica de los pasos 1 a 8 está ahora en §5.4a. Lo llaman las pruebas de F2 y F3 y `F4-REG-01`; `Principal` usa el de 4 parámetros.
+
+## 5.4a `public static ColaDurable abrir(Path directorio, Limites limites, SistemaArchivos fs, Clasificador clasificador) throws IOException` (líneas 148–185) — **nuevo el 2026-11-25 (F4)**
+
+- **A.** Fábrica pública y estática.
+- **B.** Lo mismo que §5.4, con un clasificador que decide antes de aceptar.
+- **C.** Los de §5.4 y `clasificador`.
+- **D.** Los pasos 1 a 8 de §5.4, sin cambios, salvo que el paso 8 llama a `new ColaDurable(base, limites, fs, clasificador, canal, lock)`.
+- **E.** Lo llaman `Principal.main` (con `new ClasificadorPoliticas(politica)`), el `abrir` de 3 parámetros y las pruebas `F4-INT-*`.
+- **F.** Los de §5.4.
+- **G.** `ColaDurable.abrir(config.directorioCola(), limites, SistemaArchivos.REAL, new ClasificadorPoliticas(politica))`.
+- **H.** Una sobrecarga en lugar de cambiar la firma conserva todas las pruebas de F2 sin tocarlas.
+- **I.** `F4-INT-01` a `05`.
+- **J.** «¿La recuperación usa el clasificador?» No: los mensajes recuperados ya tienen su estado; el clasificador solo actúa en `confirmar`.
 
 ## 5.5 `private static void restringir(Path d) throws IOException` (líneas 147–151)
 
@@ -897,6 +983,15 @@ Un borrador lo usa un solo hilo (el de su sesión): sus campos no se sincronizan
   - La suma de contadores va al final: un fallo nunca deja la cuota inflada.
 - **I.** `F2-ACE-01`, `F2-FAL-02` a `08`, `F2-CON-01`, `F2-ACK-01` y `F2-PRO-01`.
 - **J.** «¿Dónde está exactamente el punto de aceptación?» En el `mover` del estado a `estado/`, durable tras el `fsync` de `estado/`. Antes de eso no hay `250`.
+
+> **Modificado el 2026-11-25 (F4, `c7b27fc`; ahora líneas 452–494).** Entre `canal.close()` y la creación de los `Metadatos` (líneas 463–468):
+> 1. `Clasificacion cl = clasificador.clasificar(cuerpoTmp, sobre)`: análisis y política sobre el contenido **ya escrito y sincronizado**, antes del punto de aceptación (D-SMTP-F4-01).
+> 2. Si `cl.rechazo() != null`: `deshacer()` (borra `tmp/<id>.eml`; todavía no hay nada publicado) y `return new Respuesta(cl.rechazo(), null)`. `confirmado` queda en `false`; el `close()` posterior del `try (borrador)` de `SesionSmtp.data` vuelve a llamar a `deshacer`, que no encuentra nada que borrar, y libera la reserva.
+> 3. Si no, los `Metadatos` se crean con `cl.estado()` (en lugar de `ACEPTADO` fijo) y `cl.atributos()`.
+> - **E (F4).** Llama además a `Clasificador.clasificar`.
+> - **F (F4).** Una `IOException` del clasificador (lectura del temporal) o una `IllegalArgumentException` de `Metadatos` (atributo inválido) caen en el `catch (IOException | RuntimeException e)`: `deshacer()`, relanzar y `451 4.3.0` en `confiar`. Un `Error` no se captura aquí; lo limpia el `close()` del borrador (H-F4-06).
+> - **H (F4).** El clasificador se ejecuta fuera de `synchronized (ColaDurable.this)`: dos sesiones pueden analizar a la vez. La reserva de cuota sigue tomada mientras se analiza, así que un rechazo por política no deja la cuota inflada (se libera en `close`).
+> - **I (F4).** `F4-INT-01` (RETENIDO), `F4-INT-02` (RECHAZAR y DIFERIR con `sinRastro`), `F4-INT-03` (PENDIENTE_ENTREGA) y `F4-INT-04` (fallo cerrado).
 
 ## 6.4 `private void deshacer()` (líneas 454–468)
 

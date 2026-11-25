@@ -60,7 +60,7 @@ if [ -z "$(git status --short -- smtp)" ]; then resultado "1-entorno" OK; else r
 ss -ltn 'sport = :2525' | grep -q LISTEN && { echo "el puerto 2525 ya esta ocupado: parar el F1 antes"; exit 2; }
 
 paso "2 Compilacion y suite completa (mvn verify)"
-mvn -B -ntp -f smtp/pom.xml verify > "$EVID/maven-verify.txt" 2>&1
+mvn -B -ntp -f smtp/pom.xml clean verify > "$EVID/maven-verify.txt" 2>&1
 CODIGO_MVN=$?
 grep -E "Pruebas ejecutadas|OMITIDA|FALLO|BUILD" "$EVID/maven-verify.txt"
 if [ $CODIGO_MVN -eq 0 ] && grep -q "fallos: 0, omitidas: 0" "$EVID/maven-verify.txt"; then
@@ -69,10 +69,12 @@ else
   resultado "2-maven" FALLO "codigo $CODIGO_MVN o hay fallos u omitidas (en Linux F2-RUT-01 debe ejecutarse)"
 fi
 
-JAR=$(ls smtp/target/incidesec-smtp-*.jar | head -1)
+# Tras "clean verify" solo debe existir el JAR recien compilado (R1: nunca arrancar un JAR viejo de F1).
+JARS=$(ls smtp/target/incidesec-smtp-*.jar 2>/dev/null)
+JAR=$(echo "$JARS" | head -1)
 paso "3 Huella del JAR"
-sha256sum "$JAR" | tee "$EVID/jar-sha256.txt"
-resultado "3-jar" OK
+sha256sum $JARS | tee "$EVID/jar-sha256.txt"
+if [ "$(echo "$JARS" | grep -c .)" -eq 1 ]; then resultado "3-jar" OK; else resultado "3-jar" FALLO "se esperaba un solo JAR en smtp/target"; exit 1; fi
 
 paso "4 Arranque con cola y politica; escucha solo en loopback"
 if arrancar "$EVID/servidor-1.log"; then
@@ -108,12 +110,14 @@ else
   resultado "7-recuperacion" FALLO "ver servidor-2.log"
 fi
 
-paso "8 Parada ordenada con SIGINT solo a Java (sin tee en medio): codigo 130, puerto libre y registro final"
-kill -INT "$PID"; wait "$PID"; CODIGO_PARADA=$?; PID=""
-echo "codigo de salida tras SIGINT: $CODIGO_PARADA" | tee "$EVID/parada.txt"
+paso "8 Parada ordenada con SIGTERM solo a Java (sin tee en medio): codigo 143, puerto libre y registro final"
+# R2: un proceso lanzado con & desde un guion no interactivo hereda SIGINT ignorado y la JVM no instala su
+# manejador; SIGTERM no se ignora y ejecuta los mismos shutdown hooks que Ctrl+C.
+kill -TERM "$PID"; wait "$PID"; CODIGO_PARADA=$?; PID=""
+echo "codigo de salida tras SIGTERM: $CODIGO_PARADA" | tee "$EVID/parada.txt"
 ss -ltn 'sport = :2525' | tee -a "$EVID/parada.txt"
 grep -n "servidor detenido" "$EVID/servidor-2.log" | tee -a "$EVID/parada.txt"
-if [ "$CODIGO_PARADA" -eq 130 ] && ! ss -ltn 'sport = :2525' | grep -q LISTEN; then
+if [ "$CODIGO_PARADA" -eq 143 ] && ! ss -ltn 'sport = :2525' | grep -q LISTEN; then
   resultado "8-parada" OK
 else
   resultado "8-parada" FALLO "codigo $CODIGO_PARADA o puerto ocupado"

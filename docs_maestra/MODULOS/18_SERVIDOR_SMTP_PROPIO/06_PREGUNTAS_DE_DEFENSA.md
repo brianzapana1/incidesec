@@ -180,3 +180,38 @@ Sí. Si el `250` se pierde (el cliente se corta tras el compromiso, `F2-ACK-01`)
 
 **P32. ¿Qué hace la recuperación con lo que encuentra al arrancar?**
 Borra `tmp/` (nada de ahí recibió `250`). Verifica cada estado de `estado/` (forma, tamaño y SHA-256 del contenido): los coherentes son aceptados y los incoherentes se apartan a `corruptos/`. Los contenidos sin estado se apartan a `huerfanos/`. Nunca borra nada fuera de `tmp/` y lo apartado se revisa a mano (`F2-REC-01` y `F2-REC-02`).
+
+## 5. F3 implementado: controles de abuso (2026-11-25, commit local `2081c45`)
+
+> **IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** Detalle: `14_IMPLEMENTACION_F3_ABUSO.md`.
+
+**P33. ¿Qué añadiste en F3 si ya tenías un límite de conexiones?**
+El límite global (8) protege al servidor, pero deja que una sola dirección ocupe todos los cupos. F3 añade un tope por dirección IP (4 por defecto) con `ConcurrentHashMap.compute`, un tope de 1000 comandos por sesión (un `NOOP` en bucle no es un error y retenía la conexión), un tope de 20 mensajes por sesión y un `421 4.3.0` ante cualquier excepción inesperada, que registra solo el nombre de la clase (`F3-IP-01`, `F3-CMD-01`, `F3-MSG-01`, `F3-EXC-01`).
+
+**P34. ¿Por qué todos los límites de F3 responden `421` y no `5xx`?**
+Porque son condiciones del momento, no un juicio sobre el mensaje. Con `421` el cliente conserva el correo y reintenta; con un `5xx` lo devolvería al remitente aunque fuera legítimo. Lo que sí es permanente (*relay*, *smuggling*, tamaño) sigue siendo `5xx`.
+
+**P35. ¿Tu límite por IP sirve en el laboratorio?**
+Limitado: el servidor solo escucha en `127.0.0.1`, así que todo cliente, incluidos los túneles SSH, llega como `127.0.0.1`. Hoy el tope por IP reduce la capacidad efectiva a 4 sesiones simultáneas. Distinguirá clientes cuando haya recepción desde la red (F8). Tampoco limita la **tasa** (conexiones por minuto), solo la concurrencia.
+
+**P36. ¿Puede el mapa de conexiones por IP crecer sin límite?**
+No. `salirIp` borra la entrada cuando el contador llega a 0, así que el mapa nunca tiene más entradas que conexiones abiertas, y estas nunca superan el cupo global. `F3-IP-02` abre 50 conexiones seguidas y comprueba que quedan 0 entradas.
+
+## 6. F4 implementado: análisis local y motor de políticas (2026-11-25, commit local `c7b27fc`)
+
+> **IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** Detalle: `15_IMPLEMENTACION_F4_ANALISIS_Y_POLITICAS.md`. La línea «F4» de P27 tiene código para el análisis local y la política de laboratorio; SPF, DKIM y DMARC siguen en F7.
+
+**P37. ¿Cuándo decides si un mensaje se acepta, se retiene o se rechaza?**
+Al final de DATA, con el contenido ya escrito y sincronizado en `tmp/`, y **antes** del punto de aceptación (D-SMTP-F4-01), como hace Postfix con el *milter* de Rspamd en el gateway. Así puedo responder `550 5.7.1` o `451 4.7.1` en la misma sesión sin generar rebotes; un rechazo no deja nada en disco (`F4-INT-02`).
+
+**P38. Si la política dice ENTREGAR, ¿el correo llega al buzón?**
+No. En F4 no hay entrega: ENTREGAR y ADVERTIR dejan el mensaje en `PENDIENTE_ENTREGA`, y cada destinatario sigue con `entrega=PENDIENTE` (`F4-INT-03`). RETENER lo deja en `RETENIDO` hasta una orden de F5. La entrega es F6.
+
+**P39. ¿Qué pasa si el analizador falla con un mensaje raro?**
+Fallo cerrado: el mensaje se acepta y queda `RETENIDO` con `decision.regla=ERROR_ANALISIS` (`F4-INT-04`). No lo rechazo con `451`, porque un mensaje que rompe el analizador lo rompería en cada reintento; y no lo entrego sin revisar. Además, el analizador nunca lanza por el contenido: ante una estructura inválida marca `ISC_MIME_MALFORMADO` y sigue (`F4-FUZ-01`, 500 mensajes aleatorios).
+
+**P40. ¿Tus indicadores y tu puntuación son los de Rspamd?**
+No. Son 17 reglas propias con prefijo `ISC_` y pesos fijos; la puntuación es una escala propia (como mucho 32). Si en F5 viajan en `simbolosRspamd` o `puntuacionRspamd`, la fuente debe identificarse como motor propio (H-INT-18, `09_COMPATIBILIDAD_CONTRATOS_INCIDESEC.md` §3).
+
+**P41. ¿Cómo pruebas qué política aplicó el servidor a un mensaje?**
+El estado de cada mensaje guarda `decision.regla`, `decision.coincidentes`, `decision.politica.version` y `decision.politica.sha256`. La huella es el SHA-256 de la forma canónica (reglas ordenadas por prioridad y código, listas ordenadas y sin duplicados), así que no cambia por reordenar el archivo y sí por cambiar cualquier regla o la versión (`F4-POL-01`). Al arrancar también se registra.

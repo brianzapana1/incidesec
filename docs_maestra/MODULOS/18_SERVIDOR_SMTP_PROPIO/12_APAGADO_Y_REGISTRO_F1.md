@@ -260,6 +260,7 @@ grep -n "servidor detenido" "$EVID/parada.log"
 - `> archivo 2>&1` lleva `stdout` y `stderr` al archivo, sin tubería ni `tee`.
 - `&` deja el servidor en segundo plano y `$!` guarda su PID.
 - `kill -INT` envía SIGINT **solo** a Java.
+  - **Nota del 2026-11-25:** si estas órdenes se ejecutan **dentro de un guion** (no escritas a mano en la terminal), Bash arranca el `java … &` con SIGINT ignorado y la JVM puede no atenderlo; `wait` no volvería. Riesgo R2 de `16_VALIDACION_UBUNTU_F2_F4.md` §2 (**POR_VERIFICAR**).
 - `wait` espera a que termine y `$?` da su código de salida (se espera 130).
 - Repetir 3–5 veces:
   - si la línea aparece siempre, la causa era la hipótesis 1;
