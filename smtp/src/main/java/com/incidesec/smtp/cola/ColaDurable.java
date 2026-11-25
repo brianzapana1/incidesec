@@ -197,10 +197,17 @@ public final class ColaDurable implements Aceptacion, AutoCloseable {
     private Recuperacion recuperar() throws IOException {
         int temporales = 0;
         int ignorados = 0;
+        // NUEVO-06: un archivo que no se puede borrar o apartar ya no impide arrancar: se avisa, se cuenta como ignorado
+        // y queda donde estaba (nunca se toma como aceptado, porque verificar() lo vuelve a comprobar).
         for (Path p : listar(tmp)) {
             if (Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(p)) {
-                Files.delete(p);
-                temporales++;
+                try {
+                    Files.delete(p);
+                    temporales++;
+                } catch (IOException e) {
+                    LOG.warning("cola: no se pudo borrar un temporal (" + e.getClass().getSimpleName() + ")");
+                    ignorados++;
+                }
             } else {
                 ignorados++;
             }
@@ -225,7 +232,9 @@ public final class ColaDurable implements Aceptacion, AutoCloseable {
             }
         }
         for (String id : malos) {
-            apartar(id, corruptos);
+            if (!apartarSilencioso(id, corruptos)) {
+                ignorados++;
+            }
         }
         int huerfanosMovidos = 0;
         for (Path p : listar(mensajes)) {
@@ -233,8 +242,11 @@ public final class ColaDurable implements Aceptacion, AutoCloseable {
             if (id == null) {
                 ignorados++;
             } else if (!conEstado.contains(id)) {
-                apartar(id, huerfanos);
-                huerfanosMovidos++;
+                if (apartarSilencioso(id, huerfanos)) {
+                    huerfanosMovidos++;
+                } else {
+                    ignorados++;
+                }
             }
         }
         octetos += tamanoDe(corruptos) + tamanoDe(huerfanos);
@@ -271,6 +283,16 @@ public final class ColaDurable implements Aceptacion, AutoCloseable {
             return tamano;
         } catch (IOException ex) {
             return -1;
+        }
+    }
+
+    private boolean apartarSilencioso(String id, Path destino) {
+        try {
+            apartar(id, destino);
+            return true;
+        } catch (IOException e) {
+            LOG.warning("cola: no se pudo apartar " + id + " (" + e.getClass().getSimpleName() + "); queda sin aceptar");
+            return false;
         }
     }
 
@@ -347,15 +369,17 @@ public final class ColaDurable implements Aceptacion, AutoCloseable {
             if (octetos + (long) (enCurso.size() + 1) * limites.maxOctetosMensaje() > limites.maxOctetos()) {
                 throw new SinEspacio("cuota de octetos de la cola");
             }
+            // NUEVO-05: el disco debe tener sitio para TODAS las recepciones en curso más esta, no solo para una.
+            // Conservador: lo ya escrito por las recepciones en curso se descuenta dos veces.
+            if (fs.espacioUtil(base) < limites.minLibre() + (long) (enCurso.size() + 1) * limites.maxOctetosMensaje()) {
+                throw new SinEspacio("espacio libre insuficiente en el disco");
+            }
             do {
                 id = ids.nuevo();
             } while (enCurso.contains(id) || existe(id));
             enCurso.add(id);
         }
         try {
-            if (fs.espacioUtil(base) < limites.minLibre() + limites.maxOctetosMensaje()) {
-                throw new SinEspacio("espacio libre insuficiente en el disco");
-            }
             return new BorradorDurable(id, sobre, sesion, ipCliente);
         } catch (IOException | RuntimeException e) {
             liberar(id);
@@ -499,11 +523,13 @@ public final class ColaDurable implements Aceptacion, AutoCloseable {
          */
         private void deshacer() {
             cerrarSilencioso();
-            if (estadoPublicado) {
+            // NUEVO-07: se borran las rutas finales aunque el indicador no llegara a activarse (un mover que lanza tras
+            // renombrar). Es seguro: el identificador es exclusivo de este borrador (abrir comprobó que no existía).
+            if (estadoPublicado || Files.exists(estadoFinal, LinkOption.NOFOLLOW_LINKS)) {
                 borrar(estadoFinal);
                 sincronizarSilencioso(estado);
             }
-            if (cuerpoPublicado) {
+            if (cuerpoPublicado || Files.exists(cuerpoFinal, LinkOption.NOFOLLOW_LINKS)) {
                 borrar(cuerpoFinal);
                 sincronizarSilencioso(mensajes);
             }

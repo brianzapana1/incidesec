@@ -124,7 +124,9 @@ public final class Politica {
             a.put("decision.regla", regla);
             a.put("decision.politica.version", Integer.toString(version));
             a.put("decision.politica.sha256", huella);
-            a.put("decision.coincidentes", String.join(",", coincidentes));
+            // H-F4-07: como mucho 20 códigos (20 x 80 < 8192, el tope de un valor del estado) y el total aparte.
+            a.put("decision.coincidentes", String.join(",", coincidentes.subList(0, Math.min(20, coincidentes.size()))));
+            a.put("decision.coincidentes.total", Integer.toString(coincidentes.size()));
             return a;
         }
     }

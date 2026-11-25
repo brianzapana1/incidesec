@@ -144,8 +144,11 @@ public final class AnalizadorMensaje {
             }
             int dosPuntos = linea.indexOf(':');
             if (dosPuntos <= 0 || !NOMBRE_CABECERA.matcher(linea.substring(0, dosPuntos)).matches()) {
+                // Revisión 2026-11-25 (NUEVO-01): se marca y se sigue leyendo; antes se cortaba aquí y un Content-Type
+                // posterior quedaba sin ver. El indicador fuerza RETENER (suelo de ClasificadorPoliticas).
                 a.indicadores.add(Indicador.ISC_CABECERA_MALFORMADA);
-                break; // el resto se trata como cuerpo
+                pos = siguienteLinea(fl, fin);
+                continue;
             }
             if (actual != null) {
                 agregar(cabeceras, nombre, actual, a);
@@ -175,9 +178,30 @@ public final class AnalizadorMensaje {
             return;
         }
         a.partes++;
+        // NUEVO-04: una entidad con dos Content-Type, Content-Disposition o Content-Transfer-Encoding es ambigua
+        // (cada cliente puede elegir uno distinto).
+        for (String unica : List.of("content-type", "content-disposition", "content-transfer-encoding")) {
+            if (s.cuantas(unica) > 1) {
+                a.indicadores.add(Indicador.ISC_MIME_MALFORMADO);
+            }
+        }
         String tipoCompleto = s.valor("content-type");
         String tipo = tipo(tipoCompleto);
-        Map<String, String> parametros = parametros(tipoCompleto);
+        Map<String, String> parametros = parametros(tipoCompleto, a);
+        if (tipo.equals("message/rfc822")) {
+            // H-F4-03: un mensaje adjunto se analiza como otro mensaje (con su propio límite de profundidad).
+            hoja(m, s, tipo, parametros, a);
+            String cte = s.valor("content-transfer-encoding");
+            String c = cte == null ? "7bit" : cte.strip().toLowerCase(Locale.ROOT);
+            if (!Set.of("7bit", "8bit", "binary").contains(c)) {
+                a.indicadores.add(Indicador.ISC_MIME_MALFORMADO); // RFC 2046 §5.2.1: solo identidades
+            } else if (profundidad >= MAX_PROFUNDIDAD) {
+                a.indicadores.add(Indicador.ISC_LIMITE_ANALISIS);
+            } else {
+                parte(m, separar(m, s.cuerpoInicio(), s.fin(), a), profundidad + 1, a);
+            }
+            return;
+        }
         if (tipo.startsWith("multipart/")) {
             if (profundidad >= MAX_PROFUNDIDAD) {
                 a.indicadores.add(Indicador.ISC_LIMITE_ANALISIS);
@@ -248,19 +272,19 @@ public final class AnalizadorMensaje {
             a.indicadores.add(Indicador.ISC_HTML);
         }
         String disposicion = s.valor("content-disposition");
-        Map<String, String> parametrosDisp = parametros(disposicion);
-        String nombre = nombreArchivo(parametrosDisp, parametrosTipo);
+        Map<String, String> parametrosDisp = parametros(disposicion, a);
+        String nombre = nombreArchivo(parametrosDisp, parametrosTipo, a);
         boolean adjunto = tipo(disposicion).equals("attachment") || nombre != null;
         String codificacion = s.valor("content-transfer-encoding");
         byte[] contenido = decodificar(m, s.cuerpoInicio(), s.fin(),
                 codificacion == null ? "7bit" : codificacion.strip().toLowerCase(Locale.ROOT), a);
         if (adjunto) {
+            a.indicadores.add(Indicador.ISC_ADJUNTO);
+            // NUEVO-02: la extensión se revisa siempre; el tope solo acota la lista que se guarda en el estado.
+            revisarExtensiones(nombre == null ? "" : nombre.toLowerCase(Locale.ROOT), a);
             if (a.adjuntos.size() >= MAX_ADJUNTOS) {
                 a.indicadores.add(Indicador.ISC_LIMITE_ANALISIS);
             } else {
-                a.indicadores.add(Indicador.ISC_ADJUNTO);
-                String n = nombre == null ? "" : nombre.toLowerCase(Locale.ROOT);
-                revisarExtensiones(n, a);
                 a.adjuntos.add(new Analisis.Adjunto(sanear(nombre), tipo, contenido.length, sha256(contenido)));
             }
         }
@@ -270,7 +294,14 @@ public final class AnalizadorMensaje {
     }
 
     static void revisarExtensiones(String nombre, Acumulado a) {
-        String[] trozos = nombre.split("\\.", -1);
+        // H-F4-04: «factura.exe:flujo» (flujo alternativo de NTFS) se revisa también por lo que hay antes de ':'.
+        int dosPuntos = nombre.indexOf(':');
+        if (dosPuntos > 0) {
+            revisarExtensiones(nombre.substring(0, dosPuntos), a);
+        }
+        // H-F4-04: Windows ignora los puntos y espacios finales; «factura.exe.» se abre como «factura.exe».
+        String limpio = nombre.replaceAll("[. \\t]+$", "");
+        String[] trozos = limpio.split("\\.", -1);
         if (trozos.length < 2) {
             return;
         }
@@ -288,15 +319,86 @@ public final class AnalizadorMensaje {
 
     /** {@code filename} o {@code filename*} (RFC 2231) de Content-Disposition; si no, {@code name} de Content-Type. */
     static String nombreArchivo(Map<String, String> disposicion, Map<String, String> tipo) {
-        String extendido = disposicion.get("filename*");
-        if (extendido != null) {
-            int comilla = extendido.lastIndexOf('\'');
-            return porcentaje(comilla >= 0 ? extendido.substring(comilla + 1) : extendido);
+        return nombreArchivo(disposicion, tipo, new Acumulado());
+    }
+
+    /**
+     * Como {@link #nombreArchivo(Map, Map)}, con continuaciones RFC 2231 §3 ({@code filename*0}, {@code filename*1*}...)
+     * y palabras codificadas RFC 2047 (que muchos clientes usan en nombres aunque la norma no lo prevea ahí).
+     */
+    static String nombreArchivo(Map<String, String> disposicion, Map<String, String> tipo, Acumulado a) {
+        for (Map<String, String> p : List.of(disposicion, tipo)) {
+            String base = p == disposicion ? "filename" : "name";
+            String continuado = continuaciones(p, base);
+            if (continuado != null) {
+                return continuado;
+            }
+            String extendido = p.get(base + "*");
+            if (extendido != null) {
+                int comilla = extendido.lastIndexOf('\'');
+                return porcentaje(comilla >= 0 ? extendido.substring(comilla + 1) : extendido);
+            }
+            if (p.get(base) != null) {
+                return palabrasCodificadas(p.get(base), a);
+            }
         }
-        if (disposicion.get("filename") != null) {
-            return disposicion.get("filename");
+        return null;
+    }
+
+    /** Une {@code base*0[*]}, {@code base*1[*]}... en orden (RFC 2231 §3); {@code null} si no hay {@code base*0}. */
+    private static String continuaciones(Map<String, String> p, String base) {
+        StringBuilder r = new StringBuilder();
+        for (int i = 0; i < MAX_PARTES; i++) {
+            String cifrado = p.get(base + "*" + i + "*");
+            String plano = p.get(base + "*" + i);
+            if (cifrado == null && plano == null) {
+                return i == 0 ? null : r.toString();
+            }
+            if (cifrado != null) {
+                String v = cifrado;
+                if (i == 0) { // solo el primer trozo lleva charset'idioma'
+                    int comilla = v.lastIndexOf('\'');
+                    v = comilla >= 0 ? v.substring(comilla + 1) : v;
+                }
+                r.append(porcentaje(v));
+            } else {
+                r.append(plano);
+            }
         }
-        return tipo.get("name");
+        return r.toString();
+    }
+
+    private static final Pattern PALABRA_CODIFICADA = Pattern.compile("=\\?([^?\\s]{1,40})\\?([BbQq])\\?([^?\\s]*)\\?=");
+
+    /**
+     * Decodifica palabras {@code =?charset?B|Q?texto?=} (RFC 2047 §4). Un charset desconocido o una codificación
+     * inválida marcan MIME malformado y dejan el texto como estaba.
+     */
+    static String palabrasCodificadas(String valor, Acumulado a) {
+        Matcher mt = PALABRA_CODIFICADA.matcher(valor);
+        if (!mt.find()) {
+            return valor;
+        }
+        StringBuilder r = new StringBuilder();
+        int ultimo = 0;
+        do {
+            String entre = valor.substring(ultimo, mt.start());
+            if (!(ultimo > 0 && entre.isBlank())) { // RFC 2047 §6.2: el blanco entre dos palabras codificadas se ignora
+                r.append(entre);
+            }
+            try {
+                java.nio.charset.Charset cs = java.nio.charset.Charset.forName(mt.group(1));
+                byte[] b = mt.group(2).equalsIgnoreCase("B") ? Base64.getDecoder().decode(mt.group(3))
+                        : quotedPrintable(mt.group(3).replace('_', ' ').getBytes(StandardCharsets.ISO_8859_1), a);
+                r.append(new String(b, cs));
+            } catch (IllegalArgumentException e) { // charset o base64 inválidos (IllegalCharsetNameException incluida)
+                a.indicadores.add(Indicador.ISC_MIME_MALFORMADO);
+                r.append(mt.group());
+            }
+            ultimo = mt.end();
+        } while (mt.find());
+        r.append(valor.substring(ultimo));
+        return r.toString();
     }
 
     private static String porcentaje(String s) {
@@ -334,6 +436,11 @@ public final class AnalizadorMensaje {
 
     /** Parámetros {@code ; nombre=valor} con valores simples o entre comillas (RFC 2045 §5.1); nombres en minúsculas. */
     static Map<String, String> parametros(String valor) {
+        return parametros(valor, new Acumulado());
+    }
+
+    /** Como {@link #parametros(String)}; un parámetro repetido marca MIME malformado (NUEVO-04). */
+    static Map<String, String> parametros(String valor, Acumulado a) {
         Map<String, String> r = new HashMap<>();
         if (valor == null) {
             return r;
@@ -366,8 +473,8 @@ public final class AnalizadorMensaje {
                 v.append(valor, j, fin < 0 ? valor.length() : fin);
                 i = fin;
             }
-            if (!nombre.isEmpty()) {
-                r.putIfAbsent(nombre, v.toString().strip());
+            if (!nombre.isEmpty() && r.putIfAbsent(nombre, v.toString().strip()) != null) {
+                a.indicadores.add(Indicador.ISC_MIME_MALFORMADO);
             }
         }
         return r;

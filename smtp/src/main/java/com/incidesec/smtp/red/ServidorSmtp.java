@@ -82,6 +82,7 @@ public final class ServidorSmtp implements AutoCloseable {
             } catch (IOException e) {
                 if (!escucha.isClosed()) {
                     LOG.warning("fallo al aceptar una conexion: " + e.getClass().getSimpleName());
+                    pausa(); // NUEVO-09: sin pausa, un fallo persistente (EMFILE) gira en bucle llenando el registro
                 }
                 continue;
             }
@@ -109,7 +110,8 @@ public final class ServidorSmtp implements AutoCloseable {
     }
 
     private void atender(Socket socket, String id) {
-        LOG.info(id + " conexion abierta desde " + socket.getRemoteSocketAddress());
+        // NUEVO-08: el registro no lleva la dirección del cliente (dato personal); queda en el estado de la cola (0600).
+        LOG.info(id + " conexion abierta");
         try (socket) {
             new SesionSmtp(socket, config, politica, aceptacion, id).atender();
         } catch (IOException e) {
@@ -149,6 +151,14 @@ public final class ServidorSmtp implements AutoCloseable {
     /** Direcciones distintas con alguna conexión abierta: nunca más que {@code maxConexiones}. */
     public int direccionesActivas() {
         return porIp.size();
+    }
+
+    private static void pausa() {
+        try {
+            Thread.sleep(100);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private static void rechazar(Socket socket, byte[] respuesta, String motivo) {

@@ -57,8 +57,8 @@ public final class Principal {
                 cola = ColaDurable.abrir(config.directorioCola(), new ColaDurable.Limites(config.maxMensajesCola(),
                         config.maxOctetosCola(), config.minLibreOctetos(), config.maxOctetosMensaje()), SistemaArchivos.REAL,
                         new ClasificadorPoliticas(politica));
-            } catch (IOException e) {
-                System.err.println("No se pudo abrir la cola: " + e.getMessage());
+            } catch (IOException | RuntimeException e) { // NUEVO-06: un error inesperado también sale con 3
+                System.err.println("No se pudo abrir la cola: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                 System.exit(3);
                 return;
             }

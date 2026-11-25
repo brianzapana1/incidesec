@@ -35,6 +35,10 @@ public final class ClasificadorPoliticas implements ColaDurable.Clasificador {
     private static final Logger LOG = Logger.getLogger(ClasificadorPoliticas.class.getName());
     public static final String RECHAZO = "550 5.7.1 Message rejected by policy";
     public static final String DIFERIDO = "451 4.7.1 Message deferred by policy, try again later";
+    /** Regla registrada cuando el suelo de análisis incompleto convierte ENTREGAR o ADVERTIR en RETENER. */
+    public static final String SUELO = "SUELO_ANALISIS_INCOMPLETO";
+    static final Set<Indicador> INCOMPLETO = Set.of(Indicador.ISC_CABECERA_MALFORMADA, Indicador.ISC_MIME_MALFORMADO,
+            Indicador.ISC_LIMITE_ANALISIS, Indicador.ISC_ERROR_ANALISIS);
 
     private final Politica politica;
     private final BiFunction<byte[], String, Analisis> analizador;
@@ -61,6 +65,12 @@ public final class ClasificadorPoliticas implements ColaDurable.Clasificador {
             LOG.warning("politica: fallo inesperado del analisis (" + e.getClass().getSimpleName() + "); se retiene");
             analisis = new Analisis(Set.of(Indicador.ISC_ERROR_ANALISIS), 0, 0, List.of(), 0);
             decision = new Politica.Decision(Accion.RETENER, "ERROR_ANALISIS", politica.version(), politica.huella(), List.of());
+        }
+        // Suelo no configurable (revisión 2026-11-25, NUEVO-01/02/03): un mensaje que no se pudo analizar entero nunca
+        // queda pendiente de entrega; RECHAZAR y DIFERIR, más estrictos, se respetan.
+        if ((decision.accion() == Accion.ENTREGAR || decision.accion() == Accion.ADVERTIR)
+                && analisis.indicadores().stream().anyMatch(INCOMPLETO::contains)) {
+            decision = new Politica.Decision(Accion.RETENER, SUELO, decision.version(), decision.huella(), decision.coincidentes());
         }
         Map<String, String> atributos = new LinkedHashMap<>(analisis.comoAtributos());
         atributos.putAll(decision.comoAtributos());

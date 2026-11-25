@@ -400,5 +400,78 @@ final class PruebasPoliticas {
                 igual(1, cola.aceptados());
             }
         }));
+        registrarRevision();
+    }
+
+    /** Parte con un nombre de adjunto escrito a mano (para probar codificaciones del nombre). */
+    static String parteNombrada(String disposicion) {
+        return "Content-Type: application/octet-stream\r\nContent-Transfer-Encoding: base64\r\n"
+                + "Content-Disposition: attachment; " + disposicion + "\r\n\r\nTVo=";
+    }
+
+    /** Regresiones de la revisión focalizada del 2026-11-25 (doc 17). */
+    static void registrarRevision() {
+        prueba("REV-MIM-01 NUEVO-01 linea de cabecera sin ':' no oculta el Content-Type posterior ni el adjunto", () -> {
+            String texto = CABECERAS_OK + "linea sin dos puntos\r\n" + multipart("b1", adjunto("factura.exe", new byte[] {1}))
+                    .substring(CABECERAS_OK.length());
+            Set<Indicador> i = ind(texto);
+            verdadero(i.containsAll(Set.of(Indicador.ISC_CABECERA_MALFORMADA, Indicador.ISC_ADJUNTO_EJECUTABLE)), "indicadores: " + i);
+        });
+        prueba("REV-MIM-02 NUEVO-02 el adjunto 51 ejecutable se detecta aunque supere el tope de la lista", () -> {
+            String[] partes = new String[51];
+            for (int k = 0; k < 50; k++) {
+                partes[k] = adjunto("doc" + k + ".pdf", new byte[] {(byte) k});
+            }
+            partes[50] = adjunto("factura.exe", new byte[] {7});
+            Analisis a = analizar(multipart("b1", partes));
+            verdadero(a.indicadores().containsAll(Set.of(Indicador.ISC_LIMITE_ANALISIS, Indicador.ISC_ADJUNTO_EJECUTABLE)),
+                    "indicadores: " + a.indicadores());
+            igual(AnalizadorMensaje.MAX_ADJUNTOS, a.adjuntos().size());
+        });
+        prueba("REV-MIM-03 NUEVO-03 suelo: boundary de 71 caracteres con politica ENTREGAR queda RETENIDO", () -> enTemporal(dir -> {
+            String b71 = "x".repeat(71);
+            String texto = multipart(b71, adjunto("factura.exe", new byte[] {1}));
+            try (ColaDurable cola = ColaDurable.abrir(dir, LIMITES, SistemaArchivos.REAL, new ClasificadorPoliticas(Politica.PREDETERMINADA))) {
+                String id = idDe(enviar(cola, "remitente@origen.test", texto));
+                Metadatos md = estado(dir, id);
+                igual(EstadoMensaje.RETENIDO, md.estado());
+                igual(ClasificadorPoliticas.SUELO, md.atributos().get("decision.regla"));
+                verdadero(md.atributos().get("analisis.indicadores").contains("ISC_MIME_MALFORMADO"), "indicador MIME");
+            }
+        }));
+        prueba("REV-EXT-01 H-F4-01/02/04 nombres RFC 2047, continuaciones RFC 2231, punto final y flujo NTFS", () -> {
+            for (String disp : List.of("filename=\"=?UTF-8?B?ZmFjdHVyYS5leGU=?=\"", "filename=\"=?ISO-8859-1?Q?factura=2Eexe?=\"",
+                    "filename*0=\"fact\"; filename*1=\"ura.exe\"", "filename*0*=UTF-8''fact; filename*1*=ura%2Eexe",
+                    "filename=\"factura.exe.\"", "filename=\"factura.exe :\"", "filename=\"factura.exe:flujo\"")) {
+                verdadero(ind(multipart("b1", parteNombrada(disp))).contains(Indicador.ISC_ADJUNTO_EJECUTABLE), "no detectado: " + disp);
+            }
+            verdadero(ind(multipart("b1", parteNombrada("filename=\"=?charset-inexistente?B?eA==?=\"")))
+                    .contains(Indicador.ISC_MIME_MALFORMADO), "charset desconocido");
+        });
+        prueba("REV-MIM-04 H-F4-03 message/rfc822 se analiza por dentro; con base64 se marca malformado", () -> {
+            String interno = "Content-Type: message/rfc822\r\n\r\n" + multipart("b9", adjunto("dentro.scr", new byte[] {2}));
+            verdadero(ind(multipart("b1", interno)).contains(Indicador.ISC_ADJUNTO_EJECUTABLE), "adjunto del mensaje adjunto");
+            String codificado = "Content-Type: message/rfc822\r\nContent-Transfer-Encoding: base64\r\n\r\nQQ==";
+            verdadero(ind(multipart("b1", codificado)).contains(Indicador.ISC_MIME_MALFORMADO), "message/rfc822 en base64");
+        });
+        prueba("REV-MIM-05 NUEVO-04 parametro filename repetido o Content-Type repetido marcan MIME malformado", () -> {
+            verdadero(ind(multipart("b1", parteNombrada("filename=\"a.txt\"; filename=\"factura.exe\"")))
+                    .contains(Indicador.ISC_MIME_MALFORMADO), "parametro repetido");
+            verdadero(ind(CABECERAS_OK + "Content-Type: text/plain\r\nContent-Type: text/html\r\n\r\nx\r\n")
+                    .contains(Indicador.ISC_MIME_MALFORMADO), "cabecera repetida");
+        });
+        prueba("REV-POL-01 H-F4-07 decision.coincidentes guarda 20 codigos y el total; el estado se puede releer", () -> {
+            StringBuilder p = new StringBuilder("formato=incidesec-smtp-politica/1\nversion=1\nreglas=25\n");
+            for (int k = 1; k <= 25; k++) {
+                p.append("regla.").append(k).append(".codigo=r").append("x".repeat(70)).append(k).append('\n')
+                        .append("regla.").append(k).append(".prioridad=").append(k).append('\n')
+                        .append("regla.").append(k).append(".accion=ADVERTIR\n")
+                        .append("regla.").append(k).append(".dominiosDestino=lab.invalid\n");
+            }
+            Politica.Decision d = politica(p.toString()).evaluar(analizar(CABECERAS_OK + "\r\nx\r\n"), SOBRE);
+            igual(25, d.coincidentes().size());
+            igual(20, d.comoAtributos().get("decision.coincidentes").split(",").length);
+            igual("25", d.comoAtributos().get("decision.coincidentes.total"));
+        });
     }
 }
