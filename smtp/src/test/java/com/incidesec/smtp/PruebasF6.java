@@ -233,7 +233,7 @@ final class PruebasF6 {
                 EntregaMaildir conSalto = new EntregaMaildir(c, dir.resolve("b2"), "smtp.lab.invalid", BUZONES,
                         md -> List.of("X-A: b\r\nX-Inyectada: 1"), Instant::now);
                 String otro = aceptar(c, List.of("buzon@lab.invalid"), CABECERAS_OK + "\r\ny\r\n");
-                lanza(IllegalArgumentException.class, conSalto::ejecutar);
+                conSalto.ejecutar(); // H-DOC-F5F7-01: el error de un mensaje se registra y no corta la vuelta
                 igual(EstadoMensaje.PENDIENTE_ENTREGA, c.leer(otro).orElseThrow().estado());
                 lanza(IllegalArgumentException.class, () -> new EntregaMaildir(c, dir.resolve("b3"), "s", Set.of(".oculto@lab.invalid"),
                         md -> List.of(), Instant::now));

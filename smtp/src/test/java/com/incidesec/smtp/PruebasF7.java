@@ -481,6 +481,63 @@ final class PruebasF7 {
         }));
     }
 
+    /** Regresiones de los hallazgos de la documentación de F5–F7 (H-DOC-F5F7-xx), 2026-11-25. */
+    static void registrarRevisionDocumental() {
+        prueba("REV2-01 H-01 DKIM con d=/s= manipulados: Authentication-Results no muestra pass falso y no rompe", () -> {
+            String m = "DKIM-Signature: v=1; a=rsa-sha1; d=x,y; s=x pass; h=from; bh=AA==; b=AA==\r\n" + MENSAJE;
+            Map<String, String> a = new Autenticador(ResolutorDns.Zona.desde(""), "smtp.lab.invalid", Instant::now)
+                    .evaluar(m.getBytes(StandardCharsets.ISO_8859_1), "127.0.0.1", "a@x.test", "cliente.test");
+            igual("PERMERROR", a.get("autenticacion.dkim"));
+            Metadatos md = PruebasCola.ejemplo("ABCDEFGHIJ0123456789").con(EstadoMensaje.PENDIENTE_ENTREGA, a);
+            String ar = Autenticador.cabecera(md, "smtp.lab.invalid").get(0);
+            verdadero(ar.contains("dkim=permerror") && !ar.contains("dkim=pass"), ar);
+        });
+        prueba("REV2-02 H-02 Authentication-Results falsificado plegado o con comentario tambien se neutraliza", () -> {
+            java.lang.reflect.Method n = EntregaMaildir.class.getDeclaredMethod("neutralizar", byte[].class, String.class);
+            n.setAccessible(true);
+            for (String ar : List.of("Authentication-Results: smtp.lab.invalid\r\n\tdkim=pass", "Authentication-Results: smtp.lab.invalid (x); dmarc=pass",
+                    "authentication-results: SMTP.LAB.INVALID; spf=pass")) {
+                byte[] r = (byte[]) n.invoke(null, (ar + "\r\nFrom: a@x.test\r\n\r\ncuerpo\r\n").getBytes(StandardCharsets.ISO_8859_1), "smtp.lab.invalid");
+                verdadero(new String(r, StandardCharsets.ISO_8859_1).startsWith("X-IncideSec-AR-Externo:"), ar);
+            }
+            byte[] ajeno = "Authentication-Results: otro.test; spf=pass\r\n\r\nx\r\n".getBytes(StandardCharsets.ISO_8859_1);
+            igual(new String(ajeno, StandardCharsets.ISO_8859_1), new String((byte[]) n.invoke(null, ajeno, "smtp.lab.invalid"), StandardCharsets.ISO_8859_1));
+        });
+        prueba("REV2-03 H-05 filename y name distintos: se revisan ambos y se marca MIME malformado", () -> {
+            String parte = "Content-Type: application/octet-stream; name=\"factura.exe\"\r\nContent-Disposition: attachment; filename=\"factura.pdf\"\r\n\r\nx";
+            var i = AnalizadorMensaje.analizar(PruebasPoliticas.correo(PruebasPoliticas.multipart("b1", parte)), "a@x.test").indicadores();
+            verdadero(i.contains(com.incidesec.smtp.analisis.Indicador.ISC_ADJUNTO_EJECUTABLE)
+                    && i.contains(com.incidesec.smtp.analisis.Indicador.ISC_MIME_MALFORMADO), "indicadores: " + i);
+        });
+        prueba("REV2-04 H-03 cuerpo HTTP que gotea: el tiempo maximo total corta la peticion", () -> {
+            com.sun.net.httpserver.HttpServer h = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress(LOOPBACK, 0), 0);
+            h.createContext("/", ex -> {
+                ex.getResponseHeaders().add("Content-Type", "application/json");
+                ex.sendResponseHeaders(200, 100);
+                ex.getResponseBody().write('{');
+                ex.getResponseBody().flush();
+                try {
+                    Thread.sleep(8000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                ex.close();
+            });
+            h.start();
+            try {
+                var c = new com.incidesec.smtp.integracion.ClienteIncideSec(java.net.URI.create("http://127.0.0.1:" + h.getAddress().getPort() + "/api"),
+                        Map.of(com.incidesec.smtp.integracion.ClienteIncideSec.Ambito.ORDENES, PruebasF5.CLAVE), Map.of(), java.time.Duration.ofMillis(700));
+                long t0 = System.nanoTime();
+                lanza(IOException.class, () -> c.get("/ordenes", com.incidesec.smtp.integracion.ClienteIncideSec.Ambito.ORDENES));
+                verdadero((System.nanoTime() - t0) / 1_000_000 < 5000, "cortado antes de que termine el goteo");
+            } finally {
+                h.stop(0);
+            }
+        });
+        prueba("REV2-05 H-04 JSON: escape \\u con signo se rechaza", () ->
+                lanza(IllegalArgumentException.class, () -> com.incidesec.smtp.integracion.Json.leer("\"\\u+041\"")));
+    }
+
     static java.lang.reflect.Method metodo(String nombre) throws Exception {
         java.lang.reflect.Method m = Dkim.class.getDeclaredMethod(nombre, byte[].class);
         m.setAccessible(true);

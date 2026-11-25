@@ -46,7 +46,7 @@ public final class ClienteIncideSec {
     /** Forma de la clave que emite el backend ({@code ClaveApi}): {@code isc_<identificador>.<secreto>}. */
     static final Pattern CLAVE = Pattern.compile("isc_[A-Za-z0-9]{16,32}\\.[A-Za-z0-9_-]{43}");
     private static final Pattern VALOR_CABECERA = Pattern.compile("[\\x21-\\x7E]{1,200}");
-    public static final String AGENTE = "IncideSec-SMTP/0.5";
+    public static final String AGENTE = "IncideSec-SMTP"; // la versión viaja en motivoTecnico (H-12)
 
     private final URI base;
     private final Map<Ambito, String> claves;
@@ -142,11 +142,35 @@ public final class ClienteIncideSec {
     }
 
     private Respuesta enviar(HttpRequest req) throws IOException, InterruptedException {
-        HttpResponse<InputStream> r = http.send(req, HttpResponse.BodyHandlers.ofInputStream());
-        byte[] datos;
-        try (InputStream in = r.body()) {
-            datos = in.readNBytes(MAX_RESPUESTA + 1);
+        // H-03: el timeout de HttpRequest solo cubre hasta las cabeceras; un servidor que «gotea» el cuerpo bloquearía
+        // el hilo único de integración. Se acota el TOTAL (cabeceras + cuerpo) y, si vence, se cierra el flujo.
+        java.util.concurrent.atomic.AtomicReference<InputStream> flujo = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.CompletableFuture<Object[]> f = http.sendAsync(req, HttpResponse.BodyHandlers.ofInputStream())
+                .thenApply(resp -> {
+                    flujo.set(resp.body());
+                    try (InputStream in = resp.body()) {
+                        return new Object[] {resp, in.readNBytes(MAX_RESPUESTA + 1)};
+                    } catch (IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                });
+        Object[] res;
+        try {
+            res = f.get(timeout.toMillis() * 2, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.TimeoutException e) {
+            f.cancel(true);
+            InputStream in = flujo.get();
+            if (in != null) {
+                in.close();
+            }
+            throw new java.net.http.HttpTimeoutException("respuesta incompleta en el tiempo maximo");
+        } catch (java.util.concurrent.ExecutionException e) {
+            Throwable c = e.getCause() instanceof java.io.UncheckedIOException u ? u.getCause() : e.getCause();
+            throw c instanceof IOException io ? io : new IOException(c == null ? "fallo HTTP" : c.getClass().getSimpleName());
         }
+        @SuppressWarnings("unchecked")
+        HttpResponse<InputStream> r = (HttpResponse<InputStream>) res[0];
+        byte[] datos = (byte[]) res[1];
         if (datos.length > MAX_RESPUESTA) {
             throw new IOException("respuesta demasiado grande");
         }

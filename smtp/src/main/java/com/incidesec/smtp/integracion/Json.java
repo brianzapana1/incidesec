@@ -128,7 +128,7 @@ public final class Json {
                 case 'r' -> s.append('\r');
                 case 't' -> s.append('\t');
                 case 'u' -> {
-                    if (pos + 4 > texto.length()) {
+                    if (pos + 4 > texto.length() || !texto.substring(pos, pos + 4).matches("[0-9A-Fa-f]{4}")) { // H-04: sin signo
                         throw new IllegalArgumentException("escape \\u incompleto");
                     }
                     try {

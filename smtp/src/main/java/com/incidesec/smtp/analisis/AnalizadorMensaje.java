@@ -274,6 +274,13 @@ public final class AnalizadorMensaje {
         String disposicion = s.valor("content-disposition");
         Map<String, String> parametrosDisp = parametros(disposicion, a);
         String nombre = nombreArchivo(parametrosDisp, parametrosTipo, a);
+        // H-DOC-F5F7-05: filename (Content-Disposition) y name (Content-Type) distintos: cada cliente puede mostrar uno.
+        // Se revisan los dos y la ambigüedad marca MIME malformado (suelo de retención).
+        String nombreTipo = nombreArchivo(Map.of(), parametrosTipo, a);
+        if (nombre != null && nombreTipo != null && !nombre.equalsIgnoreCase(nombreTipo)) {
+            a.indicadores.add(Indicador.ISC_MIME_MALFORMADO);
+            revisarExtensiones(nombreTipo.toLowerCase(Locale.ROOT), a);
+        }
         boolean adjunto = tipo(disposicion).equals("attachment") || nombre != null;
         String codificacion = s.valor("content-transfer-encoding");
         byte[] contenido = decodificar(m, s.cuerpoInicio(), s.fin(),

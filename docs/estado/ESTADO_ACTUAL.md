@@ -20,6 +20,8 @@ Este bloque manda sobre el resto del documento. Lo demás es historial cronológ
 - **Estado por fase:** F5, F6 y F7 IMPLEMENTADAS y PROBADAS EN WINDOWS; **PENDIENTES DE UBUNTU** (`bash smtp/scripts/validar-f5-f7-ubuntu.sh`, doc 21). F2–F4 siguen pendientes de su propia validación Ubuntu (doc 16, sobre `0e7a6e4`). Ninguna apta para producción.
 - **Documentación de módulos:** `08_AGENTES` hecho (36/36 métodos con A–J, `438d6d1`); `06_RIESGOS` y A–J de las clases F5–F7 en curso (subagentes).
 - **Incidencia:** durante el humo se dejaron vivos servidores de prueba propios (puertos 2526–2529, colas en `%TEMP%\isc-*`); se identificaron por su línea de órdenes y se detuvieron. Sin efecto en el repositorio.
+- **Correcciones tras la documentación A–J:** H-DOC-F5F7-01 (**Alta**: `d=`/`s=` de DKIM sin sanear podían mostrar `dkim=pass` falso en la copia o detener la entrega), 02, 03, 05 (Media), 04, 06, 12 y 14 corregidos con REV2-01 a 05; `mvn verify` 182/182 (1 omitida); JAR `0.7.0-F7` SHA-256 `9d498415e1edc10f12eb1b60c00b9c2e5a0cdacf3ff70ff0e9c8a22ed364b9ff`, escenarios 8/8 y 9/9. Detalle: doc 17 §7.
+- **Documentación:** `06_RIESGOS` hecho (36/36, `8f68ccf`); A–J de F5–F7 en `18_SERVIDOR_SMTP_PROPIO/ARCHIVOS/10` a `15` (394 métodos y constructores del servidor en el índice 06).
 - **Siguiente paso:** el estudiante ejecuta los guiones de Ubuntu (F2–F4 y F5–F7) y entrega las evidencias; después, si lo autoriza, F8 (integración real en `Incidesec_test`).
 ### 0.S27 Servidor SMTP propio: F2, F3 y F4 implementadas y probadas en Windows (2026-11-25; rama `main`; manda sobre §0.S26 en el estado del servidor SMTP propio)
 

@@ -62,7 +62,7 @@ public final class Autenticador {
         a.put("autenticacion.dkim", Dkim.resumen(firmas).name());
         if (!firmas.isEmpty()) {
             a.put("autenticacion.dkim.firmas", firmas.stream()
-                    .map(f -> "d=" + f.dominio() + " s=" + f.selector() + " " + f.resultado() + (f.motivo().isEmpty() ? "" : " " + f.motivo()))
+                    .map(f -> "d=" + ficha(f.dominio()) + " s=" + ficha(f.selector()) + " " + f.resultado() + (f.motivo().isEmpty() ? "" : " " + f.motivo()))
                     .collect(Collectors.joining(",")));
         }
         a.put("autenticacion.dmarc", dmarc.resultado().name());
@@ -97,14 +97,29 @@ public final class Autenticador {
             s.append("; dkim=none");
         } else {
             for (String f : firmas.split(",")) {
-                String[] p = f.split(" ");
-                s.append("; dkim=").append(p[2].toLowerCase(Locale.ROOT)).append(" header.d=").append(seguro(p[0].substring(2)))
-                        .append(" header.s=").append(seguro(p[1].substring(2)));
+                // Forma estricta (H-DOC-F5F7-01): d= y s= ya saneados por ficha(); una entrada con otra forma se omite.
+                java.util.regex.Matcher m = FICHA.matcher(f);
+                if (m.matches()) {
+                    s.append("; dkim=").append(m.group(3).toLowerCase(Locale.ROOT)).append(" header.d=").append(seguro(m.group(1)))
+                            .append(" header.s=").append(seguro(m.group(2)));
+                }
             }
         }
         s.append("; dmarc=").append(a.getOrDefault("autenticacion.dmarc", "none").toLowerCase(Locale.ROOT))
                 .append(" header.from=").append(seguro(a.getOrDefault("autenticacion.dmarc.dominio", "")));
         return List.of(s.toString()); // una sola línea (< 998 octetos): EntregaMaildir no admite saltos en cabeceras extra
+    }
+
+    private static final java.util.regex.Pattern FICHA = java.util.regex.Pattern.compile(
+            "d=([A-Za-z0-9._?-]+) s=([A-Za-z0-9._?-]+) (PASS|FAIL|NEUTRAL|TEMPERROR|PERMERROR|NONE)( [A-Z0-9_]+)?");
+
+    /**
+     * H-DOC-F5F7-01: {@code d=} y {@code s=} de una firma INVÁLIDA llegan del remitente sin validar; sin sanear, un
+     * {@code s=x pass} o un {@code d=a,b} alteraban el resultado mostrado o rompían la entrega.
+     */
+    static String ficha(String v) {
+        String s = v.replaceAll("[^A-Za-z0-9._-]", "?");
+        return s.isEmpty() ? "?" : s.length() > 100 ? s.substring(0, 100) : s;
     }
 
     private static String seguro(String v) {

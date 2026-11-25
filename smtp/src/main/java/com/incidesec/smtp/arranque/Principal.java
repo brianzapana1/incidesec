@@ -97,6 +97,10 @@ public final class Principal {
         if (config.directorioCola() != null) {
             try {
                 cola = abrirCola(config, cliente, autenticador, log);
+            } catch (PoliticaInvalida e) {
+                System.err.println("Politica invalida: " + e.getMessage());
+                System.exit(2);
+                return;
             } catch (IOException | RuntimeException e) { // NUEVO-06: un error inesperado también sale con 3
                 System.err.println("No se pudo abrir la cola: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                 System.exit(3);
@@ -169,6 +173,14 @@ public final class Principal {
         }
     }
 
+    private static final class PoliticaInvalida extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        PoliticaInvalida(String motivo) {
+            super(motivo);
+        }
+    }
+
     /** Políticas remotas de la última apertura (las usa el trabajador de integración). */
     private static PoliticasRemotas remotas;
 
@@ -182,7 +194,12 @@ public final class Principal {
             fuente = remotas::actual;
             origen = "INCIDESEC";
         } else {
-            Politica politica = ClasificadorPoliticas.politicaDe(config.politicas(), autenticador != null);
+            Politica politica;
+            try {
+                politica = ClasificadorPoliticas.politicaDe(config.politicas(), autenticador != null);
+            } catch (IOException e) {
+                throw new PoliticaInvalida(e.getMessage()); // H-DOC-F5F7-14: configuración, no cola: código 2 como en F4
+            }
             log.info("politica version=" + politica.version() + " sha256=" + politica.huella() + " reglas="
                     + politica.reglas().size() + " predeterminada=" + politica.predeterminada()
                     + (config.politicas() == null ? " (sin archivo: predeterminada de laboratorio)" : ""));

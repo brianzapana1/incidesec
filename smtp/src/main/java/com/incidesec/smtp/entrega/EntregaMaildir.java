@@ -121,7 +121,11 @@ public final class EntregaMaildir {
             }
             if (md.isPresent() && (md.get().estado() == EstadoMensaje.PENDIENTE_ENTREGA || md.get().estado() == EstadoMensaje.LIBERADO)
                     && toca(md.get())) {
-                entregar(md.get());
+                try {
+                    entregar(md.get());
+                } catch (RuntimeException e) { // un mensaje problemático no bloquea la entrega de los demás
+                    LOG.warning("entrega: error inesperado con " + id + " (" + e.getClass().getSimpleName() + "); se reintentara");
+                }
             }
         }
     }
@@ -235,7 +239,7 @@ public final class EntregaMaildir {
         String m = new String(original, StandardCharsets.ISO_8859_1);
         int fin = m.indexOf("\r\n\r\n");
         String cab = fin < 0 ? m : m.substring(0, fin + 2);
-        Pattern p = Pattern.compile("(?im)^Authentication-Results:(?=[ \\t]*" + Pattern.quote(servidor) + "(?:[ \\t;]|\\r$))");
+        Pattern p = Pattern.compile("(?im)^Authentication-Results:(?=[ \\t]*" + Pattern.quote(servidor) + "(?:[ \\t;(]|$))"); // H-02: $ multilínea casa antes de CR LF
         String nueva = p.matcher(cab).replaceAll("X-IncideSec-AR-Externo:");
         return nueva.equals(cab) ? original : (nueva + m.substring(cab.length())).getBytes(StandardCharsets.ISO_8859_1);
     }

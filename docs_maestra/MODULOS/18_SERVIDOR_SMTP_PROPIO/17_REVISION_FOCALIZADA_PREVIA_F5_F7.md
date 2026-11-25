@@ -70,3 +70,22 @@ Si el `250` se pierde en la red, el cliente reintenta y habrá un **duplicado**,
 4. **¿La revisión prueba que F2–F4 funcionan en Ubuntu?** No. Son pruebas en Windows; la validación Ubuntu (doc 16) sigue pendiente.
 
 **Errores conceptuales a evitar:** decir que los indicadores `ISC_*` son un antivirus; decir que la cola garantiza «exactamente una vez»; confundir aceptado con entregado.
+
+## 7. Correcciones posteriores a la documentación A–J (2026-11-25)
+
+La documentación A–J de F5–F7 (subagente `documentador-incremental-incidesec`, sobre `a3fcdb7`) encontró 14 hallazgos (H-DOC-F5F7-01 a 14; tabla en `04_PROTOCOLOS_Y_SEGURIDAD.md` §6). Corregidos por el agente principal, con prueba de regresión:
+
+| Hallazgo | Severidad | Corrección | Prueba |
+|---|---|---|---|
+| H-DOC-F5F7-01 | **Alta** | `Autenticador.ficha` sanea `d=` y `s=` de toda firma; `Autenticador.cabecera` solo acepta fichas con forma estricta; `EntregaMaildir.ejecutar` aísla el error de un mensaje (los demás se siguen entregando) | REV2-01; F6-ENT-07 ajustada |
+| H-DOC-F5F7-02 | Media | `neutralizar`: `$` multilínea casa antes de CR LF; se admite `(` (comentario) | REV2-02 |
+| H-DOC-F5F7-03 | Media | `ClienteIncideSec.enviar` acota cabeceras + cuerpo (2 × timeout) y cierra el flujo si vence | REV2-04 |
+| H-DOC-F5F7-05 | Media | `hoja` revisa `filename` y `name`; si difieren, `ISC_MIME_MALFORMADO` (suelo) | REV2-03 |
+| H-DOC-F5F7-04 | Baja | `\u` exige cuatro dígitos hexadecimales sin signo | REV2-05 |
+| H-DOC-F5F7-06 | Baja | el guion comprueba `propio` antes de cada `kill` | revisión del guion (`bash -n`) |
+| H-DOC-F5F7-12 | Info | `User-Agent: IncideSec-SMTP` (la versión viaja en `motivoTecnico`) | — |
+| H-DOC-F5F7-14 | Baja | política local inválida vuelve a salir con código 2 | — (no automatizada: `System.exit`) |
+
+Pendientes justificados: 07 (la contraseña de `keytool -storepass` es aleatoria, de un solo uso y en una carpeta 0700 que se borra; `-storepass:env` sería la mejora), 09 (purga de marcadores del outbox), 10 (tope total de DNS; solo afecta a `Jndi`, no validado), 11 (atributo > 8192), 08 y 13 (informativos).
+
+Pruebas tras las correcciones (Windows): `mvn -B -ntp verify` 182 correctas, 0 fallos, 1 omitida; JAR `0.7.0-F7` reconstruido (SHA-256 `9d498415e1edc10f12eb1b60c00b9c2e5a0cdacf3ff70ff0e9c8a22ed364b9ff`): `escenarios_f5_f7.py` 8/8 y `escenarios_f2_f4.py` 9/9.

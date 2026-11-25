@@ -129,7 +129,7 @@ else
 fi
 
 paso "8 kill -9 y reinicio: recuperacion sin reentrega ni duplicados"
-kill -9 "$PID"; wait "$PID" 2>/dev/null; PID=""
+propio "$PID" && kill -9 "$PID"; wait "$PID" 2>/dev/null; PID=""
 if arrancar "$EVID/servidor-2.log"; then
   sleep 3
   N=$(ls "$BUZONES"/buzon@lab.invalid/new | wc -l)
@@ -139,7 +139,7 @@ if arrancar "$EVID/servidor-2.log"; then
 else
   resultado "8-recuperacion" FALLO "no arranco"
 fi
-kill -TERM "$PID"; wait "$PID"; PID=""
+propio "$PID" && kill -TERM "$PID"; wait "$PID"; PID=""
 
 paso "9 F5 con backend SIMULADO: evento FILTRADO, procedencia propia, clave sin filtrar al registro"
 python3 -I "$ESC/backend_simulado_f5.py" 18089 "$EVID/backend-simulado.jsonl" &
@@ -168,7 +168,7 @@ else
 fi
 
 paso "10 Parada ordenada (SIGTERM solo a Java): codigo 143 y puerto libre"
-kill -TERM "$PID"; wait "$PID"; CODIGO=$?; PID=""
+propio "$PID" && kill -TERM "$PID"; wait "$PID"; CODIGO=$?; PID=""
 echo "codigo de salida tras SIGTERM: $CODIGO" | tee "$EVID/parada.txt"
 if [ "$CODIGO" -eq 143 ] && ! ss -ltn 'sport = :2525' | grep -q LISTEN; then resultado "10-parada" OK; else resultado "10-parada" FALLO "codigo $CODIGO"; fi
 
