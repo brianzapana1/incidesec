@@ -89,16 +89,19 @@ El resto sigue el mismo patrón con los datos de la tabla. El DOI se comprueba e
 | Dominios reservados de laboratorio | REF-RFC2606, REF-RFC6761 | F1 | `Configuracion` exige `.invalid`, `.test`, `.example`, `.localhost` | `PruebasUnitarias` | Seguridad |
 | SIZE y códigos extendidos | REF-RFC1870, REF-RFC2034, REF-RFC3463 | F1 | EHLO anuncia `SIZE` y `ENHANCEDSTATUSCODES` | `PruebasSmtp` | Marco práctico |
 | MIME y nombres de adjuntos | REF-RFC2045, 2046, 2047, 2231 | F4 | `AnalizadorMensaje` | `PruebasPoliticas` | Marco práctico |
-| Cabecera `Received` | REF-RFC5321 §4.4 | F6 | ver `19_IMPLEMENTACION_F6_ENTREGA.md` | F6 | Arquitectura |
-| STARTTLS | REF-RFC3207, REF-RFC8996, REF-JSSE21 | F7 | ver `20_IMPLEMENTACION_F7_TLS_AUTENTICACION.md` | F7 | Seguridad |
-| SPF | REF-RFC7208 | F7 | ídem | F7 | Seguridad |
-| DKIM | REF-RFC6376, 8301, 8463 | F7 | ídem | F7 | Seguridad |
-| DMARC | REF-RFC9989 (no RFC 7489) | F7 | ídem | F7 | Seguridad; Bibliografía |
-| Authentication-Results | REF-RFC8601 | F7 | resultados propios; nunca se confía en los del remitente | F7 | Seguridad |
+| Return-Path y Received en la entrega | REF-RFC5321 §4.4 | F6 | D-SMTP-F6-01; `EntregaMaildir.copia` | F6-ENT-01, F6-ENT-07 | Arquitectura |
+| STARTTLS y versiones TLS | REF-RFC3207, REF-RFC8996, REF-JSSE21 (candidata) | F7 | D-SMTP-F7-01; `SesionSmtp.starttls`, `ContextoTls.cargar` | F7-TLS-01 a 03 | Seguridad |
+| SPF | REF-RFC7208 | F7 | `Spf.evaluar`, `checkHost`, `expandir` | F7-SPF-01 a 04 | Seguridad |
+| DKIM | REF-RFC6376 §3.4.5 (vector), 8301, 8463 | F7 | `Dkim.verificar` | F7-DKIM-01 a 03 | Seguridad |
+| DMARC (tree walk §4.10, alineación §4.4, `t=` §4.7) | REF-RFC9989 (no RFC 7489) | F7 | `Dmarc.evaluar`, `arbol`, `organizacional` | F7-DMARC-01, 02 | Seguridad; Bibliografía |
+| Authentication-Results (§2.2, §5) | REF-RFC8601 | F7 | `Autenticador.cabecera`, `EntregaMaildir.neutralizar` | F7-POL-01 | Seguridad |
+| Outbox, idempotencia, al menos una vez | código y contrato del backend (`CorreoNormalizador`) | F5 | D-SMTP-F5-01 | F5-OUT-01 a 04 | Arquitectura; Pruebas |
+| Atomicidad por renombrado y fsync | REF-LINUX-RENAME, REF-LINUX-FSYNC (candidatas) | F2, F5, F6 | `ColaDurable.cambiarEstado`, `EntregaMaildir.publicar` | F5-COL-01, F6-ENT-04 | Marco teórico; Validación |
 | Arquitectura MTA/MDA/MUA | REF-RFC5598 | F6 | glosario de roles | — | Marco teórico |
 
-Las filas de F5–F7 se completan al cerrar cada fase con el método y la prueba exactos.
+Filas de F5–F7 completadas el 2026-11-25 con el método y la prueba exactos (`a3fcdb7`).
 
 ## 5. Historial
 
 - 2026-11-25: creación; 26 RFC verificados en el RFC Editor; 11 referencias de plataforma registradas como CANDIDATAS.
+- 2026-11-25: RFC 9989 leído en sus §4.4, §4.5, §4.7, §4.8, §4.10, §5.3, §7.2 y §9.2 para implementar DMARC (citas en `18_SERVIDOR_SMTP_PROPIO/20_IMPLEMENTACION_F7_TLS_AUTENTICACION.md`). La página leída no mostró el DOI.
