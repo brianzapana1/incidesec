@@ -198,7 +198,7 @@ Antes de pegar cualquier archivo en el chat, revisar que no contenga datos perso
 | UB-F4-01 | Escenarios 6 a 9: `250`, `550 5.7.1`, `451 4.7.1` y `250`; `RETENIDO` con `retener-ejecutables` y `PENDIENTE_ENTREGA` con `advertir-html` | `escenarios.txt`, `cola-listado.txt`, `RESULTADO 5-escenarios: OK` |
 | UB-F4-02 | Registro de arranque `politica version=1 sha256=76bb4fff…187c79 reglas=4`, con la **misma** huella que en Windows (la forma canónica no depende de la plataforma) | `servidor-1.log` |
 | UB-F4-03 | Ninguna línea de los registros del servidor contiene direcciones ni contenido de los mensajes | `servidor-1.log` y `servidor-2.log` (revisión visual; en la suite, `F3-LOG-01`) |
-| UB-F4-04 | Tras SIGINT: código 130 y puerto libre; se registra si aparece `servidor detenido` (resuelve o mantiene la observación de UB-F1-05) | `parada.txt`, `RESULTADO 8-parada: OK`. Si ocurre R2, el criterio queda **BLOQUEADO**, no superado |
+| UB-F4-04 | Tras SIGTERM (guion corregido el 2026-11-25): código 143 y puerto libre; se registra si aparece `servidor detenido` (resuelve o mantiene la observación de UB-F1-05) | `parada.txt`, `RESULTADO 8-parada: OK`. R2 ya no aplica al guion corregido |
 
 Veredicto: **SUPERADA** solo con los archivos de evidencia; **DECLARADA** si el estudiante resume el resultado sin aportar los archivos (como en UB-F1).
 
@@ -234,5 +234,5 @@ Veredicto: **SUPERADA** solo con los archivos de evidencia; **DECLARADA** si el 
 - Decir que la validación prueba la durabilidad frente a un corte de energía.
 - Dar el paso 3 por bueno sin mirar el nombre del JAR.
 - Usar `$?` tras una tubería para juzgar el primer proceso.
-- Dar por superado UB-F4-04 si se paró con SIGTERM: sería otra prueba, con código 143.
+- Confundir el código 143 (SIGTERM, guion corregido) con 130 (SIGINT, `Ctrl+C` en una terminal interactiva).
 - Registrar como «SUPERADA» una prueba sin los archivos de evidencia: es «DECLARADA».
