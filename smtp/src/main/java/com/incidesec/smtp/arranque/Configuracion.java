@@ -29,7 +29,10 @@ public record Configuracion(
         Path directorioCola,
         int maxMensajesCola,
         long maxOctetosCola,
-        long minLibreOctetos) {
+        long minLibreOctetos,
+        int maxConexionesPorIp,
+        int maxComandosSesion,
+        int maxMensajesSesion) {
 
     /** Sufijos de dominios reservados que nunca existen en Internet. */
     private static final List<String> DOMINIOS_RESERVADOS = List.of(".invalid", ".test", ".example", ".localhost");
@@ -76,6 +79,9 @@ public record Configuracion(
         rango("max-mensajes-cola", maxMensajesCola, 1, 1_000_000);
         rango("max-octetos-cola", maxOctetosCola, maxOctetosMensaje, 64L * 1024 * 1024 * 1024);
         rango("min-libre-octetos", minLibreOctetos, 0, 1024L * 1024 * 1024 * 1024);
+        rango("max-conexiones-por-ip", maxConexionesPorIp, 1, maxConexiones);
+        rango("max-comandos-sesion", maxComandosSesion, 10, 100_000);
+        rango("max-mensajes-sesion", maxMensajesSesion, 1, 1000);
         destinatarios = Set.copyOf(destinatarios);
     }
 
@@ -84,19 +90,35 @@ public record Configuracion(
     public static final long MAX_OCTETOS_COLA = 256L * 1024 * 1024;
     public static final long MIN_LIBRE_OCTETOS = 64L * 1024 * 1024;
 
+    /**
+     * Límites F3 predeterminados: 4 conexiones simultáneas por IP, 1000 comandos y 20 mensajes por sesión.
+     * Una sesión legítima de laboratorio usa unas decenas de comandos; estos topes solo cortan abusos.
+     */
+    public static final int MAX_CONEXIONES_POR_IP = 4;
+    public static final int MAX_COMANDOS_SESION = 1000;
+    public static final int MAX_MENSAJES_SESION = 20;
+
     /** Configuración sin cola durable (comportamiento F1); la usan las pruebas de protocolo. */
     public Configuracion(int puerto, String nombreServidor, Set<String> destinatarios, int maxConexiones,
                          int maxDestinatarios, int maxOctetosMensaje, int timeoutLecturaMs, long duracionMaxSesionMs,
                          int maxErrores) {
         this(puerto, nombreServidor, destinatarios, maxConexiones, maxDestinatarios, maxOctetosMensaje, timeoutLecturaMs,
-                duracionMaxSesionMs, maxErrores, null, MAX_MENSAJES_COLA, MAX_OCTETOS_COLA, MIN_LIBRE_OCTETOS);
+                duracionMaxSesionMs, maxErrores, null, MAX_MENSAJES_COLA, MAX_OCTETOS_COLA, MIN_LIBRE_OCTETOS,
+                Math.min(MAX_CONEXIONES_POR_IP, maxConexiones), MAX_COMANDOS_SESION, MAX_MENSAJES_SESION);
     }
 
     /** La misma configuración con la cola en {@code directorio}. */
     public Configuracion conCola(Path directorio) {
         return new Configuracion(puerto, nombreServidor, destinatarios, maxConexiones, maxDestinatarios, maxOctetosMensaje,
                 timeoutLecturaMs, duracionMaxSesionMs, maxErrores, directorio, maxMensajesCola, maxOctetosCola,
-                minLibreOctetos);
+                minLibreOctetos, maxConexionesPorIp, maxComandosSesion, maxMensajesSesion);
+    }
+
+    /** La misma configuración con otros límites de abuso (F3). */
+    public Configuracion conLimitesAbuso(int porIp, int comandos, int mensajes) {
+        return new Configuracion(puerto, nombreServidor, destinatarios, maxConexiones, maxDestinatarios, maxOctetosMensaje,
+                timeoutLecturaMs, duracionMaxSesionMs, maxErrores, directorioCola, maxMensajesCola, maxOctetosCola,
+                minLibreOctetos, porIp, comandos, mensajes);
     }
 
     /**
@@ -117,6 +139,9 @@ public record Configuracion(
         int maxMensajesCola = MAX_MENSAJES_COLA;
         long maxOctetosCola = MAX_OCTETOS_COLA;
         long minLibre = MIN_LIBRE_OCTETOS;
+        Integer porIp = null;
+        int maxComandos = MAX_COMANDOS_SESION;
+        int maxMensajesSesion = MAX_MENSAJES_SESION;
         for (String a : args) {
             int igual = a.indexOf('=');
             if (!a.startsWith("--") || igual < 0) {
@@ -138,12 +163,16 @@ public record Configuracion(
                 case "max-mensajes-cola" -> maxMensajesCola = entero(clave, valor);
                 case "max-octetos-cola" -> maxOctetosCola = largo(clave, valor);
                 case "min-libre-octetos" -> minLibre = largo(clave, valor);
+                case "max-conexiones-por-ip" -> porIp = entero(clave, valor);
+                case "max-comandos-sesion" -> maxComandos = entero(clave, valor);
+                case "max-mensajes-sesion" -> maxMensajesSesion = entero(clave, valor);
                 default -> throw new IllegalArgumentException("clave desconocida: " + clave);
             }
         }
         return new Configuracion(puerto, nombre, destinatarios, maxConexiones, maxDestinatarios,
                 maxOctetos, timeoutLectura, duracionMax, maxErrores, directorioCola, maxMensajesCola, maxOctetosCola,
-                minLibre);
+                minLibre, porIp == null ? Math.min(MAX_CONEXIONES_POR_IP, maxConexiones) : porIp, maxComandos,
+                maxMensajesSesion);
     }
 
     private static long largo(String clave, String valor) {

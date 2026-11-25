@@ -45,6 +45,10 @@ public final class SesionSmtp {
     private String remitente;
     private final List<String> destinatarios = new ArrayList<>();
     private int errores;
+    /** Líneas de comando leídas (F3, tope {@code maxComandosSesion}). */
+    private int comandos;
+    /** Transacciones que llegaron a enviar contenido (F3, tope {@code maxMensajesSesion}). */
+    private int transacciones;
 
     public SesionSmtp(Socket socket, Configuracion config, PoliticaDestinatarios politica,
                       Aceptacion aceptacion, String id) {
@@ -70,6 +74,12 @@ public final class SesionSmtp {
                     LOG.info(id + " el cliente cerro la conexion sin QUIT");
                     return;
                 }
+                // F3: tope de comandos por sesión (NOOP o RSET en bucle no pueden retener una conexión indefinidamente).
+                if (++comandos > config.maxComandosSesion()) {
+                    LOG.warning(id + " demasiados comandos en la sesion");
+                    cerrar("421 4.7.0 Too many commands, closing connection");
+                    return;
+                }
                 procesar(linea);
                 if (estado != EstadoSesion.CERRADA && errores >= config.maxErrores()) {
                     cerrar("421 4.7.0 Too many errors, closing connection");
@@ -84,6 +94,14 @@ public final class SesionSmtp {
             }
         } catch (IOException e) {
             LOG.info(id + " conexion interrumpida en estado " + estado + ": " + e.getClass().getSimpleName());
+        } catch (RuntimeException e) {
+            // F3: un error de programación no debe dejar trazas con datos del cliente ni la conexión a medias.
+            LOG.warning(id + " error interno en estado " + estado + ": " + e.getClass().getSimpleName());
+            try {
+                responder("421 4.3.0 Internal error, closing connection");
+            } catch (IOException | RuntimeException ignorada) {
+                LOG.fine(id + " no se pudo avisar el error interno");
+            }
         }
     }
 
@@ -140,6 +158,11 @@ public final class SesionSmtp {
     private void mail(String argumento) throws IOException {
         if (estado != EstadoSesion.LISTO) {
             responder(estado == EstadoSesion.SALUDO ? SECUENCIA : "503 5.5.1 Nested MAIL command");
+            return;
+        }
+        if (transacciones >= config.maxMensajesSesion()) {
+            LOG.warning(id + " demasiados mensajes en la sesion");
+            cerrar("421 4.7.0 Too many messages in this session, closing connection");
             return;
         }
         RutaSmtp ruta = RutaSmtp.analizar(argumento, "FROM:");
@@ -227,6 +250,7 @@ public final class SesionSmtp {
         }
         try (borrador) { // cerrarlo sin confirmar descarta el contenido parcial (también si la conexión se corta)
             estado = EstadoSesion.DATOS;
+            transacciones++;
             responder("354 End data with <CR><LF>.<CR><LF>");
             LectorDatos.Mensaje mensaje = LectorDatos.leer(lector, config.maxOctetosMensaje(), borrador.salida());
             Aceptacion.Respuesta respuesta = switch (mensaje.defecto()) {

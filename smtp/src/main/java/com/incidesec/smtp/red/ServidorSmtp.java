@@ -30,12 +30,19 @@ public final class ServidorSmtp implements AutoCloseable {
     private static final Logger LOG = Logger.getLogger(ServidorSmtp.class.getName());
     private static final byte[] DEMASIADAS_CONEXIONES =
             "421 4.7.0 Too many connections, try again later\r\n".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] DEMASIADAS_POR_IP =
+            "421 4.7.0 Too many connections from your address, try again later\r\n".getBytes(StandardCharsets.US_ASCII);
 
     private final Configuracion config;
     private final Aceptacion aceptacion;
     private final PoliticaDestinatarios politica;
     private final Semaphore cupos;
     private final Set<Socket> activos = ConcurrentHashMap.newKeySet();
+    /**
+     * Conexiones abiertas por dirección (F3). Una entrada se elimina al llegar a 0, así que el mapa nunca tiene más
+     * entradas que conexiones activas (como mucho {@code maxConexiones}): no crece sin límite.
+     */
+    private final ConcurrentHashMap<InetAddress, Integer> porIp = new ConcurrentHashMap<>();
     private final ExecutorService hilos = Executors.newVirtualThreadPerTaskExecutor();
     private final AtomicLong contador = new AtomicLong();
     private ServerSocket escucha;
@@ -79,7 +86,13 @@ public final class ServidorSmtp implements AutoCloseable {
                 continue;
             }
             if (!cupos.tryAcquire()) {
-                rechazar(socket);
+                rechazar(socket, DEMASIADAS_CONEXIONES, "limite de conexiones alcanzado");
+                continue;
+            }
+            InetAddress ip = socket.getInetAddress();
+            if (!entrarIp(ip)) {
+                cupos.release();
+                rechazar(socket, DEMASIADAS_POR_IP, "limite de conexiones por direccion alcanzado");
                 continue;
             }
             String id = "c" + contador.incrementAndGet();
@@ -88,6 +101,7 @@ public final class ServidorSmtp implements AutoCloseable {
                 hilos.execute(() -> atender(socket, id));
             } catch (RejectedExecutionException e) {
                 activos.remove(socket);
+                salirIp(ip);
                 cupos.release();
                 cerrarSilencioso(socket);
             }
@@ -102,15 +116,45 @@ public final class ServidorSmtp implements AutoCloseable {
             LOG.fine(id + " error al cerrar el socket: " + e.getClass().getSimpleName());
         } finally {
             activos.remove(socket);
+            salirIp(socket.getInetAddress());
             cupos.release();
             LOG.info(id + " conexion cerrada");
         }
     }
 
-    private static void rechazar(Socket socket) {
-        LOG.warning("conexion rechazada: limite de conexiones alcanzado");
+    /** Suma una conexión de {@code ip} si no supera el límite; operación atómica sobre la entrada del mapa. */
+    private boolean entrarIp(InetAddress ip) {
+        boolean[] admitida = {false};
+        porIp.compute(ip, (k, n) -> {
+            int actual = n == null ? 0 : n;
+            if (actual >= config.maxConexionesPorIp()) {
+                return n; // sin cambios (null sigue siendo «sin entrada»)
+            }
+            admitida[0] = true;
+            return actual + 1;
+        });
+        return admitida[0];
+    }
+
+    /** Resta una conexión de {@code ip}; al llegar a 0 la entrada desaparece. */
+    private void salirIp(InetAddress ip) {
+        porIp.computeIfPresent(ip, (k, n) -> n <= 1 ? null : n - 1);
+    }
+
+    /** Conexiones abiertas ahora mismo desde {@code ip} (para pruebas y diagnóstico). */
+    public int conexionesDe(InetAddress ip) {
+        return porIp.getOrDefault(ip, 0);
+    }
+
+    /** Direcciones distintas con alguna conexión abierta: nunca más que {@code maxConexiones}. */
+    public int direccionesActivas() {
+        return porIp.size();
+    }
+
+    private static void rechazar(Socket socket, byte[] respuesta, String motivo) {
+        LOG.warning("conexion rechazada: " + motivo);
         try (socket) {
-            socket.getOutputStream().write(DEMASIADAS_CONEXIONES);
+            socket.getOutputStream().write(respuesta);
         } catch (IOException e) {
             LOG.fine("no se pudo avisar el rechazo: " + e.getClass().getSimpleName());
         }

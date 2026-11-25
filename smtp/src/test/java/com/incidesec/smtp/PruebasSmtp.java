@@ -60,6 +60,8 @@ public final class PruebasSmtp {
         PruebasUnitarias.registrar();
         PruebasIntegracion.registrar();
         PruebasCola.registrar();
+        PruebasAbuso.registrar();
+        PruebasAbuso.registrarRevisionDelRegistro(); // siempre la última
         int fallos = 0;
         int omitidas = 0;
         for (Map.Entry<String, Prueba> e : PRUEBAS.entrySet()) {

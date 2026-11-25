@@ -8,9 +8,9 @@
        no es un modulo de backend/pom.xml ni comparte su JAR. -->
   <groupId>com.incidesec</groupId>
   <artifactId>incidesec-smtp</artifactId>
-  <version>0.2.0-F2</version>
+  <version>0.3.0-F3</version>
   <packaging>jar</packaging>
-  <name>IncideSec SMTP (receptor de laboratorio, F2: cola durable)</name>
+  <name>IncideSec SMTP (receptor de laboratorio, F3: controles de abuso)</name>
 
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
