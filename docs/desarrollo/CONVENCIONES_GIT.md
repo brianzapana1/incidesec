@@ -37,7 +37,7 @@ Formato: `tipo(alcance): descripción breve`
 - Descripción: en español, en minúscula, sin punto final, y dice qué cambió. No se aceptan «arreglos», «update» ni «cambios varios».
 - Cuerpo (recomendado en commits de código): qué cambia y por qué, pruebas ejecutadas con cifras reales y lo que quedó **NO EJECUTADO**.
 - Incompatibilidad deliberada: `tipo(alcance)!: ...` y un pie `BREAKING CHANGE: <qué deja de funcionar y cómo migrar>`.
-- Los commits creados por Claude Code terminan con `Co-Authored-By: Claude <noreply@anthropic.com>`.
+- Atribución (regla permanente, 2026-11-25; sustituye a la regla anterior que pedía `Co-Authored-By: Claude`): los commits nuevos conservan la identidad Git legítima ya configurada del propietario (`user.name`/`user.email`, sin modificarla) y **no** añaden trailers `Co-authored-by` de Claude ni de sus subagentes, ni mensajes promocionales. Mecanismo: `.claude/settings.json` → `"attribution": { "commit": "" }` (Claude Code ≥ 2.1). Antes de publicar, `git log -1 --format=%B` y `git show -s --format=fuller HEAD` para comprobarlo. Los commits ya publicados no se reescriben. El uso de herramientas de IA se sigue declarando de forma transparente en la documentación académica y metodológica; esta regla solo afecta a los trailers automáticos.
 
 Ejemplos:
 
