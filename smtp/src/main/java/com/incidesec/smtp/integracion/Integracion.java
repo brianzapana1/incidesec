@@ -217,11 +217,17 @@ public final class Integracion implements AutoCloseable {
     }
 
     private Long evaluacion() throws IOException, InterruptedException, Fallo {
-        for (String id : evaluaciones.pendientesDeEnvio(20)) {
+        int enviados = 0;
+        // H-F8-02: el tope cuenta envíos, no ids; así los mensajes sin entrada válida no acaparan la ventana de 20.
+        for (String id : evaluaciones.pendientesDeEnvio(Integer.MAX_VALUE)) {
+            if (enviados >= 20) {
+                break;
+            }
             Optional<Map<String, Object>> e = evaluaciones.entrada(id);
             if (e.isEmpty()) {
                 continue; // sin original íntegro no se evalúa; el mensaje sigue sin entregarse
             }
+            enviados++;
             Respuesta r = cliente.post("/evaluaciones", e.get(), Ambito.INGESTA);
             if (r.exito()) {
                 evaluaciones.enviada(id, "REGISTRADA");
