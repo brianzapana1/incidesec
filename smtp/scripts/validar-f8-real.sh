@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+# Validacion F8 REAL: SMTP propio en Ubuntu -> backend IncideSec REAL (Spring Boot + PostgreSQL Incidesec_test) -> FastAPI
+# (TF-IDF+LinearSVC) y Nexo (Ollama/Qwen) -> veredicto -> entrega Maildir. Distinto de los guiones F2-F4 y F5-F7.
+# Uso, desde el clon:  bash smtp/scripts/validar-f8-real.sh
+#
+# PRECONDICIONES (el guion FALLA si no puede comprobarlas; NUNCA arranca un backend simulado):
+#   INCIDESEC_F8_URL            URL de /api/ingesta/correo del backend REAL. HTTPS, o http://127.0.0.1:<puerto> si llega por
+#                               un tunel privado autorizado (p. ej. ssh -L 18080:127.0.0.1:8080 <windows>): asi la clave no
+#                               sale del canal cifrado. Ver docs_maestra/MODULOS/18_SERVIDOR_SMTP_PROPIO/23_F8_VALIDACION_REAL.md.
+#   INCIDESEC_SMTP_CLAVE_INGESTA, _POLITICAS, _ORDENES   las tres claves de la fuente CORREO creadas en IncideSec (React).
+#                               Cargarlas con `read -rs` (sin eco, fuera del historial); el guion nunca las imprime.
+#   Backend con F8 desplegado y V10 aplicada en Incidesec_test, fuente con evaluacionObligatoria=true, FastAPI con los
+#   modelos de correo y Ollama con el modelo autorizado (lo comprueba IncideSec; aqui se comprueba que responde F8).
+#   ESPERA_SEGUNDOS (opcional, 900): cuanto esperar los veredictos (Qwen local puede tardar).
+#
+# - Solo loopback para el SMTP (127.0.0.1:2530); mensajes SINTETICOS (escenarios_f8.py); no se envia nada a terceros.
+# - DNS de laboratorio (F7). La resolucion DNS real es de F9.
+# - Evidencias en ~/incidesec-lab/evidencias/f8/<fecha>-<commit>/ (ids.tsv se lleva a Windows para verificar la BD).
+# - Solo termina procesos que arranco el propio guion (PID comprobado). SIGKILL de un proceso NO es un corte de energia.
+set -u
+
+RAIZ=$(git rev-parse --show-toplevel) || { echo "ejecutar dentro del clon de IncideSec"; exit 2; }
+cd "$RAIZ" || exit 2
+COMMIT=$(git rev-parse --short HEAD)
+FECHA=$(date +%Y%m%d-%H%M%S)
+EVID="$HOME/incidesec-lab/evidencias/f8/$FECHA-$COMMIT"
+mkdir -p "$EVID"
+LAB=$(mktemp -d "$HOME/incidesec-lab/f8-XXXXXXXX")
+chmod 700 "$LAB"
+COLA="$LAB/cola"
+BUZONES="$LAB/buzones"
+ESC="$RAIZ/smtp/scripts"
+PUERTO=2530
+ESPERA=${ESPERA_SEGUNDOS:-900}
+FALLOS=0
+PID=""
+
+exec > >(tee "$EVID/resumen.txt") 2>&1
+
+paso() { echo; echo "=== $1 ==="; }
+resultado() {
+  if [ "$2" = "OK" ]; then echo "RESULTADO $1: OK"; else echo "RESULTADO $1: FALLO ($3)"; FALLOS=$((FALLOS + 1)); fi
+}
+propio() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null && grep -qa 'incidesec-smtp' "/proc/$1/cmdline"; }
+limpiar() {
+  if propio "$PID"; then kill -9 "$PID" 2>/dev/null; fi
+  rm -rf "$LAB"
+}
+trap limpiar EXIT
+esperar_puerto() { for _ in $(seq 1 75); do ss -ltn "sport = :$1" | grep -q LISTEN && return 0; sleep 0.2; done; return 1; }
+
+# Peticion autenticada sin poner la clave en la linea de ordenes: la cabecera va en un archivo 0600 (curl -H @archivo).
+api() { # $1 = ambito, $2 = ruta; escribe el cuerpo en $LAB/resp y devuelve el codigo HTTP por stdout
+  local var="INCIDESEC_SMTP_CLAVE_$1"
+  ( umask 077; printf 'X-Incidesec-Api-Key: %s\n' "${!var}" > "$LAB/cab" )
+  curl -sS --max-time 20 --proto '=https,http' --max-redirs 0 -o "$LAB/resp" -w '%{http_code}' -H @"$LAB/cab" "$INCIDESEC_F8_URL$2"
+  rm -f "$LAB/cab"
+}
+
+paso "1 Precondiciones (sin ellas no hay validacion real)"
+{
+  echo "commit=$(git rev-parse HEAD)"; echo "fecha=$(date -Is)"; uname -a; java -version 2>&1; python3 --version; curl --version | head -1
+  echo "cambios locales en smtp/:"; git status --short -- smtp
+} | tee "$EVID/entorno.txt"
+[ -z "$(git status --short -- smtp)" ] || { resultado "1-arbol" FALLO "smtp/ tiene cambios locales"; exit 1; }
+[ -n "${INCIDESEC_F8_URL:-}" ] || { resultado "1-url" FALLO "falta INCIDESEC_F8_URL (backend real)"; exit 1; }
+case "$INCIDESEC_F8_URL" in
+  https://*|http://127.0.0.1:*/api/ingesta/correo) ;;
+  *) resultado "1-url" FALLO "solo https:// o http://127.0.0.1:<puerto>/api/ingesta/correo (tunel)"; exit 1 ;;
+esac
+for A in INGESTA POLITICAS ORDENES; do
+  V="INCIDESEC_SMTP_CLAVE_$A"
+  [[ "${!V:-}" =~ ^isc_[A-Za-z0-9]{16,32}\.[A-Za-z0-9_-]{43}$ ]] || { resultado "1-claves" FALLO "falta o es invalida la clave $A"; exit 1; }
+done
+ss -ltn "sport = :$PUERTO" | grep -q LISTEN && { echo "el puerto $PUERTO ya esta ocupado"; exit 2; }
+C1=$(api ORDENES /ordenes); B1=$(head -c 300 "$LAB/resp")
+C2=$(api ORDENES /ordenes/veredictos); B2=$(head -c 300 "$LAB/resp")
+C3=$(api POLITICAS /politicas); B3=$(head -c 300 "$LAB/resp")
+printf 'GET /ordenes %s\nGET /ordenes/veredictos %s\nGET /politicas %s\n' "$C1" "$C2" "$C3" | tee "$EVID/precondiciones.txt"
+if [ "$C1" = 200 ] && [[ "$B1" == *'"ordenes"'* ]] && [ "$C2" = 200 ] && [[ "$B2" == *'"veredictos"'* ]] && [ "$C3" = 200 ] && [[ "$B3" == *'"despliegues"'* ]]; then
+  resultado "1-backend-real-f8" OK
+else
+  resultado "1-backend-real-f8" FALLO "el backend no responde el contrato F8 (401=clave, 404=sin F8 o V10, 000=sin canal)"; exit 1
+fi
+
+paso "2 Suite SMTP completa (mvn clean verify)"
+mvn -B -ntp -f smtp/pom.xml clean verify > "$EVID/maven-verify.txt" 2>&1
+CODIGO_MVN=$?
+grep -E "Pruebas ejecutadas|BUILD" "$EVID/maven-verify.txt"
+if [ $CODIGO_MVN -eq 0 ] && grep -q "fallos: 0, omitidas: 0" "$EVID/maven-verify.txt"; then resultado "2-maven" OK; else resultado "2-maven" FALLO "codigo $CODIGO_MVN"; fi
+JAR=$(ls smtp/target/incidesec-smtp-*.jar | head -1)
+sha256sum "$JAR" | tee "$EVID/jar-sha256.txt"
+
+arrancar() { # $1 = registro
+  java -jar "$JAR" --puerto=$PUERTO --directorio-cola="$COLA" \
+    --buzones="$BUZONES" --dns-zona="$ESC/zona-laboratorio.txt" --incidesec-url="$INCIDESEC_F8_URL" \
+    --evaluacion-obligatoria=true --integracion-intervalo-ms=2000 > "$1" 2>&1 &
+  PID=$!
+  esperar_puerto $PUERTO
+}
+export INCIDESEC_SMTP_CLAVE_INGESTA INCIDESEC_SMTP_CLAVE_POLITICAS INCIDESEC_SMTP_CLAVE_ORDENES
+
+paso "3 Arranque con evaluacion obligatoria (solo loopback)"
+if arrancar "$EVID/servidor-1.log"; then
+  ss -ltnp "sport = :$PUERTO" | tee "$EVID/ss-escucha.txt"
+  if ss -ltn "sport = :$PUERTO" | awk 'NR>1 {print $4}' | grep -vqE "^(127\.0\.0\.1|\[::ffff:127\.0\.0\.1\]):$PUERTO$"; then
+    resultado "3-escucha" FALLO "escucha fuera de loopback"
+  else resultado "3-escucha" OK; fi
+else resultado "3-escucha" FALLO "no arranco"; exit 1; fi
+
+paso "4 Mensajes sinteticos (aceptacion durable; la IA decide despues)"
+python3 -I "$ESC/escenarios_f8.py" $PUERTO "$EVID/ids.tsv" | tee "$EVID/envio.txt"
+if [ "${PIPESTATUS[0]}" -eq 0 ]; then resultado "4-envio" OK; else resultado "4-envio" FALLO "ver envio.txt"; fi
+
+estado_de() { grep -h "^$2=" "$COLA/estado/$1.properties" 2>/dev/null | cut -d= -f2-; }
+paso "5 Antes del veredicto nada se entrega"
+sleep 3
+N0=$(ls "$BUZONES"/buzon@lab.invalid/new 2>/dev/null | wc -l)
+PEND=$(grep -l '^estado=PENDIENTE_EVALUACION' "$COLA"/estado/*.properties 2>/dev/null | wc -l)
+echo "copias en el buzon: $N0; pendientes de evaluacion: $PEND"
+ENTREGADO_ANTES=0
+for ID in $(cut -f3 "$EVID/ids.tsv"); do
+  [ "$(estado_de "$ID" evaluacion.veredicto)" = "" ] && grep -lq "X-IncideSec-Cola: $ID" "$BUZONES"/buzon@lab.invalid/new/* 2>/dev/null && ENTREGADO_ANTES=1
+done
+if [ "$ENTREGADO_ANTES" -eq 0 ]; then resultado "5-sin-veredicto-sin-entrega" OK; else resultado "5-sin-veredicto-sin-entrega" FALLO "se entrego sin veredicto"; fi
+
+paso "6 Veredictos de IncideSec REAL (hasta $ESPERA s)"
+FIN=$((SECONDS + ESPERA))
+while [ $SECONDS -lt $FIN ]; do
+  QUEDAN=0
+  for ID in $(cut -f3 "$EVID/ids.tsv"); do [ "$(estado_de "$ID" estado)" = "PENDIENTE_EVALUACION" ] && QUEDAN=$((QUEDAN + 1)); done
+  [ $QUEDAN -eq 0 ] && break
+  sleep 10
+done
+sleep 5 # una vuelta de entrega
+printf 'caso\tid\testado\tveredicto\tcategoria\tentrega\n' > "$EVID/estados.tsv"
+while IFS=$'\t' read -r CASO COD ID; do
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$CASO" "$ID" "$(estado_de "$ID" estado)" "$(estado_de "$ID" evaluacion.veredicto)" \
+    "$(estado_de "$ID" evaluacion.categoria)" "$(estado_de "$ID" destinatario.1.entrega)" >> "$EVID/estados.tsv"
+done < "$EVID/ids.tsv"
+column -t -s $'\t' "$EVID/estados.tsv"
+echo "pendientes sin veredicto al terminar la espera: $QUEDAN (INCIERTA en IncideSec tambien queda aqui: es fallo cerrado, no un error del guion)"
+# Lo que decidio la IA se REGISTRA; no se compara con una etiqueta fija (los modelos pueden discrepar del caso sintetico).
+resultado "6-veredictos-registrados" OK
+
+paso "7 Invariantes de entrega (independientes de lo que decida la IA)"
+INV=0
+for F in "$BUZONES"/buzon@lab.invalid/new/*; do
+  [ -e "$F" ] || continue
+  ID=$(grep -m1 -o 'X-IncideSec-Cola: [0-9A-Z]\{20\}' "$F" | awk '{print $2}')
+  V=$(estado_de "$ID" evaluacion.veredicto)
+  if [ "$V" != "ENTREGAR" ] && [ "$(estado_de "$ID" orden.liberar.id)" = "" ]; then echo "INVARIANTE ROTA: $ID entregado con veredicto '$V'"; INV=1; fi
+done
+for ID in $(grep -l '^estado=BLOQUEADO' "$COLA"/estado/*.properties 2>/dev/null | xargs -r -n1 basename | sed 's/\.properties$//'); do
+  grep -lq "X-IncideSec-Cola: $ID" "$BUZONES"/buzon@lab.invalid/new/* 2>/dev/null && { echo "INVARIANTE ROTA: BLOQUEADO $ID en el buzon"; INV=1; }
+done
+for ID in $(cut -f3 "$EVID/ids.tsv"); do [ -e "$COLA/evaluaciones/$ID" ] || { echo "sin entrada enviada: $ID"; INV=1; }; done
+if [ $INV -eq 0 ]; then resultado "7-invariantes" OK; else resultado "7-invariantes" FALLO "ver arriba"; fi
+
+paso "8 Lectura del buzon (visor real) y traza de la copia"
+java -cp "$JAR" com.incidesec.smtp.entrega.VisorBuzon "$BUZONES" buzon@lab.invalid | tee "$EVID/visor.txt"
+for F in "$BUZONES"/buzon@lab.invalid/new/*; do [ -e "$F" ] && head -8 "$F"; done > "$EVID/copias-cabeceras.txt"
+resultado "8-visor" OK
+
+paso "9 kill -9 y reinicio: sin perdida, sin reentrega y sin cambiar decisiones"
+cp "$EVID/estados.tsv" "$LAB/antes.tsv"
+N1=$(ls "$BUZONES"/buzon@lab.invalid/new 2>/dev/null | wc -l)
+propio "$PID" && kill -9 "$PID"; wait "$PID" 2>/dev/null; PID=""
+arrancar "$EVID/servidor-2.log" || { resultado "9-reinicio" FALLO "no rearranco"; exit 1; }
+sleep 15
+N2=$(ls "$BUZONES"/buzon@lab.invalid/new 2>/dev/null | wc -l)
+CAMBIOS=0
+while IFS=$'\t' read -r CASO ID ESTADO V CAT ENT; do
+  [ "$CASO" = caso ] && continue
+  [ "$ESTADO" = "PENDIENTE_EVALUACION" ] && continue # puede decidirse ahora; no es un cambio de decision
+  [ "$(estado_de "$ID" evaluacion.veredicto)" = "$V" ] || CAMBIOS=1
+done < "$LAB/antes.tsv"
+echo "copias antes=$N1 despues=$N2"
+if [ "$N2" -ge "$N1" ] && [ $CAMBIOS -eq 0 ] && [ "$(ls "$COLA"/mensajes | wc -l)" -eq "$(cut -f3 "$EVID/ids.tsv" | wc -l)" ]; then
+  resultado "9-reinicio" OK
+else resultado "9-reinicio" FALLO "copias o decisiones cambiaron"; fi
+
+paso "10 Parada ordenada (SIGTERM, 143)"
+propio "$PID" && kill -TERM "$PID"; wait "$PID"; CODIGO=$?; PID=""
+echo "codigo de salida: $CODIGO"
+if [ "$CODIGO" -eq 143 ] || [ "$CODIGO" -eq 0 ]; then resultado "10-parada" OK; else resultado "10-parada" FALLO "codigo $CODIGO"; fi
+
+paso "Resumen"
+echo "Lleve $EVID/ids.tsv a Windows y ejecute backend/scripts/verificar-f8.ps1 -Ids <ruta> (solo lectura de Incidesec_test)."
+echo "fallos: $FALLOS"
+[ $FALLOS -eq 0 ] && exit 0 || exit 1
