@@ -24,6 +24,16 @@ public enum EstadoMensaje {
     ENTREGADO,
     /** F6: al menos un destinatario falló de forma permanente; los entregados constan por destinatario. */
     ENTREGA_FALLIDA,
+    /**
+     * F8 ({@code --evaluacion-obligatoria}): aceptado y pendiente del veredicto de las dos IA de IncideSec. No se entrega,
+     * no se libera ni se retiene por orden: solo un veredicto autenticado con el mismo {@code sha256} lo saca de aquí.
+     */
+    PENDIENTE_EVALUACION,
+    /**
+     * F8: retenido NO liberable por veredicto (spam, phishing o indicio de malware; detalle en {@code evaluacion.*}).
+     * Se conserva como evidencia; ninguna orden lo libera ni lo entrega.
+     */
+    BLOQUEADO,
     /** Solo en {@code outbox/rechazos/}: respondido con 5xx por la política; no se guardó el contenido. */
     RECHAZADO,
     /** Solo en {@code outbox/rechazos/}: respondido con 4xx por la política; el cliente puede reintentar. */

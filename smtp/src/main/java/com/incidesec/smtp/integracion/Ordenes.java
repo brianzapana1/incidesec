@@ -108,12 +108,19 @@ public final class Ordenes {
             if (e == EstadoMensaje.ENTREGADO || e == EstadoMensaje.ENTREGA_FALLIDA) {
                 return fallida("YA_ENTREGADO");
             }
+            if (e == EstadoMensaje.BLOQUEADO) {
+                return fallida("NO_LIBERABLE"); // F8: spam, phishing o indicio de malware; ninguna orden lo libera
+            }
             if (e != EstadoMensaje.RETENIDO) {
                 return fallida("NO_EN_HOLD");
             }
             return cola.cambiarEstado(q, Set.of(EstadoMensaje.RETENIDO), EstadoMensaje.LIBERADO,
                     Map.of("orden.liberar.id", id, "orden.liberar.instante", Instant.now().toString()))
                     .map(x -> new Resultado("EJECUTADA", "LIBERADA")).orElseGet(() -> fallida("NO_EN_HOLD"));
+        }
+        if (e == EstadoMensaje.PENDIENTE_EVALUACION || e == EstadoMensaje.BLOQUEADO) {
+            // F8: retener un pendiente lo haría liberable sin veredicto; un bloqueado ya está fuera de la entrega.
+            return fallida("NO_APLICABLE");
         }
         if (e == EstadoMensaje.RETENIDO) {
             return id.equals(a.get("orden.retener.id")) ? new Resultado("EJECUTADA", "RETENIDA") : fallida("YA_EN_HOLD");

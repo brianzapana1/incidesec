@@ -44,10 +44,10 @@ public record Metadatos(String id, EstadoMensaje estado, Instant recibido, Strin
     private static final Pattern IP = Pattern.compile("[0-9A-Fa-f.:%]{1,64}");
     /**
      * Espacios de nombres de atributos; nunca pisan los campos de control. analisis/decision: F4; orden: F5;
-     * entrega: F6 ({@code entrega.<n>.estado} da el valor de {@code destinatario.<n>.entrega}); autenticacion: F7.
+     * entrega: F6 ({@code entrega.<n>.estado} da el valor de {@code destinatario.<n>.entrega}); autenticacion: F7; evaluacion: F8.
      */
-    static final List<String> ESPACIOS = List.of("analisis.", "decision.", "orden.", "entrega.", "autenticacion.");
-    private static final Pattern CLAVE_ATRIBUTO = Pattern.compile("(analisis|decision|orden|entrega|autenticacion)\\.[A-Za-z0-9.]{1,60}");
+    static final List<String> ESPACIOS = List.of("analisis.", "decision.", "orden.", "entrega.", "autenticacion.", "evaluacion.");
+    private static final Pattern CLAVE_ATRIBUTO = Pattern.compile("(analisis|decision|orden|entrega|autenticacion|evaluacion)\\.[A-Za-z0-9.]{1,60}");
     private static final Pattern VALOR_ATRIBUTO = Pattern.compile("[\\x20-\\x7E]{0,8192}");
     private static final Pattern ENTREGA = Pattern.compile("PENDIENTE|ENTREGADO|FALLIDO");
     static final int MAX_ATRIBUTOS = 512;

@@ -7,6 +7,7 @@ import com.incidesec.smtp.cola.ColaDurable;
 import com.incidesec.smtp.cola.SistemaArchivos;
 import com.incidesec.smtp.entrega.EntregaMaildir;
 import com.incidesec.smtp.integracion.ClienteIncideSec;
+import com.incidesec.smtp.integracion.Evaluaciones;
 import com.incidesec.smtp.integracion.Integracion;
 import com.incidesec.smtp.integracion.Ordenes;
 import com.incidesec.smtp.integracion.Outbox;
@@ -36,7 +37,7 @@ import java.util.logging.Logger;
 public final class Principal {
 
     /** Versión del servidor; viaja en {@code motivoTecnico} de cada evento (procedencia). */
-    public static final String VERSION = "0.7.0-F7";
+    public static final String VERSION = "0.8.0-F8";
 
     private Principal() {
     }
@@ -65,6 +66,11 @@ public final class Principal {
                 Map<String, String> entorno = System.getenv();
                 cliente = new ClienteIncideSec(opciones.incidesecUrl(), ClienteIncideSec.clavesDelEntorno(entorno),
                         ClienteIncideSec.accesoDelEntorno(entorno), Duration.ofMillis(opciones.timeoutMs()));
+                if (opciones.evaluacionObligatoria()
+                        && !(cliente.tiene(ClienteIncideSec.Ambito.INGESTA) && cliente.tiene(ClienteIncideSec.Ambito.ORDENES))) {
+                    // Sin INGESTA no sale la entrada; sin ORDENES no llega el veredicto: nada se entregaría nunca.
+                    throw new IllegalArgumentException("--evaluacion-obligatoria requiere las claves INGESTA y ORDENES");
+                }
             }
         } catch (IllegalArgumentException e) {
             System.err.println("Configuracion invalida: " + e.getMessage());
@@ -96,7 +102,7 @@ public final class Principal {
         Aceptacion aceptacion = Aceptacion.SIN_PERSISTENCIA_F1;
         if (config.directorioCola() != null) {
             try {
-                cola = abrirCola(config, cliente, autenticador, log);
+                cola = abrirCola(config, cliente, autenticador, opciones.evaluacionObligatoria(), log);
             } catch (PoliticaInvalida e) {
                 System.err.println("Politica invalida: " + e.getMessage());
                 System.exit(2);
@@ -121,7 +127,7 @@ public final class Principal {
                         entrega = maildir::ejecutar;
                     }
                     integracion = new Integracion(cliente, cola, outbox, remotas, cliente == null ? null : new Ordenes(cola), entrega,
-                            opciones.intervaloMs());
+                            opciones.evaluacionObligatoria() ? new Evaluaciones(cola) : null, opciones.intervaloMs());
                 } catch (IOException | IllegalArgumentException e) {
                     System.err.println("No se pudo preparar la integracion o la entrega: " + e.getMessage());
                     cola.close();
@@ -184,8 +190,8 @@ public final class Principal {
     /** Políticas remotas de la última apertura (las usa el trabajador de integración). */
     private static PoliticasRemotas remotas;
 
-    private static ColaDurable abrirCola(Configuracion config, ClienteIncideSec cliente, Autenticador autenticador, Logger log)
-            throws IOException {
+    private static ColaDurable abrirCola(Configuracion config, ClienteIncideSec cliente, Autenticador autenticador,
+                                         boolean evaluacionObligatoria, Logger log) throws IOException {
         Supplier<Politica> fuente;
         String origen;
         if (cliente != null) {
@@ -209,9 +215,14 @@ public final class Principal {
             fuente = () -> politica;
             origen = "LOCAL";
         }
+        ColaDurable.Clasificador clasificador = new ClasificadorPoliticas(fuente, origen, AnalizadorMensaje::analizar, autenticador);
+        if (evaluacionObligatoria) {
+            clasificador = Evaluaciones.obligatoria(clasificador); // F8: nada pasa a la entrega sin veredicto de IncideSec
+            log.info("evaluacion obligatoria: lo aceptado queda PENDIENTE_EVALUACION hasta el veredicto de las dos IA");
+        }
         ColaDurable cola = ColaDurable.abrir(config.directorioCola(), new ColaDurable.Limites(config.maxMensajesCola(),
                 config.maxOctetosCola(), config.minLibreOctetos(), config.maxOctetosMensaje()), SistemaArchivos.REAL,
-                new ClasificadorPoliticas(fuente, origen, AnalizadorMensaje::analizar, autenticador));
+                clasificador);
         return cola;
     }
 }

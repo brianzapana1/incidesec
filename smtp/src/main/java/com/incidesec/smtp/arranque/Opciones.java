@@ -19,11 +19,12 @@ import java.util.List;
  * @param tlsObligatorio   F7: exigir STARTTLS antes de MAIL (530 si no)
  * @param zonaDns          F7: archivo de zona de laboratorio para SPF/DKIM/DMARC; {@code null} = sin autenticación
  * @param dnsSistema       F7: usar el resolutor del sistema (JNDI) en vez de una zona de laboratorio
+ * @param evaluacionObligatoria F8: nada se entrega sin el veredicto de las dos IA de IncideSec (doc 22)
  */
 public record Opciones(URI incidesecUrl, long intervaloMs, long timeoutMs, Path buzones, Path almacenTls, boolean tlsObligatorio,
-                       Path zonaDns, boolean dnsSistema) {
+                       Path zonaDns, boolean dnsSistema, boolean evaluacionObligatoria) {
 
-    static final List<String> PREFIJOS = List.of("--incidesec-", "--integracion-", "--buzones", "--tls-", "--dns-");
+    static final List<String> PREFIJOS = List.of("--incidesec-", "--integracion-", "--buzones", "--tls-", "--dns-", "--evaluacion-");
 
     public Opciones {
         rango("integracion-intervalo-ms", intervaloMs, 500, 600_000);
@@ -34,9 +35,12 @@ public record Opciones(URI incidesecUrl, long intervaloMs, long timeoutMs, Path 
         if (zonaDns != null && dnsSistema) {
             throw new IllegalArgumentException("--dns-zona y --dns-sistema son excluyentes");
         }
+        if (evaluacionObligatoria && incidesecUrl == null) {
+            throw new IllegalArgumentException("--evaluacion-obligatoria requiere --incidesec-url");
+        }
     }
 
-    public static final Opciones NINGUNA = new Opciones(null, 10_000, 15_000, null, null, false, null, false);
+    public static final Opciones NINGUNA = new Opciones(null, 10_000, 15_000, null, null, false, null, false, false);
 
     public boolean autenticacion() {
         return zonaDns != null || dnsSistema;
@@ -61,6 +65,7 @@ public record Opciones(URI incidesecUrl, long intervaloMs, long timeoutMs, Path 
         boolean obligatorio = false;
         Path zona = null;
         boolean sistema = false;
+        boolean evaluacion = false;
         for (String a : args) {
             int igual = a.indexOf('=');
             if (igual < 0) {
@@ -77,10 +82,11 @@ public record Opciones(URI incidesecUrl, long intervaloMs, long timeoutMs, Path 
                 case "tls-obligatorio" -> obligatorio = booleano(clave, valor);
                 case "dns-zona" -> zona = ruta(clave, valor);
                 case "dns-sistema" -> sistema = booleano(clave, valor);
+                case "evaluacion-obligatoria" -> evaluacion = booleano(clave, valor);
                 default -> throw new IllegalArgumentException("clave desconocida: " + clave);
             }
         }
-        return new Opciones(url, intervalo, timeout, buzones, almacen, obligatorio, zona, sistema);
+        return new Opciones(url, intervalo, timeout, buzones, almacen, obligatorio, zona, sistema, evaluacion);
     }
 
     private static URI uri(String v) {

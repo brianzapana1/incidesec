@@ -45,7 +45,7 @@ public final class Integracion implements AutoCloseable {
     }
 
     enum Canal {
-        ORDENES, CONTENIDO, POLITICAS, INGESTA, ENTREGA
+        ORDENES, VEREDICTOS, CONTENIDO, POLITICAS, INGESTA, EVALUACION, ENTREGA
     }
 
     private final ClienteIncideSec cliente;
@@ -54,6 +54,7 @@ public final class Integracion implements AutoCloseable {
     private final PoliticasRemotas politicas;
     private final Ordenes ordenes;
     private final Paso entrega;
+    private final Evaluaciones evaluaciones;
     private final long intervaloMs;
     private final Map<Canal, Integer> fallos = new EnumMap<>(Canal.class);
     private final Map<Canal, Long> proximo = new EnumMap<>(Canal.class);
@@ -62,6 +63,13 @@ public final class Integracion implements AutoCloseable {
 
     public Integracion(ClienteIncideSec cliente, ColaDurable cola, Outbox outbox, PoliticasRemotas politicas, Ordenes ordenes,
                        Paso entrega, long intervaloMs) {
+        this(cliente, cola, outbox, politicas, ordenes, entrega, null, intervaloMs);
+    }
+
+    /** F8: con {@code evaluaciones} no nulo, la entrada se envía a IncideSec y se aplican sus veredictos. */
+    public Integracion(ClienteIncideSec cliente, ColaDurable cola, Outbox outbox, PoliticasRemotas politicas, Ordenes ordenes,
+                       Paso entrega, Evaluaciones evaluaciones, long intervaloMs) {
+        this.evaluaciones = evaluaciones;
         this.cliente = cliente;
         this.cola = cola;
         this.outbox = outbox;
@@ -89,6 +97,9 @@ public final class Integracion implements AutoCloseable {
         // Orden: primero lo que cambia el estado (órdenes), luego la entrega y por último los eventos que la reflejan.
         if (cliente != null && cliente.tiene(Ambito.ORDENES)) {
             canal(Canal.ORDENES, this::ordenes);
+            if (evaluaciones != null) {
+                canal(Canal.VEREDICTOS, this::veredictos); // antes de la entrega: un veredicto cambia el estado
+            }
             canal(Canal.CONTENIDO, this::contenido);
         }
         if (cliente != null && cliente.tiene(Ambito.POLITICAS) && politicas != null) {
@@ -102,6 +113,9 @@ public final class Integracion implements AutoCloseable {
         }
         if (cliente != null && cliente.tiene(Ambito.INGESTA)) {
             canal(Canal.INGESTA, this::ingesta);
+            if (evaluaciones != null) {
+                canal(Canal.EVALUACION, this::evaluacion); // después del FILTRADO: el backend decide cuando ya hay señal
+            }
         }
     }
 
@@ -173,6 +187,50 @@ public final class Integracion implements AutoCloseable {
                 LOG.warning("orden " + id + ": IncideSec ya la tiene cerrada (409); no se repite");
             } else if (!c.exito()) {
                 throw fallo(c); // se reconfirma en la vuelta siguiente sin volver a ejecutar
+            }
+        }
+        return null;
+    }
+
+    private Long veredictos() throws IOException, InterruptedException, Fallo {
+        Respuesta r = cliente.get("/ordenes/veredictos", Ambito.ORDENES);
+        if (!r.exito()) {
+            throw fallo(r);
+        }
+        for (Object x : Json.lista(Json.objeto(r.cuerpo(), "veredictos").getOrDefault("veredictos", List.of()), "veredictos")) {
+            if (!(x instanceof Map<?, ?>)) {
+                continue;
+            }
+            Map<String, Object> v = Json.objeto(x, "veredicto");
+            Optional<Evaluaciones.Resultado> res = evaluaciones.aplicar(v);
+            if (res.isEmpty()) {
+                continue;
+            }
+            Respuesta c = cliente.post("/ordenes/veredictos/" + v.get("id") + "/resultado", res.get().comoJson(), Ambito.ORDENES);
+            if (c.estado() == 409) {
+                LOG.warning("veredicto " + v.get("id") + ": IncideSec ya lo tiene cerrado (409); no se repite");
+            } else if (!c.exito()) {
+                throw fallo(c); // se reconfirma en la vuelta siguiente sin volver a aplicar
+            }
+        }
+        return null;
+    }
+
+    private Long evaluacion() throws IOException, InterruptedException, Fallo {
+        for (String id : evaluaciones.pendientesDeEnvio(20)) {
+            Optional<Map<String, Object>> e = evaluaciones.entrada(id);
+            if (e.isEmpty()) {
+                continue; // sin original íntegro no se evalúa; el mensaje sigue sin entregarse
+            }
+            Respuesta r = cliente.post("/evaluaciones", e.get(), Ambito.INGESTA);
+            if (r.exito()) {
+                evaluaciones.enviada(id, "REGISTRADA");
+            } else if (r.estado() == 409 || r.estado() == 400) {
+                // No cambiará al reintentar; el mensaje queda en PENDIENTE_EVALUACION (sin entrega) y se revisa a mano.
+                LOG.severe("evaluacion " + id + ": IncideSec la rechazo (HTTP_" + r.estado() + "); queda sin entregar");
+                evaluaciones.enviada(id, "HTTP_" + r.estado());
+            } else {
+                throw fallo(r);
             }
         }
         return null;
