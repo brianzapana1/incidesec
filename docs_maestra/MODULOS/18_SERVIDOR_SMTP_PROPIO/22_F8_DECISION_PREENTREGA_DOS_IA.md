@@ -90,7 +90,7 @@ Autenticación, límites y cabeceras: iguales que en F5 (doc 18 §2). Las rutas 
   "asunto": "...",
   "texto": "texto plano extraido (HTML sin etiquetas), <= 20000 caracteres",
   "urls": ["http://... como TEXTO, nunca se abren"],
-  "adjuntos": [{"nombre": "f.pdf", "tipo": "application/pdf", "tamano": 1234, "sha256": "<hex>"}],
+  "adjuntos": [{"nombre": "f.pdf", "tipo": "application/pdf", "tamano": 1234}],  // sha256 opcional; el SMTP v1 no lo envía
   "autenticacion": {"spf": "PASS", "dkim": "NONE", "dmarc": "FAIL"},
   "indicadores": ["ISC_URL", "ISC_REPLY_TO_DISTINTO"],
   "accionPolitica": "ENTREGAR",

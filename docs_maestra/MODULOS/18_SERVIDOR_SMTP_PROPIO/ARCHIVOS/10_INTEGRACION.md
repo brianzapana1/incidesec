@@ -1,5 +1,7 @@
 # F5 — `integracion/` y `analisis/ExtractorContenido`: conexión autenticada con IncideSec
 
+> **Historial (2026-11-25):** A–J escrito sobre `a3fcdb7`; actualizado al código de `8f3c21a`. `08c129c` cambió `Json.cadena` (`\u` estricto, §1.6), `ClienteIncideSec.AGENTE` y `ClienteIncideSec.enviar` (tiempo total, §2.0 y §2.9) y cerró H-DOC-F5F7-03, -04 y -12 (§8). **F8** (`767a315`) añadió en `Integracion` los canales `VEREDICTOS` y `EVALUACION`, un segundo constructor y los métodos `veredictos()` y `evaluacion()` (§6.2, §6.5, §6.7, §6.16 y §6.17), y en `Ordenes` los códigos `NO_LIBERABLE` y `NO_APLICABLE` (§5.4). La clase nueva `Evaluaciones` se documenta en `16_EVALUACION_F8_Y_PERFIL_F9.md`. Las líneas citadas son las actuales salvo que se diga lo contrario; las de `Outbox`, `PoliticasRemotas` y `ExtractorContenido` siguen siendo las de `a3fcdb7` (no cambiaron).
+>
 > **Estado: IMPLEMENTADO y PROBADO EN WINDOWS con un backend SIMULADO (2026-11-25, commit `fc258fb`; revisión estable leída: `a3fcdb7`).** Sin prueba extremo a extremo contra el backend Spring Boot real (condición de F8, `../18_IMPLEMENTACION_F5_INTEGRACION.md` §9). **PENDIENTE DE VALIDACIÓN UBUNTU.** Código leído con `git show a3fcdb7:smtp/src/main/java/com/incidesec/smtp/<ruta>`; las líneas citadas son las de `a3fcdb7`. Inventario contrastado con `javap -p` sobre `smtp/target/classes` (compilado a las 16:58 del 2026-11-25, después de la última edición de las fuentes de `main`; el árbol de `smtp/` coincide con `a3fcdb7`).
 >
 > Contexto y decisiones (no se repiten aquí): `../18_IMPLEMENTACION_F5_INTEGRACION.md` (matriz de contrato §2, decisiones D-SMTP-F5-01 a 05 §4, flujos §5, pruebas §7). Este documento explica **cada clase y cada método** con la plantilla A–J (A firma y modificadores, B propósito, C parámetros, D ejecución paso a paso, E quién lo llama y a quién llama, F errores y salidas, G ejemplo, H decisiones y motivos, I pruebas que lo recorren, J pregunta de defensa).
@@ -7,11 +9,12 @@
 | Archivo | Líneas | Contenido explícito |
 |---|---:|---|
 | `integracion/Json.java` | 282 | 1 clase, 17 métodos (constructor incluido) |
-| `integracion/ClienteIncideSec.java` | 193 | clase, enum `Ambito`, record `Respuesta` (+`exito`), 10 métodos |
+| `integracion/ClienteIncideSec.java` | 217 | clase, enum `Ambito`, record `Respuesta` (+`exito`), 10 métodos |
 | `integracion/Outbox.java` | 345 | clase, record `Pendiente`, 18 métodos |
 | `integracion/PoliticasRemotas.java` | 332 | clase, `Invalido` (constructor), record `Resultado` (+`comoJson`), 14 métodos |
-| `integracion/Ordenes.java` | 146 | clase, record `Resultado` (+`comoJson`), 5 métodos |
-| `integracion/Integracion.java` | 356 | clase, interfaces `Paso` y `Tarea`, enum `Canal`, clase `Fallo` (constructor), 13 métodos |
+| `integracion/Ordenes.java` | 153 | clase, record `Resultado` (+`comoJson`), 5 métodos |
+| `integracion/Integracion.java` | 414 | clase, interfaces `Paso` y `Tarea`, enum `Canal` (7 valores desde F8), clase `Fallo` (constructor), 16 métodos (13 + segundo constructor, `veredictos` y `evaluacion`) |
+| `integracion/Evaluaciones.java` | 309 | **nuevo en F8**; ver `16_EVALUACION_F8_Y_PERFIL_F9.md` |
 | `analisis/ExtractorContenido.java` | 143 | clase, records `Adjunto` y `Contenido`, clase `Estado`, 6 métodos |
 
 **Miembros implícitos o sintéticos (fuera del recuento A–J, pero existen):** accesores, `equals`, `hashCode` y `toString` de los records `Respuesta`, `Pendiente`, `Resultado` (dos), `Adjunto` y `Contenido` y su constructor canónico; `values`/`valueOf` de `Ambito` y `Canal`; el constructor por defecto de `ExtractorContenido.Estado`; la clase sintética `Outbox$1` (tabla de ordinales del `switch` sobre `EstadoMensaje` en `filtrado`); y las lambdas `lambda$…` que `javap` muestra en `ClienteIncideSec` (1), `PoliticasRemotas` (2), `Ordenes` (5) e `Integracion` (3).
@@ -82,7 +85,7 @@ Cada concepto con: (1) definición sencilla, (2) técnica, (3) analogía, (4) pr
 7. JDK lanza `HttpConnectTimeoutException` / `HttpTimeoutException`.
 8. Hilos múltiples por petición (más complejidad).
 9. El hilo único quedaría bloqueado y nada se reintentaría.
-10. «Límite configurable y acotado.» **Límite conocido:** el timeout de `HttpRequest` cubre hasta recibir la respuesta; la lectura del cuerpo con `ofInputStream` no queda acotada en tiempo (hallazgo **H-DOC-F5F7-03**, §7).
+10. «Límite configurable y acotado.» El timeout de `HttpRequest` solo cubre hasta recibir las cabeceras; desde `08c129c` `enviar` acota además el TOTAL (cabeceras + cuerpo) a `2 × timeout` con `sendAsync` y `Future.get` (**H-DOC-F5F7-03 corregido**, §2.9).
 
 **`HttpClient` (cliente HTTP del JDK)**
 1. La pieza de Java que hace peticiones web.
@@ -163,11 +166,11 @@ A: privado. B: leer `[…]`. C: profundidad. D: salta `[`; vacío; bucle de `val
 
 ## 1.6 `private String cadena()` (líneas 101–144)
 - **A.** Privado. **B.** Leer una cadena con escapes. **C.** Ninguno (cursor en la comilla).
-- **D.** Salta `"`; por carácter: `"` termina; `< 0x20` → error; normal → añade; `\` → `" \ /` literales, `b f n r t`, `uXXXX` con `Integer.parseInt(…,16)`; otro → «escape desconocido».
+- **D.** Salta `"`; por carácter: `"` termina; `< 0x20` → error; normal → añade; `\` → `" \ /` literales, `b f n r t`, `uXXXX`: exige que haya 4 caracteres y que casen con `[0-9A-Fa-f]{4}` (**desde `08c129c`**, antes solo `Integer.parseInt(…,16)`) y añade `(char)` del valor; otro → «escape desconocido».
 - **E.** `valor`, `objeto` (claves). **F.** «cadena sin cerrar», «caracter de control sin escapar», «escape \\u incompleto/invalido», «escape desconocido».
 - **G.** `"x\né"` → `x⏎é`. **H.** Los controles crudos se rechazan porque RFC 8259 §7 obliga a escaparlos.
-- **I.** `F5-JSON-01` (`"\q"`, control 0x01).
-- **J.** «¿Es 100 % estricto?» Casi: `Integer.parseInt` acepta signo, así que `\u-001` o `\u+041` no se rechazan, y se admiten sustitutos (*surrogates*) sueltos (**H-DOC-F5F7-04**, BAJA).
+- **I.** `F5-JSON-01` (`"\q"`, control 0x01) y `REV2-05` (`\u+041`).
+- **J.** «¿Es 100 % estricto?» Casi. Desde `08c129c` `\u+041` y `\u-001` se rechazan (la expresión `[0-9A-Fa-f]{4}` va antes de `parseInt`, que aceptaba signo; prueba `REV2-05`: «escape \\u incompleto»). Se siguen admitiendo sustitutos (*surrogates*) sueltos, porque cada `\uXXXX` se convierte a un `char` sin emparejar (**H-DOC-F5F7-04 corregido en lo del signo; lo de los sustitutos sigue registrado**).
 
 ## 1.7 `private Object literal(String palabra, Object valor)` (líneas 146–152)
 A: privado. B: leer `true`, `false`, `null`. C: palabra esperada y valor. D: `startsWith(palabra, pos)` o error; avanza. E: `valor`. F: «literal invalido». G: `tru` → error. H: comparación exacta y sensible a mayúsculas. I: `F5-JSON-01`. J: «¿`True`?» Cae en `numero` y falla.
@@ -202,13 +205,13 @@ A: estáticos de paquete; los dos primeros con `@SuppressWarnings("unchecked")`.
 
 **Dónde vive:** `integracion/ClienteIncideSec.java`. **Por qué:** un único punto que sabe hablar con `…/api/ingesta/correo` con la credencial correcta y los controles de transporte. **Quién lo llama:** `Principal.main` (construcción, `clavesDelEntorno`, `accesoDelEntorno`), `Integracion.ciclo` (`tiene`), `Integracion.ordenes/contenido/politicas/enviarLote` (`get`, `post`). **A quién llama:** `java.net.http.HttpClient`, `Json`. **Datos:** URL base, claves por ámbito, cabeceras de Cloudflare Access opcionales. **Controles:** HTTPS o loopback literal, sin usuario/consulta/fragmento, sin redirecciones, clave validada por forma y nunca en mensajes de error, ruta con patrón `(/[A-Za-z0-9-]+)*`, respuesta ≤ 1 MiB, `Retry-After` solo numérico de 1–6 dígitos.
 
-## 2.0 La clase `public final class ClienteIncideSec` (líneas 31–193)
-- **A.** Final; constantes `MAX_RESPUESTA = 1 048 576`, `CLAVE` = `isc_[A-Za-z0-9]{16,32}\.[A-Za-z0-9_-]{43}`, `VALOR_CABECERA` = `[\x21-\x7E]{1,200}`, `AGENTE = "IncideSec-SMTP/0.5"`; campos `base`, `claves`, `acceso`, `http`, `timeout` (finales).
+## 2.0 La clase `public final class ClienteIncideSec` (líneas 31–217)
+- **A.** Final; constantes `MAX_RESPUESTA = 1 048 576`, `CLAVE` = `isc_[A-Za-z0-9]{16,32}\.[A-Za-z0-9_-]{43}`, `VALOR_CABECERA` = `[\x21-\x7E]{1,200}`, `AGENTE = "IncideSec-SMTP"` (línea 49; **`08c129c`** quitó el sufijo `/0.5`); campos `base`, `claves`, `acceso`, `http`, `timeout` (finales).
 - **B.** Cliente HTTP del colector. **C.** No aplica. **D.** Ver métodos. **E.** Ver arriba. **F.** Ver métodos.
 - **G.** `new ClienteIncideSec(URI.create("http://127.0.0.1:8080/api/ingesta/correo"), claves, Map.of(), Duration.ofSeconds(15))`.
 - **H.** Una clave por ámbito (INGESTA, POLITICAS, ORDENES) porque el backend (`ColectorSecurityConfig`) separa permisos por credencial (H-14 del backend).
 - **I.** `F5-CLI-01`, `F5-CLI-02`, y todas las pruebas con `Simulado`.
-- **J.** «`AGENTE` dice 0.5 y la versión es 0.7.0-F7: ¿error?» Es solo el `User-Agent`; la procedencia real viaja en `motivoTecnico` con `Principal.VERSION` (**H-DOC-F5F7-12**, INFORMATIVO).
+- **J.** «¿Por qué el `User-Agent` no lleva versión?» Antes decía `IncideSec-SMTP/0.5` frente a una versión real distinta (`0.7.0-F7`, luego `0.8.0-F8`); `08c129c` lo dejó sin versión y la procedencia real viaja en `motivoTecnico` con `Principal.VERSION` (**H-DOC-F5F7-12 corregido**).
 
 ## 2.1 `public enum Ambito { INGESTA, POLITICAS, ORDENES }` (líneas 34–36)
 A: enum público anidado. B: ámbitos de la credencial técnica. C: no aplica. D: 3 valores; `values`/`valueOf` implícitos. E: `clavesDelEntorno` (nombre de variable `INCIDESEC_SMTP_CLAVE_<AMBITO>`), `peticion`, `Integracion`. F: no lanza. G: `Ambito.ORDENES` también cubre el contenido bajo demanda. H: mismos nombres que el backend. I: `F5-CLI-01`. J: «¿Por qué contenido usa ORDENES?» Así lo define el backend (`ContenidoCorreoController` bajo `/ordenes/contenido`).
@@ -252,16 +255,24 @@ A: públicos; `IOException`, `InterruptedException`. B: GET o POST JSON. C: ruta
 - **H.** Las rutas se componen con ids ya validados (UUID); el patrón es defensa en profundidad contra una ruta con `..`.
 - **I.** `F5-CLI-02`. **J.** «¿Puede un correo influir en la URL?» No: solo ids validados y constantes.
 
-## 2.9 `private Respuesta enviar(HttpRequest req)` (144–164)
+## 2.9 `private Respuesta enviar(HttpRequest req)` (144–181)
+> **Historial:** reescrito en `08c129c` (H-DOC-F5F7-03). En `a3fcdb7` hacía `http.send(req, ofInputStream())` y `readNBytes` sin tope de tiempo para el cuerpo (líneas 144–164).
 - **A.** Privado; `IOException`, `InterruptedException`.
-- **B.** Enviar y leer la respuesta con tope.
+- **B.** Enviar y leer la respuesta con tope de **tamaño** (1 MiB) y de **tiempo total**.
 - **C.** La petición.
-- **D.** 1) `http.send(req, ofInputStream())`; 2) `readNBytes(MAX_RESPUESTA + 1)`; 3) si supera 1 MiB → `IOException("respuesta demasiado grande")`; 4) texto UTF-8; si no está en blanco y `Content-Type` contiene `json` → `Json.leer` (error → `IOException("respuesta JSON invalida")`); 5) `Retry-After` solo si casa con `[0-9]{1,6}`; 6) `Respuesta`.
-- **E.** `get`, `post`. **F.** `HttpTimeoutException` (subclase de `IOException`) si no llega la respuesta a tiempo; tamaño; JSON inválido.
-- **G.** Cuerpo de 1 MiB + 12 → `IOException` (`F5-CLI-02`).
-- **H.** Leer `MAX+1` octetos basta para saber que se excede sin cargar más. Un `Retry-After` con fecha HTTP se ignora (solo segundos).
-- **I.** `F5-CLI-02`.
-- **J.** «¿El timeout cubre la lectura del cuerpo?» El de `HttpRequest` cubre hasta recibir la respuesta (cabeceras); la lectura de `readNBytes` no tiene tope de tiempo propio. Un servidor que envíe las cabeceras y luego gotee el cuerpo bloquearía el hilo de integración (**H-DOC-F5F7-03**, MEDIA, POR_VERIFICAR con una prueba).
+- **D, bloque a bloque.**
+  1. `AtomicReference<InputStream> flujo`: guarda el flujo del cuerpo en cuanto llegan las cabeceras, para poder cerrarlo desde fuera si el tiempo vence.
+  2. `http.sendAsync(req, ofInputStream()).thenApply(resp -> …)`: la petición corre en el ejecutor del `HttpClient`; al llegar las cabeceras guarda `resp.body()` en `flujo`, lee `readNBytes(MAX_RESPUESTA + 1)` dentro de un *try-with-resources* y devuelve el par `{resp, octetos}`. Una `IOException` de lectura se envuelve en `UncheckedIOException` (una lambda no puede lanzar la comprobada).
+  3. `f.get(timeout.toMillis() * 2, MILLISECONDS)`: el hilo de integración espera como mucho **2 × timeout** en total (el `timeout` de `HttpRequest` cubre las cabeceras; el segundo valor deja otro tanto para el cuerpo).
+  4. `TimeoutException`: `f.cancel(true)`, cierra el flujo si ya existía (así `readNBytes` en el otro hilo termina con error en vez de quedar colgado) y lanza `HttpTimeoutException("respuesta incompleta en el tiempo maximo")`.
+  5. `ExecutionException`: desenvuelve `UncheckedIOException` → su causa; si la causa es `IOException` la relanza; si no, `IOException(<clase>)` (o «fallo HTTP»). Así `enviar` solo lanza `IOException` (o `InterruptedException` de `get`).
+  6. Casteo de `res[0]`/`res[1]` (con `@SuppressWarnings("unchecked")`); si `datos.length > MAX_RESPUESTA` → `IOException("respuesta demasiado grande")`.
+  7. Texto UTF-8; si no está en blanco y `Content-Type` contiene `json` → `Json.leer` (error → `IOException("respuesta JSON invalida")`); `Retry-After` solo si casa con `[0-9]{1,6}`; `Respuesta`.
+- **E.** `get`, `post`. **F.** `HttpTimeoutException` (subclase de `IOException`) si cabeceras o cuerpo no llegan a tiempo; tamaño; JSON inválido; `InterruptedException` si interrumpen al hilo.
+- **G.** Cuerpo de 1 MiB + 12 → `IOException` (`F5-CLI-02`). Servidor que envía `{` y se duerme 8 s con `timeout` de 700 ms → `IOException` en menos de 5 s (`REV2-04`).
+- **H.** Leer `MAX+1` octetos basta para saber que se excede sin cargar más. Un `Retry-After` con fecha HTTP se ignora. **Coste de la corrección:** la lectura del cuerpo ocurre en un hilo del `HttpClient` y el hilo de integración solo espera; cada petición crea un `CompletableFuture`. El tope total es `2 × timeout` (con 15 s por defecto de `--integracion-timeout-ms`, hasta 30 s por petición).
+- **I.** `F5-CLI-02` y `REV2-04`.
+- **J.** «¿El timeout cubre la lectura del cuerpo?» **Sí desde `08c129c`**, como suma de los dos tramos (≤ `2 × timeout`); antes no (H-DOC-F5F7-03). «¿Y si el servidor responde bien pero lento en cabeceras (casi `timeout`) y luego en el cuerpo?» Cada tramo puede consumir su `timeout`, pero el límite del `get` es la suma: 2 × timeout. «¿Qué pasa con los hilos de fondo?» Al cerrar el flujo la lectura falla y el futuro termina; si el servidor ni siquiera envió cabeceras, el `timeout` propio de `HttpRequest` termina la petición (POR_VERIFICAR que no queden hilos colgados con un servidor que acepta la conexión y calla: no hay prueba).
 
 ## 2.10 `public static Map<Ambito,String> clavesDelEntorno(Map<String,String> entorno)` (170–179) y `public static Map<String,String> accesoDelEntorno(Map<String,String> entorno)` (182–192)
 A: públicos estáticos. B: leer las claves `INCIDESEC_SMTP_CLAVE_{INGESTA,POLITICAS,ORDENES}` y el *Service Token* `INCIDESEC_CF_ACCESS_CLIENT_ID`/`_SECRET`. C: el entorno (inyectable para pruebas). D: claves: `EnumMap` con las no vacías. Acceso: ambas vacías → `Map.of()`; solo una → error; ambas → `CF-Access-Client-Id` y `CF-Access-Client-Secret`. E: `Principal.main` (líneas 65–67 y 148, donde solo se registran los **nombres** de los ámbitos). F: acceso incompleto → `IllegalArgumentException`. G: `Map.of("INCIDESEC_SMTP_CLAVE_ORDENES", CLAVE)` → `{ORDENES=…}` (`F5-CLI-01`). H: mismas variables que el adaptador Python del gateway. I: `F5-CLI-01`. J: «¿Por qué no un archivo?» Regla del proyecto: secretos solo en el entorno.
@@ -275,7 +286,7 @@ A: públicos estáticos. B: leer las claves `INCIDESEC_SMTP_CLAVE_{INGESTA,POLIT
 ## 3.0 La clase `public final class Outbox implements ColaDurable.ObservadorRechazos` (líneas 44–345)
 - **A.** Final; constantes `DIR = "outbox"`, `MAX_RECHAZOS = 10 000`, `MAX_ADJUNTOS = 20`; campos `cola`, `fs`, `version`, `enviados`, `rechazos`, `descartados`.
 - **B.** Outbox derivado del estado + rechazos durables.
-- **C–F.** Ver métodos. **G.** `new Outbox(cola, "0.7.0-F7")`.
+- **C–F.** Ver métodos. **G.** `new Outbox(cola, "0.8.0-F8")` (`Principal.VERSION`).
 - **H.** Entrega **al menos una vez**: tras perder un 200 el reenvío lleva la misma identidad y el backend lo cuenta como DUPLICADA.
 - **I.** `F5-OUT-01` a `04`, `F6-OUT-01`. **J.** «¿Por qué los rechazos sí se escriben aparte?» Porque un RECHAZAR/DIFERIR no deja estado en la cola.
 
@@ -438,14 +449,14 @@ A: privados (y `sha256` de paquete). B: publicar con `fs.reemplazar` (sí sustit
 
 **Dónde vive:** `integracion/Ordenes.java`. **Por qué:** ejecutar en la cola las órdenes LIBERAR y RETENER **ya autorizadas** por IncideSec (permisos, doble aprobación o liberación directa, auditoría), comprobando antes el estado real. **Quién lo llama:** `Principal.main` (construcción, solo con cliente), `Integracion.ordenes` (`tratar`), pruebas (`F6-ENT-02` libera directamente). **A quién llama:** `ColaDurable.leer/cambiarEstado/sistemaArchivos/directorio`, `IdCola.valido`, `SistemaArchivos.crear/forzar/reemplazar/sincronizarDirectorio`. **Datos:** `ordenes/<ordenId>` = `<ESTADO> <CODIGO>`. **Controles:** UUID de orden, id de cola de 20 `[0-9A-Z]`, destinatario coincidente (sin distinguir mayúsculas), comparar-y-cambiar.
 
-## 5.0 La clase `public final class Ordenes` (39–146)
-A: final; `UUID` (paquete, también lo usa `Integracion.contenido`); campos `cola`, `fs`, `dir`. B: ejecutor de órdenes. C–F: ver métodos. G: ver `F5-ORD-01`. H: liberar **no** es entregar: la entrega (F6) es posterior y se informa aparte. Códigos compatibles con el adaptador Python (`LIBERADA`, `NO_EN_HOLD`, …). I: `F5-ORD-01`, `02`, `F6-ENT-02`. J: «¿Quién decide si se puede liberar?» IncideSec; este servidor solo comprueba que la orden tiene sentido sobre su cola.
+## 5.0 La clase `public final class Ordenes` (39–153)
+A: final; `UUID` (paquete, también lo usa `Integracion.contenido`); campos `cola`, `fs`, `dir`. B: ejecutor de órdenes. C–F: ver métodos. G: ver `F5-ORD-01`. H: liberar **no** es entregar: la entrega (F6) es posterior y se informa aparte. Códigos compatibles con el adaptador Python (`LIBERADA`, `NO_EN_HOLD`, …) y, desde F8, `NO_LIBERABLE` y `NO_APLICABLE` (§5.4). I: `F5-ORD-01`, `02`, `F6-ENT-02`. J: «¿Quién decide si se puede liberar?» IncideSec; este servidor solo comprueba que la orden tiene sentido sobre su cola.
 
 ## 5.1 `public record Resultado(String estado, String codigo)` (44–48) y `Map<String,Object> comoJson()` (45–47)
 A: record público + método de paquete. B: resultado para `POST /ordenes/{id}/resultado` (`ResultadoOrdenRequest`). C: `EJECUTADA`/`FALLIDA` y código. D: `Map.of(...)`. E: `tratar`, `Integracion.ordenes`. F: `Map.of` lanza con `null` (nunca hay `null`). G: `{estado:EJECUTADA, codigo:LIBERADA}`. H: contrato del backend. I: `F5-ORD-02`. J: «¿Por qué siempre dos campos?» El backend los exige.
 
 ## 5.2 `public Ordenes(ColaDurable cola)` (54–67)
-A: constructor; `IOException`. B: preparar `ordenes/`. C: cola. D: `dir = cola/ordenes`; enlace simbólico → error; crear; 0700 en POSIX. E: `Principal.main` (línea 119) y pruebas. F: `IOException`. G: `ordenes/` junto a `estado/`. H: mismo sistema de archivos que la cola. I: `F5-ORD-*`. J: «¿Se crea sin cliente?» No: `Principal` solo lo crea si hay integración.
+A: constructor; `IOException`. B: preparar `ordenes/`. C: cola. D: `dir = cola/ordenes`; enlace simbólico → error; crear; 0700 en POSIX. E: `Principal.main` y pruebas. F: `IOException`. G: `ordenes/` junto a `estado/`. H: mismo sistema de archivos que la cola. I: `F5-ORD-*`. J: «¿Se crea sin cliente?» No: `Principal` solo lo crea si hay integración.
 
 ## 5.3 `public synchronized Optional<Resultado> tratar(Map<String,Object> o)` (70–86)
 - **A.** Público, sincronizado; `IOException`.
@@ -458,15 +469,16 @@ A: constructor; `IOException`. B: preparar `ordenes/`. C: cola. D: `dir = cola/o
 - **H.** El resultado guardado es el que se reconfirma si se pierde el POST.
 - **I.** `F5-ORD-01`, `F5-ORD-02`, `F6-ENT-02`. **J.** «¿Y si cae entre el cambio de estado y `ordenes/<id>`?» `resolver` reconoce `orden.liberar.id` (ver 5.4).
 
-## 5.4 `private Resultado resolver(String id, Map<String,Object> o)` (88–127)
+## 5.4 `private Resultado resolver(String id, Map<String,Object> o)` (88–134)
+> **Historial (`767a315`, F8):** dos ramas nuevas para `BLOQUEADO` y `PENDIENTE_EVALUACION`.
 - **A.** Privado; `IOException`.
 - **B.** Decidir y aplicar la transición.
 - **C.** Id y orden.
-- **D.** 1) `tipo` ∉ {LIBERAR, RETENER} o cola inválida → `ORDEN_INVALIDA`; 2) `cola.leer` vacío → `NO_EN_COLA`; 3) destinatario indicado y ausente → `MENSAJE_DISTINTO`; 4) LIBERAR: `LIBERADO` con `orden.liberar.id == id` → `EJECUTADA LIBERADA` (ya aplicada); `ENTREGADO`/`ENTREGA_FALLIDA` → `YA_ENTREGADO`; no `RETENIDO` → `NO_EN_HOLD`; si no, `cambiarEstado(RETENIDO → LIBERADO, orden.liberar.id/instante)` o `NO_EN_HOLD`. 5) RETENER: `RETENIDO` → `EJECUTADA RETENIDA` si `orden.retener.id == id`, si no `YA_EN_HOLD`; entregado → `YA_ENTREGADO`; si no, `cambiarEstado({PENDIENTE_ENTREGA, LIBERADO, ACEPTADO} → RETENIDO, orden.retener.*)` o `YA_ENTREGADO`.
+- **D.** 1) `tipo` ∉ {LIBERAR, RETENER} o cola inválida → `ORDEN_INVALIDA`; 2) `cola.leer` vacío → `NO_EN_COLA`; 3) destinatario indicado y ausente → `MENSAJE_DISTINTO`; 4) LIBERAR: `LIBERADO` con `orden.liberar.id == id` → `EJECUTADA LIBERADA` (ya aplicada); `ENTREGADO`/`ENTREGA_FALLIDA` → `YA_ENTREGADO`; **`BLOQUEADO` → `FALLIDA NO_LIBERABLE` (F8, línea 112: spam, phishing o indicio de malware; ninguna orden lo libera)**; no `RETENIDO` → `NO_EN_HOLD` (incluye `PENDIENTE_EVALUACION`: liberar un pendiente no se puede); si no, `cambiarEstado(RETENIDO → LIBERADO, orden.liberar.id/instante)` o `NO_EN_HOLD`. 5) RETENER: **`PENDIENTE_EVALUACION` o `BLOQUEADO` → `FALLIDA NO_APLICABLE` (F8, líneas 121–124: retener un pendiente lo haría liberable sin veredicto; un bloqueado ya está fuera de la entrega)**; `RETENIDO` → `EJECUTADA RETENIDA` si `orden.retener.id == id`, si no `YA_EN_HOLD`; entregado → `YA_ENTREGADO`; si no, `cambiarEstado({PENDIENTE_ENTREGA, LIBERADO, ACEPTADO} → RETENIDO, orden.retener.*)` o `YA_ENTREGADO`.
 - **E.** `tratar`. **F.** `IOException`.
 - **G.** LIBERAR sobre un `PENDIENTE_ENTREGA` → `FALLIDA NO_EN_HOLD`; cola `AAAA…` → `NO_EN_COLA`; `BORRAR` → `ORDEN_INVALIDA` (`F5-ORD-01`).
 - **H.** Comparar-y-cambiar dentro de `ColaDurable.cambiarEstado` (sincronizado): aunque el estado cambie entre la lectura y la escritura, la transición solo se aplica desde el estado esperado.
-- **I.** `F5-ORD-01`. **J.** «¿Por qué RETENER desde ACEPTADO?» Mensajes de F2 sin política también pueden retenerse.
+- **I.** `F5-ORD-01`, `F8-EVA-03` (`NO_APLICABLE`, `NO_EN_HOLD`, `NO_LIBERABLE`, y un `RETENER_LIBERABLE` que sí se libera → `LIBERADA`). **J.** «¿Por qué RETENER desde ACEPTADO?» Mensajes de F2 sin política también pueden retenerse. «¿Por qué `NO_LIBERABLE` y no `NO_EN_HOLD`?» Para que IncideSec distinga «no está retenido» de «está retenido y NO se puede liberar»; el segundo es una decisión de la IA, no un estado de carrera. «¿Un analista puede forzar la liberación de un spam?» No por esta vía (la orden falla); la cuarentena es evidencia (`BLOQUEADO`).
 
 ## 5.5 `private static Resultado fallida(String codigo)` (129–131) y `private void escribirDurable(Path, byte[])` (133–145) — A–J común
 A: privados. B: resultado FALLIDA; publicación con `fs.reemplazar` y `sincronizarDirectorio(dir)`. C: código; destino/datos. D: constructor del record; escribir-forzar-reemplazar-sincronizar. E: `resolver`; `tratar`. F: `IOException`. G: `FALLIDA YA_EN_HOLD`. H: mismo patrón durable que la cola. I: `F5-ORD-01`. J: «¿Por qué reemplazar?» Un resultado previo ilegible no debe bloquear para siempre (aunque `tratar` lo detecta antes y lanza).
@@ -477,14 +489,15 @@ A: privados. B: resultado FALLIDA; publicación con `fs.reemplazar` y `sincroniz
 
 **Dónde vive:** `integracion/Integracion.java`. **Por qué:** un **único hilo** (`smtp-integracion`) atiende por turnos órdenes, contenido, políticas, entrega local (F6) e ingesta, con reintento propio por canal (D-SMTP-F5-04). **Quién lo llama:** `Principal.main` (construcción línea 119, `iniciar` línea 145, `close` en el *hook* `smtp-parada`), pruebas (`ciclo`, `contenidoDe`). **A quién llama:** `ClienteIncideSec`, `Ordenes.tratar`, `PoliticasRemotas.tratar`, `Outbox.pendientes/confirmar/descartar`, el `Paso` de entrega (`EntregaMaildir.ejecutar`), `ColaDurable.leer/contenido`, `ExtractorContenido.extraer`. **Datos:** respuestas JSON del backend; lotes de eventos. **Controles:** nunca lanza fuera de `ciclo`; registra solo la clase de la excepción y el código HTTP (nunca clave, cuerpo ni direcciones); contenido solo de mensajes de esta cola con destinatario coincidente y SHA-256 verificado.
 
-## 6.0 La clase `public final class Integracion implements AutoCloseable` (36–356)
-A: final; `ESPERA_MAXIMA_MS = 300 000`; campos `cliente`, `cola`, `outbox`, `politicas`, `ordenes`, `entrega`, `intervaloMs`, `fallos` y `proximo` (`EnumMap<Canal,…>`), `activa` (`volatile`), `hilo`. B: trabajador de integración. C–F: ver métodos. G: `new Integracion(cliente, cola, outbox, remotas, ordenes, maildir::ejecutar, 10_000)`. H: la recepción SMTP nunca espera a este hilo; un solo hilo evita carreras entre RETENER y la entrega del mismo mensaje. I: `F5-*`, `F6-*`. J: «¿Qué pasa con el estado de reintento al reiniciar?» Vive en memoria y se pierde: se reintenta enseguida (H-F5-02); no pierde datos.
+## 6.0 La clase `public final class Integracion implements AutoCloseable` (36–414)
+A: final; `ESPERA_MAXIMA_MS = 300 000`; campos `cliente`, `cola`, `outbox`, `politicas`, `ordenes`, `entrega`, `evaluaciones` (F8; `null` sin evaluación obligatoria), `intervaloMs`, `fallos` y `proximo` (`EnumMap<Canal,…>`), `activa` (`volatile`), `hilo`. B: trabajador de integración. C–F: ver métodos. G: `new Integracion(cliente, cola, outbox, remotas, ordenes, maildir::ejecutar, 10_000)`. H: la recepción SMTP nunca espera a este hilo; un solo hilo evita carreras entre RETENER y la entrega del mismo mensaje. I: `F5-*`, `F6-*`. J: «¿Qué pasa con el estado de reintento al reiniciar?» Vive en memoria y se pierde: se reintenta enseguida (H-F5-02); no pierde datos.
 
 ## 6.1 `public interface Paso { void ejecutar() throws IOException; }` (42–45, `@FunctionalInterface`)
-A: interfaz pública funcional con un método abstracto. B: paso local opcional por vuelta (F6). C: ninguno. D: lo implementa `EntregaMaildir::ejecutar`. E: `ciclo`. F: `IOException`/`RuntimeException` → backoff del canal ENTREGA. G: `entrega = maildir::ejecutar` en `Principal` (línea 117). H: `integracion` no depende de `entrega`. I: `F6-*` (directo). J: «¿Por qué una interfaz?» Para no acoplar paquetes.
+A: interfaz pública funcional con un método abstracto. B: paso local opcional por vuelta (F6). C: ninguno. D: lo implementa `EntregaMaildir::ejecutar`. E: `ciclo`. F: `IOException`/`RuntimeException` → backoff del canal ENTREGA. G: `entrega = maildir::ejecutar` en `Principal`. H: `integracion` no depende de `entrega`. I: `F6-*` (directo). J: «¿Por qué una interfaz?» Para no acoplar paquetes.
 
-## 6.2 `enum Canal { ORDENES, CONTENIDO, POLITICAS, INGESTA, ENTREGA }` (47–49)
-A: enum de paquete. B: claves de `fallos`/`proximo` y del registro. C–D: 5 valores. E: `ciclo`, `canal`. F: no aplica. G: «canal INGESTA fallo (ConnectException)». H: un canal = un reintento independiente. I: `F5-OUT-02`. J: «¿El orden del enum importa?» No; el orden lo fija `ciclo`.
+## 6.2 `enum Canal { ORDENES, VEREDICTOS, CONTENIDO, POLITICAS, INGESTA, EVALUACION, ENTREGA }` (47–49)
+> **Historial (`767a315`):** de 5 a 7 valores; `VEREDICTOS` y `EVALUACION` son de F8.
+A: enum de paquete. B: claves de `fallos`/`proximo` y del registro. C–D: 7 valores (`VEREDICTOS`: aplicar los veredictos de las dos IA; `EVALUACION`: enviar a IncideSec la entrada de cada mensaje pendiente). E: `ciclo`, `canal`. F: no aplica. G: «canal INGESTA fallo (ConnectException)». H: un canal = un reintento independiente. I: `F5-OUT-02`. J: «¿El orden del enum importa?» No; el orden lo fija `ciclo`.
 
 ## 6.3 `private interface Tarea { Long ejecutar() throws IOException, InterruptedException, Fallo; }` (108–112, `@FunctionalInterface`)
 A: interfaz privada funcional. B: trabajo de un canal. C: ninguno. D: devuelve segundos de `Retry-After` o `null` (en el código siempre `null`; los `Retry-After` viajan en `Fallo`). E: `canal`. F: las tres excepciones. G: `this::ingesta`. H: permite pasar los canales como referencias a método. I: indirecta. J: «¿Se usa el `Long` devuelto?» No; es un valor reservado.
@@ -492,8 +505,9 @@ A: interfaz privada funcional. B: trabajo de un canal. C: ninguno. D: devuelve s
 ## 6.4 `static final class Fallo extends Exception` y `Fallo(String motivo, Long reintentarTras)` (115–123)
 A: clase anidada de paquete y su constructor. B: respuesta HTTP que obliga a esperar (no es error de transporte). C: motivo `HTTP_<código>` y segundos. D: `super(motivo)`. E: creada por `fallo(Respuesta)`; capturada en `canal`. F: no aplica. G: `HTTP_503` con `Retry-After: 30`. H: distinguir «el servidor dijo que esperes» de «no hubo red». I: `F5-OUT-02`. J: «¿Se registra el cuerpo?» No, solo el código.
 
-## 6.5 `public Integracion(ClienteIncideSec cliente, ColaDurable cola, Outbox outbox, PoliticasRemotas politicas, Ordenes ordenes, Paso entrega, long intervaloMs)` (63–72)
-A: constructor público. B: inyectar dependencias (todas pueden ser `null` salvo `cola`). C: ver firma. D: asignaciones. E: `Principal.main`, pruebas. F: no lanza. G: solo entrega local: `cliente = null`, `entrega ≠ null`. H: inyección explícita = probable con dobles. I: todas. J: «¿Puede no tener cliente?» Sí, en F6 sin IncideSec.
+## 6.5 `public Integracion(ClienteIncideSec cliente, ColaDurable cola, Outbox outbox, PoliticasRemotas politicas, Ordenes ordenes, Paso entrega, long intervaloMs)` (63–69) y el constructor con `Evaluaciones` (70–80)
+> **Historial (`767a315`):** el de 7 parámetros pasa a delegar en uno nuevo de 8 con `Evaluaciones evaluaciones` antes de `intervaloMs` (`this(…, entrega, null, intervaloMs)`). Compatible hacia atrás: F5–F7 y sus pruebas siguen usando el de 7 (sin evaluación).
+A: constructores públicos. B: inyectar dependencias (todas pueden ser `null` salvo `cola`; con `evaluaciones ≠ null` se activan los canales de F8). C: ver firma. D: asignaciones. E: `Principal.main`, pruebas. F: no lanza. G: solo entrega local: `cliente = null`, `entrega ≠ null`. H: inyección explícita = probable con dobles. I: todas. J: «¿Puede no tener cliente?» Sí, en F6 sin IncideSec.
 
 ## 6.6 `public synchronized void iniciar()` (74–85)
 A: público, sincronizado. B: arrancar el hilo. C: ninguno. D: hilo de plataforma `smtp-integracion`, *daemon*; bucle mientras `activa`: `ciclo()` y `Thread.sleep(intervaloMs)`; interrupción → termina. E: `Principal.main` (línea 145). F: no lanza. G: vuelta cada 10 s por defecto. H: *daemon* para no impedir la salida de la JVM; la consistencia no depende del apagado. I: arranque del JAR (doc 18 §7, humo). J: «¿Qué pasa si `ciclo` lanza?» No lanza: `canal` captura todo.
@@ -502,12 +516,12 @@ A: público, sincronizado. B: arrancar el hilo. C: ninguno. D: hilo de plataform
 - **A.** Público; nunca lanza.
 - **B.** Una vuelta por los canales que toca.
 - **C.** Ninguno.
-- **D.** Orden: 1) con clave ORDENES: ORDENES y CONTENIDO; 2) con clave POLITICAS y `politicas ≠ null`: POLITICAS; 3) con `entrega ≠ null`: ENTREGA; 4) con clave INGESTA: INGESTA.
+- **D.** Orden: 1) con clave ORDENES: ORDENES, **VEREDICTOS (solo si `evaluaciones ≠ null`)** y CONTENIDO; 2) con clave POLITICAS y `politicas ≠ null`: POLITICAS; 3) con `entrega ≠ null`: ENTREGA; 4) con clave INGESTA: INGESTA y, **tras ella, EVALUACION (solo si `evaluaciones ≠ null`)**.
 - **E.** El hilo de `iniciar`; pruebas.
 - **F.** No lanza.
 - **G.** `F5-OUT-02`: segunda llamada inmediata no vuelve a llamar (backoff).
-- **H.** Primero lo que cambia el estado (órdenes), luego la entrega, al final los eventos que lo reflejan: así un RETENER llega antes de entregar y la ingesta informa el estado más reciente.
-- **I.** `F5-OUT-*`, `F5-POL-04`, `F5-ORD-02`. **J.** «¿Por qué no hilos por canal?» Carreras entre RETENER y entrega.
+- **H.** Primero lo que cambia el estado (órdenes y veredictos), luego la entrega, al final los eventos que lo reflejan: así un RETENER o un veredicto BLOQUEAR llegan antes de entregar y la ingesta informa el estado más reciente. `EVALUACION` va **después** de `INGESTA` porque el backend decide cuando ya existe la señal FILTRADO del mensaje (comentario del código); enviar la entrada antes de que IncideSec conozca el mensaje no tendría sentido.
+- **I.** `F5-OUT-*`, `F5-POL-04`, `F5-ORD-02`, `F8-EVA-04` (el ciclo completo con backend simulado). **J.** «¿Por qué no hilos por canal?» Carreras entre RETENER y entrega. «¿Cada canal reintenta aparte?» Sí: un fallo en `EVALUACION` no frena la entrega de lo que ya se aprobó.
 
 ## 6.8 `private void canal(Canal c, Tarea t)` (125–149)
 - **A.** Privado. **B.** Ejecutar un canal con reintento propio.
@@ -562,6 +576,36 @@ A: paquete estático; público sincronizado. B: huella hexadecimal; parar el hil
 
 ---
 
+## 6.16 `private Long veredictos()` (195–217) — **nuevo en `767a315` (F8)**
+- **A.** Privado; `IOException`, `InterruptedException`, `Fallo`. Canal `VEREDICTOS`; solo corre con clave ORDENES y `evaluaciones ≠ null`.
+- **B.** Traer los veredictos de las dos IA que IncideSec tiene listos para esta fuente, aplicarlos a la cola y confirmar el resultado.
+- **C.** Ninguno.
+- **D, bloque a bloque.**
+  1. `GET /ordenes/veredictos` (ámbito ORDENES); no éxito → `Fallo` (backoff del canal).
+  2. `Json.lista(Json.objeto(r.cuerpo(), "veredictos").getOrDefault("veredictos", List.of()), "veredictos")`: la lista de veredictos del cuerpo `{veredictos: [...]}`; ausente → vacía.
+  3. Por cada elemento: si no es un objeto → se ignora; `Evaluaciones.aplicar(v)`. Si devuelve vacío (id no válido) → siguiente: no hay a quién informar.
+  4. `POST /ordenes/veredictos/<id>/resultado` con `{estado, codigo}` (ámbito ORDENES). `409` → aviso «IncideSec ya lo tiene cerrado (409); no se repite»; otro no éxito → `Fallo`: la vuelta siguiente vuelve a recibir el veredicto, `aplicar` devuelve el resultado **guardado** (sin reaplicar) y reintenta la confirmación.
+- **E.** `ciclo`. **F.** Las tres excepciones (capturadas por `canal`); `IOException` de `Evaluaciones.aplicar` (p. ej. «resultado de veredicto ilegible» o un estado corrupto en `cola.leer`).
+- **G.** `F8-EVA-04`: el GET devuelve un `BLOQUEAR/PHISHING` y el POST responde 200: el mensaje pasa a `BLOQUEADO` y el cuerpo confirmado es `{"codigo":"APLICADO","estado":"APLICADO"}`; en la vuelta siguiente no se reenvía nada.
+- **H.** Mismo patrón que `ordenes()`: aplicar → guardar → confirmar. Una consecuencia: un veredicto cuyo `aplicar` lance `IOException` siempre (archivo guardado ilegible) se vuelve a traer en cada vuelta y **frena a los veredictos que vienen detrás en la misma lista** (H-F8-05).
+- **I.** `F8-EVA-04` (con backend SIMULADO; el contrato real contra Spring Boot no se probó en Windows: ver `23_F8_VALIDACION_REAL.md`).
+- **J.** «¿Y si IncideSec devuelve dos veredictos para el mismo mensaje?» El segundo encuentra el mensaje fuera de `PENDIENTE_EVALUACION` y responde `ESTADO_NO_EVALUABLE` (salvo que sea el mismo id): el primero manda. «¿Se puede abrir el veredicto con un id repetido?» `aplicar` devuelve lo guardado.
+
+## 6.17 `private Long evaluacion()` (219–237) — **nuevo en `767a315` (F8)**
+- **A.** Privado; las tres excepciones. Canal `EVALUACION`; solo con clave INGESTA y `evaluaciones ≠ null`, **después** de `ingesta()`.
+- **B.** Enviar a IncideSec, por cada mensaje en `PENDIENTE_EVALUACION` cuya entrada aún no confirmó, la entrada mínima para las dos IA.
+- **C.** Ninguno.
+- **D, bloque a bloque.**
+  1. `for (String id : evaluaciones.pendientesDeEnvio(20))`: como mucho 20 por vuelta.
+  2. `evaluaciones.entrada(id)` vacío (original ausente, huella distinta o acción de política desconocida) → `continue`: no se envía y el mensaje sigue **sin entregarse**.
+  3. `POST /evaluaciones` (ámbito **INGESTA**) con la entrada. Éxito (202, o 200 si ya la tenía) → `evaluaciones.enviada(id, "REGISTRADA")` crea el marcador `evaluaciones/<id>`.
+  4. `409` o `400` → no cambiará al reintentar: `LOG.severe("evaluacion <id>: IncideSec la rechazo (HTTP_<n>); queda sin entregar")` y `enviada(id, "HTTP_<n>")` (se marca como enviada para no insistir); **el mensaje se queda en `PENDIENTE_EVALUACION` sin entregar** y «se revisa a mano».
+  5. Cualquier otro no éxito → `Fallo` (backoff del canal; el marcador no se crea y se reintenta).
+- **E.** `ciclo`. **F.** Las tres excepciones. **G.** `F8-EVA-04`: un `POST /api/ingesta/correo/evaluaciones` por mensaje y, en la segunda vuelta, ninguno más.
+- **H.** El marcador `evaluaciones/<id>` es el «ya enviado»; sin él, cada vuelta reenviaría. Ruta `/evaluaciones` con la clave INGESTA (no ORDENES): las órdenes salen de IncideSec, la entrada del mensaje sale del colector.
+- **I.** `F8-EVA-04`. No hay prueba del 400/409, de la caída del POST a mitad ni de más de 20 pendientes.
+- **J.** «¿Qué pasa con un mensaje cuya entrada nunca puede construirse?» Queda en `PENDIENTE_EVALUACION` para siempre y, si hay 20 así, ocupa la ventana de `pendientesDeEnvio(20)` y **hace esperar a los demás** (H-F8-02). «¿Se pierde el correo?» No: sigue en `mensajes/` como evidencia; simplemente no se entrega.
+
 # 7. `analisis/ExtractorContenido.java`
 
 **Dónde vive:** `smtp/src/main/java/com/incidesec/smtp/analisis/ExtractorContenido.java` (en `analisis` porque reutiliza los analizadores MIME de `AnalizadorMensaje`, a los que F5 quitó el `private`: `Acumulado`, `partesMultipart`, `decodificar`). **Por qué:** construir el `ContenidoMensaje` del backend para la consulta bajo demanda, solo como texto. **Quién lo llama:** `Integracion.contenidoDe` (línea 229). **A quién llama:** `AnalizadorMensaje.separar`, `palabrasCodificadas`, `tipo`, `parametros`, `partesMultipart`, `nombreArchivo`, `decodificar`, `MAX_PARTES`, `MAX_PROFUNDIDAD`, `MAX_BOUNDARY`. **Datos:** el original de la cola (≤ `maxOctetosMensaje`). **Controles:** cabeceras en **lista blanca** (`from, to, cc, reply-to, subject, date, message-id`; sin `Received` ni las de autenticación), controles y caracteres de formato (`\p{Cntrl}\p{Cf}\p{Zl}\p{Zp}` salvo `\n` y `\t`) eliminados, topes `MAX_TEXTO = 200 000`, `MAX_HTML = 400 000`, `MAX_URLS = 200`, `MAX_ADJUNTOS = 50`, cabecera ≤ 2000; URLs con `https?://` hasta 1990 caracteres, **nunca se abren**; adjuntos descritos, nunca copiados.
@@ -605,23 +649,27 @@ A: privados estáticos. B: añadir texto con tope y sin controles; recoger URLs 
 
 | Id | Severidad | Evidencia | Descripción | Estado |
 |---|---|---|---|---|
-| H-DOC-F5F7-03 | MEDIA (disponibilidad) | `ClienteIncideSec.enviar` (144–164): `BodyHandlers.ofInputStream()` + `readNBytes` | El `timeout` de `HttpRequest` cubre hasta la respuesta; la lectura del cuerpo no está acotada en tiempo. Un servidor que gotee el cuerpo bloquea el hilo único (órdenes, políticas, entrega local e ingesta). La recepción SMTP no se ve afectada. `F5-CLI-02` solo prueba cabeceras retrasadas | POR_VERIFICAR (prueba con cuerpo lento); NO corregido |
-| H-DOC-F5F7-04 | BAJA (estrictitud) | `Json.cadena` (130–140) | `Integer.parseInt(…,16)` acepta `+`/`-`: `\u-001`, `\u+041`; sustitutos sueltos admitidos | Registrado |
+| H-DOC-F5F7-03 | MEDIA (disponibilidad) | `ClienteIncideSec.enviar` (144–181) | El `timeout` de `HttpRequest` cubría hasta la respuesta; la lectura del cuerpo no estaba acotada. Un servidor que goteaba el cuerpo bloqueaba el hilo único | **CORREGIDO en `08c129c`** (`sendAsync` + `get(2 × timeout)` + cierre del flujo); prueba `REV2-04` |
+| H-DOC-F5F7-04 | BAJA (estrictitud) | `Json.cadena` (130–140) | `Integer.parseInt(…,16)` aceptaba `+`/`-`: `\u-001`, `\u+041`; sustitutos sueltos admitidos | **CORREGIDO en `08c129c`** lo del signo (`REV2-05`); sustitutos sueltos: registrado |
 | H-DOC-F5F7-09 | BAJA (crecimiento) | `Outbox.pendientes`, `confirmar` | Marcadores de `outbox/enviados/` y rechazos confirmados nunca se purgan; cada vuelta lee todos los estados | Registrado |
-| H-DOC-F5F7-12 | INFORMATIVO | `ClienteIncideSec.AGENTE` = `IncideSec-SMTP/0.5` | No coincide con `Principal.VERSION` (`0.7.0-F7`) | Registrado |
+| H-DOC-F5F7-12 | INFORMATIVO | `ClienteIncideSec.AGENTE` = `IncideSec-SMTP/0.5` | No coincidía con `Principal.VERSION` (`0.7.0-F7`) | **CORREGIDO en `08c129c`**: `AGENTE = "IncideSec-SMTP"` |
+| H-F8-02 | BAJA (disponibilidad de la evaluación) | `Evaluaciones.pendientesDeEnvio` (112–132) y `Integracion.evaluacion` (219–237) | `pendientesDeEnvio(20)` devuelve los **primeros** 20 ids sin marcador; un mensaje cuya `entrada()` sale vacía nunca recibe marcador y vuelve a ocupar un lugar en cada vuelta. Con 20 así, los demás no se envían | Registrado (lectura del código); sin prueba |
+| H-F8-05 | BAJA | `Integracion.veredictos` (195–217), `Evaluaciones.aplicar` | Una `IOException` al aplicar un veredicto (archivo `veredictos/<id>` ilegible, `cola.leer` con estado corrupto) corta el canal y el mismo veredicto vuelve primero en cada vuelta: los siguientes de la lista no se aplican hasta intervenir | Registrado (lectura del código); sin prueba |
 
 Los hallazgos de F5 ya registrados por el coordinador (H-F5-01 a 04) están en `../18_IMPLEMENTACION_F5_INTEGRACION.md` §8 y no se repiten.
 
-# 9. Explicación oral (≈ 1 minuto)
+# 9. Cómo explicarlo en voz alta (≈ 1 minuto)
 
-«El paquete de integración tiene seis piezas. `Json` lee y escribe JSON de forma estricta porque la respuesta del backend es una frontera de confianza. `ClienteIncideSec` es el único que hace HTTP: solo HTTPS, o HTTP hacia 127.0.0.1, sin redirecciones, con una clave por ámbito sacada del entorno y respuestas de un mega como máximo. `Outbox` no guarda eventos: los calcula del estado de cada mensaje aceptado y solo anota lo que IncideSec confirmó; así un corte tras el 250 no pierde nada. `PoliticasRemotas` comprueba la huella de cada despliegue, lo traduce y, si no sabe evaluar una condición, lo informa como fallido en vez de ignorarla. `Ordenes` libera o retiene con comparar y cambiar y guarda el resultado antes de confirmarlo. `Integracion` reparte el trabajo en un solo hilo con reintentos crecientes por canal.»
+«El paquete de integración tiene seis piezas. `Json` lee y escribe JSON de forma estricta porque la respuesta del backend es una frontera de confianza. `ClienteIncideSec` es el único que hace HTTP: solo HTTPS, o HTTP hacia 127.0.0.1, sin redirecciones, con una clave por ámbito sacada del entorno y respuestas de un mega como máximo. `Outbox` no guarda eventos: los calcula del estado de cada mensaje aceptado y solo anota lo que IncideSec confirmó; así un corte tras el 250 no pierde nada. `PoliticasRemotas` comprueba la huella de cada despliegue, lo traduce y, si no sabe evaluar una condición, lo informa como fallido en vez de ignorarla. `Ordenes` libera o retiene con comparar y cambiar y guarda el resultado antes de confirmarlo. `Integracion` reparte el trabajo en un solo hilo con reintentos crecientes por canal. En F8 añade dos canales: uno envía a IncideSec la entrada mínima de cada mensaje pendiente y otro trae los veredictos de las dos IA y los aplica; hasta que llega un veredicto, nada se entrega. Y desde la revisión, ninguna petición HTTP puede retener el hilo más de dos veces su tiempo máximo.»
 
 # 10. Preguntas difíciles
 
 1. **¿Qué impide que una orden de otra organización libere un correo tuyo?** La clave ORDENES identifica fuente y organización en el backend; aquí, además, la orden debe nombrar un id de **esta** cola y un destinatario que coincida.
 2. **Si el backend responde 200 pero pierdes la respuesta, ¿duplicas el evento?** Se reenvía con la misma `idempotenciaClave` y la misma identidad de evento; el backend lo cuenta como DUPLICADA.
 3. **¿Por qué `simbolos` con `ISC_*` se acepta y con `BAYES_SPAM` no?** Los `ISC_*` son indicadores propios que sabemos evaluar; los de Rspamd no existen en este servidor.
-4. **¿Qué pasa si el hilo de integración se cuelga?** La recepción sigue; nada se pierde porque todo es durable, pero no se entregan ni informan mensajes hasta reiniciar (ver H-DOC-F5F7-03).
+4. **¿Qué pasa si el hilo de integración se cuelga?** La recepción sigue y nada se pierde (todo es durable). Con el cuerpo HTTP acotado desde `08c129c` (2 × timeout), un servidor lento ya no lo cuelga; un `Paso` de entrega que no termine sí lo haría (no hay prueba de eso).
+6. **¿Qué impide que una IA «libere» spam?** `Evaluaciones.resolver` solo mapea `ENTREGAR`+`LEGITIMO` a la entrega, y `BLOQUEADO` no se libera por orden (`NO_LIBERABLE`); un veredicto incoherente (`ENTREGAR` con `PHISHING`) se rechaza con `VEREDICTO_INVALIDO`.
+7. **Si el backend cae durante F8, ¿qué se entrega?** Nada nuevo: todo lo aceptado queda en `PENDIENTE_EVALUACION` (fallo cerrado); los canales reintentan con backoff.
 5. **¿El contenido bajo demanda puede mostrar un archivo manipulado?** No: si su SHA-256 no coincide con el aceptado, se responde `INTEGRIDAD_FALLIDA`.
 
-**Errores a evitar:** decir que hay integración probada con el backend real (solo simulado); decir «exactamente una vez»; decir que la puntuación ISC es la de Rspamd; decir que el timeout acota toda la petición.
+**Errores a evitar:** decir que hay integración probada con el backend real (solo simulado); decir «exactamente una vez»; decir que la puntuación ISC es la de Rspamd; decir que el timeout de `HttpRequest` acota toda la petición (el tope total es el `2 × timeout` de `enviar`).

@@ -236,13 +236,36 @@ Nombre determinista `<id>.<n>.incidesec`: si ya está en `new/` o en `cur/` (con
 Porque la política de laboratorio tiene `dmarc=FAIL → RECHAZAR` y DMARC falla: ni SPF ni DKIM pasan alineados con el dominio del `From:` (`escenarios_f5_f7.py`, escenario 5). La acción la decide la política, no DMARC.
 
 **P47. ¿Es fiable la cabecera `Authentication-Results` de las copias entregadas?**
-Los resultados que usa la **política** sí son los propios. La **cabecera**, no del todo: hay un defecto registrado (H-DOC-F5F7-01, ALTA) por el que una firma DKIM inválida con un selector que contenga espacios puede hacer que la cabecera muestre `dkim=pass`, y una coma en `d=` puede detener la entrega de otros mensajes. Además, la neutralización de cabeceras falsas no cubre la forma plegada (H-DOC-F5F7-02). Ambos están sin corregir.
+Los resultados que usa la **política** siempre fueron los propios. La **cabecera** tenía dos defectos que se corrigieron en `08c129c`: (a) H-DOC-F5F7-01 (ALTA): `d=` y `s=` de una firma inválida llegaban sin validar, y un selector con espacios podía mostrar `dkim=pass` y una coma romper la entrega de otros mensajes; ahora `Autenticador.ficha` los sanea y `cabecera` solo acepta una forma estricta (`REV2-01`); (b) H-DOC-F5F7-02: la neutralización de `Authentication-Results` falsos no cubría la forma plegada ni el comentario; ahora sí (`REV2-02`). Un `Authentication-Results` que llegue con el nombre de nuestro servidor se renombra a `X-IncideSec-AR-Externo`.
 
 **P48. ¿El TLS protege contra un atacante en la red?**
 Con `--tls-obligatorio`, nada se acepta sin TLS (`530`). Sin esa opción, STARTTLS es oportunista y un atacante activo puede quitar el anuncio. En los dos casos el cifrado es del **enlace**: el servidor ve el contenido.
 
 **P49. ¿Qué cambió en la revisión previa a F5 y por qué era bloqueante?**
-El analizador dejaba de mirar ante una cabecera malformada o pasado el adjunto 50, y la política por defecto era ENTREGAR: F6 habría entregado ejecutables sin ver. Se corrigió el analizador y se añadió un suelo no configurable: análisis incompleto → RETENER (`SUELO_ANALISIS_INCOMPLETO`). Queda un caso no cubierto: nombres distintos en `filename` y `name` (H-DOC-F5F7-05).
+El analizador dejaba de mirar ante una cabecera malformada o pasado el adjunto 50, y la política por defecto era ENTREGAR: F6 habría entregado ejecutables sin ver. Se corrigió el analizador y se añadió un suelo no configurable: análisis incompleto → RETENER (`SUELO_ANALISIS_INCOMPLETO`). Desde `08c129c` se compara `filename` con `name` y se marca `ISC_MIME_MALFORMADO` si difieren (`REV2-03`); queda sin cubrir `filename` frente a `filename*` dentro de la misma cabecera (H-DOC-F5F7-05, corregido en parte).
 
 **P50. ¿Qué no has validado todavía?**
-Nada de F2 a F7 en Ubuntu; F5 contra el backend real; `ResolutorDns.Jndi` contra DNS reales; un corte de energía real. Lo que existe son pruebas en Windows y un guion de Ubuntu escrito y no ejecutado.
+Nada de F2 a F9 en Ubuntu; F5 y F8 contra el backend real; `ResolutorDns.Jndi` contra DNS reales; un corte de energía real; la recepción desde Internet. Lo que existe son pruebas en Windows (190 registradas, 189 ejecutadas correctas y 1 omitida, según el coordinador) y guiones de Ubuntu escritos y no ejecutados (`validar-f5-f7-ubuntu.sh`, `validar-f8-real.sh`).
+
+## 8. F8 y F9 implementados (2026-11-25, `767a315`, `fbdeafd`, `8f3c21a`)
+
+> **IMPLEMENTADO y PROBADO EN WINDOWS con un backend SIMULADO; NO VALIDADO con el backend, FastAPI y Ollama reales ni en Ubuntu. F9 pública = NO-GO.** Detalle: `22` a `24`, `ARCHIVOS/16_EVALUACION_F8_Y_PERFIL_F9.md` y `03_FLUJOS_COMPLETOS.md` §15 a §17.
+
+**P51. ¿Qué impide que un backend comprometido haga entregar un phishing o un spam por el canal de veredictos?**
+Tres capas locales en `Evaluaciones.resolver`: solo cuatro combinaciones de `veredicto` y `categoria` son válidas (`ENTREGAR` solo con `LEGITIMO`; `BLOQUEAR` solo con `PHISHING` o `MALWARE_INDICIO`; `RETENER_NO_LIBERABLE` solo con `SPAM`); el `sha256` del veredicto debe ser el del original; y solo se parte de `PENDIENTE_EVALUACION` con comparar-y-cambiar. Además, `BLOQUEADO` no se libera por ninguna orden (`NO_LIBERABLE`). Lo que **no** impide un backend que mienta con `ENTREGAR`+`LEGITIMO`: esa decisión es de su motor, y la regla «lo que la política retiene se retiene» vive allí, no aquí (H-F8-07).
+
+**P52. Si IncideSec, el clasificador o Qwen están caídos, ¿qué le pasa al correo ya aceptado?**
+Nada se entrega: queda en `PENDIENTE_EVALUACION` (fallo cerrado) y los canales reintentan con espera creciente; la recepción SMTP sigue. El riesgo de operación es que un pendiente no caduca (H-F8-01): con horas de caída la cola alcanza su máximo y el servidor responde `452 4.3.1` a lo nuevo. Un `400` o `409` de IncideSec marca la entrada como enviada y deja el mensaje pendiente a revisión manual.
+
+**P53. ¿Por qué la IA decide después del `250` y no antes?**
+Porque Nexo con Qwen local tarda de segundos a más de un minuto y el backend o el túnel pueden caer; mantener la sesión abierta consumiría conexiones y, con el backend caído, habría que responder `451` a todo. Con la aceptación durable el `250` depende solo de lo local (F2–F4). La consecuencia asumida: el remitente no recibe un `550` por la IA y **nunca** se genera un rebote (sin *backscatter*): el bloqueo es una cuarentena que conserva el original (doc 22 §2).
+
+**P54. ¿Qué datos del correo salen de la máquina SMTP hacia IncideSec y cuáles no?**
+Salen: asunto (≤ 998), texto (≤ 20 000 caracteres, o el HTML sin etiquetas), URLs como texto (≤ 50), nombre, tipo y tamaño de cada adjunto, SPF/DKIM/DMARC propios, indicadores `ISC_*`, la acción de la política y su versión. **No** salen el contenido de los adjuntos ni los encabezados completos. Antes de enviar se comprueba que el original coincide con su SHA-256 (`Evaluaciones.entrada`). Es salida de datos del correo hacia el backend, por diseño (H-F8-09).
+
+**P55. ¿Qué garantiza el perfil público de F9 y qué no?**
+Garantiza que, si se pide escuchar fuera de loopback con `--escucha=<IP>`, el arranque exige cola durable, almacén TLS, evaluación obligatoria, DNS del sistema y un dominio piloto exacto (sin comodín); por defecto nada cambia (127.0.0.1 y dominios reservados). **No** exige `--tls-obligatorio=true` (H-F8-03: STARTTLS puede quedar opcional), la prueba `F9-PUB-01` solo valida objetos y no abre un socket, y el DNS real no se midió. El piloto con `mayecy.com` está en NO-GO (doc 24).
+
+## 9. Cómo explicarlo en voz alta (F8 y F9, ≈ 1 minuto)
+
+«Con F8 el servidor acepta el correo con `250` y lo deja pendiente; IncideSec decide con sus dos IA y un motor determinista, y el servidor solo aplica cuatro combinaciones de veredicto válidas, con la huella del original y con comparar-y-cambiar. Spam, phishing y malware acaban en una cuarentena que nadie libera; si algo falla, el correo espera. Lo que sé que falta: los pendientes no caducan, el backend real y Ubuntu no se han probado, y el perfil público de F9 exige certificado pero no TLS obligatorio. El piloto público está en NO-GO.»

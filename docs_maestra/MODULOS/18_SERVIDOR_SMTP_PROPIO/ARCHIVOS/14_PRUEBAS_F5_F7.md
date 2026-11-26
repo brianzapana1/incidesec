@@ -1,5 +1,7 @@
 # Pruebas de la revisión previa, F5, F6 y F7: `PruebasPoliticas.registrarRevision`, `PruebasF5`, `PruebasF6` y `PruebasF7`
 
+> **Historial (2026-11-25):** el cuerpo de las 37 pruebas F5–F7 se explicó sobre `a3fcdb7`. Después: **`08c129c`** añadió `PruebasF7.registrarRevisionDocumental` con `REV2-01` a `REV2-05` (§4.2) y cambió la aserción de `F6-ENT-07` (§3.1); **`2709d22`** añadió `REV3-01` y cambió `PruebasF7.almacen` para pasar la contraseña de `keytool` por entorno (§4.0). Las pruebas de F8 y F9 (`PruebasF8`) están en `16_EVALUACION_F8_Y_PERFIL_F9.md` §7. Totales actuales: **190 registradas** (178 + 6 + 6); **189 ejecutadas correctas, 1 omitida** (`F2-RUT-01`) según `smtp/target/surefire-reports/com.incidesec.smtp.PruebasSmtpTest.txt` generado el 2026-11-25 a las 23:09 (informe del coordinador; el documentador no ejecutó nada).
+>
 > **Qué se afirma y qué no.** Este documento explica el **cuerpo real** de cada prueba (preparación, acción, aserciones y defecto que detectaría), leído con `git show a3fcdb7:smtp/src/test/java/com/incidesec/smtp/<archivo>`. **El documentador no ejecutó ninguna prueba.** Resultado informado por el coordinador (Windows, `mvn -B -ntp verify`, 2026-11-25): **178 registradas, 177 correctas, 0 fallos, 1 omitida** (`F2-RUT-01`: Windows no crea enlaces simbólicos sin privilegio). **Ubuntu: NO EJECUTADO** (paso 2 de `validar-f5-f7-ubuntu.sh`, que exige 0 omitidas). Inventario contrastado con `javap -p` sobre `smtp/target/test-classes` (compilado a las 17:14:50, tras la última edición de las pruebas a las 17:14:47; árbol igual a `a3fcdb7`).
 >
 > Marco de pruebas (sin JUnit), aserciones `igual`, `verdadero`, `lanza` y ejecutor `prueba(nombre, cuerpo)`: `06_PRUEBAS.md` §1–§2. Las tres suites nuevas se registran en `PruebasSmtp.main` después de `PruebasPoliticas.registrar()` y antes de `PruebasAbuso.registrarRevisionDelRegistro()` (que sigue siendo la última).
@@ -9,9 +11,9 @@
 | `PruebasPoliticas.java` (solo lo nuevo) | 477 | +2 (`parteNombrada`, `registrarRevision`) | — | +7 `REV-*` |
 | `PruebasF5.java` | 434 | 15 (10 de la clase + 5 de `Simulado`) | clase, record `Peticion`, clase `Simulado` | 16 |
 | `PruebasF6.java` | 281 | 14 (8 de la clase + 6 de la clase anónima `PruebasF6$1`) | clase + anónima | 9 |
-| `PruebasF7.java` | 489 | 15 | clase | 14 |
+| `PruebasF7.java` | 558 | 16 (+ `registrarRevisionDocumental`) | clase | 20 (14 + `REV2-01`..`05` + `REV3-01`) |
 
-Recuento de pruebas: 132 (F4) + 7 = 139 (revisión, 138 + 1 omitida); + 16 = 155 (F5); + 9 = 164 (F6); + 14 = **178** (F7). Implícitos fuera del recuento: accesores y constructor canónico de `Peticion`; constructor de `PruebasF6$1`; las lambdas de cada `prueba(...)`.
+Recuento de pruebas: 132 (F4) + 7 = 139 (revisión, 138 + 1 omitida); + 16 = 155 (F5); + 9 = 164 (F6); + 14 = **178** (F7); + 6 (`REV2-01`..`05`, `REV3-01`) = 184; + 6 de `PruebasF8` (`F8-EVA-01`..`05` y `F9-PUB-01`) = **190**. Implícitos fuera del recuento: accesores y constructor canónico de `Peticion`; constructor de `PruebasF6$1`; las lambdas de cada `prueba(...)`.
 
 ---
 
@@ -109,7 +111,7 @@ H: el simulado **no es IncideSec**: estas pruebas no demuestran la integración 
 | `F6-ENT-04` | 2 mensajes; copia previa en `new/` del primero y en `cur/` con banderas (`:2,S`, o `;2,S` en Windows) del segundo | `ejecutar` | 1 en `new/`, 1 en `cur/`; ambos `ENTREGADO` | duplicar tras una caída o tras la lectura del usuario |
 | `F6-ENT-05` | `SistemaArchivos` anónimo que falla al crear en `buzones`; reloj fijo | `ejecutar`; desactivar el fallo; `ejecutar` sin avanzar el reloj; avanzar 1 h; `ejecutar` | `PENDIENTE_ENTREGA`, `entrega.intentos=1`, `PENDIENTE`; sin copia antes de tiempo; luego `ENTREGADO` y 1 copia | reintentar en bucle o perder el mensaje |
 | `F6-ENT-06` | original con un bit cambiado (mismo tamaño) | `ejecutar` | sin copia; `INTEGRIDAD_FALLIDA`; el original sigue existiendo | entregar o borrar evidencia alterada |
-| `F6-ENT-07` | política ADVERTIR; HELO `raro;(x)`, MAIL FROM vacío; otra entrega con cabecera extra `X-A: b\r\nX-Inyectada: 1`; buzón `.oculto@lab.invalid` | `ejecutar` de cada una; constructor | `Return-Path: <>` y `Received: from raro__x_ (`; `X-IncideSec-Advertencia: politica=adv`; la cabecera con salto lanza `IllegalArgumentException` **desde `ejecutar`** y el otro mensaje sigue `PENDIENTE_ENTREGA`; el buzón no apto lanza | inyección de cabeceras; nombres de buzón peligrosos. Además **demuestra** que una excepción de `copia` sale de `ejecutar` (base de H-DOC-F5F7-01) |
+| `F6-ENT-07` | política ADVERTIR; HELO `raro;(x)`, MAIL FROM vacío; otra entrega con cabecera extra `X-A: b\r\nX-Inyectada: 1`; buzón `.oculto@lab.invalid` | `ejecutar` de cada una; constructor | `Return-Path: <>` y `Received: from raro__x_ (`; `X-IncideSec-Advertencia: politica=adv`; con la cabecera con salto, **`conSalto.ejecutar()` ya no lanza** (desde `08c129c`; antes `lanza(IllegalArgumentException.class, conSalto::ejecutar)`) y el otro mensaje sigue `PENDIENTE_ENTREGA`; el buzón no apto lanza | inyección de cabeceras; nombres de buzón peligrosos. Demuestra el aislamiento por mensaje de `EntregaMaildir.ejecutar` (H-DOC-F5F7-01 parte b). **No** comprueba el aviso registrado ni que el mensaje se reintente en cada vuelta (H-F8-04) |
 | `F6-OUT-01` | 2 destinatarios, uno sin buzón; `Outbox` | `ejecutar`; `pendientes`; `confirmar`; `pendientes`; `confirmar` | primero solo `<id>.F`; luego `<id>.E` con `ENTREGA`, `ENTREGADO` y `FALLIDO`; 0 al final | informar ENTREGA antes de FILTRADO |
 | `F6-REC-01` | mensaje entregado; cola cerrada y reabierta | borrar la copia; `ejecutar` | 1 válido, `ENTREGADO`; no se vuelve a entregar | reentregar tras reiniciar |
 
@@ -127,11 +129,12 @@ H: el simulado **no es IncideSec**: estas pruebas no demuestran la integración 
 | `cabeceraRelajada(l)`, `relajado(cuerpo)` | 101–116 | canonicalización relajada independiente (no reutiliza `Dkim`, así compara dos implementaciones) |
 | `claveDns(kp, ed25519)` | 118–124 | TXT `v=DKIM1; k=…; p=<base64>`; Ed25519 con los 32 octetos crudos (RFC 8463) |
 | `MENSAJE`, `dkim(m, zona)` | 126–131 | mensaje de `ana@correo.ejemplo.test`; `Dkim.verificar` con instante fijo |
-| `static Path almacen(dir, clave)` | 136–145 | ejecuta `keytool -genkeypair … -storepass <clave>` del JDK en un directorio temporal; exige código 0 en ≤ 60 s |
+| `static Path almacen(dir, clave)` | 136–148 | ejecuta `keytool -genkeypair … -storepass:env ISC_PRUEBA_CLAVE -keypass:env ISC_PRUEBA_CLAVE` del JDK en un directorio temporal, con la contraseña en el **entorno del proceso hijo** (`pb.environment().put`) y no en su línea de órdenes (H-DOC-F5F7-07, `2709d22`; antes `-storepass <clave>`); exige código 0 en ≤ 60 s |
 | `clienteConfiado(almacen, clave)` | 148–161 | `SSLSocketFactory` cliente cuyo TrustStore contiene **solo** el certificado de laboratorio |
 | `respuesta(r)`, `escribir(o, l)`, `config()` | 164–184 | lee respuestas SMTP multilínea; escribe una línea CR LF; `Configuracion` mínima (puerto efímero, `buzon@lab.invalid`) |
-| `static void registrar()` | 186–482 | registra las 14 pruebas |
-| `metodo(nombre)` | 484–488 | `cuerpoRelajado`/`cuerpoSimple` de `Dkim` por reflexión |
+| `static void registrar()` | 189–485 | registra las 14 pruebas |
+| `static void registrarRevisionDocumental()` | 488–551 | **nuevo (`08c129c`/`2709d22`)**: registra `REV2-01` a `REV2-05` y `REV3-01` (§4.2); la llama `PruebasSmtp.ejecutar` después de `PruebasF7.registrar()` |
+| `metodo(nombre)` | 553–557 | `cuerpoRelajado`/`cuerpoSimple` de `Dkim` por reflexión |
 
 H: claves RSA/Ed25519 y certificados se generan en cada ejecución en directorios temporales; nada de esto se versiona. J: «¿Por qué no hay vector criptográfico fijo de RFC 8463?» No está en el repositorio (pendiente, doc 20 §6).
 
@@ -154,6 +157,19 @@ H: claves RSA/Ed25519 y certificados se generan en cada ejecución en directorio
 | `F7-TLS-02` | servidor con TLS no obligatorio y `SIN_PERSISTENCIA_F1` | cliente con el TrustStore por defecto; inyección `STARTTLS\r\nMAIL…`; `EHLO` en claro tras el 220 | el cliente lanza `SSLException`; `554 … data after STARTTLS` y conexión cerrada; tras un *handshake* inválido nunca llega una respuesta SMTP en claro | volver a texto plano; inyección de comandos |
 | `F7-TLS-03` | almacén válido | `cargar` con otra contraseña; con un archivo inexistente; servidor sin TLS | `IOException` × 2; EHLO sin `STARTTLS`; `502` | arrancar con un almacén erróneo; anunciar lo no configurado |
 
+## 4.2 Las 6 pruebas de la revisión documental (`PruebasF7.registrarRevisionDocumental`, 488–551)
+
+| Prueba | Preparación | Acción | Aserciones | Defecto que detecta |
+|---|---|---|---|---|
+| `REV2-01` (H-01) | mensaje con `DKIM-Signature: …a=rsa-sha1; d=x,y; s=x pass; …` y zona vacía; `Autenticador` con `Zona.desde("")` | `evaluar` y, con los atributos en un `Metadatos` de ejemplo (`PENDIENTE_ENTREGA`), `Autenticador.cabecera` | `autenticacion.dkim` = `PERMERROR`; la cabecera contiene `dkim=permerror` y **no** `dkim=pass` | selector/dominio manipulado que fabrica un `pass` o rompe `cabecera` (H-DOC-F5F7-01) |
+| `REV2-02` (H-02) | `EntregaMaildir.neutralizar` por reflexión (`setAccessible`) con tres `Authentication-Results` propios: plegado, con comentario `(x)` y en mayúsculas/minúsculas mezcladas; uno de `otro.test` | `neutralizar` | los tres empiezan por `X-IncideSec-AR-Externo:`; el ajeno queda **idéntico** | AR falsificado que sobrevive a la neutralización (H-DOC-F5F7-02) |
+| `REV2-03` (H-05) | multipart con una parte `application/octet-stream; name="factura.exe"` y `Content-Disposition: attachment; filename="factura.pdf"` | `AnalizadorMensaje.analizar` | indicadores contienen `ISC_ADJUNTO_EJECUTABLE` **y** `ISC_MIME_MALFORMADO` | evasión por nombres distintos (H-DOC-F5F7-05; solo `filename` frente a `name`) |
+| `REV2-04` (H-03) | `HttpServer` del JDK en loopback que envía cabeceras con `Content-Length: 100`, escribe `{` y duerme 8 s; `ClienteIncideSec` con `timeout` 700 ms | `get("/ordenes", ORDENES)` | lanza `IOException` y tarda menos de 5000 ms | cuerpo que gotea bloqueando el hilo (H-DOC-F5F7-03). **No** comprueba que el hilo de fondo termine |
+| `REV2-05` (H-04) | — | `Json.leer("\"\\u+041\"")` | lanza `IllegalArgumentException` | `\u` con signo (H-DOC-F5F7-04) |
+| `REV3-01` (H-10) | `Zona.desde("a.test TXT \"x\"\n")` | `conPresupuesto(z, 60_000, 2)`: `txt`, `existe`, `txt`; `conPresupuesto(z, -1, 100).mx` | `["x"]`; la tercera consulta lanza `Temporal`; con plazo negativo, la primera lanza `Temporal` | presupuesto DNS que no se agota (H-DOC-F5F7-10) |
+
+Los números 01 a 05 y el nombre «REV2» vienen del código (revisión 2 = hallazgos H-DOC-F5F7 de la documentación); `REV3-01` es la tercera tanda. H: cada prueba usa objetos de prueba temporales; ninguna escribe en PostgreSQL. I: se registran en `PruebasSmtp.ejecutar`. J: «¿`REV2-02` es una prueba de caja negra?» No: llama a un método de paquete por reflexión; si se renombra `neutralizar`, la prueba falla por `NoSuchMethodException`.
+
 ---
 
 # 5. Lo que estas pruebas NO demuestran
@@ -161,18 +177,20 @@ H: claves RSA/Ed25519 y certificados se generan en cada ejecución en directorio
 - Integración con el **backend real** (Spring Boot + PostgreSQL): solo simulado.
 - Comportamiento en **Ubuntu** (enlaces simbólicos, `fsync` de directorios, permisos POSIX reales).
 - `ResolutorDns.Jndi` contra DNS reales.
-- Los defectos H-DOC-F5F7-01, 02, 03 y 05: ninguna prueba los recorre.
+- Los defectos H-DOC-F5F7-01, 02, 03, 04, 05 y 10 **sí** tienen prueba desde `08c129c`/`2709d22` (`REV2-01`..`05`, `REV3-01`), pero ninguna cubre: `filename` frente a `filename*`, el hilo de fondo de `ClienteIncideSec.enviar`, un DNS real (`Jndi`) ni el efecto del truncado a 100 caracteres de `ficha` sobre un dominio legítimo largo.
+- La integración con el backend real de F8 (las pruebas de `PruebasF8` usan el doble `PruebasF5.Simulado`).
 - Cobertura de código: no se mide (sin JaCoCo, dependencia no aprobada).
 
-# 6. Explicación oral (≈ 1 minuto)
+# 6. Cómo explicarlo en voz alta (≈ 1 minuto)
 
-«Las pruebas de F5 a F7 siguen el mismo marco propio sin JUnit. Para F5 levanto un backend simulado con el servidor HTTP del JDK y compruebo el contrato: qué eventos salen, que no se rellenan los campos de Rspamd, que un 503 no marca nada, que un evento inválido se descarta, que las políticas se traducen o fallan con un código y que las órdenes son idempotentes. Para F6 entrego en buzones temporales con un reloj controlado y un sistema de archivos que falla a propósito. Para F7 genero claves RSA y Ed25519 y un certificado de laboratorio en cada ejecución, uso una zona DNS de texto y pruebo SPF, DKIM, DMARC y STARTTLS de extremo a extremo por socket. El coordinador las ejecutó en Windows: 177 correctas y una omitida; en Ubuntu siguen pendientes.»
+«Las pruebas de F5 a F7 siguen el mismo marco propio sin JUnit. Para F5 levanto un backend simulado con el servidor HTTP del JDK y compruebo el contrato: qué eventos salen, que no se rellenan los campos de Rspamd, que un 503 no marca nada, que un evento inválido se descarta, que las políticas se traducen o fallan con un código y que las órdenes son idempotentes. Para F6 entrego en buzones temporales con un reloj controlado y un sistema de archivos que falla a propósito. Para F7 genero claves RSA y Ed25519 y un certificado de laboratorio en cada ejecución, uso una zona DNS de texto y pruebo SPF, DKIM, DMARC y STARTTLS de extremo a extremo por socket. Tras la revisión añadí seis pruebas de regresión, una por hallazgo corregido (`REV2-01` a `05` y `REV3-01`). El coordinador ejecutó la suite completa en Windows: 189 correctas y una omitida, de 190 registradas; en Ubuntu siguen pendientes.»
 
 # 7. Preguntas difíciles
 
 1. **¿Probaste contra IncideSec real?** No; el «backend» es un simulado. Es la condición de F8.
 2. **¿Por qué una prueba omitida?** `F2-RUT-01` necesita crear enlaces simbólicos, que Windows no permite sin privilegio; en Ubuntu debe ejecutarse.
 3. **¿Cómo pruebas el *backoff* sin esperar minutos?** `F5-OUT-02` llama a `ciclo()` dos veces seguidas y comprueba que la segunda no hace petición; en F6 se inyecta el reloj.
-4. **¿Tus pruebas encontrarían el defecto de `Authentication-Results`?** No; ninguna firma usa un selector con espacios o comas (registrado como H-DOC-F5F7-01).
+4. **¿Tus pruebas encontrarían el defecto de `Authentication-Results`?** Antes no; desde `08c129c` `REV2-01` firma con `d=x,y; s=x pass` y exige `dkim=permerror`, y `REV2-02` cubre el plegado y el comentario.
+5. **¿`REV2-04` demuestra que no queda ningún hilo colgado?** No: mide que `get` lanza `IOException` en menos de 5 s con un servidor que gotea; el hilo de fondo se cierra al cerrar el flujo, pero eso no se aserta.
 
-**Errores a evitar:** decir que el documentador ejecutó las pruebas; presentar el backend simulado como IncideSec; decir que 177/178 es validación en Ubuntu.
+**Errores a evitar:** decir que el documentador ejecutó las pruebas; presentar el backend simulado como IncideSec; decir que 189/190 es validación en Ubuntu (son pruebas de Windows con servicios simulados).

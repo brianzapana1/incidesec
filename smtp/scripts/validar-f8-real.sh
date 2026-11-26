@@ -126,6 +126,7 @@ if [ "$ENTREGADO_ANTES" -eq 0 ]; then resultado "5-sin-veredicto-sin-entrega" OK
 
 paso "6 Veredictos de IncideSec REAL (hasta $ESPERA s)"
 FIN=$((SECONDS + ESPERA))
+QUEDAN=0
 while [ $SECONDS -lt $FIN ]; do
   QUEDAN=0
   for ID in $(cut -f3 "$EVID/ids.tsv"); do [ "$(estado_de "$ID" estado)" = "PENDIENTE_EVALUACION" ] && QUEDAN=$((QUEDAN + 1)); done
@@ -175,8 +176,9 @@ while IFS=$'\t' read -r CASO ID ESTADO V CAT ENT; do
   [ "$ESTADO" = "PENDIENTE_EVALUACION" ] && continue # puede decidirse ahora; no es un cambio de decision
   [ "$(estado_de "$ID" evaluacion.veredicto)" = "$V" ] || CAMBIOS=1
 done < "$LAB/antes.tsv"
-echo "copias antes=$N1 despues=$N2"
-if [ "$N2" -ge "$N1" ] && [ $CAMBIOS -eq 0 ] && [ "$(ls "$COLA"/mensajes | wc -l)" -eq "$(cut -f3 "$EVID/ids.tsv" | wc -l)" ]; then
+DUP=$(grep -ho 'X-IncideSec-Cola: [0-9A-Z]\{20\}' "$BUZONES"/buzon@lab.invalid/new/* 2>/dev/null | sort | uniq -d | wc -l)
+echo "copias antes=$N1 despues=$N2 colas con copia duplicada=$DUP"
+if [ "$N2" -ge "$N1" ] && [ "$DUP" -eq 0 ] && [ $CAMBIOS -eq 0 ] && [ "$(ls "$COLA"/mensajes | wc -l)" -eq "$(cut -f3 "$EVID/ids.tsv" | wc -l)" ]; then
   resultado "9-reinicio" OK
 else resultado "9-reinicio" FALLO "copias o decisiones cambiaron"; fi
 

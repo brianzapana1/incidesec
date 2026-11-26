@@ -1,14 +1,16 @@
 # F7 — `autenticacion/`: `ResolutorDns`, `Spf`, `Dkim`, `Dmarc` y `Autenticador`
 
+> **Historial (2026-11-25):** el A–J de este archivo se escribió sobre `a3fcdb7`. **`08c129c`** corrigió H-DOC-F5F7-01 (nuevo `Autenticador.ficha`, constante `FICHA` y `cabecera` estricta: §5.2, §5.3 y §5.5) y **`2709d22`** añadió el presupuesto DNS total por mensaje (H-DOC-F5F7-10: `ResolutorDns.conPresupuesto` y las constantes `PLAZO_DNS_MS` y `MAX_CONSULTAS_DNS`: §1.6 y §5.2). Las secciones afectadas están reescritas al código actual (`8f3c21a`); lo que no se menciona no cambió. Los números de línea de `Zona`, `Jndi`, `Spf`, `Dkim` y `Dmarc` siguen siendo los de `a3fcdb7` (esos archivos no cambiaron); los de `Autenticador` y los de `ResolutorDns` desde la línea 255 son los actuales.
+>
 > **Estado: IMPLEMENTADO y PROBADO EN WINDOWS con DNS de LABORATORIO (`ResolutorDns.Zona`) (2026-11-25, commit `a3fcdb7`).** `ResolutorDns.Jndi` (DNS del sistema) está implementado pero **NO VALIDADO**. **PENDIENTE DE VALIDACIÓN UBUNTU.** No es conformidad normativa completa (`../20_IMPLEMENTACION_F7_TLS_AUTENTICACION.md` §7). Código leído con `git show a3fcdb7:<ruta>`; líneas de `a3fcdb7`; inventario contrastado con `javap -p`. Las normas (RFC 7208, 6376, 8301, 8463, 8601 y 9989) las consultó el coordinador el 2026-11-25 (doc 20, cabecera); esta pasada **no** consultó fuentes externas: lo que aquí se dice de las normas procede de los comentarios del código y del doc 20.
 
 | Archivo | Líneas | Contenido explícito |
 |---|---:|---|
-| `autenticacion/ResolutorDns.java` | 282 | interfaz (5 abstractos + 2 estáticos), `Temporal` (constructor), `Zona` (10 métodos), `Jndi` (constructor + 6) |
+| `autenticacion/ResolutorDns.java` | 330 | interfaz (5 abstractos + 3 estáticos: `literal`, `inverso` y, desde `2709d22`, `conPresupuesto`), `Temporal` (constructor), `Zona` (10 métodos), `Jndi` (constructor + 6), clase anónima de `conPresupuesto` (`gastar` + 5 métodos) |
 | `autenticacion/Spf.java` | 447 | clase, enum `Resultado`, record `Evaluacion`, `Corte` (constructor), 16 métodos |
 | `autenticacion/Dkim.java` | 356 | clase, enum `Resultado`, records `Firma` y `Cabecera`, 12 métodos |
 | `autenticacion/Dmarc.java` | 273 | clase, enum `Resultado`, record `Evaluacion`, `Temporal` (constructor), 11 métodos |
-| `autenticacion/Autenticador.java` | 114 | clase, constructor y 3 métodos |
+| `autenticacion/Autenticador.java` | 134 | clase, constantes `PLAZO_DNS_MS`, `MAX_CONSULTAS_DNS` y `FICHA`, constructor y 4 métodos (`evaluar`, `cabecera`, `ficha` —nuevo en `08c129c`— y `seguro`) |
 
 **Implícitos (fuera del recuento):** `values`/`valueOf` y constructor privado de los enums `Spf.Resultado`, `Dkim.Resultado`, `Dmarc.Resultado`; accesores, `equals`, `hashCode`, `toString` y constructor canónico de `Spf.Evaluacion`, `Dkim.Firma`, `Dkim.Cabecera` y `Dmarc.Evaluacion`; el constructor público por defecto de `ResolutorDns.Zona`; lambdas sintéticas en `Zona` (1), `Jndi` (1), `Spf` (1), `Dkim` (1) y `Autenticador` (3).
 
@@ -118,10 +120,10 @@ Dependencias: `autenticacion` solo importa `cola.Metadatos` (en `Autenticador.ca
 
 # 1. `ResolutorDns.java`
 
-**Dónde vive:** `autenticacion/ResolutorDns.java`. **Por qué:** una interfaz mínima con las cinco consultas que usan las tres normas, y la distinción vacío/temporal. **Quién lo llama:** `Principal.main` (línea 85: `Zona.cargar(--dns-zona)` o `new Jndi(3000)`); `Spf`, `Dkim`, `Dmarc` (consultas); pruebas (`Zona.desde`). **A quién llama:** `java.nio.file`, `InetAddress` (solo literales), JNDI (`InitialDirContext`). **Datos:** zona de texto `nombre TIPO valor` (≤ 1 MiB) o respuestas DNS. **Controles:** las direcciones devueltas deben ser literales (`literal`), nunca un nombre que provoque otra consulta; la zona no puede ser un enlace (`NOFOLLOW_LINKS`).
+**Dónde vive:** `autenticacion/ResolutorDns.java`. **Por qué:** una interfaz mínima con las cinco consultas que usan las tres normas, y la distinción vacío/temporal. **Quién lo llama:** `Principal.main` (`Zona.cargar(--dns-zona)` o `new Jndi(3000)`; la línea cambió en F8/F9); `Spf`, `Dkim`, `Dmarc` (consultas); pruebas (`Zona.desde`). **A quién llama:** `java.nio.file`, `InetAddress` (solo literales), JNDI (`InitialDirContext`). **Datos:** zona de texto `nombre TIPO valor` (≤ 1 MiB) o respuestas DNS. **Controles:** las direcciones devueltas deben ser literales (`literal`), nunca un nombre que provoque otra consulta; la zona no puede ser un enlace (`NOFOLLOW_LINKS`).
 
-## 1.0 La interfaz `public interface ResolutorDns` (29–282)
-A: interfaz pública con 5 abstractos, 2 estáticos y 3 tipos anidados. B: consultas DNS. C–F: ver miembros. G: `Zona.desde("a.test TXT \"v=spf1 -all\"")`. H: inyectable para pruebas. I: todas las `F7-*`. J: «¿Por qué no usar `InetAddress.getAllByName`?» Mezcla caché y `/etc/hosts`, no da TXT ni MX y no distingue NXDOMAIN de SERVFAIL.
+## 1.0 La interfaz `public interface ResolutorDns` (29–330)
+A: interfaz pública con 5 abstractos, 3 estáticos (`conPresupuesto` desde `2709d22`) y 3 tipos anidados (más una clase anónima dentro de `conPresupuesto`). B: consultas DNS. C–F: ver miembros. G: `Zona.desde("a.test TXT \"v=spf1 -all\"")`. H: inyectable para pruebas. I: todas las `F7-*`. J: «¿Por qué no usar `InetAddress.getAllByName`?» Mezcla caché y `/etc/hosts`, no da TXT ni MX y no distingue NXDOMAIN de SERVFAIL.
 
 ## 1.1 `final class Temporal extends IOException` y `public Temporal(String motivo)` (32–38)
 A: clase anidada pública (implícitamente `static`), constructor público. B: fallo DNS transitorio. C: motivo. D: `super(motivo)`. E: lanzada por `Zona.de/existe`, `Jndi.consultar`, `literal`; capturada en `Spf`, `Dkim.una`, `Dmarc.existe/registro`. F: no aplica. G: `caido.test TEMPFAIL`. H: el resultado será TEMPERROR, **nunca PASS**. I: `F7-SPF-01`, `F7-DKIM-03`, `F7-DMARC-02`. J: «¿Por qué hereda de `IOException`?» Es un fallo de E/S y obliga a tratarlo.
@@ -129,7 +131,8 @@ A: clase anidada pública (implícitamente `static`), constructor público. B: f
 ## 1.2 Métodos abstractos `txt(String)`, `direcciones(String)`, `mx(String)`, `ptr(InetAddress)`, `existe(String)` (41–53) — A–J común
 A: abstractos públicos; lanzan `Temporal`. B: TXT con cadenas ya concatenadas; A+AAAA; nombres MX en el orden devuelto; nombres PTR; ¿existe el nombre (algún registro)? C: nombre o IP. D: los implementan `Zona` y `Jndi`. E: `Spf.checkHost/coincide`, `Dkim.una`, `Dmarc.registro/existe`. F: `Temporal`. G: `txt("_dmarc.ejemplo.test")`. H: `existe` es para el `np=` de DMARC. I: `F7-*`. J: «¿Una lista vacía es error?» No: «no hay registros de ese tipo».
 
-## 1.3 `static InetAddress literal(String v)` (256–265) y `static String inverso(InetAddress ip)` (268–281)
+## 1.3 `static InetAddress literal(String v)` (304–313) y `static String inverso(InetAddress ip)` (316–329)
+> Historial: sin cambio de código; solo se desplazaron las líneas al insertarse `conPresupuesto` (`2709d22`).
 A: estáticos de interfaz (públicos implícitos). B: convertir un literal IPv4/IPv6 sin DNS; nombre de búsqueda inversa. C: texto; IP. D: `literal`: si no casa con `[0-9.]+|[0-9A-Fa-f:.]+` → `Temporal`; `getByName` (literal) o `Temporal`. `inverso`: IPv4 → `d.c.b.a.in-addr.arpa`; IPv6 → 32 nibbles invertidos + `ip6.arpa`. E: `Zona/Jndi.direcciones`, `ptr`. F: `Temporal`. G: `192.0.2.10` → `10.2.0.192.in-addr.arpa`. H: una respuesta con un nombre en lugar de una IP se trata como fallo, no como consulta nueva. I: `F7-SPF-02` (A), indirecta. J: «¿Por qué `Temporal` y no PERMERROR?» Una respuesta mal formada del DNS se considera fallo del servidor DNS.
 
 ## 1.4 `final class Zona implements ResolutorDns` (60–172)
@@ -144,8 +147,25 @@ A: estáticos de interfaz (públicos implícitos). B: convertir un literal IPv4/
 ## 1.5 `final class Jndi implements ResolutorDns` (178–253) — **NO VALIDADO**
 **Campo:** `entorno` (`Hashtable`): `java.naming.factory.initial = com.sun.jndi.dns.DnsContextFactory`, `com.sun.jndi.dns.timeout.initial = <ms>`, `com.sun.jndi.dns.timeout.retries = 1`.
 - **1.5.1 `public Jndi(int timeoutMs)` (181–185).** A–J: constructor público; fija el entorno; `Principal` usa 3000 ms; sin prueba automática (no se consultan DNS reales); «¿qué servidor DNS usa?» El que configura el sistema para JNDI (POR_VERIFICAR en Ubuntu).
-- **1.5.2 `private List<String> consultar(String nombre, String tipo)` (187–209).** A: privado; `Temporal`. B: consulta JNDI. D: `InitialDirContext(entorno)`; `getAttributes("dns:/" + nombre, {tipo})`; recoge `String.valueOf` de cada valor; `close`; `NameNotFoundException` → vacío (NXDOMAIN); otra `NamingException` → `Temporal("dns: <clase>")`. E: los 5 métodos. F: `Temporal`. G: `consultar("ejemplo.test","TXT")`. H: un contexto por consulta (sin estado compartido). I: ninguna. J: «¿Respeta un límite total de tiempo?» No; cada consulta tiene el suyo (ver **H-DOC-F5F7-10**).
+- **1.5.2 `private List<String> consultar(String nombre, String tipo)` (187–209).** A: privado; `Temporal`. B: consulta JNDI. D: `InitialDirContext(entorno)`; `getAttributes("dns:/" + nombre, {tipo})`; recoge `String.valueOf` de cada valor; `close`; `NameNotFoundException` → vacío (NXDOMAIN); otra `NamingException` → `Temporal("dns: <clase>")`. E: los 5 métodos. F: `Temporal`. G: `consultar("ejemplo.test","TXT")`. H: un contexto por consulta (sin estado compartido). I: ninguna. J: «¿Respeta un límite total de tiempo?» `Jndi` no: cada consulta tiene el suyo. El tope total lo pone quien lo usa: `Autenticador.evaluar` lo envuelve con `conPresupuesto` (§1.6, **H-DOC-F5F7-10 corregido en `2709d22`**).
 - **1.5.3 `txt` (211–218), `direcciones` (220–229), `mx` (231–240), `ptr` (242–247), `existe` (249–252) — `@Override`, A–J común.** `txt` une cadenas con `Zona.cadenas` si el valor trae comillas; `direcciones` = `literal` de A/AAAA; `mx` = última palabra sin punto final; `ptr` en minúsculas sin punto final; `existe` = consulta de tipo `*` no vacía. Sin pruebas; «¿`*` es fiable para «existe»?» POR_VERIFICAR (depende del servidor DNS).
+
+## 1.6 `static ResolutorDns conPresupuesto(ResolutorDns base, long plazoMs, int maxConsultas)` (255–301) y su clase anónima (**nuevo en `2709d22`**)
+> **Historial:** no existía en `a3fcdb7`; corrige H-DOC-F5F7-10. Prueba: `REV3-01` (`PruebasF7.registrarRevisionDocumental`).
+- **A.** Estático de la interfaz (público implícito), paquete `autenticacion`. Devuelve una clase anónima que implementa `ResolutorDns` con un método privado `gastar()` y los cinco métodos de consulta.
+- **B.** Poner un presupuesto TOTAL por mensaje (tiempo y número de consultas) a cualquier resolutor. Las normas limitan por mecanismo (10 consultas SPF, 8 de DMARC), pero no la suma con DKIM ni el tiempo de pared con un DNS lento.
+- **C.** `base`: el resolutor real (`Zona` o `Jndi`). `plazoMs`: milisegundos de pared. `maxConsultas`: número máximo de consultas.
+- **D, bloque a bloque.**
+  1. `long fin = System.nanoTime() + plazoMs * 1_000_000L;`: instante límite en nanosegundos del reloj monótono (no `Instant`: no salta si cambia la hora del sistema).
+  2. `AtomicInteger usadas`: contador compartido por todas las consultas de esta instancia.
+  3. `gastar()`: `usadas.incrementAndGet() > maxConsultas || System.nanoTime() - fin > 0` → `throw new Temporal("presupuesto DNS agotado")`. Se cuenta **antes** de preguntar, y la resta con signo (`- fin > 0`) es la forma segura de comparar `nanoTime`. Agotado el presupuesto, **toda** consulta posterior falla.
+  4. `txt`, `direcciones`, `mx`, `ptr` y `existe`: `gastar(); return base.<método>(...)`.
+- **E.** Lo llama solo `Autenticador.evaluar` (línea 41), una instancia **por mensaje**: SPF del MAIL FROM, SPF del HELO, DKIM y DMARC comparten el mismo presupuesto.
+- **F.** `Temporal` (que los tres evaluadores convierten en `TEMPERROR`, nunca `PASS`). Un `plazoMs` negativo deja el presupuesto agotado desde el principio (lo usa la prueba).
+- **G.** `conPresupuesto(Zona.desde("a.test TXT \"x\""), 60_000, 2)`: `txt` y `existe` responden; la tercera consulta lanza `Temporal`. Con `plazoMs = -1`, la primera ya lanza.
+- **H.** Límite conocido (lo dice el javadoc): una consulta **ya iniciada** puede rebasar el plazo hasta su propio *timeout* (`Jndi` usa 3000 ms con 1 reintento; el máximo exacto es POR_VERIFICAR). Por eso los 15 s de `PLAZO_DNS_MS` son un tope aproximado.
+- **I.** `REV3-01`: agotamiento por consultas (2 usadas, la tercera falla) y por tiempo (`plazoMs = -1`). No hay prueba con `Jndi` ni con SPF real agotando el presupuesto a mitad de la evaluación.
+- **J.** «¿Por qué 15 s y 150 consultas?» Son los valores de `Autenticador`: SPF ≤ 10 + MX/A, DKIM ≤ 5 firmas y DMARC ≤ 8; «holgado» según el comentario del código, **no medido** (POR_VERIFICAR en F9 con DNS real). «¿Qué pasa si se agota?» `TEMPERROR` y la política decide (puede DIFERIR); nunca `PASS`.
 
 ---
 
@@ -250,10 +270,10 @@ A: público estático. B: resumen para la política. C: firmas. D: devuelve el p
 - **G.** RSA-2048 y Ed25519 → PASS; cuerpo alterado → `CUERPO_ALTERADO`; asunto alterado → `FIRMA_NO_VALIDA`; `hola  mundo ` → `hola mundo` sigue PASS con relaxed (`F7-DKIM-02`).
 - **H.** Se verifica sobre el original sin cabeceras añadidas por este servidor.
 - **I.** `F7-DKIM-02`, `F7-DKIM-03`.
-- **J.** «¿Los valores `d` y `s` de una firma inválida son fiables?» **No.** En los pasos 3–10 se devuelven tal como los escribió el remitente, sin la validación del paso 11; `Autenticador` los copia al estado y `Autenticador.cabecera` los vuelve a partir por comas y espacios (**H-DOC-F5F7-01**, ALTA, `11_ENTREGA.md` §3).
+- **J.** «¿Los valores `d` y `s` de una firma inválida son fiables?» **No.** En los pasos 3–10 se devuelven tal como los escribió el remitente, sin la validación del paso 11; `Dkim.una` **sigue** devolviéndolos sin validar (no cambió), pero desde `08c129c` `Autenticador.ficha` los sanea (`[^A-Za-z0-9._-]` → `?`, máx. 100) antes de copiarlos al estado y `Autenticador.cabecera` solo acepta fichas con forma estricta (**H-DOC-F5F7-01, CORREGIDO**, §5.5 y `11_ENTREGA.md` §3).
 
 ## 3.6 `static Map<String,String> etiquetas(String texto)` (246–264)
-A: estático de paquete. B: lista `a=b; c=d` (§3.2). C: texto. D: por `;`: `strip`; vacío → salta; sin `=` o al principio → error; nombre `strip`; valor sin plegados (`[ \t]*\r\n[ \t]+` → espacio) y `strip`; repetido → error. E: `una` (firma y clave). F: `IllegalArgumentException`. G: `v=1; a=rsa-sha256; …`. H: nombre repetido = ambigüedad. I: `F7-DKIM-*`. J: «¿Los espacios internos del valor se conservan?» Sí (por eso `s=x pass` llega entero a `Firma`).
+A: estático de paquete. B: lista `a=b; c=d` (§3.2). C: texto. D: por `;`: `strip`; vacío → salta; sin `=` o al principio → error; nombre `strip`; valor sin plegados (`[ \t]*\r\n[ \t]+` → espacio) y `strip`; repetido → error. E: `una` (firma y clave). F: `IllegalArgumentException`. G: `v=1; a=rsa-sha256; …`. H: nombre repetido = ambigüedad. I: `F7-DKIM-*`. J: «¿Los espacios internos del valor se conservan?» Sí (por eso `s=x pass` llega entero a `Firma`; desde `08c129c` `Autenticador.ficha` lo convierte en `s=x?pass`).
 
 ## 3.7 `static String canonica(Cabecera c, String modo)` (267–275)
 A: estático de paquete. B: canonicalización de cabeceras (§3.4.1 simple, §3.4.2 relaxed). C: cabecera y modo. D: simple → `bruta`; relaxed → nombre `strip` en minúsculas + `:` + valor sin CR LF, blancos reducidos a uno y sin los de los extremos. E: `una`. F: no lanza. G: `A: X` → `a:X` (`F7-DKIM-01`). H: exacto según la norma. I: `F7-DKIM-01`, `02`. J: «¿Se quitan los blancos antes de los dos puntos?» Sí, con `strip` del nombre.
@@ -316,36 +336,53 @@ A: privados (`etiquetas` estático de paquete); los dos primeros lanzan `Tempora
 
 # 5. `Autenticador.java`
 
-**Dónde vive:** `autenticacion/Autenticador.java`. **Por qué:** orquestar SPF, DKIM y DMARC **antes** de decidir la política y producir los atributos `autenticacion.*` y la cabecera `Authentication-Results` propia. **Quién lo llama:** `Principal.main` (línea 86: construcción; línea 116: `cabecera` en la lambda de `EntregaMaildir`), `ClasificadorPoliticas.clasificar` (`evaluar`, dentro de un `try/catch RuntimeException`), pruebas `F7-POL-01`. **A quién llama:** `Spf.evaluar/evaluarHelo`, `Dkim.verificar/cabeceras/finCabeceras/resumen`, `Dmarc.evaluar`, `InetAddress.getByName` (literal), `Metadatos.atributos`. **Datos:** original, IP literal del socket, MAIL FROM, HELO. **Controles:** valores del estado reducidos a ASCII imprimible (`[^\x20-\x7E]` → `?`); la cabecera usa `seguro` (`[A-Za-z0-9._-]`) para dominios y selectores; **nunca** se lee un `Authentication-Results` del mensaje.
+**Dónde vive:** `autenticacion/Autenticador.java`. **Por qué:** orquestar SPF, DKIM y DMARC **antes** de decidir la política y producir los atributos `autenticacion.*` y la cabecera `Authentication-Results` propia. **Quién lo llama:** `Principal.main` (construcción en la línea 93 y `cabecera` en la lambda de `EntregaMaildir`, línea 127, en `8f3c21a`), `ClasificadorPoliticas.clasificar` (`evaluar`, dentro de un `try/catch RuntimeException`), pruebas `F7-POL-01`. **A quién llama:** `Spf.evaluar/evaluarHelo`, `Dkim.verificar/cabeceras/finCabeceras/resumen`, `Dmarc.evaluar`, `InetAddress.getByName` (literal), `Metadatos.atributos`. **Datos:** original, IP literal del socket, MAIL FROM, HELO. **Controles:** valores del estado reducidos a ASCII imprimible (`[^\x20-\x7E]` → `?`); la cabecera usa `seguro` (`[A-Za-z0-9._-]`) para dominios y selectores; **nunca** se lee un `Authentication-Results` del mensaje.
 
-## 5.0 La clase `public final class Autenticador` (22–114)
-A: final; campos `dns`, `servidor`, `reloj` (finales). B: orquestador. C–F: ver métodos. G: `new Autenticador(Zona.cargar(p), "smtp.lab.invalid", Instant::now)`. H: un error temporal es TEMPERROR, nunca PASS. I: `F7-POL-01`. J: «¿Por qué antes de la política?» Para que la política pueda RECHAZAR o DIFERIR en la misma sesión SMTP.
+## 5.0 La clase `public final class Autenticador` (22–134)
+A: final; campos `dns`, `servidor`, `reloj` (finales); constantes `PLAZO_DNS_MS = 15_000` y `MAX_CONSULTAS_DNS = 150` (paquete, `2709d22`) y `FICHA` (privada, `08c129c`). B: orquestador. C–F: ver métodos. G: `new Autenticador(Zona.cargar(p), "smtp.lab.invalid", Instant::now)`. H: un error temporal es TEMPERROR, nunca PASS. I: `F7-POL-01`. J: «¿Por qué antes de la política?» Para que la política pueda RECHAZAR o DIFERIR en la misma sesión SMTP.
 
-## 5.1 `public Autenticador(ResolutorDns dns, String servidor, Supplier<Instant> reloj)` (28–32)
+## 5.1 `public Autenticador(ResolutorDns dns, String servidor, Supplier<Instant> reloj)` (32–36)
 A–J: constructor público; guarda dependencias; lo llaman `Principal.main` y `F7-POL-01`; no lanza; «¿qué es `servidor`?» El authserv-id de `Authentication-Results` y el `%{r}` de SPF.
 
-## 5.2 `public Map<String,String> evaluar(byte[] mensaje, String ipCliente, String mailFrom, String helo)` (35–81)
+## 5.2 `public Map<String,String> evaluar(byte[] mensaje, String ipCliente, String mailFrom, String helo)` (39–86)
+> **Historial:** `2709d22` añadió el paso 0 (presupuesto DNS); `08c129c` cambió el paso 7 (`dkim.firmas` con `ficha`).
 - **A.** Público. **B.** Atributos `autenticacion.*` para el estado.
 - **C.** Original, IP literal, MAIL FROM, HELO.
-- **D.** 1) IP literal o `autenticacion.motivo=IP_INVALIDA` y fin; 2) `Spf.evaluar` y `Spf.evaluarHelo`; 3) `Dkim.verificar`; 4) valores de todas las `From` del original (texto tras `:`); 5) dominios DKIM con PASS; 6) `Dmarc.evaluar` con SPF solo si MAIL FROM no está vacío (§4.4.2); 7) atributos: `spf`, `spf.dominio`, `spf.motivo` (si hay), `spf.helo`, `dkim` (resumen), `dkim.firmas` (`d=<d> s=<s> <RESULTADO>[ <MOTIVO>]` unidas por comas), `dmarc`, `dmarc.dominio`, `dmarc.organizacional`, `dmarc.politica` y `dmarc.disposicion` (si hay), `dmarc.motivo`, `instante`; 8) todo valor a ASCII imprimible.
+- **D.** 0) **(`2709d22`, línea 41)** `ResolutorDns dns = ResolutorDns.conPresupuesto(this.dns, PLAZO_DNS_MS, MAX_CONSULTAS_DNS)`: una variable local que **oculta** el campo; desde aquí, SPF, DKIM y DMARC consultan con presupuesto de 15 s y 150 consultas por mensaje (§1.6); 1) IP literal o `autenticacion.motivo=IP_INVALIDA` y fin; 2) `Spf.evaluar` y `Spf.evaluarHelo`; 3) `Dkim.verificar`; 4) valores de todas las `From` del original (texto tras `:`); 5) dominios DKIM con PASS; 6) `Dmarc.evaluar` con SPF solo si MAIL FROM no está vacío (§4.4.2); 7) atributos: `spf`, `spf.dominio`, `spf.motivo` (si hay), `spf.helo`, `dkim` (resumen), `dkim.firmas` (`d=<ficha(d)> s=<ficha(s)> <RESULTADO>[ <MOTIVO>]` unidas por comas; **`ficha` desde `08c129c`**), `dmarc`, `dmarc.dominio`, `dmarc.organizacional`, `dmarc.politica` y `dmarc.disposicion` (si hay), `dmarc.motivo`, `instante`; 8) todo valor a ASCII imprimible.
 - **E.** `ClasificadorPoliticas.clasificar` (línea 89), pruebas.
-- **F.** No lanza a propósito; un `RuntimeException` lo convierte `ClasificadorPoliticas` en `autenticacion.motivo=ERROR_INTERNO` sin resultados (nunca PASS). Un valor de más de 8192 caracteres (por ejemplo `dkim.firmas` con valores `d=`/`s=` no validados y plegados en muchas líneas de hasta 1000 octetos) hace fallar `new Metadatos` en `BorradorDurable.confirmar` → `451 4.3.0` solo para ese mensaje (**H-DOC-F5F7-11**, BAJA).
+- **F.** No lanza a propósito; un `RuntimeException` lo convierte `ClasificadorPoliticas` en `autenticacion.motivo=ERROR_INTERNO` sin resultados (nunca PASS). Un valor de más de 8192 caracteres haría fallar `new Metadatos` en `BorradorDurable.confirmar` → `451 4.3.0` solo para ese mensaje; desde `08c129c` `ficha` recorta `d=` y `s=` a 100 caracteres y `Dkim.MAX_FIRMAS` es 5, de modo que `dkim.firmas` queda muy por debajo de 8192 (**H-DOC-F5F7-11, MITIGADO por lectura del código; sin prueba**). Con el presupuesto agotado no hay excepción: SPF/DKIM/DMARC devuelven `TEMPERROR`.
 - **G.** `bueno.test` con SPF de 127.0.0.1 y `_dmarc` `p=reject` → `spf=PASS`, `dmarc=PASS`, `dkim=NONE` (`F7-POL-01`).
 - **H.** Se ejecuta con el contenido ya sincronizado en `tmp/` y antes del punto de aceptación (D-SMTP-F4-01).
-- **I.** `F7-POL-01`. **J.** «¿Los fallos DNS alargan la sesión?» Sí, dentro de DATA (3 s por consulta JNDI, sin tope total: H-DOC-F5F7-10).
+- **I.** `F7-POL-01`. **J.** «¿Los fallos DNS alargan la sesión?» Sí, dentro de DATA, pero con tope: 15 s y 150 consultas por mensaje (`conPresupuesto`, **H-DOC-F5F7-10 corregido en `2709d22`**), más como máximo el *timeout* de la consulta en curso. Con DNS real (F9) el valor concreto es POR_VERIFICAR.
 
-## 5.3 `public static List<String> cabecera(Metadatos md, String servidor)` (87–108)
+## 5.3 `public static List<String> cabecera(Metadatos md, String servidor)` (92–116)
+> **Historial:** el paso 3 y la rama de error cambiaron en `08c129c` (H-DOC-F5F7-01). Antes: `p = f.split(" ")` y `p[2]`, `p[0].substring(2)`; ahora usa `FICHA.matcher`.
 - **A.** Público estático. **B.** `Authentication-Results` (RFC 8601 §2.2) para la copia entregada, en **una** línea.
 - **C.** Metadatos y authserv-id.
-- **D.** 1) sin `autenticacion.spf` → `[]`; 2) `Authentication-Results: <servidor>; spf=<spf> smtp.mailfrom=<seguro(spf.dominio)>`; 3) sin `dkim.firmas` → `; dkim=none`; si no, por cada elemento de `firmas.split(",")`: `p = f.split(" ")`; `; dkim=<p[2]> header.d=<seguro(p[0][2..])> header.s=<seguro(p[1][2..])>`; 4) `; dmarc=<dmarc> header.from=<seguro(dmarc.dominio)>`.
-- **E.** `Principal.main` (lambda `CabecerasExtra`, línea 116) → `EntregaMaildir.copia`; `F7-POL-01`.
-- **F.** `ArrayIndexOutOfBoundsException` o `StringIndexOutOfBoundsException` si un `d=`/`s=` no validado contiene coma o espacio (**H-DOC-F5F7-01**).
+- **D.** 1) sin `autenticacion.spf` → `[]`; 2) `Authentication-Results: <servidor>; spf=<spf> smtp.mailfrom=<seguro(spf.dominio)>`; 3) sin `dkim.firmas` → `; dkim=none`; si no, por cada elemento de `firmas.split(",")` (líneas 104–111): `Matcher m = FICHA.matcher(f)`; si `m.matches()` → `; dkim=<grupo 3 en minúsculas> header.d=<seguro(grupo 1)> header.s=<seguro(grupo 2)>`; si **no** casa, esa entrada **se omite** (no lanza ni muestra nada); 4) `; dmarc=<dmarc> header.from=<seguro(dmarc.dominio)>`.
+- **E.** `Principal.main` (lambda `CabecerasExtra`) → `EntregaMaildir.copia`; `F7-POL-01`, `REV2-01`.
+- **F.** Ya no lanza por el contenido de `dkim.firmas`: la forma estricta de `FICHA` impide los índices fuera de rango de `a3fcdb7` (**H-DOC-F5F7-01 corregido**). Una entrada ajena a esa forma (no la produce `evaluar`) solo se omite.
 - **G.** `Authentication-Results: smtp.lab.invalid; spf=pass smtp.mailfrom=bueno.test; dkim=none; dmarc=pass header.from=bueno.test` (`F7-POL-01`).
-- **H.** Una sola línea porque `EntregaMaildir` no admite saltos en cabeceras extra; los dominios pasan por `seguro`. **El resultado DKIM, en cambio, se toma del texto partido y no se sanea:** con `s=x pass` la cabecera muestra `dkim=pass` (H-DOC-F5F7-01).
-- **I.** `F7-POL-01` (solo sin firmas DKIM). **J.** «¿Por qué no construir la cabecera desde las `Firma`?» Porque en la entrega solo queda el estado serializado; habría que guardar los campos por separado o validarlos antes de unirlos (propuesta, no aplicada).
+- **H.** Una sola línea porque `EntregaMaildir` no admite saltos en cabeceras extra; los dominios pasan por `seguro`. El resultado DKIM **solo** sale del grupo 3 de `FICHA`, una enumeración cerrada (`PASS|FAIL|NEUTRAL|TEMPERROR|PERMERROR|NONE`), y `d=`/`s=` ya no pueden contener espacios ni comas porque `ficha` los reemplazó por `?` al guardarlos: `s=x pass` ya no fabrica un `dkim=pass` (`REV2-01`: con `d=x,y; s=x pass` el estado dice `PERMERROR` y la cabecera no contiene `dkim=pass`).
+- **I.** `F7-POL-01` (sin firmas DKIM) y `REV2-01` (firma manipulada). **J.** «¿Por qué no construir la cabecera desde las `Firma`?» Porque en la entrega solo queda el estado serializado; por eso se valida **al guardar** (`ficha`) y **al leer** (`FICHA`): doble barrera.
 
-## 5.4 `private static String seguro(String v)` (110–113)
+## 5.4 `private static String seguro(String v)` (130–133)
 A–J: privado estático; deja `[A-Za-z0-9._-]` y vacío → `unknown`; lo usa `cabecera`; `F7-POL-01`; «¿por qué?» Evitar inyección de propiedades en `Authentication-Results`.
+
+## 5.5 `static String ficha(String v)` (125–128) y la constante `FICHA` (118–119) — **nuevos en `08c129c`**
+- **A.** `ficha`: estático de paquete (sin modificador de acceso). `FICHA`: `private static final Pattern`.
+- **B.** `ficha`: sanear un valor que **llega del remitente sin validar** (`d=` y `s=` de una firma DKIM inválida) antes de guardarlo. `FICHA`: la forma estricta de una entrada de `dkim.firmas`.
+- **C.** `ficha`: el texto. `FICHA`: se aplica a cada elemento de `firmas.split(",")`.
+- **D, bloque a bloque.**
+  1. `v.replaceAll("[^A-Za-z0-9._-]", "?")`: todo carácter fuera de letras, dígitos, `.`, `_` y `-` pasa a `?` (espacios, comas, `;`, `=`, controles y no ASCII). El `?` marca «aquí había algo no válido».
+  2. Vacío → `"?"` (la entrada nunca queda con un campo vacío que rompa `FICHA`); más de 100 caracteres → `substring(0, 100)`.
+  3. `FICHA` = `d=([A-Za-z0-9._?-]+) s=([A-Za-z0-9._?-]+) (PASS|FAIL|NEUTRAL|TEMPERROR|PERMERROR|NONE)( [A-Z0-9_]+)?`: `d=`, `s=`, un resultado de la enumeración y un motivo opcional en mayúsculas. Se usa con `matches()` (entrada completa).
+- **E.** `evaluar` (línea 70) llama a `ficha`; `cabecera` (línea 106) usa `FICHA`.
+- **F.** No lanza.
+- **G.** `d=x,y; s=x pass` → en el estado `d=x?y s=x?pass PERMERROR …`; en la cabecera `seguro` borra los `?` (`header.d=xy header.s=xpass`), con `dkim=permerror`.
+- **H.** `ficha` sustituye; `seguro` borra: la cabecera final no lleva `?`. Sustituir en el estado conserva la pista de que el valor era raro. El espacio ya no existe en el estado, así que la inyección `s=x pass` es imposible.
+- **I.** `REV2-01` (`d=x,y; s=x pass`: `PERMERROR`, sin `dkim=pass`).
+- **J.** «¿Y si el resultado fuese otra palabra?» No casa con `FICHA` y la entrada se omite. «¿Por qué 100?» Acota el tamaño del atributo (≤ 8192) con 5 firmas como máximo; no es un valor normativo (un dominio puede tener hasta 253), así que un dominio legítimo muy largo se trunca: POR_VERIFICAR el efecto sobre `header.d`.
 
 ---
 
@@ -353,21 +390,22 @@ A–J: privado estático; deja `[A-Za-z0-9._-]` y vacío → `unknown`; lo usa `
 
 | Id | Severidad | Evidencia | Descripción | Estado |
 |---|---|---|---|---|
-| **H-DOC-F5F7-01** | **ALTA** | `Dkim.una` 86–131 frente a 132; `Autenticador.evaluar` 64–66; `Autenticador.cabecera` 99–103 | `d=`/`s=` sin validar en PERMERROR tempranos; el texto se reparte por comas y espacios: cabecera `dkim=pass` falsificable y excepción que bloquea la entrega (detalle en `11_ENTREGA.md` §3) | NO corregido; POR_VERIFICAR con prueba; **comunicado** |
-| H-DOC-F5F7-10 | BAJA (solo `Jndi`, no validado) | `ResolutorDns.Jndi`, `Spf.coincide` (`mx`, `ptr`) | Sin presupuesto total de tiempo: hasta 10 términos + 10 MX/PTR por mecanismo × 3 s (más el reintento) dentro de DATA. Un dominio hostil puede retener la sesión minutos | Registrado; POR_VERIFICAR en Ubuntu |
-| H-DOC-F5F7-11 | BAJA | `Dkim.etiquetas` (une plegados), `Autenticador.evaluar` 64–66, `Metadatos` (`VALOR_ATRIBUTO` ≤ 8192) | Un `d=`/`s=` no validado y plegado en muchas líneas puede llevar `autenticacion.dkim.firmas` por encima de 8192 caracteres: falla el estado → `451` para ese mensaje (el remitente solo se perjudica a sí mismo). Un dominio del `From` no llega a ese tamaño (líneas ≤ 1000 octetos y la expresión `DIRECCION` no cruza plegados) | Registrado; POR_VERIFICAR con prueba |
+| **H-DOC-F5F7-01** | **ALTA** | `Dkim.una` 86–131 frente a 132; `Autenticador.evaluar` 70; `Autenticador.cabecera` 104–111 | `d=`/`s=` sin validar en PERMERROR tempranos; el texto se repartía por comas y espacios: cabecera `dkim=pass` falsificable y excepción que bloqueaba la entrega (detalle en `11_ENTREGA.md` §3) | **CORREGIDO en `08c129c`** (`ficha` + `FICHA` + aislamiento por mensaje en `EntregaMaildir.ejecutar`); prueba `REV2-01`. `Dkim.una` sigue sin validar `d`/`s` en los PERMERROR tempranos (se sanean después) |
+| H-DOC-F5F7-10 | BAJA (solo `Jndi`, no validado) | `ResolutorDns.Jndi`, `Spf.coincide` (`mx`, `ptr`) | Sin presupuesto total de tiempo: hasta 10 términos + 10 MX/PTR por mecanismo × 3 s (más el reintento) dentro de DATA. Un dominio hostil podía retener la sesión minutos | **CORREGIDO en `2709d22`** (`conPresupuesto`: 15 s y 150 consultas por mensaje; prueba `REV3-01`). Resto: una consulta iniciada puede rebasar el plazo; el DNS real (F9) no se ha medido |
+| H-DOC-F5F7-11 | BAJA | `Dkim.etiquetas` (une plegados), `Autenticador.evaluar` 70, `Metadatos` (`VALOR_ATRIBUTO` ≤ 8192) | Un `d=`/`s=` no validado y plegado en muchas líneas podía llevar `autenticacion.dkim.firmas` por encima de 8192 caracteres: fallaba el estado → `451` para ese mensaje | **MITIGADO por `08c129c`** (`ficha` ≤ 100 caracteres por campo y `Dkim.MAX_FIRMAS = 5`); comprobado solo por lectura del código, sin prueba dedicada |
 | H-DOC-F5F7-13 | INFORMATIVO | `Spf.valor` 413 | La macro `%{r}` se admite fuera de `exp` (el comentario dice «solo en exp») | Registrado |
 
-# 7. Explicación oral (≈ 1 minuto)
+# 7. Cómo explicarlo en voz alta (≈ 1 minuto)
 
-«La autenticación tiene cinco piezas. `ResolutorDns` hace las consultas y distingue «no hay registro» de «no pude preguntar»; en el laboratorio lee un archivo de zona. `Spf` comprueba si la IP real del cliente está autorizada para el dominio de MAIL FROM, con todos los mecanismos y los límites de diez consultas y dos vacías. `Dkim` verifica las firmas sobre el original con las primitivas del JDK y rechaza SHA-1, claves cortas y `l=`. `Dmarc` exige un único From, busca la política subiendo por el árbol DNS como pide RFC 9989 y comprueba la alineación. `Autenticador` lo junta antes de la política y escribe los resultados en el estado; el resultado decide solo a través de la política de IncideSec, y un error temporal nunca cuenta como aprobado.»
+«La autenticación tiene cinco piezas. `ResolutorDns` hace las consultas y distingue «no hay registro» de «no pude preguntar»; en el laboratorio lee un archivo de zona. `Spf` comprueba si la IP real del cliente está autorizada para el dominio de MAIL FROM, con todos los mecanismos y los límites de diez consultas y dos vacías. `Dkim` verifica las firmas sobre el original con las primitivas del JDK y rechaza SHA-1, claves cortas y `l=`. `Dmarc` exige un único From, busca la política subiendo por el árbol DNS como pide RFC 9989 y comprueba la alineación. `Autenticador` lo junta antes de la política y escribe los resultados en el estado; el resultado decide solo a través de la política de IncideSec, y un error temporal nunca cuenta como aprobado. Dos cosas se añadieron tras la revisión: todo el DNS de un mensaje comparte un presupuesto de 15 segundos y 150 consultas (agotado, es TEMPERROR), y los dominios y selectores DKIM que escribe el remitente se sanean antes de mostrarse en `Authentication-Results`.»
 
 # 8. Preguntas difíciles
 
 1. **¿Por qué SPF pass no basta para DMARC?** SPF valida MAIL FROM; DMARC exige que coincida (alineado) con el `From:` que ve el usuario.
 2. **¿Por qué verificas DKIM sobre el original y no sobre la copia?** La copia lleva cabeceras añadidas por nosotros; la firma se hizo sobre lo que llegó.
 3. **¿Qué pasa si el DNS falla a mitad?** TEMPERROR; la política puede DIFERIR (`politica-f7.properties`, regla `spf=TEMPERROR`).
-4. **¿Tu `Authentication-Results` es siempre fiable?** Hoy no del todo: un selector DKIM con espacios puede hacer que muestre `dkim=pass` sin serlo (H-DOC-F5F7-01, registrado y no corregido). La política sí usa el resultado real.
-5. **¿Validaste con DNS reales?** No; solo con una zona de laboratorio. `Jndi` está sin validar.
+4. **¿Tu `Authentication-Results` es fiable?** Desde `08c129c`, sí en lo que muestra: el resultado DKIM sale de una enumeración cerrada y `d=`/`s=` se sanean (`REV2-01`); antes un selector con espacios podía mostrar `dkim=pass` sin serlo (H-DOC-F5F7-01). La política siempre usó el resultado real.
+5. **¿Validaste con DNS reales?** No; solo con una zona de laboratorio. `Jndi` está sin validar, y el presupuesto de 15 s/150 consultas tampoco se probó con un DNS real.
+6. **¿Qué impide que un dominio hostil retenga la sesión con SPF recursivo?** Los límites de la norma (10 consultas) y, desde `2709d22`, el presupuesto total del mensaje; agotado, TEMPERROR. Lo que sigue sin acotarse es una consulta ya iniciada (su propio *timeout*).
 
 **Errores a evitar:** «DMARC pass = remitente legítimo seguro» (prueba autorización del dominio, no intención); «DNS de laboratorio = DNS real validado»; «el servidor firma DKIM» (solo verifica).

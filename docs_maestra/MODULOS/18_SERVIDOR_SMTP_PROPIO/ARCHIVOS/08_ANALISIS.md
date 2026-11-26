@@ -15,6 +15,8 @@ Dependencias del paquete:
 - lo usan `politicas.ClasificadorPoliticas` (llama a `analizar`) y `politicas.Politica` (lee `Analisis` e `Indicador`);
 - solo JDK: `java.nio.charset`, `java.security`, `java.util`, `java.util.regex` y `java.util.stream`. Ninguna dependencia nueva en el `pom.xml`.
 
+> **Historial (2026-11-25, `08c129c`):** `AnalizadorMensaje.hoja` compara el `filename` de `Content-Disposition` con el `name` de `Content-Type` (H-DOC-F5F7-05): §3.13 y §4.1/§4.5. `AnalizadorMensaje.java` pasa a 586 líneas; **`hoja` ocupa ahora 270–302** y los métodos posteriores se desplazan 7 líneas respecto de `a3fcdb7`. Ningún otro método de este archivo cambió; las líneas de las demás secciones siguen siendo las de `a3fcdb7`/`c7b27fc` (aproximadas).
+>
 > **Actualizado el 2026-11-25 (revisión `356406a` y F5 `fc258fb`; líneas de `a3fcdb7`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** `AnalizadorMensaje.java` pasa a 579 líneas. La revisión corrige NUEVO-01/02/04 y H-F4-01/02/03/04 en `separar`, `parte`, `hoja`, `revisarExtensiones`, `nombreArchivo` y `parametros`, y añade `nombreArchivo` de 3 argumentos, `continuaciones`, `palabrasCodificadas`, `parametros` de 2 argumentos y la constante `PALABRA_CODIFICADA`. F5 quita el `private` de `Acumulado`, `partesMultipart` y `decodificar` para reutilizarlos en el **nuevo** `ExtractorContenido.java` (143 líneas, A–J en `10_INTEGRACION.md` §7). `Indicador` y `Analisis` no cambian. Lo nuevo, con A–J, en **§4**; las secciones de §3 llevan una nota donde cambian.
 
 ---
@@ -396,7 +398,9 @@ Imports: `ByteArrayOutputStream`, `StandardCharsets`, `MessageDigest`, `NoSuchAl
 - **I.** Indirecta.
 - **J.** «¿Por qué solo al final?» Porque la RFC solo admite el relleno detrás del delimitador.
 
-## 3.13 `private static void hoja(byte[] m, Seccion s, String tipo, Map<String, String> parametrosTipo, Acumulado a)` (líneas 246–270)
+## 3.13 `private static void hoja(byte[] m, Seccion s, String tipo, Map<String, String> parametrosTipo, Acumulado a)` (líneas 270–302 desde `08c129c`; 246–270 en F4)
+
+> **Historial (`08c129c`, H-DOC-F5F7-05):** se añadieron las líneas 278–284 (el paso 2b de abajo). Prueba: `REV2-03`.
 
 > **Revisión `356406a` (NUEVO-02, BLOQUEANTE para F6; líneas 270–294 en `a3fcdb7`).** `ISC_ADJUNTO` y `revisarExtensiones` se aplican a **todo** adjunto, también por encima de `MAX_ADJUNTOS`; el tope solo limita la lista guardada en el estado (y añade `ISC_LIMITE_ANALISIS`). Antes, desde el adjunto 51 no se revisaba la extensión. Los parámetros de `Content-Disposition` se leen con `parametros(disp, a)` y el nombre con `nombreArchivo(disp, tipo, a)` (continuaciones y RFC 2047). Prueba: `REV-MIM-02`.
 
@@ -406,6 +410,7 @@ Imports: `ByteArrayOutputStream`, `StandardCharsets`, `MessageDigest`, `NoSuchAl
 - **D.**
   1. `text/html` → `ISC_HTML`.
   2. `disposicion = valor("content-disposition")`, sus parámetros y `nombre = nombreArchivo(…)`.
+  2b. **(`08c129c`)** `nombreTipo = nombreArchivo(Map.of(), parametrosTipo, a)`: el nombre que dice **solo** `Content-Type` (`name=`). Si `nombre` y `nombreTipo` no son nulos y **difieren** (sin distinguir mayúsculas): `ISC_MIME_MALFORMADO` y `revisarExtensiones(nombreTipo en minúsculas)`. Motivo: cada cliente de correo puede mostrar el uno o el otro; con `filename="factura.pdf"` y `name="factura.exe"` antes solo se revisaba `factura.pdf`. Ahora se revisan **los dos** y la ambigüedad es un indicador de suelo de retención.
   3. `adjunto = tipo(disposicion).equals("attachment") || nombre != null`.
   4. `codificacion` = `content-transfer-encoding` en minúsculas, o `7bit` si falta.
   5. `contenido = decodificar(…)`.
@@ -413,7 +418,7 @@ Imports: `ByteArrayOutputStream`, `StandardCharsets`, `MessageDigest`, `NoSuchAl
   7. Si `tipo` empieza por `text/`, `contarEnlaces(new String(contenido, ISO_8859_1))`.
 - **E.** Lo llama `parte`. Llama a `Seccion.valor`, `parametros`, `nombreArchivo`, `tipo`, `decodificar`, `revisarExtensiones`, `sanear`, `sha256` y `contarEnlaces`.
 - **F.** No lanza.
-- **G.** `text/plain; name=t.txt` en quoted-printable → adjunto (por el nombre) con la huella del texto decodificado (`F4-MIM-05`).
+- **G.** `text/plain; name=t.txt` en quoted-printable → adjunto (por el nombre) con la huella del texto decodificado (`F4-MIM-05`). `Content-Type: application/octet-stream; name="factura.exe"` + `Content-Disposition: attachment; filename="factura.pdf"` → `ISC_ADJUNTO_EJECUTABLE` **y** `ISC_MIME_MALFORMADO` (`REV2-03`).
 - **H.** Un nombre de archivo basta para tratar la parte como adjunto, aunque diga `inline`: es lo que el usuario podría guardar. Los enlaces se buscan en el texto **decodificado**, para que un quoted-printable no los esconda. Un `text/*` con nombre cuenta como adjunto **y** se le buscan enlaces.
 - **I.** `F4-MIM-01`, `F4-MIM-02`, `F4-MIM-05`.
 - **J.** «¿Se buscan enlaces en un PDF adjunto?» No: solo en partes `text/*`.
@@ -627,7 +632,7 @@ Imports: `ByteArrayOutputStream`, `StandardCharsets`, `MessageDigest`, `NoSuchAl
 - **G.** `filename="=?UTF-8?B?ZmFjdHVyYS5leGU=?="` → `factura.exe`; `filename*0="fact"; filename*1="ura.exe"` → `factura.exe` (`REV-EXT-01`).
 - **H.** Muchos clientes usan RFC 2047 en nombres aunque la norma no lo prevea ahí; ignorarlo permitía ocultar `.exe`.
 - **I.** `REV-EXT-01`.
-- **J.** «¿Y si `filename` y `name` dicen cosas distintas?» Se devuelve **el primero** encontrado (orden: continuaciones, `filename*`, `filename`, luego los de `name`) y solo ese se revisa. Un `Content-Disposition: attachment; filename="a.pdf"` con `Content-Type: …; name="a.exe"`, o un `filename` y un `filename*` distintos, no marcan nada (NUEVO-04 solo detecta el **mismo** parámetro repetido) → **H-DOC-F5F7-05** (MEDIA, evasión del filtro de extensiones; POR_VERIFICAR qué nombre muestran los clientes reales).
+- **J.** «¿Y si `filename` y `name` dicen cosas distintas?» `nombreArchivo` sigue devolviendo **el primero** encontrado (orden: continuaciones, `filename*`, `filename`, luego los de `name`); lo que cambió en `08c129c` es que **`hoja`** compara además `filename`/`name` (§3.13, paso 2b) y marca `ISC_MIME_MALFORMADO`, revisando también la extensión del `name`. **Sigue sin cubrirse** (lectura del código, sin prueba): un `filename` y un `filename*` distintos **dentro de `Content-Disposition`** (ambos salen de la misma llamada y gana el primero del orden), y un `filename*N` frente a `name` si el nombre completo coincide por casualidad. H-DOC-F5F7-05: **CORREGIDO parcialmente**; POR_VERIFICAR qué nombre muestran los clientes reales.
 
 ## 4.2 `private static String continuaciones(Map<String,String> p, String base)` (349–369)
 A: privado estático. B: unir `base*0[*]`, `base*1[*]`… en orden (RFC 2231 §3). C: parámetros y base. D: para `i` de 0 a `MAX_PARTES-1`: `base*i*` (cifrado) o `base*i` (plano); ninguno → `null` si `i == 0`, si no lo acumulado; cifrado → en el trozo 0 quita `charset'idioma'`; `porcentaje`; plano → tal cual. E: `nombreArchivo` (3). F: no lanza. G: `filename*0*=UTF-8''fact; filename*1*=ura%2Eexe` → `factura.exe` (`REV-EXT-01`). H: se corta en el primer hueco (como la norma). I: `REV-EXT-01`. J: «¿Y un `*0` y un `*0*` a la vez?» Gana el cifrado; ambos son el mismo nombre repetido para `parametros`, que los guarda con claves distintas (no marca).
@@ -651,4 +656,14 @@ A: estático de paquete. B: parámetros `; nombre=valor` (RFC 2045 §5.1) marcan
 
 | Id | Severidad | Evidencia | Descripción | Estado |
 |---|---|---|---|---|
-| H-DOC-F5F7-05 | MEDIA (evasión del filtro de adjuntos de F4 que F6 entregaría) | `nombreArchivo` (3) 329–346 | Solo se revisa el primer nombre encontrado; nombres distintos en `filename`, `filename*` y `name` no se marcan | NO corregido; POR_VERIFICAR con una prueba y con los clientes de correo reales |
+| H-DOC-F5F7-05 | MEDIA (evasión del filtro de adjuntos de F4 que F6 entregaría) | `nombreArchivo` (3) 329–346 y `hoja` 278–284 | Solo se revisaba el primer nombre encontrado; nombres distintos en `filename`, `filename*` y `name` no se marcaban | **CORREGIDO parcialmente en `08c129c`**: `filename` frente a `name` (prueba `REV2-03`). Sigue sin marcarse `filename` ≠ `filename*` dentro de `Content-Disposition`; POR_VERIFICAR con una prueba y con los clientes reales |
+
+# 5. Cómo explicarlo en voz alta (cambio de `08c129c`, ≈ 1 minuto)
+
+«El analizador mira cada parte MIME. Un adjunto puede declarar su nombre en dos sitios: `filename` en `Content-Disposition` y `name` en `Content-Type`, y cada cliente de correo puede enseñar uno distinto. Antes solo revisaba el primero, y un `.exe` escondido en el segundo pasaba. Ahora, si los dos existen y difieren, marca MIME malformado, que es un indicador de retención, y revisa también la extensión del segundo. Cubre ese caso; no cubre que `filename` y `filename*` difieran dentro de la misma cabecera.»
+
+# 6. Preguntas difíciles (cambio de `08c129c`)
+
+1. **¿Qué compara exactamente `hoja`?** El nombre que devuelve `nombreArchivo(Map.of(), parametrosTipo, a)` (solo `Content-Type`) con el que devolvió la llamada completa (disposición primero), sin distinguir mayúsculas; si difieren, `ISC_MIME_MALFORMADO` y `revisarExtensiones` del segundo.
+2. **¿Queda alguna evasión por nombres?** Sí, probable: `filename` frente a `filename*` en la misma `Content-Disposition` (gana el primero del orden y no se compara con el otro). No hay prueba ni se ha medido qué muestran los clientes reales.
+3. **¿Y si ambos nombres son iguales pero maliciosos?** Entonces solo se revisa uno, que es el mismo: `revisarExtensiones` lo marca como siempre (`REV-EXT-01`).

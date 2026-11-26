@@ -4,6 +4,8 @@
 >
 > **F3 (2026-11-25, `2081c45`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** El archivo pasa a 196 líneas: campo `porIp`, constante `DEMASIADAS_POR_IP`, cambios en `aceptarConexiones` y `atender`, cuatro métodos nuevos (`entrarIp`, `salirIp`, `conexionesDe`, `direccionesActivas`) y `rechazar` con firma nueva. F4 (`c7b27fc`) no cambia este archivo. Las líneas de las secciones marcadas «F3» son las de `2081c45`, iguales en `c7b27fc`; las secciones no tocadas conservan la numeración de F1. Amenazas y pruebas: `../14_IMPLEMENTACION_F3_ABUSO.md`.
 >
+> **F9 (`8f3c21a`, 2026-11-25): IMPLEMENTADO y PROBADO EN WINDOWS solo en lo que la prueba alcanza (`F9-PUB-01` no abre sockets); PENDIENTE DE VALIDACIÓN UBUNTU.** `iniciar` pasa a atar el socket a `config.escucha()` cuando no es `null` (perfil público); `direccion()` solo cambia su comentario. Las líneas de `iniciar` y de `direccion()` son 68–75 y 83–85. El archivo sigue en 216 líneas. §1.2 y la tabla de §1.7 llevan la nota; el resto de este documento no cambia.
+>
 > **Revisión `356406a` y F7 `a3fcdb7` (2026-11-25): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** El archivo pasa a 216 líneas: la revisión añade `pausa()` (NUEVO-09, §1.5d) y quita la dirección del registro de `atender` (NUEVO-08); F7 añade los campos `tls` y `tlsObligatorio`, el constructor de 4 argumentos y pasa ambos a la sesión. Detalle A–J de F7: `13_TLS_Y_SESION_F7.md` §2.
 
 ## 1.0 La clase
@@ -42,16 +44,18 @@
 - **I.** Lo cubren todas las pruebas `I-*`.
 - **J.** Sin observaciones.
 
-## 1.2 `public synchronized void iniciar() throws IOException` (líneas 51–58)
+## 1.2 `public synchronized void iniciar() throws IOException` (líneas 51–58; 68–75 en `8f3c21a`)
+
+> **Modificado en F9 (`8f3c21a`, línea 72):** la dirección de enlace ya no es siempre `loopback()`: `new ServerSocket(config.puerto(), 50, config.escucha() == null ? loopback() : config.escucha())`. Sin `--escucha` (o con `--escucha=127.0.0.1`), el comportamiento es el de F1–F8. Con una IP explícita, el socket queda atado **solo a esa IP** (no a todas las interfaces: `Configuracion` rechaza `0.0.0.0` y `::`). Las condiciones para llegar a ese punto las comprueba antes `Principal.exigirPerfilPublico` (`01_ARRANQUE.md` §4.5), **no** esta clase.
 
 - **A.** Público y sincronizado.
-- **B.** Abrir el puerto **solo** en 127.0.0.1 y empezar a aceptar.
+- **B.** Abrir el puerto **solo** en 127.0.0.1 (o, desde F9, **solo** en la IP explícita del perfil público) y empezar a aceptar.
 - **C.** Ninguna.
 - **D.**
   1. Si ya se inició, lanza `IllegalStateException`.
-  2. `new ServerSocket(config.puerto(), 50, loopback())`: el tercer argumento (*bindAddr*) ata el socket a 127.0.0.1. Sin él, Java escucharía en **todas** las interfaces (0.0.0.0). El 50 es la cola de conexiones pendientes del sistema operativo (*backlog*).
+  2. `new ServerSocket(config.puerto(), 50, config.escucha() == null ? loopback() : config.escucha())`: el tercer argumento (*bindAddr*) ata el socket a 127.0.0.1 o, con F9, a la IP indicada. Sin él, Java escucharía en **todas** las interfaces (0.0.0.0). El 50 es la cola de conexiones pendientes del sistema operativo (*backlog*).
   3. `Thread.ofPlatform().name("smtp-aceptador").start(this::aceptarConexiones)`.
-  4. Registra en el log «escuchando en localhost/127.0.0.1:<puerto>».
+  4. Registra en el log «escuchando en localhost/127.0.0.1:<puerto>» (o la IP de F9: `escucha.getLocalSocketAddress()`).
 - **E.** Usa `loopback()` y `aceptarConexiones()`.
 - **F.** Si el puerto está ocupado, `IOException` (`BindException`).
 - **G.** Puerto 0: el sistema asigna uno libre, que devuelve `puerto()`.
@@ -61,7 +65,7 @@
   - en Linux se espera un rechazo, `ConnectException` (**NO EJECUTADO**).
 
   Manual: `Get-NetTCPConnection` mostró `127.0.0.1:2525 Listen` (`06_PRUEBAS.md` §3).
-- **J.** «¿Cómo demuestras que no escucha hacia la red?» Con `sudo ss -ltnp | grep 2525` en Ubuntu, que debe mostrar `127.0.0.1:2525` y no `0.0.0.0` (pendiente), y con la prueba `I-CON-02`.
+- **J.** «¿Cómo demuestras que no escucha hacia la red?» Con `sudo ss -ltnp | grep 2525` en Ubuntu, que debe mostrar `127.0.0.1:2525` y no `0.0.0.0` (pendiente), y con la prueba `I-CON-02`. **En F9 esa afirmación ya no vale por sí sola:** con `--escucha=<IP>` el servidor sí escucha hacia la red; la defensa es `exigirPerfilPublico` más el paso 3 de `validar-f8-real.sh` (que verifica que, **sin** F9, la escucha es de loopback). No hay prueba que abra el socket con una IP no loopback (`F9-PUB-01` solo valida objetos).
 
 ## 1.3 `private void aceptarConexiones()` (líneas 70–95; **77–109 desde F3**)
 
@@ -189,7 +193,7 @@ Dos consultas triviales, con A–J común.
 | Método (líneas) | Qué hace |
 |---|---|
 | `public int puerto()` (61–63) | `escucha.getLocalPort()`: el puerto real, útil con el puerto 0 |
-| `public InetAddress direccion()` (66–68) | `escucha.getInetAddress()` |
+| `public InetAddress direccion()` (66–68; 83–85 en `8f3c21a`) | `escucha.getInetAddress()`; el javadoc pasa a «127.0.0.1 salvo el perfil público F9». `I-CON-02` sigue comprobando 127.0.0.1 sin `--escucha` |
 | `private static void cerrarSilencioso(AutoCloseable)` (137–143) | `close()`; registra el error en el nivel FINE y nunca lo propaga |
 | `private static InetAddress loopback()` (145–151) | `InetAddress.getByAddress("localhost", {127,0,0,1})`, sin resolución DNS. La `UnknownHostException`, imposible con 4 octetos, se convierte en `IllegalStateException` |
 
@@ -197,3 +201,13 @@ Dos consultas triviales, con A–J común.
 - **H.** `loopback()` no usa `InetAddress.getLoopbackAddress()`, que podría devolver `::1` con `java.net.preferIPv6Addresses=true`. La dirección queda explícita y no depende de la configuración de la JVM.
 - **I.** `puerto()` y `direccion()`, en todas las `I-*` y en `I-CON-02`.
 - **D–G y J.** Lo de la tabla.
+
+# Cómo explicarlo en voz alta (cambio de F9, ≈ 1 minuto)
+
+«`ServidorSmtp` siempre abrió el puerto solo en 127.0.0.1. En F9 hay una excepción controlada: si el operador pasa `--escucha=<IP>`, el socket se ata solo a esa IP, nunca a todas. Pero esta clase no decide si es seguro: eso lo hace `Principal.exigirPerfilPublico` antes de crearla. Por defecto nada cambia y los `ss -ltn` de las validaciones siguen mostrando 127.0.0.1.»
+
+# Preguntas difíciles (F9)
+
+1. **¿Dónde se impide escuchar en `0.0.0.0`?** En el constructor de `Configuracion` (`isAnyLocalAddress`), no en `ServidorSmtp`; esta clase ataría a lo que reciba.
+2. **¿Qué pasa si la IP configurada no existe en el equipo?** `ServerSocket` lanza `BindException` (`IOException`) y `Principal` sale con 1 (con un mensaje que aún dice «127.0.0.1», H-F8-06).
+3. **¿Está probado que el servidor escuche en una IP pública?** No: la prueba `F9-PUB-01` valida configuración y requisitos, no abre el socket.

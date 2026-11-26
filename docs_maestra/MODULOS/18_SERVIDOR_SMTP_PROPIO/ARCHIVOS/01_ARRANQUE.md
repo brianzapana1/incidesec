@@ -1,5 +1,7 @@
 # F1 — `arranque/`: `Configuracion` y `Principal`
 
+> **Historial (2026-11-25):** este archivo tiene capas: F1 a F4 (`Configuracion`, `Principal` original), F5–F7 (`Opciones`, `Principal` reescrito, §3 y §4) y, **desde `08c129c`, `767a315` y `8f3c21a`**, tres cambios más: (1) `Principal` vuelve a salir con **2** ante una política local inválida mediante la clase interna `PoliticaInvalida` (H-DOC-F5F7-14, §4.3 y §4.4); (2) **F8**: `Opciones` gana `evaluacionObligatoria`, y `Principal` envuelve el clasificador con `Evaluaciones.obligatoria` y crea `Evaluaciones` (§3 y §4); (3) **F9**: `Configuracion` gana `escucha` y `dominiosPiloto` (§1.0c y §1.4a) y `Principal.exigirPerfilPublico` (§4.5). `VERSION` = `0.8.0-F8`. Las líneas citadas en §1.0c, §1.4a, §3 y §4 son las de `8f3c21a`; las de las demás secciones, las que cada nota indica.
+>
 > **Estado: IMPLEMENTADO y PROBADO EN WINDOWS (2026-11-20). NO VALIDADO EN UBUNTU.** Código en `smtp/src/main/java/com/incidesec/smtp/arranque/`, sin confirmar en Git.
 
 Plantilla A–J por método:
@@ -85,6 +87,23 @@ Las líneas citadas corresponden al estado del 2026-11-20.
 - El por IP nunca supera el global: el valor por defecto se recorta con `Math.min` (en `desdeArgumentos` y en el constructor de 9 argumentos), y un valor explícito mayor que `maxConexiones` falla el rango.
 - `PRESUPUESTO_MENSAJES` no cambia en F4, aunque su comentario pedía revisarlo si el análisis necesitaba memoria (hallazgo H-F4-05 de `../15_IMPLEMENTACION_F4_ANALISIS_Y_POLITICAS.md`).
 
+## 1.0c Componentes nuevos de F9 (`8f3c21a`, líneas 41–42, 64–72 y 225–235)
+
+El record pasa a **19 componentes** (17 + 2).
+
+| Componente | Tipo | Predeterminado | Valida | Clave | Uso |
+|---|---|---|---|---|---|
+| `escucha` | `InetAddress` | `null` = loopback (`ServidorSmtp.loopback()`) | una IP concreta; `isAnyLocalAddress()` (`0.0.0.0` o `::`) → «escucha: una direccion concreta, nunca 0.0.0.0 ni ::» | `--escucha=<IP literal>` | `ServidorSmtp.iniciar` (bind) y `Principal.exigirPerfilPublico` |
+| `dominiosPiloto` | `Set<String>` | `Set.of()` | cada elemento con `([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}` y ≤ 253 caracteres, **sin comodín**; copia inmutable | `--dominios-piloto=a.com,b.com` (se pasa a minúsculas y se parte por comas) | el constructor compacto (destinatarios) y `Principal.exigirPerfilPublico` |
+
+- **A–C.** Son dos campos más del record; los copian `conCola` y `conLimitesAbuso`, y el constructor de 9 argumentos pasa `null` y `Set.of()` (§1.1a–c).
+- **D.** (constructor compacto, líneas 64–72) 1) `dominiosPiloto` nulo → vacío; si no, `Set.copyOf`; 2) cada dominio piloto debe casar con la expresión o `IllegalArgumentException("dominio piloto invalido: …")` (un comodín `*.mayecy.com` no casa); 3) **la regla de destinatarios cambia**: antes `DOMINIOS_RESERVADOS.stream().noneMatch(dominio::endsWith)` → rechazo; ahora el rechazo solo ocurre si, además, el dominio (sin la `@`) **no está en `dominiosPiloto`**: «destinatario fuera de un dominio reservado o piloto aprobado: …»; 4) si `escucha != null && escucha.isAnyLocalAddress()` → rechazo.
+- **E.** Lo leen `ServidorSmtp.iniciar`/`direccion` y `Principal` (§4.5).
+- **F.** `IllegalArgumentException` (→ «Configuracion invalida: …» y salida **2**).
+- **G.** `--destinatarios=piloto@incidesec.mayecy.com --dominios-piloto=incidesec.mayecy.com --escucha=10.0.0.4 --directorio-cola=cola` → válida; `--destinatarios=x@otro.mayecy.com` con el piloto `incidesec.mayecy.com` → rechazo (solo el dominio **exacto**); `--dominios-piloto=*.mayecy.com` → rechazo; `--escucha=0.0.0.0` → rechazo; `--escucha=mx.example` → rechazo (no es literal). Todo en `F9-PUB-01`.
+- **H.** Por defecto nada cambia: el servidor sigue en loopback y solo dominios reservados. Sin `--dominios-piloto`, ni siquiera una IP pública abre el servidor a un dominio real. El dominio piloto se escribe entero (no hay sufijos) para que una errata no abra todo `mayecy.com`.
+- **I.** `F9-PUB-01`. **J.** «¿`--escucha` basta para publicar el servidor?» No: sin los demás requisitos `Principal.exigirPerfilPublico` impide arrancar (§4.5). «¿Un `--dominios-piloto` sin `--escucha` hace algo?» Permite destinatarios de ese dominio mientras escucha en loopback; no abre el servidor a la red.
+
 ## 1.1 Constructor compacto `public Configuracion { … }` (líneas 36–69)
 
 > **Modificado el 2026-11-24 (`6a1b793`):** dos validaciones nuevas, los pasos 3b y 4b de «D».
@@ -124,6 +143,8 @@ Las líneas citadas corresponden al estado del 2026-11-20.
 - **H.** El límite de dominios reservados hace imposible que F1 «acepte» correo de un dominio real, aunque alguien lo configure por error.
 - **I.** `U-CFG-03`: 10 configuraciones inválidas, incluidas `--puerto=25`, `--destinatarios=yo@gmail.com` y `--max-octetos-mensaje=20000000`.
 - **J.** «¿Por qué no se puede usar un dominio real?» Porque F1 no tiene SPF, DKIM, TLS ni cola: anunciar un dominio real sería engañar al remitente.
+
+> **Modificado el 2026-11-25 (F9, `8f3c21a`; ahora líneas 48–110).** «C» pasa a 19 componentes y «D» gana los pasos de §1.0c: dominios piloto (3 bis), destinatarios con la excepción del dominio piloto (3) y la prohibición de `0.0.0.0`/`::` en `escucha`. El mensaje de rechazo de destinatarios cambió a «destinatario fuera de un dominio reservado o piloto aprobado: …» (arriba «G» conserva el texto antiguo). Prueba: `F9-PUB-01`.
 
 > **Modificado el 2026-11-25 (F2, `730c414`; ahora líneas 44–81).** «C» pasa a 13 componentes. «D» paso 4 aplica 9 rangos (los 6 anteriores más `max-mensajes-cola`, `max-octetos-cola` y `min-libre-octetos`, tabla de §1.0a). `directorioCola` no se valida aquí: lo valida `ruta` al leerlo de la línea de órdenes, y `null` es válido. Pruebas: los rangos nuevos **no** tienen prueba automática propia; `F2-PRO-01` arranca con `--directorio-cola` y `--min-libre-octetos=0`.
 
@@ -187,6 +208,8 @@ Las líneas citadas corresponden al estado del 2026-11-20.
 - **I.** `U-CFG-01` (valores predeterminados), `U-CFG-02` (análisis) y `U-CFG-03` (claves y formatos inválidos).
 - **J.** «¿Una clave mal escrita se ignora?» No: falla el arranque. Un error tipográfico en `max-conexiones` no deja el límite sin efecto en silencio.
 
+> **Modificado el 2026-11-25 (F9, `8f3c21a`; ahora líneas 148–203).** Dos claves más: `escucha` → `literal(valor)` y `dominios-piloto` → `new LinkedHashSet<>(List.of(valor.toLowerCase(Locale.ROOT).split(",")))`; dos variables nuevas (`InetAddress escucha = null`, `Set<String> dominiosPiloto = Set.of()`) y el constructor canónico se invoca con 19 argumentos. Un valor como `--dominios-piloto=a.com,` pierde el elemento vacío final (`split`); `--dominios-piloto=` (vacío) deja `[""]`, que **no** casa con la expresión → error.
+
 > **Modificado el 2026-11-25 (F2, `730c414`; ahora líneas 106–147).** Inicializa 13 variables (`directorioCola = null` y las tres de la cola con sus constantes) y el `switch` admite 4 claves nuevas: `directorio-cola` → `ruta`, `max-mensajes-cola` → `entero`, `max-octetos-cola` → `largo` y `min-libre-octetos` → `largo`. Llama al constructor canónico de 13 argumentos. Ejemplo: `--directorio-cola=/var/lib/incidesec-smtp --max-mensajes-cola=500`.
 
 > **Modificado el 2026-11-25 (F3 `2081c45` y F4 `c7b27fc`; ahora líneas 132–182).** Cuatro claves más: `max-conexiones-por-ip` → `entero` (guardada en un `Integer porIp`, `null` si no se indica), `max-comandos-sesion` → `entero`, `max-mensajes-sesion` → `entero` y `politicas` → `ruta`. Al construir, `porIp == null ? Math.min(MAX_CONEXIONES_POR_IP, maxConexiones) : porIp`: el valor por defecto se adapta a un `--max-conexiones` menor que 4, y uno explícito se valida tal cual. Llama al constructor canónico de 17 argumentos. Pruebas: `F3-CFG-01` (predeterminados 4/1000/20, valores explícitos y `--max-conexiones=2` → por IP 2) y `F4-CFG-01` (`--politicas` leído).
@@ -224,6 +247,15 @@ Desde `730c414`, `entero` está en las líneas 169–175 y `rango` en 177–181.
 - **H.** Rechazar los caracteres de control evita rutas con saltos de línea o NUL, que confundirían el registro o el sistema de archivos. `ruta` no comprueba que el directorio exista: lo crea `ColaDurable.abrir`.
 - **I.** **Sin prueba automática** (ni de valores válidos ni de errores), salvo `--directorio-cola` válido en `F2-PRO-01`.
 - **J.** «¿Puede un cliente SMTP influir en la ruta de la cola?» No: solo la línea de órdenes del operador.
+
+## 1.4a `private static InetAddress literal(String v)` (225–235) — **nuevo en F9 (`8f3c21a`)**
+- **A.** Privado estático. **B.** Convertir `--escucha` a una `InetAddress` **sin consultar DNS**: un nombre dependería del resolutor y de la red.
+- **C.** El valor del argumento.
+- **D.** 1) `v.matches("[0-9.]{7,15}|[0-9A-Fa-f:]{2,39}")`: solo dígitos y puntos (7–15 caracteres: forma de IPv4) **o** dígitos hexadecimales y `:` (2–39: forma de IPv6); si no, «escucha debe ser una IP literal»; 2) `InetAddress.getByName(v)`: con la forma validada, Java la interpreta como literal; `UnknownHostException` → «escucha invalida».
+- **E.** `desdeArgumentos` (clave `escucha`). **F.** `IllegalArgumentException`.
+- **G.** `10.0.0.4` → válida; `mx.example` → «escucha debe ser una IP literal» (`F9-PUB-01`).
+- **H.** La expresión es una **primera barrera de forma**, no una validación completa de IP: `999.999.999.999` o la forma abreviada `10.0.1` casan con ella. Qué hace `InetAddress.getByName` con esos valores (error, forma abreviada o consulta DNS de un «nombre» numérico) **no se probó**: POR_VERIFICAR (H-F8-06). Una IPv4 mapeada (`::ffff:1.2.3.4`) tiene puntos y no casa con ninguna rama: se rechaza.
+- **I.** `F9-PUB-01` (solo una IPv4 válida y un nombre). **J.** «¿Por qué no aceptar un nombre de host?» Porque el servidor decide en qué interfaz escucha antes de cualquier servicio de red; resolver un nombre en el arranque haría la superficie expuesta dependiente de DNS.
 
 ---
 
@@ -293,18 +325,19 @@ Constructor privado vacío, para que nadie instancie una clase que solo tiene `m
 
 **Dónde vive:** `smtp/src/main/java/com/incidesec/smtp/arranque/Opciones.java`. **Por qué:** añadir las opciones de F5 a F7 sin cambiar el contrato de `Configuracion` (F1–F4) ni sus pruebas. **Quién lo llama:** `Principal.main` (líneas 54–56: `separar` y `desdeArgumentos`), `PruebasF5` (`F5-CFG-01`). **A quién llama:** `URI`, `Path`. **Datos:** argumentos `--clave=valor` con prefijo `--incidesec-`, `--integracion-`, `--buzones`, `--tls-` o `--dns-`. **Controles:** rangos, booleanos estrictos (`true`/`false`), rutas sin controles, exclusiones (`--tls-obligatorio` exige `--tls-almacen`; `--dns-zona` y `--dns-sistema` excluyentes). Ningún secreto llega por argumento: las claves y la contraseña TLS van por el entorno.
 
-## 3.0 `public record Opciones(URI incidesecUrl, long intervaloMs, long timeoutMs, Path buzones, Path almacenTls, boolean tlsObligatorio, Path zonaDns, boolean dnsSistema)` (23–126)
-- **A.** Record público de 8 componentes; constantes `PREFIJOS` (paquete) y `NINGUNA` (pública).
+## 3.0 `public record Opciones(URI incidesecUrl, long intervaloMs, long timeoutMs, Path buzones, Path almacenTls, boolean tlsObligatorio, Path zonaDns, boolean dnsSistema, boolean evaluacionObligatoria)` (24–132)
+> **Historial (`767a315`, F8):** componente nuevo `evaluacionObligatoria` (9 en total), prefijo nuevo `--evaluacion-` en `PREFIJOS`, clave `evaluacion-obligatoria` (→ `booleano`) en `desdeArgumentos`, regla nueva en el compacto y `NINGUNA` con un `false` más. Prueba: `F8-EVA-05`.
+- **A.** Record público de 9 componentes (8 hasta F7); constantes `PREFIJOS` (paquete) y `NINGUNA` (pública).
 - **B.** Opciones validadas de integración (F5), entrega (F6) y TLS/DNS (F7).
-- **C.** `incidesecUrl` (`null` = sin integración), `intervaloMs` (500–600 000), `timeoutMs` (500–120 000), `buzones` (`null` = sin entrega), `almacenTls` (`null` = sin STARTTLS), `tlsObligatorio`, `zonaDns` (`null` = sin zona), `dnsSistema`.
+- **C.** `incidesecUrl` (`null` = sin integración), `intervaloMs` (500–600 000), `timeoutMs` (500–120 000), `buzones` (`null` = sin entrega), `almacenTls` (`null` = sin STARTTLS), `tlsObligatorio`, `zonaDns` (`null` = sin zona), `dnsSistema`, **`evaluacionObligatoria` (F8: nada se entrega sin el veredicto de las dos IA; exige `--incidesec-url`)**.
 - **D.** Ver miembros. Implícitos: accesores, `equals`, `hashCode`, `toString`.
 - **E.** `Principal.main`. **F.** `IllegalArgumentException` (→ `Principal` sale con 2).
-- **G.** `NINGUNA = (null, 10 000, 15 000, null, null, false, null, false)`.
+- **G.** `NINGUNA = (null, 10 000, 15 000, null, null, false, null, false, false)`.
 - **H.** Separar las opciones nuevas evita tocar `Configuracion`, que ya tenía 17 componentes y su propio esquema.
 - **I.** `F5-CFG-01`. **J.** «¿`--incidesec-url` y `--politicas` a la vez?» Lo rechaza `Principal.main` (una sola fuente de verdad).
 
 ## 3.1 Constructor compacto `public Opciones { … }` (28–37)
-A: compacto. B: validar. C: los 8 componentes. D: `rango` de intervalo y timeout; `tlsObligatorio` sin `almacenTls` → «--tls-obligatorio requiere --tls-almacen»; `zonaDns` y `dnsSistema` → «--dns-zona y --dns-sistema son excluyentes». E: `desdeArgumentos`, `NINGUNA`. F: `IllegalArgumentException`. G: `--integracion-intervalo-ms=10` → fuera de rango (`F5-CFG-01`). H: validar en el compacto garantiza que no exista un `Opciones` inválido. I: `F5-CFG-01`. J: «¿Se valida que la URL sea segura?» Aquí no; lo hace `ClienteIncideSec.validarBase`.
+A: compacto. B: validar. C: los 8 componentes. D: `rango` de intervalo y timeout; `tlsObligatorio` sin `almacenTls` → «--tls-obligatorio requiere --tls-almacen»; `zonaDns` y `dnsSistema` → «--dns-zona y --dns-sistema son excluyentes»; **(F8) `evaluacionObligatoria` sin `incidesecUrl` → «--evaluacion-obligatoria requiere --incidesec-url»** (sin IncideSec no habría quién dé el veredicto y nada se entregaría nunca). E: `desdeArgumentos`, `NINGUNA`. F: `IllegalArgumentException`. G: `--integracion-intervalo-ms=10` → fuera de rango (`F5-CFG-01`); `--evaluacion-obligatoria=true` sin URL → rechazo y con URL → activada (`F8-EVA-05`). H: validar en el compacto garantiza que no exista un `Opciones` inválido. I: `F5-CFG-01`. J: «¿Se valida que la URL sea segura?» Aquí no; lo hace `ClienteIncideSec.validarBase`.
 
 ## 3.2 `public boolean autenticacion()` (41–43)
 A–J: público; `zonaDns != null || dnsSistema`; lo usa `Principal.main` (línea 84) para crear el `Autenticador`; «¿qué activa?» SPF, DKIM y DMARC y que las condiciones `spf/dkim/dmarc` sean evaluables.
@@ -313,49 +346,83 @@ A–J: público; `zonaDns != null || dnsSistema`; lo usa `Principal.main` (líne
 A: estático de paquete. B: repartir los argumentos entre `Configuracion` y `Opciones`. C: argumentos. D: por argumento, si empieza por algún `PREFIJOS` va a la lista `[1]`, si no a `[0]`. E: `Principal.main` (línea 54). F: no lanza. G: `--puerto=2525 --buzones=/x` → `[[--puerto=2525], [--buzones=/x]]`. H: cada parte la valida su clase (clave desconocida = error). I: indirecta (`F5-CFG-01` usa `desdeArgumentos`). J: «¿`--buzonesX=1`?» Va a `Opciones` y falla como clave desconocida.
 
 ## 3.4 `public static Opciones desdeArgumentos(List<String> args)` (55–84)
-A: público estático. B: interpretar `--clave=valor`. C: la lista `[1]` de `separar`. D: valores por defecto de `NINGUNA`; por argumento: sin `=` → error; clave = `substring(2, igual)`; `switch`: `incidesec-url` → `uri`; `integracion-intervalo-ms` y `integracion-timeout-ms` → `largo`; `buzones`, `tls-almacen`, `dns-zona` → `ruta`; `tls-obligatorio`, `dns-sistema` → `booleano`; otra → «clave desconocida»; construye (valida el compacto). E: `Principal.main` (línea 56), pruebas. F: `IllegalArgumentException`. G: `--incidesec-url=http://127.0.0.1:8080/api/ingesta/correo --integracion-intervalo-ms=2000` (`F5-CFG-01`). H: el mismo formato que `Configuracion`. I: `F5-CFG-01`. J: «¿Una lista vacía?» Devuelve un valor igual a `NINGUNA`.
+A: público estático. B: interpretar `--clave=valor`. C: la lista `[1]` de `separar`. D: valores por defecto de `NINGUNA`; por argumento: sin `=` → error; clave = `substring(2, igual)`; `switch`: `incidesec-url` → `uri`; `integracion-intervalo-ms` y `integracion-timeout-ms` → `largo`; `buzones`, `tls-almacen`, `dns-zona` → `ruta`; `tls-obligatorio`, `dns-sistema`, **`evaluacion-obligatoria`** → `booleano`; otra → «clave desconocida»; construye (valida el compacto). E: `Principal.main` (línea 56), pruebas. F: `IllegalArgumentException`. G: `--incidesec-url=http://127.0.0.1:8080/api/ingesta/correo --integracion-intervalo-ms=2000` (`F5-CFG-01`). H: el mismo formato que `Configuracion`. I: `F5-CFG-01`. J: «¿Una lista vacía?» Devuelve un valor igual a `NINGUNA`.
 
 ## 3.5 Auxiliares `uri(String)` (86–92), `booleano(String, String)` (94–100), `largo(String, String)` (102–108), `ruta(String, String)` (110–119), `rango(String, long, long, long)` (121–125) — A–J común
 A: privados estáticos. B: convertir y validar. C: clave y valor (y límites). D: `new URI` (error → «incidesec-url invalida»); solo `true`/`false`; `Long.parseLong`; ruta no vacía, sin caracteres de control, `Path.of` (error → con el motivo); rango cerrado. E: `desdeArgumentos` y el compacto. F: `IllegalArgumentException` con la clave y, salvo en `uri`, el valor. G: `--dns-sistema=si` → «dns-sistema debe ser true o false». H: un error de configuración nunca arranca a medias. I: `F5-CFG-01`. J: «¿Por qué no aceptar `yes`?» Valores explícitos evitan ambigüedades.
 
 ---
 
-# 4. `Principal.java` en F5–F7 (`a3fcdb7`)
+# 4. `Principal.java` en F5–F7 (`a3fcdb7`; actualizado a `8f3c21a`)
+
+> **Historial:** los números de línea de abajo son los de `a3fcdb7` salvo donde se indica «(8f3c21a)». Cambios posteriores: `VERSION`, paso 2 bis (`exigirPerfilPublico`), paso 3 (claves INGESTA y ORDENES), paso 6 (`PoliticaInvalida` → 2), paso 7 (`Evaluaciones`), `abrirCola` (parámetro y envoltorio) y las secciones nuevas §4.4 y §4.5.
 
 **Quién lo llama:** la JVM (`Main-Class`). **A quién llama:** `Opciones`, `Configuracion`, `ClienteIncideSec`, `ContextoTls`, `ResolutorDns`, `Autenticador`, `PoliticasRemotas`, `ClasificadorPoliticas`, `ColaDurable`, `Outbox`, `EntregaMaildir`, `Ordenes`, `Integracion`, `ServidorSmtp`. **Controles:** secretos solo del entorno (`INCIDESEC_SMTP_CLAVE_*`, `INCIDESEC_CF_ACCESS_*`, `INCIDESEC_SMTP_TLS_CLAVE`); en el registro solo el esquema y el anfitrión de la URL y los **nombres** de los ámbitos con clave.
 
-## 4.1 `public static final String VERSION = "0.7.0-F7"` (39) y `private static PoliticasRemotas remotas` (173)
-`VERSION` viaja en `motivoTecnico` (`new Outbox(cola, VERSION)`, línea 110). `remotas` guarda las políticas remotas creadas en `abrirCola` para pasarlas a `Integracion` (línea 119); es estático y mutable porque `abrirCola` devuelve solo la cola (sin pruebas que lo ejerzan; diseño mejorable, INFORMATIVO).
+## 4.1 `public static final String VERSION = "0.8.0-F8"` (40; `0.7.0-F7` en `a3fcdb7`) y `private static PoliticasRemotas remotas` (208 en `8f3c21a`)
+`VERSION` viaja en `motivoTecnico` (`new Outbox(cola, VERSION)`, línea 121) y coincide con `<version>0.8.0-F8</version>` de `smtp/pom.xml` (el `<name>` del pom aún dice «F7»: cosmético). `remotas` guarda las políticas remotas creadas en `abrirCola` para pasarlas a `Integracion` (línea 119); es estático y mutable porque `abrirCola` devuelve solo la cola (sin pruebas que lo ejerzan; diseño mejorable, INFORMATIVO).
 
-## 4.2 `public static void main(String[] args)` (44–170) — **reescrito**
+## 4.2 `public static void main(String[] args)` (45–181 en `8f3c21a`; 44–170 en `a3fcdb7`) — **reescrito**
 - **A.** Público estático. **B.** Arrancar el servidor con las fases activadas por opciones.
 - **C.** Argumentos de `Configuracion` y de `Opciones`.
 - **D.**
   1. Formato de registro de una línea (igual que antes).
   2. `Opciones.separar`; `Configuracion.desdeArgumentos(parte 0)`; `Opciones.desdeArgumentos(parte 1)`.
-  3. Con `incidesecUrl`: exige `--directorio-cola`; rechaza `--politicas` («(laboratorio) y --incidesec-url son excluyentes»); crea `ClienteIncideSec` con las claves y el acceso del entorno y `Duration.ofMillis(timeoutMs)`.
+  2 bis. **(F9, línea 58)** `exigirPerfilPublico(config, opciones)` (§4.5): con una escucha no loopback exige los cinco requisitos o lanza `IllegalArgumentException` (→ «Configuracion invalida: …» y **2**).
+  3. Con `incidesecUrl`: exige `--directorio-cola`; rechaza `--politicas` («(laboratorio) y --incidesec-url son excluyentes»); crea `ClienteIncideSec` con las claves y el acceso del entorno y `Duration.ofMillis(timeoutMs)`. **(F8, líneas 70–74)** con `--evaluacion-obligatoria`, exige que el cliente tenga las claves **INGESTA y ORDENES** («--evaluacion-obligatoria requiere las claves INGESTA y ORDENES»): sin INGESTA no sale la entrada y sin ORDENES no llega el veredicto, y nada se entregaría nunca.
   4. Cualquier `IllegalArgumentException` → «Configuracion invalida: …» y **2**.
   5. Con `almacenTls`: `INCIDESEC_SMTP_TLS_CLAVE` obligatoria; `ContextoTls.cargar`. Con `autenticacion()`: `ResolutorDns.Zona.cargar(zonaDns)` o `new ResolutorDns.Jndi(3000)`; `new Autenticador(dns, nombreServidor, Instant::now)`. Error (`IllegalArgumentException`, `IOException`, `GeneralSecurityException`) → «Configuracion invalida (TLS o DNS): <clase>: <mensaje>» y **2**.
-  6. Con `--directorio-cola`: `abrirCola(...)`; `IOException` o `RuntimeException` → «No se pudo abrir la cola: …» y **3**.
-  7. Con cliente o `--buzones`: con cliente, `new Outbox(cola, VERSION)` y `cola.observarRechazos(outbox)`; con `--buzones`, `new EntregaMaildir(cola, buzones, nombreServidor, destinatarios, md -> Autenticador.cabecera(md, nombreServidor), Instant::now)` y `entrega = maildir::ejecutar`; `new Integracion(cliente, cola, outbox, remotas, cliente == null ? null : new Ordenes(cola), entrega, intervaloMs)`. `IOException`/`IllegalArgumentException` → cierra la cola y **3**.
+  6. Con `--directorio-cola`: `abrirCola(config, cliente, autenticador, opciones.evaluacionObligatoria(), log)`; **`PoliticaInvalida` → «Politica invalida: …» y 2 (`08c129c`, líneas 107–110)**; `IOException` o `RuntimeException` → «No se pudo abrir la cola: …» y **3**. El `catch` de `PoliticaInvalida` va **antes** porque es una `RuntimeException`.
+  7. Con cliente o `--buzones`: con cliente, `new Outbox(cola, VERSION)` y `cola.observarRechazos(outbox)`; con `--buzones`, `new EntregaMaildir(cola, buzones, nombreServidor, destinatarios, md -> Autenticador.cabecera(md, nombreServidor), Instant::now)` y `entrega = maildir::ejecutar`; `new Integracion(cliente, cola, outbox, remotas, cliente == null ? null : new Ordenes(cola), entrega, opciones.evaluacionObligatoria() ? new Evaluaciones(cola) : null, opciones.intervaloMs())` (F8, líneas 130–131; el constructor de 8 parámetros). `IOException`/`IllegalArgumentException` → cierra la cola y **3**.
   8. Sin `--directorio-cola` pero con `--buzones` o `--incidesec-url` → **2**.
-  9. `new ServidorSmtp(config, aceptacion, tls, tlsObligatorio)`; `iniciar` (puerto ocupado → cierra la cola y **1**).
+  9. `new ServidorSmtp(config, aceptacion, tls, tlsObligatorio)`; `iniciar` (puerto ocupado → cierra la cola y **1**; el mensaje de error dice siempre «No se pudo escuchar en 127.0.0.1:<puerto>», **aunque con F9 la escucha sea otra IP**: H-F8-06, línea 148).
   10. `integracion.iniciar()`; registros «integracion con IncideSec activa: <esquema>://<anfitrión> (claves: [ÁMBITOS])» y «entrega local Maildir activa (laboratorio; no es IMAP ni webmail)».
   11. *Hook* `smtp-parada`: `integracion.close()`, `servidor.close()`, `cola.close()`.
   12. Registro del modo (F1 sin cola o cola durable).
-- **E.** Ver arriba. **F.** 1, 2, 3; con el *hook*, 143 tras SIGTERM (paso 10 del guion Ubuntu, PENDIENTE).
+- **E.** Ver arriba. **F.** 1, 2, 3; con el *hook*, 143 tras SIGTERM (paso 10 del guion Ubuntu, PENDIENTE). **Salida 2 también** por política local inválida y por perfil público incompleto.
 - **G.** Ver `15_GUIONES_F5_F7.md` §1.9 (`arrancar`).
 - **H.** TLS y DNS se cargan **antes** de abrir la cola (no se bloquea el cerrojo con una configuración que va a fallar). La consistencia no depende del *hook*.
 - **I.** Sin prueba automática (`System.exit`). Humo del JAR en Windows según el coordinador (doc 18 §7, doc 20 cabecera); Ubuntu PENDIENTE.
 - **J.** «¿Puede arrancar con integración y sin ninguna clave?» Sí: el cliente se crea y el hilo no llama a nada; el registro muestra `claves: []`.
 
-## 4.3 `private static ColaDurable abrirCola(Configuracion config, ClienteIncideSec cliente, Autenticador autenticador, Logger log)` (175–199) — **nuevo**
+## 4.3 `private static ColaDurable abrirCola(Configuracion config, ClienteIncideSec cliente, Autenticador autenticador, boolean evaluacionObligatoria, Logger log)` (210–245 en `8f3c21a`; 175–199 en `a3fcdb7`) — **nuevo en F5; firma ampliada en F8**
+> **Historial:** `08c129c` envolvió `politicaDe` en `try/catch (IOException)` → `PoliticaInvalida`; `767a315` añadió el parámetro `evaluacionObligatoria` y el envoltorio `Evaluaciones.obligatoria`.
 - **A.** Privado estático; `IOException`.
 - **B.** Elegir la fuente de política y abrir la cola con su clasificador.
 - **C.** Configuración, cliente (o `null`), autenticador (o `null`), registro.
-- **D.** Con cliente: `Files.createDirectories(directorioCola)`; `remotas = new PoliticasRemotas(directorioCola.toAbsolutePath(), REAL, autenticador != null)`; fuente `remotas::actual`, origen `INCIDESEC`. Sin cliente: `ClasificadorPoliticas.politicaDe(config.politicas(), autenticador != null)`; registra versión, huella, reglas y predeterminada; avisa de cada conflicto; fuente constante, origen `LOCAL`. Después `ColaDurable.abrir(…, new ClasificadorPoliticas(fuente, origen, AnalizadorMensaje::analizar, autenticador))`.
-- **E.** `main` (línea 99).
-- **F.** `IOException` de la caché remota, de la política local o de la cola.
+- **D.** Con cliente: `Files.createDirectories(directorioCola)`; `remotas = new PoliticasRemotas(directorioCola.toAbsolutePath(), REAL, autenticador != null)`; fuente `remotas::actual`, origen `INCIDESEC`. Sin cliente: `ClasificadorPoliticas.politicaDe(config.politicas(), autenticador != null)`; registra versión, huella, reglas y predeterminada; avisa de cada conflicto; fuente constante, origen `LOCAL`. `politicaDe` ahora va en `try { … } catch (IOException e) { throw new PoliticaInvalida(e.getMessage()); }`: una política local ilegible o inválida es un error de **configuración**, no de cola. Después `ClasificadorPoliticas clasificador = new ClasificadorPoliticas(fuente, origen, AnalizadorMensaje::analizar, autenticador)`; **con `evaluacionObligatoria`**: `clasificador = Evaluaciones.obligatoria(clasificador)` (todo lo aceptado queda en `PENDIENTE_EVALUACION`) y registra «evaluacion obligatoria: lo aceptado queda PENDIENTE_EVALUACION hasta el veredicto de las dos IA»; `ColaDurable.abrir(…, clasificador)`.
+- **E.** `main` (línea 106 en `8f3c21a`).
+- **F.** `IOException` de la caché remota o de la cola; `PoliticaInvalida` (no comprobada) de la política local.
 - **G.** `--politicas=smtp/scripts/politica-f7.properties --dns-zona=…` → origen `LOCAL` con condiciones `dmarc` y `spf`.
 - **H.** `createDirectories` antes de `PoliticasRemotas` porque la caché vive dentro de la cola; `ColaDurable.abrir` restringe después los permisos.
-- **I.** Indirecta (arranque del JAR). **J.** «¿Qué código de salida da una política local inválida?» **3**, con el mensaje «No se pudo abrir la cola: IOException: politica invalida: …». En F4 era **2** con «Politica invalida: …» (§2.2 nota F4). Es un cambio de comportamiento no documentado en `Principal` (su Javadoc dice «3 cola inutilizable») → **H-DOC-F5F7-14** (BAJA, discrepancia).
+- **I.** Indirecta (arranque del JAR). **J.** «¿Qué código de salida da una política local inválida?» **2** desde `08c129c`, con «Politica invalida: …» (como en F4, §2.2). En F5–F7 (`a3fcdb7`) era **3** con «No se pudo abrir la cola: IOException: politica invalida: …», un cambio no documentado → **H-DOC-F5F7-14 CORREGIDO**. No hay prueba automática (`System.exit`).
+
+## 4.4 `private static final class PoliticaInvalida extends RuntimeException` (183–189) — **nuevo en `08c129c`**
+- **A.** Clase anidada privada, final; `serialVersionUID = 1L`; constructor de paquete `PoliticaInvalida(String motivo)`.
+- **B.** Distinguir, dentro de `abrirCola`, un error de **configuración** (política local inválida) de un fallo de **cola** (disco, permisos), para elegir el código de salida (2 frente a 3).
+- **C.** El mensaje del error original. **D.** `super(motivo)`. **E.** La lanza `abrirCola`; la captura `main` (línea 107). **F.** No aplica.
+- **G.** `--politicas=<archivo con formato inválido>` → «Politica invalida: …» y salida 2.
+- **H.** Es `RuntimeException` para no cambiar la firma `throws IOException` de `abrirCola`; por eso el `catch` de `main` la trata antes que `IOException | RuntimeException` (si no, saldría con 3).
+- **I.** Sin prueba automática (`Principal.main` llama a `System.exit`). **J.** «¿Por qué no probar la salida?» Habría que lanzar un proceso: es ramas «no cubiertas» del índice.
+
+## 4.5 `public static void exigirPerfilPublico(Configuracion config, Opciones opciones)` (196–205) — **nuevo en F9 (`8f3c21a`)**
+- **A.** Público estático (público para poder probarlo desde `PruebasF8`, ya que `main` hace `System.exit`).
+- **B.** Impedir que el servidor escuche fuera de loopback si no cumple lo que lo hace defendible: recibir de Internet exige cola durable, STARTTLS configurado, evaluación obligatoria, DNS real y un dominio piloto explícito (javadoc y doc 24).
+- **C.** `Configuracion` y `Opciones` ya validadas.
+- **D.** 1) `config.escucha() == null` o `isLoopbackAddress()` → `return` (comportamiento de F0–F8 sin cambios); 2) si falta **cualquiera** de: `directorioCola`, `almacenTls`, `evaluacionObligatoria == true`, `dnsSistema == true`, `dominiosPiloto` no vacío → `IllegalArgumentException("perfil publico (--escucha no loopback) requiere --directorio-cola, --tls-almacen, --evaluacion-obligatoria=true, --dns-sistema=true y --dominios-piloto")`.
+- **E.** `main` (línea 58, antes de crear el cliente). **F.** `IllegalArgumentException` → salida 2.
+- **G.** Con `--escucha=10.0.0.4 --directorio-cola=cola --destinatarios=piloto@incidesec.mayecy.com --dominios-piloto=incidesec.mayecy.com`: con solo `--incidesec-url` y `--evaluacion-obligatoria=true` → lanza; añadiendo `--tls-almacen=smtp.p12 --dns-sistema=true` → no lanza (`F9-PUB-01`); con `escucha` ausente, aunque las `Opciones` estén incompletas → no lanza.
+- **H.** El nombre del requisito dice «STARTTLS», pero el código comprueba solo `almacenTls() != null`, **no** `tlsObligatorio()`: con un almacén y sin `--tls-obligatorio=true`, STARTTLS se ofrece pero MAIL FROM se acepta en claro. `F9-PUB-01` lo confirma sin quererlo: su `completas` no incluye `--tls-obligatorio` y pasa. **H-F8-03** (MEDIA para F9, §6 de `16_EVALUACION_F8_Y_PERFIL_F9.md`). Tampoco exige `--buzones` ni comprueba que el puerto sea el esperado; `Configuracion` ya impide puertos < 1024.
+- **I.** `F9-PUB-01`. **J.** «¿`isLoopbackAddress` es suficiente para decidir?» Sí para `127.0.0.0/8` y `::1`; una IP privada (`10.0.0.4`) **sí** activa el perfil público aunque no sea de Internet: es lo que el test usa. «¿Por qué antes de crear el cliente?» Para fallar en configuración sin abrir recursos.
+
+# 5. Cómo explicarlo en voz alta (cambios de `08c129c` a `8f3c21a`, ≈ 1 minuto)
+
+«Al arrancar, `Principal` primero lee y valida todo, y falla con el código 2 ante cualquier configuración mala: ahora también si la política local es inválida. En F8, con `--evaluacion-obligatoria`, exige tener las claves de ingesta y de órdenes, envuelve el clasificador para que todo lo aceptado quede pendiente de evaluar y crea el objeto `Evaluaciones`; sin esa opción el comportamiento es el de F7. En F9 añadí `--escucha` y `--dominios-piloto`: por defecto sigo en 127.0.0.1 y solo dominios reservados; si alguien pide escuchar en otra IP, `exigirPerfilPublico` obliga a tener cola, certificado, evaluación, DNS del sistema y un dominio piloto exacto. Una carencia que conozco: exige el almacén TLS pero no que STARTTLS sea obligatorio.»
+
+# 6. Preguntas difíciles (cambios de `08c129c` a `8f3c21a`)
+
+1. **¿Qué impide que el servidor escuche en Internet por error?** Que la escucha por defecto es loopback, que `0.0.0.0` se rechaza en la configuración y que cualquier otra IP activa `exigirPerfilPublico` con cinco requisitos. No hay prueba de arranque real con esa IP (solo `F9-PUB-01` sobre los objetos).
+2. **¿Exige TLS obligatorio el perfil público?** No: exige `--tls-almacen`, no `--tls-obligatorio=true` (H-F8-03). Un cliente podría enviar sin STARTTLS.
+3. **¿Por qué política inválida es 2 y no 3?** Es un error de configuración del operador, igual que una opción mala; 3 queda para fallos de la cola (disco, permisos). Cambió y volvió a cambiar entre `a3fcdb7` y `08c129c` (H-DOC-F5F7-14).
+4. **¿Qué pasa con `--evaluacion-obligatoria` sin claves?** El arranque falla con 2: sin INGESTA no sale la entrada y sin ORDENES no llega el veredicto.
+5. **¿Puedo usar un nombre de host en `--escucha`?** No: solo IP literal, para no depender de DNS al decidir dónde abrir el puerto.

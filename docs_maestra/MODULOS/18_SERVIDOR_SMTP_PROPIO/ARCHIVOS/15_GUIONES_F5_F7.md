@@ -1,5 +1,7 @@
 # Guiones de laboratorio F5–F7: `smtp/scripts/`
 
+> **Historial (2026-11-25):** A–J escrito sobre `a3fcdb7`. Dos correcciones posteriores tocan `validar-f5-f7-ubuntu.sh` (178 líneas, mismas posiciones): **`08c129c`** añade `propio "$PID" &&` antes de cada `kill` de los pasos 8 y 10 (H-DOC-F5F7-06, §1.13) y **`2709d22`** cambia `-storepass`/`-keypass` por `-storepass:env`/`-keypass:env` (H-DOC-F5F7-07, §1.8). Los guiones de F8 (`validar-f8-real.sh`, `escenarios_f8.py`) se documentan comando a comando en `16_EVALUACION_F8_Y_PERFIL_F9.md` §4 y §5; los demás scripts de este archivo no cambiaron.
+>
 > **Estado: ESCRITOS y PROBADOS EN WINDOWS solo en parte** (según el coordinador: `escenarios_f5_f7.py` 8/8 contra el JAR y el backend simulado recibió un evento FILTRADO; doc 20 y mensaje del commit `a3fcdb7`). **`validar-f5-f7-ubuntu.sh` NO SE HA EJECUTADO** en Ubuntu (`../21_VALIDACION_UBUNTU_F5_F7.md`). El documentador no ejecutó nada. Archivos leídos con `git show a3fcdb7:smtp/scripts/<archivo>`.
 
 | Archivo | Líneas | Qué es | Quién lo usa |
@@ -58,12 +60,12 @@
 ## 1.8 Paso 4 — Certificado de laboratorio (81–89)
 - **82** `head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9'`: 24 octetos aleatorios → base64 → solo alfanuméricos (≈ 30 caracteres) como contraseña.
 - **83** `export INCIDESEC_SMTP_TLS_CLAVE`: la verá el Java hijo (`Principal`).
-- **84–85** `keytool -genkeypair -alias smtp -keyalg EC -groupname secp256r1 -dname "CN=smtp.lab.invalid" -ext "SAN=dns:smtp.lab.invalid" -validity 2 -keystore "$LAB/smtp-lab.p12" -storetype PKCS12 -storepass … -keypass … >/dev/null 2>&1`: clave EC P-256, sujeto y SAN de dominio reservado, 2 días, PKCS12. `\` al final de 84 continúa la línea.
-- **86** `keytool -exportcert -rfc … -file smtp-lab.pem`: certificado en PEM para que el cliente Python lo use como CA.
+- **84–85** `keytool -genkeypair -alias smtp -keyalg EC -groupname secp256r1 -dname "CN=smtp.lab.invalid" -ext "SAN=dns:smtp.lab.invalid" -validity 2 -keystore "$LAB/smtp-lab.p12" -storetype PKCS12 -storepass:env INCIDESEC_SMTP_TLS_CLAVE -keypass:env INCIDESEC_SMTP_TLS_CLAVE >/dev/null 2>&1`: clave EC P-256, sujeto y SAN de dominio reservado, 2 días, PKCS12. `\` al final de 84 continúa la línea. **`-storepass:env NOMBRE`** (desde `2709d22`) le dice a `keytool` que lea la contraseña de la variable de entorno `NOMBRE` **en lugar de recibirla como argumento**: así no aparece en `/proc/<pid>/cmdline` (el `export` de la línea 83 ya la dejó en el entorno).
+- **86** `keytool -exportcert -rfc … -storepass:env INCIDESEC_SMTP_TLS_CLAVE -file smtp-lab.pem`: certificado en PEM para que el cliente Python lo use como CA.
 - **87** `chmod 600` al almacén.
 - **88** `keytool -printcert … | grep -E "Owner|Propietario|Valid|SHA256" | tee certificado.txt`: sujeto, vigencia y huella (en inglés o español según la configuración regional); **no** la contraseña.
 - **89** OK si el almacén no está vacío (`-s`) y `stat -c %a` da `600`.
-- **Hallazgo H-DOC-F5F7-07 (BAJA):** `-storepass "$INCIDESEC_SMTP_TLS_CLAVE"` pone la contraseña en la línea de órdenes de `keytool`, visible en `/proc/<pid>/cmdline` para otros usuarios locales mientras se ejecuta. `keytool` admite `-storepass:env INCIDESEC_SMTP_TLS_CLAVE` (POR_VERIFICAR en el JDK instalado). Contraseña aleatoria y efímera de laboratorio.
+- **Hallazgo H-DOC-F5F7-07 (BAJA) — CORREGIDO en `2709d22`:** en `a3fcdb7` `-storepass "$INCIDESEC_SMTP_TLS_CLAVE"` ponía la contraseña en la línea de órdenes de `keytool`, visible en `/proc/<pid>/cmdline`. Ahora usa `-storepass:env`/`-keypass:env`; el mismo cambio está en `PruebasF7.almacen` (variable `ISC_PRUEBA_CLAVE` del proceso hijo). Se comprueba en Windows (JDK 21) porque `F7-*` genera el almacén así y pasa; en el JDK de Ubuntu es POR_VERIFICAR (el guion no se ha ejecutado). Contraseña aleatoria y efímera de laboratorio.
 
 ## 1.9 Función `arrancar` (91–97)
 - **92–94** `java -jar "$JAR" --puerto=2525 --directorio-cola="$COLA" --buzones="$BUZONES" --tls-almacen="$LAB/smtp-lab.p12" --tls-obligatorio=true --dns-zona="$ESC/zona-laboratorio.txt" --politicas="$ESC/politica-f7.properties" --integracion-intervalo-ms=1000 > "$1" 2>&1 &`: servidor con F6 (buzones), F7 (TLS obligatorio y DNS de laboratorio) y política local; vuelta de entrega cada 1 s; registro al archivo `$1`; `&` lo deja en segundo plano.
@@ -87,10 +89,10 @@
 - **124–129** OK si el visor dice `1 mensaje`, la copia tiene `with ESMTPS` y `Authentication-Results: smtp.lab.invalid; spf=pass`, el estado es `ENTREGADO` y la copia es `600`.
 
 ## 1.13 Paso 8 — `kill -9` y reinicio (131–142)
-- **132** `kill -9 "$PID"; wait "$PID" 2>/dev/null; PID=""`: SIGKILL (sin *shutdown hook*); `wait` recoge el proceso.
+- **132** `propio "$PID" && kill -9 "$PID"; wait "$PID" 2>/dev/null; PID=""`: SIGKILL (sin *shutdown hook*) **solo si `propio` confirma** que el PID está vivo y su `/proc/<pid>/cmdline` contiene `incidesec-smtp` o `backend_simulado_f5` (línea 33–34); el `;` hace que `wait` y `PID=""` se ejecuten **siempre**, aunque `propio` haya dicho que no. `wait` recoge el proceso.
 - **133–141** `arrancar servidor-2.log`; `sleep 3`; cuenta copias en `new/` (`ls | wc -l`); copia la línea `cola: recuperacion` del registro; OK si hay 1 copia y aparece `recuperacion validos=1 `.
-- **142** `kill -TERM "$PID"; wait "$PID"; PID=""`: parada ordenada.
-- **Hallazgo H-DOC-F5F7-06 (BAJA, discrepancia):** las líneas 132, 142 y 171 matan con el PID de `$!` **sin** llamar a `propio`, aunque el doc 21 §3 dice que se comprueba `/proc/<pid>/cmdline` «antes de matarlo». Solo `limpiar` lo hace. El riesgo es pequeño (PID recién obtenido), pero si `arrancar` falló en la línea 133, la línea 142 enviaría SIGTERM a un PID muerto o reutilizado.
+- **142** `propio "$PID" && kill -TERM "$PID"; wait "$PID"; PID=""`: parada ordenada, con la misma comprobación. La línea 171 (paso 10) es igual y conserva el código: `…; wait "$PID"; CODIGO=$?; PID=""`.
+- **Hallazgo H-DOC-F5F7-06 (BAJA, discrepancia) — CORREGIDO en `08c129c`:** las líneas 132, 142 y 171 mataban con el PID de `$!` sin llamar a `propio`, aunque el doc 21 §3 dice que se comprueba `/proc/<pid>/cmdline` «antes de matarlo». Ahora lo llaman. Verificado solo con `bash -n` según el coordinador (no se ejecutó en Ubuntu).
 - `kill -9` **no** equivale a un corte de energía (la caché del disco no se pierde).
 
 ## 1.14 Paso 9 — F5 con backend simulado (144–168)
@@ -164,16 +166,16 @@ Limitación: no valida la clave ni el contrato completo (no rechaza eventos); si
 
 ---
 
-# 6. Explicación oral (≈ 1 minuto)
+# 6. Cómo explicarlo en voz alta (≈ 1 minuto)
 
-«El guion de Ubuntu repite en Linux lo probado en Windows y añade lo que Windows no puede: `fsync` de directorios, enlaces simbólicos y permisos reales. Guarda toda la salida con `tee`, trabaja en un directorio temporal que borra al salir con `trap`, genera un certificado de laboratorio con `keytool`, arranca el JAR con TLS obligatorio, una zona DNS de archivo y una política que rechaza los DMARC fallidos, y corre ocho escenarios en Python. Luego comprueba la copia en el buzón, mata el proceso con `kill -9`, lo reinicia y verifica que no duplica, prueba F5 contra un backend simulado sin filtrar la clave, y termina con SIGTERM esperando el código 143.»
+«El guion de Ubuntu repite en Linux lo probado en Windows y añade lo que Windows no puede: `fsync` de directorios, enlaces simbólicos y permisos reales. Guarda toda la salida con `tee`, trabaja en un directorio temporal que borra al salir con `trap`, genera un certificado de laboratorio con `keytool`, arranca el JAR con TLS obligatorio, una zona DNS de archivo y una política que rechaza los DMARC fallidos, y corre ocho escenarios en Python. Luego comprueba la copia en el buzón, mata el proceso con `kill -9`, lo reinicia y verifica que no duplica, prueba F5 contra un backend simulado sin filtrar la clave, y termina con SIGTERM esperando el código 143. Antes de cada `kill` comprueba que el PID sigue siendo el suyo, y la contraseña del almacén viaja por una variable de entorno, no por la línea de órdenes.»
 
 # 7. Preguntas difíciles
 
 1. **¿Por qué `python3 -I`?** Para que Python no importe módulos del directorio actual o del usuario (un `smtplib.py` plantado).
 2. **¿Qué significa `${PIPESTATUS[0]}`?** El código del primer proceso de un *pipe*; `$?` daría el de `tee`.
 3. **¿Por qué 143?** 128 + 15 (SIGTERM): la JVM terminó por la señal tras ejecutar sus *hooks*.
-4. **¿El guion mata procesos ajenos?** `limpiar` lo comprueba con `/proc/<pid>/cmdline`; los pasos 8 y 10 usan el PID propio sin esa comprobación (H-DOC-F5F7-06).
-5. **¿La contraseña del almacén queda expuesta?** Brevemente en la línea de órdenes de `keytool` (H-DOC-F5F7-07); nunca en archivos ni evidencias.
+4. **¿El guion mata procesos ajenos?** No: `limpiar` y, desde `08c129c`, también los pasos 8 y 10 comprueban con `propio` (vivo y `/proc/<pid>/cmdline` con el nombre del JAR o del backend simulado) antes de enviar la señal. Quedaría el riesgo de que otro proceso del mismo usuario tenga esos nombres.
+5. **¿La contraseña del almacén queda expuesta?** Ya no en la línea de órdenes: `-storepass:env` (H-DOC-F5F7-07, `2709d22`). Sigue viviendo en el entorno del guion y de sus hijos mientras corre, y nunca en archivos ni evidencias.
 
 **Errores a evitar:** dar el guion por ejecutado en Ubuntu; tratar `kill -9` como corte de energía; llamar «IncideSec» al backend simulado.

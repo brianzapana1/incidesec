@@ -172,3 +172,41 @@ La norma recomienda al servidor esperar **al menos 5 minutos** a cada comando, y
 **Comunicado al coordinador:** H-DOC-F5F7-01 (seguridad e integridad de la evidencia mostrada, y disponibilidad de la entrega), H-DOC-F5F7-02 y H-DOC-F5F7-05 (seguridad) y H-DOC-F5F7-03 (disponibilidad).
 
 > **Actualización del coordinador (2026-11-25):** H-DOC-F5F7-01, 02, 03, 04, 05, 06, 12 y 14 quedaron CORREGIDOS con pruebas REV2-01 a 05 (ver `17_REVISION_FOCALIZADA_PREVIA_F5_F7.md` §7). Los demás siguen como se describen arriba.
+
+> **Actualización del documentador (2026-11-26, A–J actualizados a `8f3c21a`):** estado verificado contra el código actual, **sin ejecutar pruebas** (las cifras de pruebas son las del coordinador).
+> - **H-DOC-F5F7-01, 02, 03, 04, 06, 12, 14:** corregidos en `08c129c`; **-07 y -10** en `2709d22` (`-storepass:env`; `ResolutorDns.conPresupuesto`). Las fichas `ARCHIVOS/10`, `11`, `12`, `15` y `01` describen ya el código corregido.
+> - **H-DOC-F5F7-05: corregido solo en parte.** `AnalizadorMensaje.hoja` compara `filename` con `name` (`REV2-03`), pero un `filename` distinto de `filename*` **dentro de `Content-Disposition`** sigue sin marcarse (`ARCHIVOS/08_ANALISIS.md` §4.1).
+> - **H-DOC-F5F7-04:** corregido lo del signo en el escape unicode de JSON; los sustitutos sueltos siguen admitidos.
+> - **H-DOC-F5F7-11:** mitigado por `Autenticador.ficha` (≤ 100 caracteres) y `Dkim.MAX_FIRMAS = 5`; sin prueba dedicada.
+> - **H-DOC-F5F7-08, 09 y 13:** sin cambios.
+
+## 7. Hallazgos al documentar F8 y F9 (2026-11-26, lectura de `8f3c21a`)
+
+> **Origen:** lectura del código nuevo (`Evaluaciones`, `Integracion.veredictos/evaluacion`, `Principal.exigirPerfilPublico`, `Configuracion.literal`, los guiones de F8) al escribir `ARCHIVOS/16_EVALUACION_F8_Y_PERFIL_F9.md`. **Ninguno se corrigió** (el documentador no modifica código) y **ninguno se reprodujo con una prueba**: son hallazgos por lectura.
+
+| Id | Severidad | Área | Evidencia (ruta y método) | Descripción | Documento |
+|---|---|---|---|---|---|
+| **H-F8-01** | **MEDIA** | operación y disponibilidad | `Evaluaciones.pendiente` (103–107); `Integracion.evaluacion` (219–237) | `PENDIENTE_EVALUACION` no caduca ni se purga: backend o IA caídos, `HTTP_400/409` de IncideSec, un original alterado o un veredicto `INCIERTA` lo dejan indefinidamente y consumen cupo de cola; al llenarse, el servidor responde `452 4.3.1`. Es el fallo cerrado buscado, pero sin alarma más que el registro | `ARCHIVOS/16_…` §6 |
+| H-F8-02 | BAJA | disponibilidad de la evaluación | `Evaluaciones.pendientesDeEnvio` (112–132) | La ventana de 20 se llena con mensajes cuya entrada nunca puede construirse y deja sin enviar a los demás | `ARCHIVOS/16_…` §2.6 |
+| **H-F8-03** | **MEDIA** (para F9) | seguridad del perfil público | `Principal.exigirPerfilPublico` (196–205) | Exige `--tls-almacen` pero no `--tls-obligatorio=true`: STARTTLS opcional, correo en claro posible. `F9-PUB-01` lo permite. **DESCARTADO CON EVIDENCIA (coordinador, 2026-11-26):** RFC 3207 §4 dice que un servidor SMTP referenciado públicamente (MX) MUST NOT exigir STARTTLS para entregar correo local. Exigirlo haría rechazar remitentes legítimos sin TLS; el riesgo queda documentado (STARTTLS oportunista sin MTA-STS/DANE, doc 20 §7) | `ARCHIVOS/01_ARRANQUE.md` §4.5; `ARCHIVOS/16_…` §6 |
+| H-F8-04 | BAJA | operación | `EntregaMaildir.ejecutar` (123–127) | Una `RuntimeException` de `entregar` se registra y se reintenta cada vuelta, sin espera ni contador | `ARCHIVOS/11_ENTREGA.md` §3 |
+| H-F8-05 | BAJA | disponibilidad | `Integracion.veredictos` (195–217) | Una `IOException` al aplicar un veredicto retiene a los siguientes de la lista | `ARCHIVOS/10_INTEGRACION.md` §6.16 |
+| H-F8-06 | BAJA / INFORMATIVO | configuración | `Configuracion.literal` (225–235); `Principal.main` (148) | La expresión de `--escucha` valida solo la forma (admite `999.999.999.999` o `10.0.1`; comportamiento de `getByName` sin probar); el mensaje de error del bind dice siempre `127.0.0.1` | `ARCHIVOS/01_ARRANQUE.md` §1.4a |
+| H-F8-07 | INFORMATIVO | defensa en profundidad | `Evaluaciones.resolver` (257–263) | `ENTREGAR`+`LEGITIMO` se aplica sin reconciliar con `decision.accion = RETENER`: la regla vive en el backend | `ARCHIVOS/16_…` §2.11 |
+| H-F8-08 | INFORMATIVO | contrato | `Evaluaciones.entrada` (174–185) | No se envía `adjuntos[].sha256` (opcional en el DTO del backend; el ejemplo del doc 22 lo muestra) | `ARCHIVOS/16_…` §2.7 |
+| H-F8-09 | INFORMATIVO | privacidad | `Evaluaciones.entrada` | El asunto y hasta 20 000 caracteres de texto de cada mensaje salen hacia el backend (por diseño) | `ARCHIVOS/16_…` §2.7 |
+| H-F8-10 | BAJA | guion | `validar-f8-real.sh` 178–181 | El paso 9 (`N2 -ge N1`) no detecta duplicados | `ARCHIVOS/16_…` §5.6 |
+| H-F8-11 | INFORMATIVO | guion | `validar-f8-real.sh` 67–70 y 142; `escenarios_f8.py` 41 | `case` demasiado permisivo; `ESPERA_SEGUNDOS=0` aborta por `set -u`; comentario «32 octetos» (son 33) | `ARCHIVOS/16_…` §5 |
+
+**Comunicado al coordinador:** H-F8-03 y H-F8-01 (MEDIA).
+
+## 8. Cómo explicarlo en voz alta (seguridad de F8 y F9, ≈ 1 minuto)
+
+«Con F8, la seguridad del correo aceptado descansa en tres ideas: nada se entrega sin un veredicto autenticado de IncideSec, solo cuatro combinaciones de veredicto y categoría son válidas y el spam, el phishing y el malware acaban en una cuarentena que ninguna orden libera, y todo falla cerrado: si el backend cae, el correo espera. Los límites que conozco: un pendiente no caduca, la regla de retener lo que la política retenía depende del backend, y, para F9, el perfil público exige certificado pero no TLS obligatorio. F9 es una guarda de arranque, no un despliegue: el piloto está en NO-GO.»
+
+## 9. Preguntas difíciles (F8 y F9)
+
+1. **¿Qué pasa si el backend devuelve un veredicto falso de `ENTREGAR`?** Si es incoherente (por ejemplo con `PHISHING`), `Evaluaciones.resolver` lo rechaza; si es `ENTREGAR`+`LEGITIMO` se entrega: la decisión es del motor del backend (H-F8-07).
+2. **¿Se puede escuchar en Internet por error?** Solo con `--escucha=<IP>` y cinco requisitos; sin ellos el arranque sale con 2. No exige TLS obligatorio (H-F8-03).
+3. **¿Qué dato sale del correo hacia IncideSec?** Asunto y texto (≤ 20 000), URL como texto, metadatos de adjuntos, autenticación e indicadores; nunca el contenido de los adjuntos.
+4. **¿Hay *backscatter*?** No: después del `250` nunca se rechaza ni se genera rebote; un bloqueo es cuarentena.

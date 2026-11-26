@@ -4,6 +4,8 @@
 >
 > **Actualizado el 2026-11-25 (F4, commit local `c7b27fc`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** F3 (`2081c45`) no cambia `cola/`. F4 cambia tres archivos: `EstadoMensaje` (2 valores nuevos, §2), `Metadatos` (componente `atributos`, §4) y `ColaDurable` (record `Clasificacion`, interfaz `Clasificador`, segundo `abrir`, campo `clasificador` y clasificación dentro de `confirmar`, §5 y §6.3). Las líneas de las notas «F4» son las de `c7b27fc`. Diseño: `../15_IMPLEMENTACION_F4_ANALISIS_Y_POLITICAS.md`.
 >
+> **Actualizado el 2026-11-25 con F8 (`767a315`): IMPLEMENTADO y PROBADO EN WINDOWS (con backend simulado); PENDIENTE DE VALIDACIÓN UBUNTU.** `EstadoMensaje` pasa a 41 líneas y **10 valores** (`PENDIENTE_EVALUACION` y `BLOQUEADO`) y `Metadatos` añade el espacio de atributos `evaluacion.`. Ningún método de `ColaDurable`, `SistemaArchivos`, `IdCola` ni de `Metadatos` cambia de firma. Explicado en **§7.12** (final de este archivo). Las líneas de las demás secciones siguen siendo las de `a3fcdb7` (en `Metadatos`, las constantes `ESPACIOS` y `CLAVE_ATRIBUTO` están ahora en las líneas 49–50).
+>
 > **Actualizado el 2026-11-25 (revisión `356406a`, F5 `fc258fb` y F7 `a3fcdb7`): IMPLEMENTADO y PROBADO EN WINDOWS; PENDIENTE DE VALIDACIÓN UBUNTU.** Líneas de `a3fcdb7`. `IdCola` no cambia. `EstadoMensaje` (31 líneas) pasa a 8 valores; `SistemaArchivos` (110) añade `reemplazar`; `Metadatos` (191) añade espacios de atributos, `entrega(int)` y `con`; `ColaDurable` (684) corrige NUEVO-05/06/07 y añade `apartarSilencioso`, `sistemaArchivos`, `ObservadorRechazos`, `observarRechazos`, `identificadores`, `leer`, `contenido`, `cambiarEstado` y el `clasificar` de 3 argumentos. Todo lo nuevo, con A–J, en **§7**; las secciones anteriores llevan una nota «F5–F7» donde cambian.
 
 Plantilla A–J por elemento, como en `01_ARRANQUE.md`:
@@ -1162,3 +1164,41 @@ A–J: público; id inválido → `IllegalArgumentException`; devuelve `mensajes
 - **G.** `cambiarEstado(id, {PENDIENTE_ENTREGA}, RETENIDO, {orden.retener.id=x})` conserva el SHA-256 (`F5-COL-01`).
 - **H.** Una caída en medio deja el estado anterior completo; el `tmp/<id>.cambio` lo borra la recuperación al arrancar (todo `tmp/` se limpia). `synchronized` sobre la cola serializa las transiciones entre el hilo de integración y cualquier otro.
 - **I.** `F5-COL-01`, `F5-ORD-01`, `F6-ENT-*`. **J.** «¿Puede cambiar el contenido?» No: solo escribe en `estado/`.
+
+## 7.12 F8 (`767a315`): `EstadoMensaje.PENDIENTE_EVALUACION`, `EstadoMensaje.BLOQUEADO` y el espacio `evaluacion.` de `Metadatos` — **nuevo**
+
+> **Historial:** `a3fcdb7` tenía 8 valores y 5 espacios de atributos. Ahora 10 y 6. Los dos valores se insertan **antes** de `RECHAZADO` y `DIFERIDO` (líneas 26–36 de `EstadoMensaje.java`); el orden no importa porque el estado se guarda por **nombre** (`estado.name()` y `EstadoMensaje.valueOf`), nunca por ordinal. Un archivo de estado escrito por F7 sigue leyéndose igual.
+
+### `PENDIENTE_EVALUACION` (línea 26–31)
+- **A.** Valor del enum público. **B.** F8: mensaje aceptado (ya recibió `250`) que espera el veredicto de las dos IA de IncideSec; **no se entrega, no se libera y no se retiene por orden**.
+- **C–D.** No aplica; lo asigna `Evaluaciones.pendiente` al envolver el clasificador (cuando la política decidió `PENDIENTE_ENTREGA` o `RETENIDO`).
+- **E.** Lo leen `Evaluaciones.pendientesDeEnvio/entrada/resolver`, `Ordenes.resolver` (`NO_APLICABLE`/`NO_EN_HOLD`), `Outbox.filtrado` (por `default`: usa `decision.accion`). `EntregaMaildir.ejecutar` lo **ignora** (solo mira `PENDIENTE_ENTREGA` y `LIBERADO`).
+- **F.** `valueOf` desconocido en un lector antiguo → `IOException`: F7 **no** sabría leer un estado `PENDIENTE_EVALUACION` (no hay marcha atrás sin migrar).
+- **G.** Transiciones (solo desde este estado, con comparar-y-cambiar de `cambiarEstado`): `→ PENDIENTE_ENTREGA` (`ENTREGAR`+`LEGITIMO`), `→ RETENIDO` (`RETENER_LIBERABLE`+`LEGITIMO`), `→ BLOQUEADO` (`RETENER_NO_LIBERABLE`+`SPAM`, o `BLOQUEAR`+`PHISHING|MALWARE_INDICIO`).
+- **H.** Es el **fallo cerrado** de F8: un backend caído, una IA que no responde o un veredicto incoherente dejan el mensaje aquí; nunca se entrega por defecto.
+- **I.** `F8-EVA-01`, `F8-EVA-02`, `F8-EVA-04`. **J.** «¿Cuánto tiempo puede estar así?» Sin límite: no hay caducidad ni purga (H-F8-01, `16_EVALUACION_F8_Y_PERFIL_F9.md` §6).
+
+### `BLOQUEADO` (línea 32–36)
+- **A.** Valor del enum. **B.** F8: retenido **no liberable** por veredicto (spam, phishing o indicio de malware); se conserva como evidencia en `mensajes/` con su SHA-256; el detalle está en `evaluacion.*`.
+- **E.** Lo asigna `Evaluaciones.resolver`; lo ven `Ordenes.resolver` (`NO_LIBERABLE` para LIBERAR, `NO_APLICABLE` para RETENER) y `EntregaMaildir` (lo ignora). **F.** Igual que arriba.
+- **G.** Estado final: ninguna transición sale de aquí por código de F8 (`F8-EVA-02`: `ENTREGAR`+`LEGITIMO` posterior da `ESTADO_NO_EVALUABLE` y el estado sigue `BLOQUEADO`).
+- **H.** Nunca se genera un rebote ni un `550` después del `250` (doc 22 §2): un bloqueo es una **cuarentena**. Distinto de `RETENIDO`, que sí se libera por orden.
+- **I.** `F8-EVA-02`, `F8-EVA-03`, `F8-EVA-04`. **J.** «¿Se puede liberar un bloqueado a mano?» No hay orden ni método para ello; solo editar el archivo de estado fuera del programa (y entonces la huella del original sigue siendo comprobable).
+
+### `Metadatos`: espacio `evaluacion.` (líneas 47–50)
+- **A.** `ESPACIOS` (paquete, `List<String>`) gana `"evaluacion."` y `CLAVE_ATRIBUTO` pasa a `(analisis|decision|orden|entrega|autenticacion|evaluacion)\.[A-Za-z0-9.]{1,60}`; el comentario de la constante añade «evaluacion: F8».
+- **B.** Permitir guardar y leer los atributos que `Evaluaciones.resolver` escribe sin que puedan pisar campos de control (`estado`, `sha256`…).
+- **D.** Atributos que se guardan: `evaluacion.veredicto.id` (UUID del veredicto), `evaluacion.veredicto`, `evaluacion.categoria`, `evaluacion.motor` (solo si `versionMotor` casa con `[A-Za-z0-9._-]{1,40}`) y `evaluacion.instante`. Los valores siguen sujetos a `VALOR_ATRIBUTO` (ASCII imprimible ≤ 8192) y el total a `MAX_ATRIBUTOS = 512`.
+- **E.** `Metadatos.leer` (línea 155: recoge las claves de cualquiera de los 6 espacios) y el constructor compacto (línea 61). **F.** `IllegalArgumentException("atributo no valido")` → `IOException` al leer.
+- **G.** `evaluacion.categoria=PHISHING`. **H.** Sin el espacio nuevo, `new Metadatos(...)` rechazaría el atributo y `cambiarEstado` fallaría. **I.** `F8-EVA-02` (`bloqueado.atributos().get("evaluacion.categoria")`).
+- **J.** «¿Por qué un espacio de nombres y no campos nuevos?» Un archivo de estado mantiene su forma y un lector solo ve `evaluacion.*` como atributos opcionales.
+
+# Cómo explicarlo en voz alta (F8, ≈ 1 minuto)
+
+«La cola guarda cada mensaje con un estado. F8 añade dos: `PENDIENTE_EVALUACION`, donde entra todo lo aceptado cuando la evaluación es obligatoria y de donde solo saca un veredicto autenticado de IncideSec, y `BLOQUEADO`, el destino del spam, el phishing y los indicios de malware: es una cuarentena que conserva el original como evidencia y que ninguna orden libera. El estado se guarda por nombre, así que no cambia el formato; los datos del veredicto van en atributos `evaluacion.*`. El estado cerrado es la regla: si algo falla, el correo espera.»
+
+# Preguntas difíciles (F8, cola)
+
+1. **¿Qué pasa con un mensaje que se queda en `PENDIENTE_EVALUACION` para siempre?** Nada lo caduca ni lo purga (H-F8-01); ocupa el cupo de la cola (`maxMensajesCola`) y queda a la espera de un operador.
+2. **¿Un archivo de estado de F8 se puede leer con el JAR de F7?** No: `valueOf` fallaría con los valores nuevos (`IOException` en `Metadatos.leer`); cómo lo trataría la recuperación (¿corrupto?) es POR_VERIFICAR.
+3. **¿Quién garantiza que solo salga de `PENDIENTE_EVALUACION` una vez?** `cambiarEstado` con `desde = {PENDIENTE_EVALUACION}`: es comparar-y-cambiar sincronizado y durable.
