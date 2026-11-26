@@ -152,7 +152,7 @@ Entradas: T (indicadores `ISC_*`, autenticación, `accionPolitica`, `truncado`),
 | # | Condición | Resultado | Motivo |
 |---|---|---|---|
 | 1 | T contiene `ISC_ADJUNTO_EJECUTABLE`, `ISC_ADJUNTO_MACROS` o `ISC_DOBLE_EXTENSION` | **BLOQUEAR**, categoría `MALWARE_INDICIO` (indicio, no malware confirmado: no se ejecuta ni se analiza el archivo) | `TECNICO_ADJUNTO_PELIGROSO` |
-| 2 | Falta C o L, error, *timeout* o salida fuera de esquema | reintento (máximo 5, espera 1, 2, 4, 8 y 16 min); al agotarse, **INCIERTA** sin veredicto | `IA_NO_DISPONIBLE` / `SALIDA_INVALIDA` |
+| 2 | Falta C o L, error, *timeout* o salida fuera de esquema | 5 reintentos tras el primer fallo (6 intentos en total; esperas de 1, 2, 4, 8 y 16 min); al agotarse, **INCIERTA** sin veredicto | `IA_NO_DISPONIBLE` / `SALIDA_INVALIDA` |
 | 3 | C viene de un modelo no `VALIDADO`, y no se permite explícitamente (`incidesec.correo.evaluacion.permitir-modelo-no-validado`, solo perfiles `lab`/`test`) | **INCIERTA** | `MODELO_NO_VALIDADO` |
 | 4 | T con análisis incompleto (`ISC_CABECERA_MALFORMADA`, `ISC_MIME_MALFORMADO`, `ISC_LIMITE_ANALISIS`, `ISC_ERROR_ANALISIS`) o `truncado` | **INCIERTA** | `ENTRADA_INCOMPLETA` |
 | 5 | C se abstiene o L = INCIERTO | **INCIERTA** | `ABSTENCION` |
@@ -172,10 +172,12 @@ Notas:
 Se crea un incidente automáticamente **solo** con veredicto BLOQUEAR (PHISHING o MALWARE_INDICIO) y cuando la fuente lo tiene configurado en `fuentes_integracion.configuracion_no_secreta`:
 
 ```json
-{"evaluacionObligatoria": true,
- "incidentesAutomaticos": {"habilitado": true, "creadoPor": "<uuid de un usuario ACTIVO de la organización>",
-   "categoriaPhishingId": "<uuid categorias_incidente>", "categoriaMalwareId": "<uuid>"}}
+{"evaluacionObligatoria": true, "incidentesAutomaticos": true,
+ "incidentesCreadoPor": "<uuid de un usuario ACTIVO de la organización>",
+ "incidentesCategoriaPhishing": "<uuid categorias_incidente>", "incidentesCategoriaMalware": "<uuid>"}
 ```
+
+Las claves son **planas**, de texto o booleanas, porque `FuenteValidador` solo admite valores escalares sin anidar. Así se configuran con la API de fuentes y desde React como el resto, sin SQL a mano. Se corrigió el 2026-11-25, al integrar el backend: la primera versión del contrato usaba un objeto anidado.
 
 - `incidentes.creado_por` es obligatorio. Responde la persona que la organización designó al configurar la fuente, no un usuario ficticio. Sin configuración válida no se crea el incidente y se registra el motivo `SIN_RESPONSABLE_AUTOMATICO`.
 - Deduplicación: un incidente como máximo por evaluación (`evaluaciones_correo.incidente_id`, único). La señal se asocia con `incidente_senal` (motivo «asociación automática criterio-incidente-correo-v1») y pasa a `ASOCIADA`.
