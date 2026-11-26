@@ -80,6 +80,12 @@ El resto sigue el mismo patrón con los datos de la tabla. El DOI se comprueba e
 | REF-PY-SOCKET | Python Software Foundation | socket — Low-level networking interface | https://docs.python.org/3/library/socket.html | Prueba de *smuggling* |
 | REF-GIT-LOG | Git | git-log documentation | https://git-scm.com/docs/git-log | Verificación de autoría |
 | REF-CC-ATTRIB | Anthropic | Claude Code settings reference (attribution) | https://code.claude.com/docs/en/settings | `attribution.commit` en `.claude/settings.json` |
+| REF-AZURE-SMTP | Microsoft | Troubleshoot outbound SMTP connectivity issues in Azure (Microsoft Learn) | https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-network/troubleshoot-outbound-smtp-connectivity | F9: la restricción del TCP 25 **saliente** depende de la suscripción; no dice nada del entrante (doc 24 §2.2). URL aportada por el propietario como verificada el 2026-11-25; Claude no la reconsultó |
+| REF-CF-EMAIL | Cloudflare | DNS troubleshooting: email issues | https://developers.cloudflare.com/dns/troubleshooting/email-issues/ | F9: el MX debe apuntar a un registro DNS-only, porque el proxy no transporta SMTP (doc 24 §1). Igual que la anterior: aportada por el propietario, no reconsultada |
+| REF-SKLEARN-LINSVC | scikit-learn | sklearn.svm.LinearSVC (1.5) | https://scikit-learn.org/1.5/modules/generated/sklearn.svm.LinearSVC.html | IA 1: `decision_function` devuelve márgenes, no probabilidades (`docs/ia/CLASIFICADOR_CORREO_CASCADA.md`) |
+| REF-SKLEARN-TFIDF | scikit-learn | sklearn.feature_extraction.text.TfidfVectorizer (1.5) | https://scikit-learn.org/1.5/modules/generated/sklearn.feature_extraction.text.TfidfVectorizer.html | IA 1: el vectorizador se ajusta solo con train |
+| REF-OWASP-LLM01 | OWASP | OWASP Top 10 for LLM Applications 2025: LLM01 Prompt Injection | https://genai.owasp.org/llmrisk/llm01-prompt-injection/ | IA 2: el correo entra como dato no confiable delimitado, sin herramientas y con salida validada por esquema (`EvaluadorCorreoLlm`) |
+| REF-PG18-DUMP | PostgreSQL Global Development Group | pg_dump (PostgreSQL 18) | https://www.postgresql.org/docs/18/app-pgdump.html | BD FINAL/01 generado con `--schema-only --no-owner --no-privileges` |
 
 ## 4. Trazabilidad concepto → referencia → fase → decisión
 
@@ -104,4 +110,5 @@ Filas de F5–F7 completadas el 2026-11-25 con el método y la prueba exactos (`
 ## 5. Historial
 
 - 2026-11-25: creación; 26 RFC verificados en el RFC Editor; 11 referencias de plataforma registradas como CANDIDATAS.
+- 2026-11-26: 6 CANDIDATAS nuevas para F8 y F9: Azure TCP 25 y Cloudflare (URL aportadas por el propietario), scikit-learn, OWASP LLM01 y pg_dump 18. Sus metadatos no se leyeron en esta sesión: siguen siendo CANDIDATAS hasta verificarlas en la fuente.
 - 2026-11-25: RFC 9989 leído en sus §4.4, §4.5, §4.7, §4.8, §4.10, §5.3, §7.2 y §9.2 para implementar DMARC (citas en `18_SERVIDOR_SMTP_PROPIO/20_IMPLEMENTACION_F7_TLS_AUTENTICACION.md`). La página leída no mostró el DOI.
