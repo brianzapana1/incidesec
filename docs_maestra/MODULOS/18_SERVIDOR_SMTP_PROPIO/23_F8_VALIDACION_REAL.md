@@ -49,7 +49,7 @@ flowchart LR
 4. **FastAPI** con `INCIDESEC_IA_MODELO_PHISHING_DIR`, `INCIDESEC_IA_MODELO_SPAM_DIR` e `INCIDESEC_IA_UMBRALES_CORREO`, que apuntan a los artefactos de `%LOCALAPPDATA%\IncideSec\datos-ia\experimentos\` (`docs/ia/CLASIFICADOR_CORREO_CASCADA.md`).
 5. **En React, con un usuario autorizado:**
    - crear la fuente CORREO del servidor propio;
-   - editar su configuración no secreta con `evaluacionObligatoria: true` y, si se quiere el incidente automático, `incidentesAutomaticos` (doc 22 §7);
+   - marcar «Exigir el veredicto de las dos IA antes de entregar o liberar» (`evaluacionObligatoria`; campo añadido al formulario el 2026-11-26: antes no existía en React) y, si se quiere el incidente automático, `incidentesAutomaticos` con el UUID del responsable y de las categorías (doc 22 §7); pantallas exactas en `docs/estado/PUNTO_CONTROL_F8_WAZUH_2026-11-26.md` §10;
    - generar las **tres** credenciales INGESTA, POLITICAS y ORDENES. La clave se muestra una sola vez: copiarla directamente a la terminal de Ubuntu (§4) y no guardarla en archivos.
 
 ## 3. Canal privado
@@ -94,7 +94,7 @@ Pasos del guion y criterio de aceptación:
 | 3 | escucha solo en loopback | otra dirección |
 | 4 | 6 mensajes sintéticos (`escenarios_f8.py`) aceptados con 250 | sin 250 |
 | 5 | **antes del veredicto no se entrega nada** | una copia sin veredicto |
-| 6 | registra lo que decide IncideSec real (estado, veredicto, categoría). **No** lo compara con una etiqueta fija | — |
+| 6 | registra lo que decide IncideSec real (estado, veredicto, categoría). **No** lo compara con una etiqueta fija | ningún mensaje recibe veredicto (todo pendiente o INCIERTA) o no hay ninguna copia entregada en el buzón (`6-veredictos-reales`, desde 2026-11-26: antes este paso aprobaba siempre) |
 | 7 | invariantes: toda copia entregada tiene veredicto ENTREGAR (o una liberación autorizada); ningún BLOQUEADO en el buzón; toda entrada se envió | se rompe uno |
 | 8 | lectura con `VisorBuzon` y cabeceras de traza | — |
 | 9 | `kill -9` y reinicio: no se pierde, no se reentrega y no cambia ninguna decisión | cambia algo |

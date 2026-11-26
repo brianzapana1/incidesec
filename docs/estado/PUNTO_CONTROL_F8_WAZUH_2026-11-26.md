@@ -100,3 +100,31 @@ Ubuntu (F5–F7 sobre `2709d22`: lo ejecuta el estudiante); F8 real; backup + en
   `ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -R 127.0.0.1:18080:127.0.0.1:8080 brianzapana@192.168.18.6`
   y deja la ventana abierta. Una clave SSH sin contraseña evitaría escribirla cada vez, pero es un cambio de acceso: no se hace sin tu orden.
 - **V3:** DEFAULT de rotación 90 conservado (D-DB-57). Semántica verificada en código: `rotacion_intervalo_unidad='DIAS'`, `rotacion_habilitada=false` por defecto, el servicio acepta 7..1095 días y exige confirmación bajo 30.
+
+## 10. F8 real: pasos en pantalla y criterios por escenario (2026-11-26, tarde)
+**Hallazgo corregido:** el formulario React de la fuente CORREO NO tenía `evaluacionObligatoria` ni `incidentesAutomaticos` (el doc 23 §2.5 los daba por editables). Se añadieron en `frontend/src/features/fuentes/types.ts` (+ textos es/en); `tsc`, `eslint` y las pruebas de `features/fuentes` (31/31, una nueva) en verde.
+
+**Frontend local** (otra consola): `cd frontend; pnpm dev` → `http://localhost:5173` (proxy `/api` → `localhost:8080`). El backend ya arrancado no necesita reinicio para esto; **sí** para ver la línea nueva `Evaluacion de correo HABILITADA (programador activo…)` (prueba de que el programador existe): reiniciar con `f8-arrancar-real.ps1` cuando convenga.
+
+**Pantallas** (usuario ADMIN de laboratorio con `FUENTES_GESTIONAR`, `CORREO_POLITICAS_PUBLICAR` y el permiso de aprobar liberaciones; inicia sesión con contraseña + TOTP):
+1. **Integraciones → Fuentes** (`/integraciones/fuentes`) → **Nueva fuente**: Tipo `CORREO` (modo PUSH, único); Clave `smtp-propio`; Nombre `SMTP propio`; Gateway `smtp-ubuntu`; marcar **«Exigir el veredicto de las dos IA antes de entregar o liberar»**; **Crear fuente** (mensaje «Fuente creada (inactiva).»); luego **Activar**. Para el incidente automático (opcional): marcar «Crear incidente automático…» y rellenar el UUID del responsable activo y los UUID de categorías (dónde ver esos UUID en la interfaz: NO verificado; alternativa: Postman → listar usuarios y categorías).
+2. En esa fila, acción **«Claves del gateway»** → diálogo con tres filas: *Colector* = INGESTA, *Políticas* = POLITICAS, *Órdenes* = ORDENES → **Generar** en cada una (pide su contraseña actual; vigencia a elegir; la clave se muestra UNA vez). Cópiela directo al `read -rs` de Ubuntu. **Ojo:** la pantalla nombra `INCIDESEC_CLAVE_COLECTOR/POLITICAS/ORDENES`; el guion F8 espera `INCIDESEC_SMTP_CLAVE_INGESTA/POLITICAS/ORDENES` (Colector→INGESTA).
+3. **Correo → Políticas** (`/correo/politicas`) → **Crear política**: asistente (Atrás/Siguiente) con acción **RETENER** y condición de remitente `ana@bueno.test`; **Guardar y publicar** → **Confirmar y publicar**. Queda APLICADA solo cuando el SMTP la descarga (clave POLITICAS) y la confirma.
+4. **Correo → Retenidos** (`/correo/retenidos`) para solicitar/aprobar liberaciones; **Señales** para ver cada correo evaluado.
+
+**Riesgo de orden (no resuelto):** `validar-f8-real.sh` arranca un SMTP con cola nueva y envía los 6 mensajes en cuanto escucha; la política remota (RETENER) puede no estar cargada todavía. Por eso la prueba RETENER va como **escenario manual** con un SMTP de larga duración (doc 23 §5), no como criterio del guion.
+
+**Criterios por escenario** (lo que decide la IA real se registra; no se fija a una etiqueta):
+| Escenario | Cómo | Pasa si |
+|---|---|---|
+| Guion completo | `validar-f8-real.sh` | salida 0 **y** `6-veredictos-reales: OK` (≥1 veredicto y ≥1 copia entregada). Todo pendiente/INCIERTA → **FALLO** (nuevo; antes aprobaba). |
+| RETENER respetado | política RETENER publicada + mensaje que ambas IA ven LEGITIMO | estado `RETENIDO` (backend: `RETENER_LIBERABLE`/motivo `POLITICA_RETENER`; SMTP lo refuerza: ENTREGAR sobre RETENER → RETENIDO, prueba `F8-EVA-07`). Ninguna copia en el buzón. |
+| Bloqueado no liberable | `POST /api/correo/senales/{senalId}/liberar` con `{"motivo": "..."}` sobre una señal BLOQUEADA, y orden LIBERAR por la cola | HTTP 409 `NO_LIBERABLE`; en SMTP `NO_LIBERABLE`; sin copia. |
+| Sin veredicto no se entrega | detener FastAPI u Ollama y enviar un mensaje | queda `PENDIENTE_EVALUACION`; tras 60 min, registro `SEVERE` «sin veredicto desde hace más de 60 min» (`F8-EVA-08`); nada en el buzón. |
+| Backend caído / túnel cortado | cortar el `ssh -R` | el SMTP acepta y espera; al volver, envía; sin rebote ni entrega. |
+| Dos organizaciones | clave de la org. B contra la fuente de A | 404/403. |
+
+## 11. H-F8-01/04–09: estado tras esta sesión
+- **H-F8-01** parcial: alerta a 60 min implementada (`Integracion.evaluacion`, `Evaluaciones.sinVeredictoDesde`, prueba `F8-EVA-08`; solo registro, no cambia estado). 452 por capacidad ya existe en F2 (`maxMensajesCola` → `SinEspacio` → `452 4.3.1`): se conserva, sin duplicar. **Reevaluación autorizada: pendiente** (ver impacto en D-CORREO-IA-03).
+- **H-F8-02** corregido con prueba específica `F8-EVA-06`. **H-F8-05** corregido (`Integracion.veredictos`: un veredicto no aplicable ya no frena a los demás; sin prueba específica: requiere inyectar `IOException`). **H-F8-07** corregido (`Evaluaciones.resolver`; `F8-EVA-07`). **H-F8-04, 06, 08, 09** siguen registrados.
+- SMTP `mvn clean verify`: **192 correctas, 0 fallos, 1 omitida** (antes 189 + 3 nuevas).

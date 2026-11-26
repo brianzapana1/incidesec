@@ -142,7 +142,18 @@ done < "$EVID/ids.tsv"
 column -t -s $'\t' "$EVID/estados.tsv"
 echo "pendientes sin veredicto al terminar la espera: $QUEDAN (INCIERTA en IncideSec tambien queda aqui: es fallo cerrado, no un error del guion)"
 # Lo que decidio la IA se REGISTRA; no se compara con una etiqueta fija (los modelos pueden discrepar del caso sintetico).
-resultado "6-veredictos-registrados" OK
+# Pero F8 NO se aprueba si no hubo ningun veredicto real o ninguna entrega real: todo PENDIENTE/INCIERTA no demuestra nada.
+DECIDIDOS=0
+for ID in $(cut -f3 "$EVID/ids.tsv"); do [ -n "$(estado_de "$ID" evaluacion.veredicto)" ] && DECIDIDOS=$((DECIDIDOS + 1)); done
+ENTREGAS=$(ls "$BUZONES"/buzon@lab.invalid/new 2>/dev/null | wc -l)
+echo "mensajes con veredicto de IncideSec: $DECIDIDOS de $(cut -f3 "$EVID/ids.tsv" | wc -l); copias entregadas en el buzon: $ENTREGAS"
+if [ "$DECIDIDOS" -eq 0 ]; then
+  resultado "6-veredictos-reales" FALLO "ningun mensaje recibio veredicto (todo pendiente o INCIERTA): F8 NO demostrado"
+elif [ "$ENTREGAS" -eq 0 ]; then
+  resultado "6-veredictos-reales" FALLO "hubo veredictos pero ninguna entrega real (ninguna pareja de IA coincidio en LEGITIMO sin retencion): la entrega no se demostro"
+else
+  resultado "6-veredictos-reales" OK
+fi
 
 paso "7 Invariantes de entrega (independientes de lo que decida la IA)"
 INV=0

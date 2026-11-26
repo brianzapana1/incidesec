@@ -59,6 +59,24 @@ describe('fuentes de integración', () => {
     expect(await screen.findByText('Inactiva')).toBeInTheDocument()
   })
 
+  it('F8: la fuente CORREO permite exigir la evaluacion y envia evaluacionObligatoria=true', async () => {
+    const { api, usuario } = await entrar(['FUENTES_LEER', 'FUENTES_GESTIONAR'], {
+      'GET /api/integraciones/fuentes': () => respuesta(200, []),
+      'POST /api/integraciones/fuentes': () => respuesta(201, fuente({ tipo: 'CORREO', clave: 'smtp-1', nombre: 'SMTP propio', modo: 'PUSH', endpointPublico: null, intervaloSegundos: null, configuracion: {} })),
+    })
+    await usuario.click(await screen.findByRole('button', { name: 'Nueva fuente' }))
+    const d = await screen.findByRole('dialog')
+    await usuario.selectOptions(within(d).getByLabelText('Tipo'), 'CORREO')
+    await usuario.type(within(d).getByLabelText('Clave'), 'smtp-1')
+    await usuario.type(within(d).getByLabelText('Nombre'), 'SMTP propio')
+    await usuario.click(within(d).getByLabelText('Exigir el veredicto de las dos IA antes de entregar o liberar'))
+    await usuario.click(within(d).getByRole('button', { name: 'Crear fuente' }))
+    await waitFor(() => expect(api.cuenta('POST /api/integraciones/fuentes')).toBe(1))
+    const cuerpo = JSON.parse(String(api.llamadas.find((l) => l.clave === 'POST /api/integraciones/fuentes')!.init.body))
+    expect(cuerpo.configuracion).toMatchObject({ evaluacionObligatoria: true })
+    expect(cuerpo.configuracion.incidentesAutomaticos).toBeUndefined() // sin marcar no se envía
+  })
+
   it('el formulario pide referencia de secreto como identificador y advierte que no se escriban contraseñas', async () => {
     const { usuario } = await entrar(['FUENTES_LEER', 'FUENTES_GESTIONAR'], { 'GET /api/integraciones/fuentes': () => respuesta(200, []) })
     await usuario.click(await screen.findByRole('button', { name: 'Nueva fuente' }))

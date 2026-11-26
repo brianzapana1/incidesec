@@ -59,6 +59,8 @@ public final class Integracion implements AutoCloseable {
     private final Map<Canal, Integer> fallos = new EnumMap<>(Canal.class);
     private final Map<Canal, Long> proximo = new EnumMap<>(Canal.class);
     private volatile boolean activa = true;
+    static final java.time.Duration ALERTA_SIN_VEREDICTO = java.time.Duration.ofMinutes(60);
+    private long ultimaAlertaMs; // 0 = aún no alertó
     private Thread hilo;
 
     public Integracion(ClienteIncideSec cliente, ColaDurable cola, Outbox outbox, PoliticasRemotas politicas, Ordenes ordenes,
@@ -202,7 +204,14 @@ public final class Integracion implements AutoCloseable {
                 continue;
             }
             Map<String, Object> v = Json.objeto(x, "veredicto");
-            Optional<Evaluaciones.Resultado> res = evaluaciones.aplicar(v);
+            Optional<Evaluaciones.Resultado> res;
+            try {
+                res = evaluaciones.aplicar(v);
+            } catch (IOException e) {
+                // H-F8-05: un veredicto que no se puede aplicar no frena a los demás; se reintenta en la vuelta siguiente.
+                LOG.severe("veredicto " + v.get("id") + ": no se pudo aplicar (" + e.getClass().getSimpleName() + "); se reintenta");
+                continue;
+            }
             if (res.isEmpty()) {
                 continue;
             }
@@ -217,6 +226,16 @@ public final class Integracion implements AutoCloseable {
     }
 
     private Long evaluacion() throws IOException, InterruptedException, Fallo {
+        // H-F8-01: alerta (no cambia el estado) si hay mensajes sin veredicto desde hace más de 60 min; como mucho una vez cada 10 min.
+        // shortcut: umbral fijo en 60 min, pasarlo a opción si hace falta.
+        if (System.currentTimeMillis() - ultimaAlertaMs > 600_000L) {
+            long viejos = evaluaciones.sinVeredictoDesde(java.time.Instant.now(), ALERTA_SIN_VEREDICTO);
+            if (viejos > 0) {
+                ultimaAlertaMs = System.currentTimeMillis();
+                LOG.severe("evaluacion: " + viejos + " mensaje(s) sin veredicto desde hace mas de " + ALERTA_SIN_VEREDICTO.toMinutes()
+                        + " min; siguen en PENDIENTE_EVALUACION (no se entregan ni se borran). Revise el backend y las IA.");
+            }
+        }
         int enviados = 0;
         // H-F8-02: el tope cuenta envíos, no ids; así los mensajes sin entrada válida no acaparan la ventana de 20.
         for (String id : evaluaciones.pendientesDeEnvio(Integer.MAX_VALUE)) {

@@ -194,5 +194,54 @@ final class PruebasF8 {
             verdadero(Opciones.desdeArgumentos(List.of("--incidesec-url=http://127.0.0.1:8080/api/ingesta/correo",
                     "--evaluacion-obligatoria=true")).evaluacionObligatoria(), "activada con URL");
         });
+        prueba("F8-EVA-06 H-F8-02: 25 pendientes sin original integro no acaparan la ventana de 20; el valido si se envia", () -> enTemporal(dir -> {
+            try (ColaDurable c = cola(dir, ENTREGAR_TODO); PruebasF5.Simulado s = new PruebasF5.Simulado()) {
+                List<String> ids = new java.util.ArrayList<>();
+                for (int k = 0; k < 26; k++) {
+                    ids.add(PruebasF6.aceptar(c, List.of("buzon@lab.invalid"), MENSAJE));
+                }
+                java.util.Collections.sort(ids);
+                for (String id : ids.subList(0, 25)) {
+                    java.nio.file.Files.write(c.contenido(id), new byte[0]); // original no íntegro: entrada vacía, queda sin entregar
+                }
+                s.rutas.put("POST /api/ingesta/correo", p -> new Object[] {200, Map.of("resultados", List.of())});
+                s.rutas.put("POST /api/ingesta/correo/evaluaciones", p -> new Object[] {202, Map.of("id", V1, "estado", "PENDIENTE")});
+                s.rutas.put("GET /api/ingesta/correo/ordenes", p -> new Object[] {200, Map.of("ordenes", List.of())});
+                s.rutas.put("GET /api/ingesta/correo/ordenes/contenido", p -> new Object[] {200, Map.of("solicitudes", List.of())});
+                s.rutas.put("GET /api/ingesta/correo/ordenes/veredictos", p -> new Object[] {200, Map.of("veredictos", List.of())});
+                EntregaMaildir m = PruebasF6.maildir(c, dir, PruebasF6.BUZONES, new AtomicReference<>(Instant.now()));
+                Integracion i = new Integracion(s.cliente(), c, new Outbox(c, "test"), null, new Ordenes(c), m::ejecutar,
+                        new Evaluaciones(c), 1000);
+                i.ciclo();
+                igual(1, s.de("POST", "/api/ingesta/correo/evaluaciones").size()); // con el código anterior eran 0
+                for (String id : ids) {
+                    igual(EstadoMensaje.PENDIENTE_EVALUACION, c.leer(id).orElseThrow().estado()); // ninguno se entrega ni se descarta
+                }
+                igual(List.of(), PruebasF6.en(dir, "buzon@lab.invalid", "new"));
+            }
+        }));
+        prueba("F8-EVA-07 H-F8-07: ENTREGAR del backend sobre una politica RETENER deja el mensaje RETENIDO, no PENDIENTE_ENTREGA", () -> enTemporal(dir -> {
+            try (ColaDurable c = cola(dir, PruebasF6.RETENER_TODO)) {
+                Evaluaciones ev = new Evaluaciones(c);
+                String q = PruebasF6.aceptar(c, List.of("buzon@lab.invalid"), MENSAJE);
+                igual("RETENER", c.leer(q).orElseThrow().atributos().get("decision.accion"));
+                igual("APLICADO", ev.aplicar(veredicto(java.util.UUID.randomUUID().toString(), c.leer(q).orElseThrow(), "ENTREGAR", "LEGITIMO"))
+                        .orElseThrow().codigo());
+                igual(EstadoMensaje.RETENIDO, c.leer(q).orElseThrow().estado());
+            }
+        }));
+        prueba("F8-EVA-08 H-F8-01: la alerta cuenta los pendientes de mas de 60 min sin cambiar su estado", () -> enTemporal(dir -> {
+            try (ColaDurable c = cola(dir, ENTREGAR_TODO)) {
+                Evaluaciones ev = new Evaluaciones(c);
+                String a = PruebasF6.aceptar(c, List.of("buzon@lab.invalid"), MENSAJE);
+                PruebasF6.aceptar(c, List.of("buzon@lab.invalid"), MENSAJE);
+                Instant ahora = Instant.now();
+                java.time.Duration hora = java.time.Duration.ofMinutes(60);
+                igual(0L, ev.sinVeredictoDesde(ahora, hora));
+                igual(2L, ev.sinVeredictoDesde(ahora.plus(java.time.Duration.ofMinutes(61)), hora));
+                ev.aplicar(veredicto(java.util.UUID.randomUUID().toString(), c.leer(a).orElseThrow(), "BLOQUEAR", "PHISHING"));
+                igual(1L, ev.sinVeredictoDesde(ahora.plus(java.time.Duration.ofMinutes(61)), hora)); // el decidido ya no cuenta
+            }
+        }));
     }
 }

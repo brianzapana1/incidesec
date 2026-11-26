@@ -131,6 +131,23 @@ public final class Evaluaciones {
         return r;
     }
 
+    /** H-F8-01: cuántos mensajes llevan más de {@code umbral} en PENDIENTE_EVALUACION. Solo informa: no cambia estado, no entrega ni borra. */
+    public long sinVeredictoDesde(Instant ahora, java.time.Duration umbral) throws IOException {
+        long n = 0;
+        for (String id : cola.identificadores()) {
+            Optional<Metadatos> md;
+            try {
+                md = cola.leer(id);
+            } catch (IOException e) {
+                continue;
+            }
+            if (md.isPresent() && md.get().estado() == EstadoMensaje.PENDIENTE_EVALUACION && md.get().recibido().plus(umbral).isBefore(ahora)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
     /**
      * Entrada mínima para las IA, o vacía si el original no está o no coincide con su huella (no se evalúa un contenido
      * distinto del aceptado; el mensaje sigue sin entregarse).
@@ -276,6 +293,11 @@ public final class Evaluaciones {
             return id.equals(md.get().atributos().get("evaluacion.veredicto.id"))
                     ? new Resultado("APLICADO", "APLICADO") // ya aplicado (caída entre el cambio y el registro)
                     : fallido("ESTADO_NO_EVALUABLE");
+        }
+        // H-F8-07: la política local que retenía no se anula con un ENTREGAR del backend; queda RETENIDO (liberable por una persona).
+        if (destino == EstadoMensaje.PENDIENTE_ENTREGA && "RETENER".equals(md.get().atributos().get("decision.accion"))) {
+            LOG.warning("veredicto " + id + ": ENTREGAR sobre una politica RETENER; se retiene (H-F8-07)");
+            destino = EstadoMensaje.RETENIDO;
         }
         Map<String, String> cambios = new LinkedHashMap<>();
         cambios.put("evaluacion.veredicto.id", id);

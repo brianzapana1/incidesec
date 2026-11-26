@@ -96,6 +96,9 @@ public class EvaluacionCorreoProgramado {
         this.esperaSenalSegundos = esperaSenalSegundos;
         this.esperaSenalMaxMinutos = esperaSenalMaxMinutos;
         this.arrendamientoSegundos = arrendamientoSegundos;
+        // Prueba de que el programador existe en esta ejecución (un 401 HTTP no lo demuestra). No registra datos.
+        LOG.info("Evaluacion de correo HABILITADA (programador activo; modelos no validados permitidos={}; espera de senal {} s, maximo {} min; arrendamiento {} s)",
+                permitirNoValidado, esperaSenalSegundos, esperaSenalMaxMinutos, arrendamientoSegundos);
     }
 
     /** fixedDelay: nunca se solapa consigo mismo en esta instancia (concurrencia 1). */
