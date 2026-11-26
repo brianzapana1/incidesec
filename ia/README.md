@@ -52,6 +52,13 @@ python -m uvicorn servicio.app:app --host 127.0.0.1 --port 8090
 ```
 `GET /v1/estado`, `POST /v1/clasificar`, `/v1/similares`, `/v1/resumen`, `/v1/asistente`. Sin BD, sin credenciales, sin organización: Spring Boot es el único cliente. Un modelo de ensayo sintético solo se carga con `INCIDESEC_IA_PERMITIR_MODELO_ENSAYO=1` (laboratorio).
 
+## Clasificador de correo `correo-cascada-v1` (sin reentrenar)
+Cascada de los dos modelos binarios existentes (phishing SpaPhish + spam MeAJOR); decide `PHISHING | SPAM | LEGITIMO` o se abstiene. Umbrales por margen de `decision_function` (no es probabilidad) elegidos solo en validación; modelos en estado BORRADOR. El modelo de spam trata casi todo el español como no deseado, por eso una puerta de idioma (D-CORREO-IA-02) desactiva la etapa SPAM si el texto no se detecta como inglés (el spam en español no lo detecta esta IA). Detalle, cifras reales y límites: `docs/ia/CLASIFICADOR_CORREO_CASCADA.md`.
+```powershell
+python -m incidesec_ia.correo calibrar --spaphish "$env:LOCALAPPDATA\IncideSec\datos-ia\experimentos\spaphish" --meajor "$env:LOCALAPPDATA\IncideSec\datos-ia\experimentos\meajor" --salida "$env:LOCALAPPDATA\IncideSec\datos-ia\experimentos\correo_cascada_v1"   # salida fuera del repo
+# servicio: INCIDESEC_IA_MODELO_PHISHING_DIR, INCIDESEC_IA_MODELO_SPAM_DIR, INCIDESEC_IA_UMBRALES_CORREO -> POST /v1/clasificar-correo (503 si faltan)
+```
+
 ## Módulos
 `esquema` (v1 y v2) · `importar` · `limpieza` · `particion` · `entrenar` (TF-IDF+LinearSVC, baselines) · `evaluar` (métricas, clasificación selectiva, bootstrap, errores) · `experimento` (orquestación y test sellado) · `graficas` (SVG) · `ensayo_sintetico` · `recuperar` (coseno, P@k, MRR, umbral) · `resumir` (estructurado y trazable) · `asistente` (reglas) · `sugerencia` · `acuerdo` · `anotacion` · `vcdb_piloto`.
 

@@ -4,21 +4,24 @@ Limites de diseno: sin acceso a PostgreSQL, sin credenciales de BD, sin organiza
 datos ya autorizados; escucha unicamente en 127.0.0.1; no ejecuta acciones; no guarda estado entre llamadas; no registra textos.
 Variables de entorno: INCIDESEC_IA_MODELO_DIR (opcional), INCIDESEC_IA_TOKEN (OBLIGATORIO; se exige en X-Incidesec-Ia-Token; sin el
 todo responde 401 TOKEN_NO_CONFIGURADO),
-INCIDESEC_IA_PERMITIR_MODELO_ENSAYO=1 (solo laboratorio: permite cargar un modelo entrenado con datos sinteticos de ensayo).
+INCIDESEC_IA_PERMITIR_MODELO_ENSAYO=1 (solo laboratorio: permite cargar un modelo entrenado con datos sinteticos de ensayo),
+INCIDESEC_IA_MODELO_PHISHING_DIR, INCIDESEC_IA_MODELO_SPAM_DIR e INCIDESEC_IA_UMBRALES_CORREO (cascada correo-cascada-v1; sin los tres,
+POST /v1/clasificar-correo responde 503).
 Arranque: uvicorn servicio.app:app --host 127.0.0.1 --port 8090"""
 from __future__ import annotations
 
 import hmac
 import logging
 import os
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from incidesec_ia.asistente import VERSION_ASISTENTE, consultar
+from incidesec_ia.correo import cargar_cascada
 from incidesec_ia.entrenar import cargar_modelo
 from incidesec_ia.evaluar import aportes, margenes
 from incidesec_ia.recuperar import UMBRAL_PROVISIONAL, Recuperador, componer
@@ -65,6 +68,19 @@ class AsistenteIn(_Estricto):
     contexto: dict[str, Any] = Field(default_factory=dict)
 
 
+class CorreoIn(_Estricto):
+    """POST /v1/clasificar-correo (docs_maestra 22_F8 §5.4). Las URLs se validan pero no alteran el texto que ven los modelos."""
+    asunto: str = Field(max_length=998)
+    texto: str = Field(max_length=MAX_TEXTO)
+    urls: list[Annotated[str, Field(max_length=2048)]] = Field(default_factory=list, max_length=50)
+
+    @model_validator(mode="after")
+    def _con_contenido(self):
+        if not (self.asunto.strip() or self.texto.strip()):
+            raise ValueError("asunto y texto vacios")
+        return self
+
+
 def _error(estado: int, codigo: str, motivo: str | None = None) -> JSONResponse:
     return JSONResponse({"codigo": codigo, **({"motivo": motivo} if motivo else {})}, status_code=estado)
 
@@ -88,14 +104,29 @@ def _cargar(modelo_dir: str | None, permitir_ensayo: bool) -> dict:
     return {"disponible": True, "motivo": None, "pipe": pipe, **info}
 
 
+def _cargar_cascada(dir_phishing: str | None, dir_spam: str | None, umbrales: str | None, permitir_ensayo: bool) -> dict:
+    """Nunca lanza: sin los dos modelos y los umbrales, /v1/clasificar-correo responde 503 y el resto del servicio sigue."""
+    if not (dir_phishing and dir_spam and umbrales):
+        return {"disponible": False, "motivo": "SIN_MODELO"}
+    try:
+        return {"disponible": True, "motivo": None, "cascada": cargar_cascada(dir_phishing, dir_spam, umbrales, permitir_ensayo)}
+    except Exception as e:  # hash distinto, pickle corrupto, umbrales de otros modelos, modelo de ensayo no permitido...
+        log.warning("cascada de correo no cargada: %s", type(e).__name__)
+        return {"disponible": False, "motivo": "MODELO_INVALIDO"}
+
+
 def create_app(modelo_dir: str | None = None, token: str | None = None, permitir_ensayo: bool | None = None,
-               permitir_sin_token: bool = False) -> FastAPI:
+               permitir_sin_token: bool = False, modelo_phishing_dir: str | None = None, modelo_spam_dir: str | None = None,
+               umbrales_correo: str | None = None) -> FastAPI:
     """Sin token configurado el servicio rechaza todo (401 TOKEN_NO_CONFIGURADO), salvo permitir_sin_token (solo pruebas)."""
     app = FastAPI(title="IncideSec IA (auxiliar)", docs_url=None, redoc_url=None, openapi_url=None)
     modelo_dir = modelo_dir or os.environ.get("INCIDESEC_IA_MODELO_DIR")
     token = token if token is not None else os.environ.get("INCIDESEC_IA_TOKEN") or None
     permitir_ensayo = permitir_ensayo if permitir_ensayo is not None else os.environ.get("INCIDESEC_IA_PERMITIR_MODELO_ENSAYO") == "1"
     clasificador = _cargar(modelo_dir, permitir_ensayo)
+    correo = _cargar_cascada(modelo_phishing_dir or os.environ.get("INCIDESEC_IA_MODELO_PHISHING_DIR"),
+                             modelo_spam_dir or os.environ.get("INCIDESEC_IA_MODELO_SPAM_DIR"),
+                             umbrales_correo or os.environ.get("INCIDESEC_IA_UMBRALES_CORREO"), permitir_ensayo)
 
     @app.middleware("http")
     async def frontera(request: Request, call_next):
@@ -142,6 +173,12 @@ def create_app(modelo_dir: str | None = None, token: str | None = None, permitir
                 # solo termino y sentido, ordenados: los valores numericos permitirian reconstruir pesos del modelo (auditoria MEDIO-3)
                 "aportes": [] if abst else [{"termino": x["termino"], "sentido": "+" if x["aporte"] >= 0 else "-"}
                                             for x in aportes(clasificador["pipe"], e.texto, k=5)]}
+
+    @app.post("/v1/clasificar-correo")
+    def clasificar_correo(e: CorreoIn):
+        if not correo["disponible"]:
+            return _error(503, "MODELO_NO_DISPONIBLE", correo["motivo"])
+        return correo["cascada"].clasificar(e.asunto, e.texto, e.urls)
 
     @app.post("/v1/similares")
     def similares(e: SimilaresIn):
