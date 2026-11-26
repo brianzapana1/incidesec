@@ -252,6 +252,54 @@ public interface ResolutorDns {
         }
     }
 
+    /**
+     * H-DOC-F5F7-10: presupuesto TOTAL por mensaje (tiempo y número de consultas) sobre cualquier resolutor. Los límites
+     * de cada norma (10 consultas SPF, 8 de DMARC) acotan por mecanismo, pero no la suma con DKIM ni el tiempo de
+     * pared con un DNS lento. Agotado el presupuesto, cada consulta es {@link Temporal}: TEMPERROR, nunca PASS.
+     * Una consulta ya iniciada puede rebasar el plazo como máximo en su propio timeout.
+     */
+    static ResolutorDns conPresupuesto(ResolutorDns base, long plazoMs, int maxConsultas) {
+        long fin = System.nanoTime() + plazoMs * 1_000_000L;
+        AtomicInteger usadas = new AtomicInteger();
+        return new ResolutorDns() {
+            private void gastar() throws Temporal {
+                if (usadas.incrementAndGet() > maxConsultas || System.nanoTime() - fin > 0) {
+                    throw new Temporal("presupuesto DNS agotado");
+                }
+            }
+
+            @Override
+            public List<String> txt(String nombre) throws Temporal {
+                gastar();
+                return base.txt(nombre);
+            }
+
+            @Override
+            public List<InetAddress> direcciones(String nombre) throws Temporal {
+                gastar();
+                return base.direcciones(nombre);
+            }
+
+            @Override
+            public List<String> mx(String nombre) throws Temporal {
+                gastar();
+                return base.mx(nombre);
+            }
+
+            @Override
+            public List<String> ptr(InetAddress ip) throws Temporal {
+                gastar();
+                return base.ptr(ip);
+            }
+
+            @Override
+            public boolean existe(String nombre) throws Temporal {
+                gastar();
+                return base.existe(nombre);
+            }
+        };
+    }
+
     /** Convierte un literal IPv4/IPv6 sin consultar DNS. */
     static InetAddress literal(String v) throws Temporal {
         if (!v.matches("[0-9.]+|[0-9A-Fa-f:.]+")) {

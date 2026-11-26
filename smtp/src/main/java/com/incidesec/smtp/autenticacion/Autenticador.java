@@ -21,6 +21,10 @@ import java.util.stream.Collectors;
  */
 public final class Autenticador {
 
+    /** Presupuesto DNS por mensaje (H-DOC-F5F7-10): holgado para SPF (≤ 10 + MX/A) + DKIM + DMARC (≤ 8). */
+    static final long PLAZO_DNS_MS = 15_000;
+    static final int MAX_CONSULTAS_DNS = 150;
+
     private final ResolutorDns dns;
     private final String servidor;
     private final Supplier<Instant> reloj;
@@ -34,6 +38,7 @@ public final class Autenticador {
     /** Atributos {@code autenticacion.*} para el estado; valores ASCII imprimibles. */
     public Map<String, String> evaluar(byte[] mensaje, String ipCliente, String mailFrom, String helo) {
         Map<String, String> a = new LinkedHashMap<>();
+        ResolutorDns dns = ResolutorDns.conPresupuesto(this.dns, PLAZO_DNS_MS, MAX_CONSULTAS_DNS);
         InetAddress ip;
         try {
             ip = InetAddress.getByName(ipCliente); // literal del socket: sin DNS

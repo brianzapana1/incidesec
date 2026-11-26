@@ -136,9 +136,12 @@ final class PruebasF7 {
     static Path almacen(Path dir, char[] clave) throws Exception {
         Path p = dir.resolve("smtp-lab.p12");
         Path keytool = Path.of(System.getProperty("java.home"), "bin", System.getProperty("os.name").startsWith("Windows") ? "keytool.exe" : "keytool");
-        Process pr = new ProcessBuilder(keytool.toString(), "-genkeypair", "-alias", "smtp", "-keyalg", "EC", "-groupname", "secp256r1",
+        // H-DOC-F5F7-07: la contraseña viaja por el entorno del proceso hijo (-storepass:env), no en su línea de órdenes.
+        ProcessBuilder pb = new ProcessBuilder(keytool.toString(), "-genkeypair", "-alias", "smtp", "-keyalg", "EC", "-groupname", "secp256r1",
                 "-dname", "CN=smtp.lab.invalid", "-ext", "SAN=dns:smtp.lab.invalid", "-validity", "2", "-keystore", p.toString(),
-                "-storetype", "PKCS12", "-storepass", new String(clave), "-keypass", new String(clave)).redirectErrorStream(true).start();
+                "-storetype", "PKCS12", "-storepass:env", "ISC_PRUEBA_CLAVE", "-keypass:env", "ISC_PRUEBA_CLAVE").redirectErrorStream(true);
+        pb.environment().put("ISC_PRUEBA_CLAVE", new String(clave));
+        Process pr = pb.start();
         pr.getInputStream().readAllBytes();
         verdadero(pr.waitFor(60, TimeUnit.SECONDS) && pr.exitValue() == 0, "keytool genero el almacen de laboratorio");
         return p;
@@ -536,6 +539,15 @@ final class PruebasF7 {
         });
         prueba("REV2-05 H-04 JSON: escape \\u con signo se rechaza", () ->
                 lanza(IllegalArgumentException.class, () -> com.incidesec.smtp.integracion.Json.leer("\"\\u+041\"")));
+        prueba("REV3-01 H-10 presupuesto DNS total: agotado por consultas o por tiempo es temporal (TEMPERROR)", () -> {
+            ResolutorDns z = ResolutorDns.Zona.desde("a.test TXT \"x\"\n");
+            ResolutorDns p = ResolutorDns.conPresupuesto(z, 60_000, 2);
+            igual(List.of("x"), p.txt("a.test"));
+            p.existe("a.test");
+            lanza(ResolutorDns.Temporal.class, () -> p.txt("a.test"));
+            ResolutorDns vencido = ResolutorDns.conPresupuesto(z, -1, 100);
+            lanza(ResolutorDns.Temporal.class, () -> vencido.mx("a.test"));
+        });
     }
 
     static java.lang.reflect.Method metodo(String nombre) throws Exception {

@@ -82,8 +82,8 @@ paso "4 Certificado TLS de laboratorio (keytool del JDK; nunca se versiona)"
 INCIDESEC_SMTP_TLS_CLAVE=$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')
 export INCIDESEC_SMTP_TLS_CLAVE
 keytool -genkeypair -alias smtp -keyalg EC -groupname secp256r1 -dname "CN=smtp.lab.invalid" -ext "SAN=dns:smtp.lab.invalid" \
-  -validity 2 -keystore "$LAB/smtp-lab.p12" -storetype PKCS12 -storepass "$INCIDESEC_SMTP_TLS_CLAVE" -keypass "$INCIDESEC_SMTP_TLS_CLAVE" >/dev/null 2>&1
-keytool -exportcert -rfc -alias smtp -keystore "$LAB/smtp-lab.p12" -storepass "$INCIDESEC_SMTP_TLS_CLAVE" -file "$LAB/smtp-lab.pem" >/dev/null 2>&1
+  -validity 2 -keystore "$LAB/smtp-lab.p12" -storetype PKCS12 -storepass:env INCIDESEC_SMTP_TLS_CLAVE -keypass:env INCIDESEC_SMTP_TLS_CLAVE >/dev/null 2>&1
+keytool -exportcert -rfc -alias smtp -keystore "$LAB/smtp-lab.p12" -storepass:env INCIDESEC_SMTP_TLS_CLAVE -file "$LAB/smtp-lab.pem" >/dev/null 2>&1
 chmod 600 "$LAB/smtp-lab.p12"
 keytool -printcert -file "$LAB/smtp-lab.pem" | grep -E "Owner|Propietario|Valid|SHA256" | tee "$EVID/certificado.txt"
 if [ -s "$LAB/smtp-lab.p12" ] && [ "$(stat -c %a "$LAB/smtp-lab.p12")" = "600" ]; then resultado "4-certificado" OK; else resultado "4-certificado" FALLO "almacen"; fi

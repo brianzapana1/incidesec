@@ -89,3 +89,16 @@ La documentación A–J de F5–F7 (subagente `documentador-incremental-incidese
 Pendientes justificados: 07 (la contraseña de `keytool -storepass` es aleatoria, de un solo uso y en una carpeta 0700 que se borra; `-storepass:env` sería la mejora), 09 (purga de marcadores del outbox), 10 (tope total de DNS; solo afecta a `Jndi`, no validado), 11 (atributo > 8192), 08 y 13 (informativos).
 
 Pruebas tras las correcciones (Windows): `mvn -B -ntp verify` 182 correctas, 0 fallos, 1 omitida; JAR `0.7.0-F7` reconstruido (SHA-256 `9d498415e1edc10f12eb1b60c00b9c2e5a0cdacf3ff70ff0e9c8a22ed364b9ff`): `escenarios_f5_f7.py` 8/8 y `escenarios_f2_f4.py` 9/9.
+
+### 7.1 Segunda tanda, antes de F8 (2026-11-25)
+
+| Hallazgo | Severidad | Corrección | Prueba |
+|---|---|---|---|
+| H-DOC-F5F7-10 | Media (para F9) | `ResolutorDns.conPresupuesto(base, plazoMs, maxConsultas)`: presupuesto **total** por mensaje (15 s y 150 consultas, `Autenticador.PLAZO_DNS_MS` y `MAX_CONSULTAS_DNS`) que envuelve a cualquier resolutor. Agotado, cada consulta lanza `Temporal`, por lo que el resultado es TEMPERROR y nunca PASS. Una consulta ya iniciada puede pasarse del plazo como máximo en su propio timeout | REV3-01 |
+| H-DOC-F5F7-07 | Baja | `keytool` recibe la contraseña con `-storepass:env`/`-keypass:env` (variable de entorno del proceso), en el guion `validar-f5-f7-ubuntu.sh` y en `PruebasF7.almacen`; ya no aparece en `ps` | F7-TLS-01..03 (generan el almacén así); `bash -n` |
+
+El guion `validar-f5-f7-ubuntu.sh` cambia solo en esas dos líneas de `keytool`; el estudiante todavía no lo había ejecutado, así que no se altera ningún resultado previo.
+
+Sigue pendiente con justificación: **09** (los marcadores `outbox/enviados/` crecen al mismo ritmo que `estado/`, porque un mensaje aceptado nunca se borra; su purga va unida a una política de retención que todavía no existe), 11, 08 y 13.
+
+Pruebas (Windows): `mvn -B -ntp verify` 183 correctas, 0 fallos, 1 omitida.
