@@ -92,3 +92,11 @@ Salida: `~/incidesec-lab/evidencias/f8/<fecha>-<commit>/` (`resumen.txt`, `ids.t
 
 ## 8. No ejecutado / pendiente en esta sesión
 Ubuntu (F5–F7 sobre `2709d22`: lo ejecuta el estudiante); F8 real; backup + ensayo V3; revisión IA 1 / Nexo con subagente (no lanzado para ahorrar cuota); Wazuh real; actualización de `ESTADO_ACTUAL`/`DECISIONES`/`PLAN` (contradicciones listadas en el prompt: siguen vigentes); Postman sin cambios (no se tocaron endpoints).
+
+## 9. Actualización (misma fecha, tarde): arranque con script y túnel
+- **Sustituye al bloque de §3:** desde `backend\`, en una consola propia (queda en primer plano; Ctrl+C detiene backend y su FastAPI):
+  `.\scripts\f8-arrancar-real.ps1` (`-SoloVerificar` solo comprueba). Probado el 2026-11-26: ver ESTADO_ACTUAL §0.S30. Si ya hay un backend en `:8080` el script se niega a arrancar.
+- **Túnel (§4):** el SSH no interactivo a `brianzapana@192.168.18.6` fue rechazado (`Permission denied (publickey,password)`), es decir, pide contraseña: ejecuta tú en PowerShell de Windows
+  `ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -R 127.0.0.1:18080:127.0.0.1:8080 brianzapana@192.168.18.6`
+  y deja la ventana abierta. Una clave SSH sin contraseña evitaría escribirla cada vez, pero es un cambio de acceso: no se hace sin tu orden.
+- **V3:** DEFAULT de rotación 90 conservado (D-DB-57). Semántica verificada en código: `rotacion_intervalo_unidad='DIAS'`, `rotacion_habilitada=false` por defecto, el servicio acepta 7..1095 días y exige confirmación bajo 30.

@@ -13,6 +13,19 @@ Regla de lectura: "VALIDADO" solo cuando hay ejecución real citada y criterio a
 
 ## 0. Orden vigente (2026-11-12; prevalece sobre la tabla siguiente)
 
+### 0.S30 Orden vigente al 2026-11-26 (prevalece sobre §0.S6 y sobre las filas de F2–F9; ESTADO_ACTUAL §0.S30; detalle: `PUNTO_CONTROL_F8_WAZUH_2026-11-26.md`)
+| ID | Pendiente | Prioridad | Estado | Criterio de cierre / siguiente acción |
+|---|---|---|---|---|
+| P0-F8-REAL | F8 real: SMTP Ubuntu + backend + PostgreSQL + FastAPI + Ollama | Alta | listo para ejecutar | Arrancar con `f8-arrancar-real.ps1`; crear en React la fuente CORREO (`evaluacionObligatoria`) con las 3 claves; túnel SSH inverso; `validar-f8-real.sh`; `verificar-f8.ps1 -Ids`. Evidencia sanitizada. |
+| P0-V3 | Aplicar V3 (15..128, rotación 90 conservada) | Alta | propuesta | Respaldo verificable + ensayo ROLLBACK (`aplicar-sql.ps1`) y orden expresa; luego regenerar BD FINAL y diccionario. No bloquea F8. |
+| P0-WZ | Wazuh real con la VM existente | Alta | bloqueado | Conectar Tailscale (estudiante); comprobar 9200/55000 y TLS; seguir `PROCEDIMIENTO_WAZUH_REAL_AZURE.md`. Revisión SSRF/TLS/DLS y H-08 pendiente. |
+| H-F8-01 | `PENDIENTE_EVALUACION` indefinida | Alta | propuesta (D-CORREO-IA-03) | Aprobar alerta por antigüedad, reevaluación autorizada (permiso nuevo) y política de colas llenas; implementar y probar. Nunca entrega sin veredicto. |
+| H-F8-04…09 | Registrados en `ARCHIVOS/16` §6 | Media/Baja | pendiente | Corregir bloqueantes que aparezcan en F8 real; el resto con prueba. |
+| IA-ES | Spam en español sin detector; Nexo sin evaluación independiente | Alta | pendiente | Medir con endpoint real y conjunto independiente; propuesta de datos (fuente/licencia) sin descargar nada; modelos siguen BORRADOR. Revisión por un solo subagente Opus Medium si se autoriza el costo. |
+| F5F7-UBU / REG-34e09ca | Ubuntu F5–F7 (`2709d22`) y regresión final | Alta | en curso (estudiante) | Evidencias en `~/incidesec-lab/evidencias/f5-f7/`; no mezclar conteos. |
+| DOC-RECON | Contradicciones: ESTADO §0.S29 (Linux F2–F4 ya validado), PLAN, BD 03, docs 22/23/24, doc 21 (177), D-DB-56 duplicado | Media | parcial | D-DB-57 aclara D-DB-56; resto en curso. |
+| NUEVO-10…15, H-F3-*, H-F4-05/06/08/09/10, H-DOC-F5F7-09/11/13, H-INT-*, H-PLA-04/06, H-18, H-EVI-01…19, H-01…H-14, P-BD, Q/R/P/V | Hallazgos previos | varios | **sin revisar en esta sesión** | Se conservan; recuperar detalle con búsqueda focalizada y priorizar los que impidan F8/Wazuh o comprometan seguridad (H-EVI-02/03 primero). |
+
 ### 0.S6 Pendientes tras la consolidación en `main`, F1 corregida y GitHub privado (2026-11-24; `main` con `6a1b793`, `dcb2663`, `b505990` y el commit de estado; sin push; `docs/estado/ESTADO_ACTUAL.md` §0.S21; prevalece sobre §0.S5 en Git, servidor SMTP propio, laboratorio Ubuntu y siguiente paso)
 
 | # | Actividad | Responsable | Prioridad | Estado | Evidencia o referencia |
