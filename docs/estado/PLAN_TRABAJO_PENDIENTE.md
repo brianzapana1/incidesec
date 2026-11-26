@@ -26,7 +26,10 @@ Regla de lectura: "VALIDADO" solo cuando hay ejecución real citada y criterio a
 | P1-WZ-LOCAL | Wazuh Manager+Indexer+Dashboard en el Victus (D-WAZUH-LOCAL-01) | Media | diseño | Medir CPU/RAM/disco del Victus; decidir; no instalar sin orden. |
 | P0-REACT-F8 | Campos F8 en el formulario de fuente CORREO | Alta | **hecho** (frontend 31/31 en `fuentes`) | Verificar a mano en `pnpm dev` al crear la fuente. |
 | IA-ES | Spam en español sin detector; Nexo sin evaluación independiente | Alta | pendiente | Medir con endpoint real y conjunto independiente; propuesta de datos (fuente/licencia) sin descargar nada; modelos siguen BORRADOR. Revisión por un solo subagente Opus Medium si se autoriza el costo. |
-| F5F7-UBU / REG-34e09ca | Ubuntu F5–F7 (`2709d22`) y regresión final | Alta | en curso (estudiante) | Evidencias en `~/incidesec-lab/evidencias/f5-f7/`; no mezclar conteos. |
+| F5F7-UBU | Ubuntu F5–F7 sobre `2709d22` | Alta | **hecho** (184/0/0; 10/10; 8/8; salida 0; evidencias `~/incidesec-lab/evidencias/f5-f7/20261126-182148-2709d22`) | Solo vale para `2709d22`. |
+| REG-F8-CAND | Regresión F2–F4/F5–F7 sobre `bf895da` y F8 real | Alta | pendiente (propietario y ChatGPT) | Revisión candidata congelada (D-F8-CAND-01); no mezclar conteos. |
+| F8-CAT | Categorías de incidente de laboratorio para el incidente automático | Media | **bloqueado por datos** | `categorias_incidente` está vacía en las organizaciones de laboratorio y no hay API ni pantalla para crearlas: el incidente automático registrará `SIN_CATEGORIA_VALIDA`. Opciones: omitir en la demo F8 o aprobar una siembra de datos de laboratorio (decisión del propietario; no imponer taxonomía oficial). |
+| H-F8-01-REEV | Reevaluación manual (máx. 3) | Media | **pendiente, sin esquema** | Sin V11/permiso 38 por ahora (D-F8-CAND-01). |
 | DOC-RECON | Contradicciones: ESTADO §0.S29 (Linux F2–F4 ya validado), PLAN, BD 03, docs 22/23/24, doc 21 (177), D-DB-56 duplicado | Media | parcial | D-DB-57 aclara D-DB-56; resto en curso. |
 | NUEVO-10…15, H-F3-*, H-F4-05/06/08/09/10, H-DOC-F5F7-09/11/13, H-INT-*, H-PLA-04/06, H-18, H-EVI-01…19, H-01…H-14, P-BD, Q/R/P/V | Hallazgos previos | varios | **sin revisar en esta sesión** | Se conservan; recuperar detalle con búsqueda focalizada y priorizar los que impidan F8/Wazuh o comprometan seguridad (H-EVI-02/03 primero). |
 
