@@ -8,6 +8,56 @@ Regla de lectura: "VALIDADO" solo aparece donde hay un informe con una ejecució
 ## 0. Estado vigente (CIERRE 2026-11-24, §0.S21 consolidación en `main`, Ubuntu, SMTP F1 y GitHub: manda sobre los bloques anteriores en Git, rama, servidor SMTP propio y laboratorio Ubuntu; CIERRE 2026-11-18, §0.S20 liberación directa V9 y servicio de ÓRDENES: manda sobre §0.S19 en liberación, V9, Postman §4.25 y pendientes; CIERRE 2026-11-17, §0.S19 correo retenido: visor seguro de contenido, estados reales de liberación e instalador de ÓRDENES (preparado, NO ejecutado): manda sobre §0.S18 en esos puntos; CIERRE 2026-11-17, §0.S13 políticas de correo (simulador, conflictos, sincronización, página `/correo/politicas`) y corrección sintáctica del Lua (NO VALIDADO): manda sobre §0.S12 en esos puntos; CIERRE 2026-11-16, §0.S12 demo para tutores, TOTP de staging y carpeta SQL final de 48 tablas: manda sobre §0.S11 y anteriores en despliegue, TOTP de staging y SQL; CIERRE 2026-11-16, §0.S9 preparación de SMTP-06A: verificación de la carga de políticas en Rspamd, validación Lua y procedimiento manual de la VM (sin commit; manda sobre §0.S8 en esos puntos); CIERRE 2026-11-16, §0.S8 Fase A del gateway de correo (barrido, reconciliación, cerrojo, simulación y cancelar en el frontend): manda sobre §0.S7 en esos puntos; CIERRE 2026-11-16, §0.S7 expiración y cancelación de órdenes de correo (H-13): manda sobre §0.S6 en expiración, cancelación y pendientes de órdenes; CIERRE 2026-11-16, §0.S6 retención y liberación de correo (H-13), credenciales por función (H-14), permisos de correo, build aislado y reconstrucción de la BD: manda sobre §0.S5 y §0.S3 en órdenes, credenciales, permisos, base de datos, build, pruebas, Postman y siguiente paso; CIERRE 2026-11-16, §0.S5 gateway SMTP, políticas de correo y validación manual: manda sobre §0.S3 y §0.S2 en gateway, pruebas, Postman, Git y siguiente paso; CIERRE 2026-11-15, §0.S3 Git permanente, despliegue y gateway: manda sobre §0.S2 y §0.NX en Git, despliegue y gateway; CIERRE 2026-11-15, §0.S2 planificador, aviso por correo y Nexo con avisos: manda sobre §0.NX en cifras de pruebas, planificador, correo y Postman; CIERRE 2026-11-14, §0.NX Nexo contextual, notificaciones internas y sondeo Wazuh (manda sobre §0.BD y siguientes en Nexo, notificaciones, sondeo Wazuh, cifras de pruebas y cifras de Postman); CIERRE 2026-11-13, §0.BD cierre de BD y Esquema Académico 1.0 (V6 y V7 aplicadas, 47 tablas), §0.PREC precongelación del modelo de datos (sus afirmaciones de V6/V7 y de 41 tablas quedan HISTÓRICAS), §0.MO multiorganización A1, AuthIT/SenalesIT e IA-01; §0.WZ Wazuh real (código `358a13c`, pruebas `0daa50c`), §0.0000000000; CIERRE 2026-11-12, §0.000000000, §0.00000000, §0.0000000, §0.000000 y §0.00000; CIERRE 2026-11-11, §0.0000; HITO P, HITO IA-DATA, HITO IA INTEGRAL y HITO D como antecedente)
 Este bloque manda sobre el resto del documento. Lo demás es historial cronológico; las viñetas marcadas [HISTÓRICO] o [SUPERADO] están contradichas por este bloque. Desde §0.BD (2026-11-13), toda afirmación anterior de que V6 o V7 «no están aplicadas» o de que `Incidesec_test` tiene 41 tablas es HISTÓRICA: la base tiene 47 tablas (§0.BD).
 
+### 0.S29 F8 (decisión preentrega con las dos IA), preparación F9 Mayecy, V10 en Incidesec_test y BD FINAL (2026-11-25/26; rama `main`; manda sobre §0.S28 en correo, IA de correo, esquema y servidor SMTP)
+- **D-CORREO-IA-01 (nuevo requisito del estudiante): ningún correo del SMTP propio se entrega sin el veredicto de las dos IA.**
+  - Contrato v1: `docs_maestra/MODULOS/18_SERVIDOR_SMTP_PROPIO/22_F8_DECISION_PREENTREGA_DOS_IA.md`.
+  - El SMTP acepta de forma durable en `PENDIENTE_EVALUACION`, envía la entrada mínima (INGESTA) y aplica veredictos autenticados (ORDENES) con comparar-y-cambiar y `sha256`.
+  - Estado `BLOQUEADO`: spam, phishing o indicio de malware, no liberable.
+  - El backend decide con `motor-correo-v1` (determinista): solo hay veredicto si clasificador y Nexo coinciden, o por la regla técnica de adjunto peligroso; si no, INCIERTA (no se entrega).
+  - Incidente automático solo con BLOQUEAR y responsable designado.
+  - Guardia de liberación en backend y SMTP.
+  - Wazuh sin cambios: sigue con confirmación humana.
+- **Commits:**
+  - `2709d22` presupuesto DNS y `keytool -storepass:env`;
+  - `40d5977` contrato y V10;
+  - `767a315` SMTP F8;
+  - `07158d9` IA de correo;
+  - `fbdeafd` guion F8 real;
+  - `a87cdb1` runbook F9;
+  - `8f3c21a` perfil público F9;
+  - `754c7d8` docs Evidencias;
+  - `50744ac` backend y frontend F8;
+  - `fa8015e` BD FINAL.
+- **IA 1 de correo (D-CORREO-IA-02):** cascada de los dos modelos binarios existentes (SpaPhish y MeAJOR, BORRADOR), umbrales elegidos solo en validación y compuerta de idioma.
+  - SpaPhish test, PHISHING: precisión 0,984, recall 0,708.
+  - Legítimos en español: 69/97 LEGITIMO, 27 abstenciones, 1 PHISHING.
+  - **El spam en español no lo detecta la IA 1.**
+  - Informe: `docs/ia/CLASIFICADOR_CORREO_CASCADA.md`.
+  - Fuera del laboratorio el motor deja todo INCIERTA mientras no haya un modelo VALIDADO.
+- **V10 `evaluaciones_correo` aplicada SOLO en `Incidesec_test`** (autorizada por el estudiante; respaldo `pg_dump` verificado y ensayo con ROLLBACK). Catálogo real: 49 tablas, 596 columnas, 49 PK, 126 FK, 36 UNIQUE, 253 CHECK, 157 índices, 33 triggers, 13 funciones y 37 permisos. No se aplicó en `incidesec_dev` ni en `incidesec_staging`.
+- **Pruebas (Windows):**
+  - SMTP `mvn verify`: 189 correctas, 0 fallos, 1 omitida.
+  - Backend `mvn test`: 417/417; `verify -Pintegracion`: **453/453** contra `Incidesec_test` (EvaluacionCorreoIT 8/8, con las IA simuladas en esa IT); `probar-arranque.ps1` ARRANQUE VERIFICADO.
+  - Frontend: tsc, lint y 375/375.
+  - IA: pytest 142 passed.
+- **BD FINAL** (`backend/sql/propuestas/BD FINAL/`): `01_ESQUEMA_COMPLETO.sql` y `02_DATOS_INICIALES.sql` (37 permisos, sin cuentas).
+  - `reconstruir-bd.ps1 -BdFinal`: salida 0 en una base desechable. Catálogo y permisos correctos, PlataformaBdTemporalIT 6/6, JAR real con bootstrap, login, `/api/auth/me` 37 y aislamiento entre dos organizaciones.
+  - Las diferencias con `Incidesec_test` son solo de forma.
+  - `pruebas_triggers` 29/29 y `05_VERIFICACION_INTEGRIDAD` sin FALLA en una base temporal propia, ya eliminada.
+  - `06_ROL_APLICACION` ya no cambia la contraseña de un rol global existente.
+  - **03_DOCUMENTACION y la congelación formal: pendientes.**
+- **F8 real:** `smtp/scripts/validar-f8-real.sh` (Ubuntu, falla sin backend real) y `backend/scripts/verificar-f8.ps1` (solo lectura). **NO EJECUTADO** con IA reales y SMTP real. Estado: IMPLEMENTADO Y LISTO PARA VALIDACIÓN REAL EN UBUNTU (doc 23).
+- **F9 (Mayecy):**
+  - Inventario DNS de solo lectura: MX raíz `mx1.mayecy.com` (`57.156.57.102`), sin SPF ni DMARC; `incidesec.mayecy.com` no existe.
+  - Propuesta: subdominio dedicado con MX DNS-only.
+  - Perfil público implementado (`--escucha`, `--dominios-piloto`, con exigencias).
+  - **NO-GO.** Nada se modificó en DNS, Azure, Cloudflare ni puertos (doc 24).
+- **Pendientes de esta sesión:**
+  - V3 (longitud mínima 15 en la BD) sigue sin aplicar y BD FINAL refleja 12..128; la aplicación impone 15. Lo decide el estudiante.
+  - Tres SQL históricos aparecieron **borrados en el árbol de trabajo** sin que nadie lo pidiera (`docs/IncideSec_Esquema_Completo_34_Tablas.sql` y los de 41 y 47 tablas en `docs/sql/`): siguen en `HEAD` y no se confirmó su borrado. Restaurarlos requiere la orden del estudiante.
+  - Inventario de depuración SQL y A–J de F8/F9 en curso.
+  - Ubuntu F2–F8 sin ejecutar.
+
 ### 0.S28 Servidor SMTP propio: revisión previa, F5, F6 y F7 implementadas y probadas en Windows; Agentes documentado; commits sin coautoría automática (2026-11-25; rama `main`; manda sobre §0.S27 en el estado del servidor SMTP propio y en Git)
 
 - **Git (D-GIT-04):** `.claude/settings.json` con `attribution.commit = ""` (Claude Code 2.1.317) y regla en `CLAUDE.md`, `.claude/rules/git-workflow.md` y `docs/desarrollo/CONVENCIONES_GIT.md` (`b4b71e8`). Verificado en los commits siguientes con `git show -s --format=fuller HEAD`: autor y committer `Brian Zapana`, sin `Co-authored-by`. Historial anterior sin tocar.
