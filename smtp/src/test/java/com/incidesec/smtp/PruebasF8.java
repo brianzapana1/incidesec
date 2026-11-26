@@ -169,6 +169,26 @@ final class PruebasF8 {
                 igual(List.of(), PruebasF6.en(dir, "buzon@lab.invalid", "new"));
             }
         }));
+        prueba("F9-PUB-01 perfil publico: dominio piloto explicito, sin comodin ni 0.0.0.0; fuera de loopback exige TLS, evaluacion y DNS real", () -> {
+            lanza(IllegalArgumentException.class, () -> com.incidesec.smtp.arranque.Configuracion.desdeArgumentos(
+                    "--destinatarios=piloto@incidesec.mayecy.com"));
+            com.incidesec.smtp.arranque.Configuracion c = com.incidesec.smtp.arranque.Configuracion.desdeArgumentos(
+                    "--destinatarios=piloto@incidesec.mayecy.com", "--dominios-piloto=incidesec.mayecy.com",
+                    "--escucha=10.0.0.4", "--directorio-cola=cola");
+            igual(java.util.Set.of("incidesec.mayecy.com"), c.dominiosPiloto());
+            lanza(IllegalArgumentException.class, () -> com.incidesec.smtp.arranque.Configuracion.desdeArgumentos(
+                    "--destinatarios=x@otro.mayecy.com", "--dominios-piloto=incidesec.mayecy.com")); // solo el dominio exacto
+            lanza(IllegalArgumentException.class, () -> com.incidesec.smtp.arranque.Configuracion.desdeArgumentos("--dominios-piloto=*.mayecy.com"));
+            lanza(IllegalArgumentException.class, () -> com.incidesec.smtp.arranque.Configuracion.desdeArgumentos("--escucha=0.0.0.0"));
+            lanza(IllegalArgumentException.class, () -> com.incidesec.smtp.arranque.Configuracion.desdeArgumentos("--escucha=mx.example"));
+            Opciones incompletas = Opciones.desdeArgumentos(List.of("--incidesec-url=http://127.0.0.1:8080/api/ingesta/correo",
+                    "--evaluacion-obligatoria=true"));
+            lanza(IllegalArgumentException.class, () -> com.incidesec.smtp.arranque.Principal.exigirPerfilPublico(c, incompletas));
+            Opciones completas = Opciones.desdeArgumentos(List.of("--incidesec-url=http://127.0.0.1:8080/api/ingesta/correo",
+                    "--evaluacion-obligatoria=true", "--tls-almacen=smtp.p12", "--dns-sistema=true"));
+            com.incidesec.smtp.arranque.Principal.exigirPerfilPublico(c, completas); // no lanza
+            com.incidesec.smtp.arranque.Principal.exigirPerfilPublico(com.incidesec.smtp.arranque.Configuracion.desdeArgumentos(), incompletas);
+        });
         prueba("F8-EVA-05 opciones: --evaluacion-obligatoria exige --incidesec-url", () -> {
             lanza(IllegalArgumentException.class, () -> Opciones.desdeArgumentos(List.of("--evaluacion-obligatoria=true")));
             verdadero(Opciones.desdeArgumentos(List.of("--incidesec-url=http://127.0.0.1:8080/api/ingesta/correo",

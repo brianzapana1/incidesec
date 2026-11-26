@@ -55,6 +55,7 @@ public final class Principal {
             List<List<String>> partes = Opciones.separar(args);
             config = Configuracion.desdeArgumentos(partes.get(0).toArray(String[]::new));
             opciones = Opciones.desdeArgumentos(partes.get(1));
+            exigirPerfilPublico(config, opciones);
             if (opciones.incidesecUrl() != null) {
                 if (config.directorioCola() == null) {
                     throw new IllegalArgumentException("--incidesec-url requiere --directorio-cola");
@@ -184,6 +185,22 @@ public final class Principal {
 
         PoliticaInvalida(String motivo) {
             super(motivo);
+        }
+    }
+
+    /**
+     * F9 (doc 24): escuchar fuera de loopback es recibir de Internet. Solo se admite con todo lo que lo hace defendible:
+     * cola durable, STARTTLS, evaluación obligatoria de las dos IA, DNS real con presupuesto y un dominio piloto
+     * explícito. Sin perfil público (escucha de loopback) nada cambia respecto de F0–F8.
+     */
+    public static void exigirPerfilPublico(Configuracion config, Opciones opciones) {
+        if (config.escucha() == null || config.escucha().isLoopbackAddress()) {
+            return;
+        }
+        if (config.directorioCola() == null || opciones.almacenTls() == null || !opciones.evaluacionObligatoria()
+                || !opciones.dnsSistema() || config.dominiosPiloto().isEmpty()) {
+            throw new IllegalArgumentException("perfil publico (--escucha no loopback) requiere --directorio-cola, --tls-almacen, "
+                    + "--evaluacion-obligatoria=true, --dns-sistema=true y --dominios-piloto");
         }
     }
 

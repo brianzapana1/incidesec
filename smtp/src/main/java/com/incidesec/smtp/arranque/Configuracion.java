@@ -3,6 +3,8 @@ package com.incidesec.smtp.arranque;
 import com.incidesec.smtp.destinatarios.PoliticaDestinatarios;
 import com.incidesec.smtp.protocolo.RutaSmtp;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
@@ -11,8 +13,10 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Parámetros del receptor. La dirección de escucha NO es configurable: siempre 127.0.0.1.
- * Los destinatarios permitidos solo pueden pertenecer a dominios reservados (RFC 2606 y 6761).
+ * Parámetros del receptor. Por defecto escucha SIEMPRE en 127.0.0.1 y los destinatarios solo pueden pertenecer a
+ * dominios reservados (RFC 2606 y 6761). F9 (perfil público, doc 24): {@code --escucha=<IP literal>} y
+ * {@code --dominios-piloto=<dominio>} amplían eso de forma explícita; {@code Principal} exige además TLS, evaluación
+ * obligatoria y DNS del sistema cuando la escucha no es de loopback.
  * Sin {@code directorioCola} el receptor se comporta como F1 (responde 451 a todo DATA válido); con él, usa la cola
  * durable de F2 ({@code com.incidesec.smtp.cola.ColaDurable}).
  */
@@ -33,7 +37,9 @@ public record Configuracion(
         int maxConexionesPorIp,
         int maxComandosSesion,
         int maxMensajesSesion,
-        Path politicas) {
+        Path politicas,
+        InetAddress escucha,
+        Set<String> dominiosPiloto) {
 
     /** Sufijos de dominios reservados que nunca existen en Internet. */
     private static final List<String> DOMINIOS_RESERVADOS = List.of(".invalid", ".test", ".example", ".localhost");
@@ -55,14 +61,24 @@ public record Configuracion(
         if (destinatarios == null || destinatarios.isEmpty()) {
             throw new IllegalArgumentException("se requiere al menos un destinatario permitido");
         }
+        dominiosPiloto = dominiosPiloto == null ? Set.of() : Set.copyOf(dominiosPiloto);
+        for (String p : dominiosPiloto) {
+            // F9: un dominio piloto se nombra entero y explícito (p. ej. incidesec.mayecy.com); nunca un comodín.
+            if (!p.matches("([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}") || p.length() > 253) {
+                throw new IllegalArgumentException("dominio piloto invalido: " + p);
+            }
+        }
         for (String d : destinatarios) {
             if (!RutaSmtp.buzonValido(d)) {
                 throw new IllegalArgumentException("destinatario con sintaxis invalida: " + d);
             }
             String dominio = d.substring(d.lastIndexOf('@')).toLowerCase(Locale.ROOT);
-            if (DOMINIOS_RESERVADOS.stream().noneMatch(dominio::endsWith)) {
-                throw new IllegalArgumentException("destinatario fuera de un dominio reservado de laboratorio: " + d);
+            if (DOMINIOS_RESERVADOS.stream().noneMatch(dominio::endsWith) && !dominiosPiloto.contains(dominio.substring(1))) {
+                throw new IllegalArgumentException("destinatario fuera de un dominio reservado o piloto aprobado: " + d);
             }
+        }
+        if (escucha != null && escucha.isAnyLocalAddress()) {
+            throw new IllegalArgumentException("escucha: una direccion concreta, nunca 0.0.0.0 ni ::");
         }
         if (destinatarios.stream().map(PoliticaDestinatarios::clave).distinct().count() != destinatarios.size()) {
             throw new IllegalArgumentException("destinatarios equivalentes repetidos (difieren solo en mayusculas)");
@@ -108,21 +124,21 @@ public record Configuracion(
                          int maxErrores) {
         this(puerto, nombreServidor, destinatarios, maxConexiones, maxDestinatarios, maxOctetosMensaje, timeoutLecturaMs,
                 duracionMaxSesionMs, maxErrores, null, MAX_MENSAJES_COLA, MAX_OCTETOS_COLA, MIN_LIBRE_OCTETOS,
-                Math.min(MAX_CONEXIONES_POR_IP, maxConexiones), MAX_COMANDOS_SESION, MAX_MENSAJES_SESION, null);
+                Math.min(MAX_CONEXIONES_POR_IP, maxConexiones), MAX_COMANDOS_SESION, MAX_MENSAJES_SESION, null, null, Set.of());
     }
 
     /** La misma configuración con la cola en {@code directorio}. */
     public Configuracion conCola(Path directorio) {
         return new Configuracion(puerto, nombreServidor, destinatarios, maxConexiones, maxDestinatarios, maxOctetosMensaje,
                 timeoutLecturaMs, duracionMaxSesionMs, maxErrores, directorio, maxMensajesCola, maxOctetosCola,
-                minLibreOctetos, maxConexionesPorIp, maxComandosSesion, maxMensajesSesion, politicas);
+                minLibreOctetos, maxConexionesPorIp, maxComandosSesion, maxMensajesSesion, politicas, escucha, dominiosPiloto);
     }
 
     /** La misma configuración con otros límites de abuso (F3). */
     public Configuracion conLimitesAbuso(int porIp, int comandos, int mensajes) {
         return new Configuracion(puerto, nombreServidor, destinatarios, maxConexiones, maxDestinatarios, maxOctetosMensaje,
                 timeoutLecturaMs, duracionMaxSesionMs, maxErrores, directorioCola, maxMensajesCola, maxOctetosCola,
-                minLibreOctetos, porIp, comandos, mensajes, politicas);
+                minLibreOctetos, porIp, comandos, mensajes, politicas, escucha, dominiosPiloto);
     }
 
     /**
@@ -147,6 +163,8 @@ public record Configuracion(
         int maxComandos = MAX_COMANDOS_SESION;
         int maxMensajesSesion = MAX_MENSAJES_SESION;
         Path politicas = null;
+        InetAddress escucha = null;
+        Set<String> dominiosPiloto = Set.of();
         for (String a : args) {
             int igual = a.indexOf('=');
             if (!a.startsWith("--") || igual < 0) {
@@ -172,13 +190,15 @@ public record Configuracion(
                 case "max-comandos-sesion" -> maxComandos = entero(clave, valor);
                 case "max-mensajes-sesion" -> maxMensajesSesion = entero(clave, valor);
                 case "politicas" -> politicas = ruta(clave, valor);
+                case "escucha" -> escucha = literal(valor);
+                case "dominios-piloto" -> dominiosPiloto = new LinkedHashSet<>(List.of(valor.toLowerCase(Locale.ROOT).split(",")));
                 default -> throw new IllegalArgumentException("clave desconocida: " + clave);
             }
         }
         return new Configuracion(puerto, nombre, destinatarios, maxConexiones, maxDestinatarios,
                 maxOctetos, timeoutLectura, duracionMax, maxErrores, directorioCola, maxMensajesCola, maxOctetosCola,
                 minLibre, porIp == null ? Math.min(MAX_CONEXIONES_POR_IP, maxConexiones) : porIp, maxComandos,
-                maxMensajesSesion, politicas);
+                maxMensajesSesion, politicas, escucha, dominiosPiloto);
     }
 
     private static long largo(String clave, String valor) {
@@ -198,6 +218,18 @@ public record Configuracion(
             return Path.of(valor);
         } catch (InvalidPathException e) {
             throw new IllegalArgumentException(clave + " invalido: " + e.getReason());
+        }
+    }
+
+    /** F9: dirección IP literal (sin DNS: un nombre dependería del resolutor). */
+    private static InetAddress literal(String v) {
+        if (!v.matches("[0-9.]{7,15}|[0-9A-Fa-f:]{2,39}")) {
+            throw new IllegalArgumentException("escucha debe ser una IP literal");
+        }
+        try {
+            return InetAddress.getByName(v);
+        } catch (UnknownHostException e) {
+            throw new IllegalArgumentException("escucha invalida");
         }
     }
 

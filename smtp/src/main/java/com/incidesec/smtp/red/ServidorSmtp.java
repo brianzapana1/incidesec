@@ -64,12 +64,12 @@ public final class ServidorSmtp implements AutoCloseable {
         this.cupos = new Semaphore(config.maxConexiones());
     }
 
-    /** Abre el puerto en 127.0.0.1 y arranca el hilo que acepta conexiones. */
+    /** Abre el puerto en 127.0.0.1 (o en la IP explícita del perfil público F9) y arranca el hilo que acepta conexiones. */
     public synchronized void iniciar() throws IOException {
         if (escucha != null) {
             throw new IllegalStateException("el servidor ya se inicio");
         }
-        escucha = new ServerSocket(config.puerto(), 50, loopback());
+        escucha = new ServerSocket(config.puerto(), 50, config.escucha() == null ? loopback() : config.escucha());
         Thread.ofPlatform().name("smtp-aceptador").start(this::aceptarConexiones);
         LOG.info("escuchando en " + escucha.getLocalSocketAddress());
     }
@@ -79,7 +79,7 @@ public final class ServidorSmtp implements AutoCloseable {
         return escucha.getLocalPort();
     }
 
-    /** Dirección en la que escucha; siempre 127.0.0.1. */
+    /** Dirección en la que escucha: 127.0.0.1 salvo el perfil público F9. */
     public InetAddress direccion() {
         return escucha.getInetAddress();
     }
