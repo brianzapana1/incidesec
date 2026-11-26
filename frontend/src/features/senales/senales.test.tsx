@@ -136,4 +136,40 @@ describe('detalle de señal', () => {
     }, '/senales/s-1')
     expect(await screen.findByText(/Detalle del incidente oculto/)).toBeInTheDocument()
   })
+
+  describe('evaluacion automatica (dos IA)', () => {
+    const evaluacion = (extra = {}) => ({
+      id: 'e-1', estado: 'DECIDIDA', categoria: 'PHISHING', veredicto: 'BLOQUEAR', motivos: ['AMBAS_IA_PHISHING'], versionMotor: 'motor-correo-v1', modeloValidado: false,
+      gatewayEstado: 'APLICADO', incidenteId: 'i-7', incidenteMotivo: null, decididaAt: '2026-11-25T10:00:00Z',
+      clasificador: { categoria: 'PHISHING', abstencion: false, versionesModelo: ['m-1'], versionCascada: 'correo-cascada-v1', modeloValidado: false, margen: 0.42 },
+      llm: { categoria: 'PHISHING', indicadores: [{ tipo: 'URL', cita: 'http://evil.example/login' }], explicacion: 'Pide credenciales.', modelo: 'nexo-x' }, ...extra,
+    })
+
+    it('muestra categoria, veredicto, modelo NO validado, margen e indicadores como texto plano (sin enlaces)', async () => {
+      await entrar(BASE, {
+        'GET /api/senales/s-1': () => respuesta(200, detalle()),
+        'GET /api/correo/senales/s-1/evaluacion': () => respuesta(200, evaluacion()),
+      }, '/senales/s-1')
+      expect(await screen.findByText('Evaluación automática (dos IA)')).toBeInTheDocument()
+      expect(await screen.findByText('Bloqueado')).toBeInTheDocument()
+      expect(screen.getAllByText(/Modelo no validado \(laboratorio\)/).length).toBeGreaterThan(0)
+      expect(screen.queryByText('Modelo validado')).not.toBeInTheDocument()
+      expect(screen.getByText(/margen, no es probabilidad/)).toBeInTheDocument()
+      expect(screen.getByText('Pide credenciales.')).toBeInTheDocument()
+      const cita = screen.getByTestId('cita')
+      expect(cita).toHaveTextContent('http://evil.example/login')
+      expect(cita.closest('a')).toBeNull()
+      expect(screen.queryByRole('link', { name: /evil\.example/ })).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Ver incidente creado' })).toHaveAttribute('href', '/incidentes/i-7')
+    })
+
+    it('sin evaluacion (404) lo dice sin error', async () => {
+      await entrar(BASE, {
+        'GET /api/senales/s-1': () => respuesta(200, detalle()),
+        'GET /api/correo/senales/s-1/evaluacion': () => respuesta(404, { codigo: 'NO_ENCONTRADO', mensaje: 'x' }),
+      }, '/senales/s-1')
+      expect(await screen.findByText('Este correo no tiene evaluación automática.')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+  })
 })

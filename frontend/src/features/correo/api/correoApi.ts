@@ -1,11 +1,13 @@
 import { peticion } from '@/shared/api/http'
-import type { OrdenCorreo, PoliticaLiberacion, RetenidoCorreo, SolicitudContenido } from '../types'
+import type { EvaluacionCorreo, OrdenCorreo, PoliticaLiberacion, RetenidoCorreo, SolicitudContenido } from '../types'
 
 const ruta = (id: string) => encodeURIComponent(id)
 
 /** Solo endpoints de OrdenCorreoController. La organizacion sale de la sesion; los permisos los vuelve a comprobar el servidor. */
 export const correoApi = {
   retenidos: () => peticion<RetenidoCorreo[]>('/api/correo/retenidos'),
+  /** 404 si la senal no tiene evaluacion (o es de otra organizacion). */
+  evaluacion: (senalId: string) => peticion<EvaluacionCorreo>(`/api/correo/senales/${ruta(senalId)}/evaluacion`),
   ordenes: (senalId?: string) => peticion<OrdenCorreo[]>('/api/correo/ordenes', { query: senalId ? { senalId } : {} }),
   liberar: (senalId: string, motivo: string) => peticion<OrdenCorreo>(`/api/correo/senales/${ruta(senalId)}/liberar`, { metodo: 'POST', cuerpo: { motivo } }),
   retener: (senalId: string, motivo: string) => peticion<OrdenCorreo>(`/api/correo/senales/${ruta(senalId)}/retener`, { metodo: 'POST', cuerpo: { motivo } }),

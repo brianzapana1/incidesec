@@ -10,6 +10,7 @@ import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { correoApi } from '../api/correoApi'
 import { PoliticaLiberacionPanel } from '../components/PoliticaLiberacionPanel'
+import { VeredictoBadge } from '../components/VeredictoBadge'
 import { VisorCorreoDialog } from '../components/VisorCorreoDialog'
 import { faseAbierta, faseLiberacion, tonoDeFase } from '../lib/faseLiberacion'
 import type { OrdenCorreo, RetenidoCorreo } from '../types'
@@ -47,6 +48,8 @@ export default function RetenidosPage() {
     ['SOLICITADA', 'APROBADA'].includes(o.estado) && (o.tipo === 'RETENER' ? puedeRetener : puedeSolicitar || puedeAprobar)
   const refrescar = () => void qc.invalidateQueries({ queryKey: ['correo'] })
   const fallo = retenidos.error ?? ordenes.error
+  // El servidor decide si se puede liberar; la interfaz solo lo refleja y nunca ofrece una via alternativa.
+  const noLiberable = (senalId: string) => retenidos.data?.find((r) => r.senalId === senalId)?.liberable === false
   const ordenDe = (r: RetenidoCorreo) => ordenes.data?.find((o) => o.id === r.ordenId) ?? null
 
   const confirmar = async (motivo: string) => {
@@ -116,6 +119,12 @@ export default function RetenidosPage() {
                   <span className="block"><span className="text-fg-muted">{t('mail.postfixHeld')}:</span> {t('mail.heldYes')}{r.motivoTecnico ? ` (${r.motivoTecnico})` : ''}</span>
                   {r.politica && <span className="block break-all sm:col-span-2"><span className="text-fg-muted">{t('mail.policyApplied')}:</span> {r.politica.replace(/^POLITICA /, '')}</span>}
                 </div>
+                {r.liberable === false && (
+                  <div className="mt-3 space-y-0.5 text-sm" data-testid="no-liberable">
+                    <VeredictoBadge veredicto={r.evaluacionVeredicto} />
+                    <p className="text-xs text-fg-muted">{t(`mail.eval.cannotRelease.${r.evaluacionVeredicto ?? 'PENDIENTE'}`)}</p>
+                  </div>
+                )}
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
                   <div className="min-w-0 text-sm" aria-live="polite">
                     {o ? fase(o) : r.ordenEstado ? t(`mail.states.${r.ordenEstado}`) : <span className="text-fg-muted">{t('mail.noOrder')}</span>}
@@ -125,7 +134,7 @@ export default function RetenidosPage() {
                   <div className="flex flex-wrap justify-end gap-2">
                     <Link className="inline-flex h-8 items-center px-1 text-sm underline" to={`/senales/${r.senalId}`}>{t('mail.signal')}</Link>
                     {puedeVerContenido && <Button variante="secondary" className="h-8 px-2" onClick={() => setVer(r)}>{t('mail.viewer.open')}</Button>}
-                    {puedeSolicitar && !r.entregaConfirmada && !yaPedida && (
+                    {puedeSolicitar && !r.entregaConfirmada && !yaPedida && r.liberable !== false && (
                       <Button className="h-8 px-2" onClick={() => { setAviso(null); setAccion({ tipo: 'liberar', r }) }}>{t('mail.requestRelease')}</Button>
                     )}
                   </div>
@@ -156,7 +165,7 @@ export default function RetenidosPage() {
                 <Button variante="danger" className="h-8 px-2" aria-label={t('mail.cancelOrderFor', { cola: o.smtpQueueId })}
                   onClick={() => { setAviso(null); setAccion({ tipo: 'cancelar', o }) }}>{t('mail.cancelOrder')}</Button>
               )}
-              {puedeAprobar && o.tipo === 'LIBERAR' && o.estado === 'SOLICITADA' && (
+              {puedeAprobar && o.tipo === 'LIBERAR' && o.estado === 'SOLICITADA' && !noLiberable(o.senalId) && (
                 <span className="flex gap-2">
                   <Button className="h-8 px-2" onClick={() => { setAviso(null); setAccion({ tipo: 'aprobar', o }) }}>{t('mail.approve')}</Button>
                   <Button variante="danger" className="h-8 px-2" onClick={() => { setAviso(null); setAccion({ tipo: 'rechazar', o }) }}>{t('mail.reject')}</Button>

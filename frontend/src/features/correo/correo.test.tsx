@@ -352,4 +352,36 @@ describe('correo retenido', () => {
       expect(await screen.findByRole('button', { name: /Cancelar orden/ })).toBeInTheDocument()
     })
   })
+
+  describe('evaluacion automatica y liberacion', () => {
+    const permisos = ['SENALES_LEER', 'CORREO_LIBERAR_SOLICITAR', 'CORREO_LIBERAR_APROBAR']
+
+    it('liberable=false oculta liberar y aprobar y explica por que, sin ofrecer alternativa', async () => {
+      await entrar(permisos, {
+        'GET /api/correo/retenidos': () => respuesta(200, [
+          retenido({ evaluacionVeredicto: 'BLOQUEAR', liberable: false }),
+          retenido({ senalId: 's-2', smtpQueueId: 'BBBBBB2222', evaluacionVeredicto: null, liberable: false }),
+          retenido({ senalId: 's-3', smtpQueueId: 'CCCCCC3333', evaluacionVeredicto: 'RETENER_LIBERABLE', liberable: true }),
+        ]),
+        'GET /api/correo/ordenes': () => respuesta(200, [orden()]), // SOLICITADA de s-1 (bloqueada)
+      })
+      expect(await screen.findByText(/Bloqueado por la evaluación automática/)).toBeInTheDocument()
+      expect(screen.getByText(/aún no tiene veredicto/)).toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: 'Liberar correo' })).toHaveLength(1) // solo s-3
+      expect(screen.queryByRole('button', { name: 'Aprobar' })).not.toBeInTheDocument()
+    })
+
+    it('409 NO_LIBERABLE se muestra traducido', async () => {
+      const { usuario } = await entrar(permisos, {
+        'GET /api/correo/retenidos': () => respuesta(200, [retenido({ liberable: true })]),
+        'GET /api/correo/ordenes': () => respuesta(200, []),
+        'POST /api/correo/senales/s-1/liberar': () => respuesta(409, { codigo: 'NO_LIBERABLE', mensaje: 'x' }),
+      })
+      await usuario.click(await screen.findByRole('button', { name: 'Liberar correo' }))
+      const d = await screen.findByRole('dialog')
+      await usuario.type(within(d).getByLabelText('Motivo'), 'falso positivo')
+      await usuario.click(within(d).getByRole('button', { name: 'Confirmar' }))
+      expect(await within(d).findByText('La evaluación automática no permite liberar este correo.')).toBeInTheDocument()
+    })
+  })
 })

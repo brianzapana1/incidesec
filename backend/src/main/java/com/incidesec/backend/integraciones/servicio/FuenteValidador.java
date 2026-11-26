@@ -110,7 +110,11 @@ public final class FuenteValidador {
             "WAZUH", Map.of("indice", Tipo.TEXTO, "verificarTls", Tipo.BOOLEANO, "managerUrl", Tipo.TEXTO, "managerReferencia", Tipo.TEXTO,
                     "modalidad", Tipo.TEXTO),
             // dominio: dominio corporativo que recibe el correo; gatewayHost: nombre del gateway que debe figurar en sus registros MX.
-            "CORREO", Map.of("gateway", Tipo.TEXTO, "dominio", Tipo.TEXTO, "gatewayHost", Tipo.TEXTO),
+            // F8 (doc 22): evaluacionObligatoria exige veredicto para liberar; incidentesAutomaticos + incidentesCreadoPor (usuario ACTIVO de la organizacion, UUID)
+            // + incidentesCategoriaPhishing/Malware (UUID de categorias_incidente de la organizacion). Que el usuario y las categorias existan se comprueba al usarlos.
+            "CORREO", Map.of("gateway", Tipo.TEXTO, "dominio", Tipo.TEXTO, "gatewayHost", Tipo.TEXTO, "evaluacionObligatoria", Tipo.BOOLEANO,
+                    "incidentesAutomaticos", Tipo.BOOLEANO, "incidentesCreadoPor", Tipo.TEXTO, "incidentesCategoriaPhishing", Tipo.TEXTO,
+                    "incidentesCategoriaMalware", Tipo.TEXTO),
             "API", Map.of("version", Tipo.TEXTO));
     private static final int MAX_VALOR_CONFIG = 200;
 
@@ -147,6 +151,8 @@ public final class FuenteValidador {
     }
 
     /** Nombre DNS en minusculas (sin punto final), al menos dos etiquetas. */
+    private static final Pattern UUID_TEXTO = Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+
     public static final Pattern DOMINIO = Pattern.compile("[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+");
 
     private static void valores(String tipo, JsonNode n) {
@@ -156,6 +162,10 @@ public final class FuenteValidador {
         }
         String indice = tipo.equals("WAZUH") ? n.path("indice").asString(null) : null;
         if (indice != null && !indice.matches(OperacionesWazuh.INDICE)) throw invalido("El indice debe ser de alertas de Wazuh (wazuh-alerts-...).");
+        for (String k : List.of("incidentesCreadoPor", "incidentesCategoriaPhishing", "incidentesCategoriaMalware")) {
+            String v = tipo.equals("CORREO") ? n.path(k).asString(null) : null;
+            if (v != null && !UUID_TEXTO.matcher(v).matches()) throw invalido("El campo " + k + " debe ser un UUID.");
+        }
         for (String k : List.of("dominio", "gatewayHost")) {
             String v = tipo.equals("CORREO") ? n.path(k).asString(null) : null;
             if (v != null && (v.length() > 253 || !DOMINIO.matcher(v).matches())) throw invalido("El campo " + k + " debe ser un nombre DNS en minusculas.");

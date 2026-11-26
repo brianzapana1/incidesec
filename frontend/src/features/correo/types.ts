@@ -51,6 +51,10 @@ export interface RetenidoCorreo {
   politica: string | null
   /** Para ESTA persona la liberacion de este mensaje no necesita segunda aprobacion (modo DIRECTA, permiso y puntaje bajo el tope). */
   liberacionDirecta?: boolean
+  /** Veredicto de la evaluacion automatica (dos IA); null si aun no hay veredicto. */
+  evaluacionVeredicto?: VeredictoCorreo | null
+  /** Calculado por el servidor: false = el mensaje NO se puede liberar (BLOQUEADO, spam o evaluacion sin decidir). Ausente = liberable. */
+  liberable?: boolean
 }
 
 /** DOBLE (otra persona aprueba) o DIRECTA; maxPuntuacion: por encima, siempre doble (null = sin tope). */
@@ -77,4 +81,33 @@ export interface SolicitudContenido {
   codigo: string | null
   expiraAt: string
   contenido: ContenidoCorreo | null
+}
+
+/** Contratos de EvaluacionCorreoDtos.java (F8). Nunca incluye el texto del correo; las citas son texto NO CONFIABLE. */
+export type VeredictoCorreo = 'ENTREGAR' | 'RETENER_LIBERABLE' | 'RETENER_NO_LIBERABLE' | 'BLOQUEAR'
+export interface ResumenClasificador {
+  categoria: string | null
+  abstencion: boolean
+  versionesModelo: string[]
+  versionCascada: string | null
+  modeloValidado: boolean
+  /** Margen de abstencion del clasificador (no es una probabilidad); el backend aun puede no enviarlo. */
+  margen?: number | null
+}
+export interface IndicadorLlm { tipo: string; cita: string }
+export interface ResumenLlm { categoria: string | null; indicadores: IndicadorLlm[]; explicacion: string | null; modelo: string | null }
+export interface EvaluacionCorreo {
+  id: string
+  estado: string
+  categoria: string | null
+  veredicto: VeredictoCorreo | null
+  motivos: string[]
+  versionMotor: string | null
+  modeloValidado: boolean | null
+  gatewayEstado: string | null
+  incidenteId: string | null
+  incidenteMotivo: string | null
+  decididaAt: string | null
+  clasificador: ResumenClasificador | null
+  llm: ResumenLlm | null
 }

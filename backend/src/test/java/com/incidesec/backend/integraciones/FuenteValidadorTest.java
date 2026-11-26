@@ -137,4 +137,19 @@ class FuenteValidadorTest {
                 FuenteValidador.faltantesParaActivar("PULL", null, null, null));
         assertEquals(List.of(), FuenteValidador.faltantesParaActivar("PULL", "https://x.example", "ref", 60));
     }
+
+    @Test
+    void correoAdmiteLaConfiguracionPlanaDeLaEvaluacionPreentregaYExigeUuid() {
+        String u = "123e4567-e89b-12d3-a456-426614174000";
+        cfg("CORREO", "{\"evaluacionObligatoria\":true,\"incidentesAutomaticos\":true,\"incidentesCreadoPor\":\"" + u + "\",\"incidentesCategoriaPhishing\":\"" + u
+                + "\",\"incidentesCategoriaMalware\":\"" + u + "\"}");
+        cfg("CORREO", "{\"evaluacionObligatoria\":false}");
+        for (String malo : List.of("{\"incidentesCreadoPor\":\"no-es-uuid\"}", "{\"incidentesCategoriaPhishing\":\"123\"}", "{\"incidentesCategoriaMalware\":\"" + u + "x\"}",
+                "{\"evaluacionObligatoria\":\"si\"}", "{\"incidentesAutomaticos\":\"true\"}", "{\"incidentesAutomaticos\":{\"habilitado\":true}}")) {
+            assertThrows(ApiException.class, () -> cfg("CORREO", malo), malo);
+        }
+        // las claves son solo de CORREO
+        assertThrows(ApiException.class, () -> cfg("API", "{\"evaluacionObligatoria\":true}"));
+        assertThrows(ApiException.class, () -> cfg("WAZUH", "{\"incidentesCreadoPor\":\"" + u + "\"}"));
+    }
 }

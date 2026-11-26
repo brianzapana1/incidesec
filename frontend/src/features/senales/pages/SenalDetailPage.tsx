@@ -13,6 +13,7 @@ import { DatosTecnicos } from '../components/DatosTecnicos'
 import { EstadoSenalBadge } from '../components/EstadoSenalBadge'
 import { MotivoDialog } from '../components/MotivoDialog'
 import { correoApi } from '@/features/correo/api/correoApi'
+import { EvaluacionCorreoPanel } from '@/features/correo/components/EvaluacionCorreoPanel'
 import { useAsociar, useDesasociar, useDescartar, useFalsoPositivo, useReabrir, useRevisar, useSenal } from '../hooks/useSenales'
 import type { Asociacion } from '../types'
 
@@ -132,6 +133,9 @@ export default function SenalDetailPage() {
             </div>
           )}
         </Seccion>
+      )}
+      {s.fuenteTipo === 'CORREO' && (
+        <Seccion titulo={t('mail.eval.title')}><EvaluacionCorreoPanel senalId={s.id} puedeVerIncidente={puedeVerIncidente} /></Seccion>
       )}
       {s.wazuh && <Seccion titulo={t('senales.detail.wazuhTitle')}><DatosTecnicos datos={s.wazuh} /></Seccion>}
       {(s.correo || s.wazuh) && !s.payloadOriginal && <Alert tipo="info">{t('senales.detail.restricted')}</Alert>}

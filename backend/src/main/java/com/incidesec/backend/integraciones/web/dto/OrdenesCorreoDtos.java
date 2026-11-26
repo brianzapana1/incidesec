@@ -44,10 +44,12 @@ public final class OrdenesCorreoDtos {
     }
 
     /** liberacionDirecta: para ESTA persona, la liberacion de ese mensaje no necesita segunda aprobacion (modo DIRECTA, permiso CORREO_LIBERAR_DIRECTO, bajo el tope).
-     * remitente, destinatario y asunto solo con SENALES_LEER_CONTENIDO. */
+     * remitente, destinatario y asunto solo con SENALES_LEER_CONTENIDO.
+     * evaluacionVeredicto: veredicto de la evaluacion preentrega (F8) o null si no hay o aun no se decide. liberable: false si la evaluacion (o su ausencia en una fuente
+     * con evaluacionObligatoria) impide liberar el correo; la misma regla que impone el servidor al solicitar, aprobar o liberar de forma directa. */
     public record RetenidoResponse(UUID senalId, UUID fuenteId, String smtpQueueId, Instant fechaEvento, BigDecimal puntuacionRspamd, String accionRspamd,
             String remitente, String destinatario, String asunto, UUID ordenId, String ordenTipo, String ordenEstado, boolean entregaConfirmada,
-            String fuenteNombre, String motivoTecnico, String politica, boolean liberacionDirecta) {
+            String fuenteNombre, String motivoTecnico, String politica, boolean liberacionDirecta, String evaluacionVeredicto, boolean liberable) {
     }
 
     /** modo DOBLE o DIRECTA; maxPuntuacion: por encima de ese puntaje de Rspamd siempre se exige segunda aprobacion (null = sin tope). */

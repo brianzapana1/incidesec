@@ -12,7 +12,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.incidesec.backend.integraciones.servicio.AutenticadorColector.ContextoColector;
+import com.incidesec.backend.integraciones.servicio.EvaluacionCorreoService;
 import com.incidesec.backend.integraciones.servicio.OrdenCorreoService;
+import com.incidesec.backend.integraciones.web.dto.EvaluacionCorreoDtos.PendientesVeredictos;
+import com.incidesec.backend.integraciones.web.dto.EvaluacionCorreoDtos.ResultadoVeredictoRequest;
+import com.incidesec.backend.integraciones.web.dto.EvaluacionCorreoDtos.ResultadoVeredictoResponse;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.OrdenResponse;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.PendientesOrdenes;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.ResultadoOrdenRequest;
@@ -25,9 +29,11 @@ import jakarta.validation.Valid;
 public class GatewayOrdenesController {
 
     private final OrdenCorreoService servicio;
+    private final EvaluacionCorreoService evaluaciones;
 
-    public GatewayOrdenesController(OrdenCorreoService servicio) {
+    public GatewayOrdenesController(OrdenCorreoService servicio, EvaluacionCorreoService evaluaciones) {
         this.servicio = servicio;
+        this.evaluaciones = evaluaciones;
     }
 
     @GetMapping
@@ -38,5 +44,18 @@ public class GatewayOrdenesController {
     @PostMapping(value = "/{id}/resultado", consumes = MediaType.APPLICATION_JSON_VALUE)
     public OrdenResponse resultado(@AuthenticationPrincipal ContextoColector colector, @PathVariable UUID id, @Valid @RequestBody ResultadoOrdenRequest req) {
         return servicio.resultado(colector, id, req);
+    }
+
+    /** Veredictos de la evaluacion preentrega (F8, doc 22 sec. 5.2): como mucho 50 de la fuente de la clave; los marca EN_PROCESO para esa clave. */
+    @GetMapping("/veredictos")
+    public PendientesVeredictos veredictos(@AuthenticationPrincipal ContextoColector colector) {
+        return evaluaciones.pendientes(colector);
+    }
+
+    /** Resultado de aplicar un veredicto (sec. 5.3): solo la clave que lo tomo; repetir el mismo es idempotente, otro distinto 409. */
+    @PostMapping(value = "/veredictos/{id}/resultado", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResultadoVeredictoResponse resultadoVeredicto(@AuthenticationPrincipal ContextoColector colector, @PathVariable UUID id,
+            @Valid @RequestBody ResultadoVeredictoRequest req) {
+        return evaluaciones.resultado(colector, id, req);
     }
 }

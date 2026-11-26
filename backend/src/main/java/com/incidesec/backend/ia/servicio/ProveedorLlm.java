@@ -147,6 +147,11 @@ public class ProveedorLlm {
     }
 
     public Generacion generar(List<Mensaje> mensajes) {
+        return generar(mensajes, temperatura);
+    }
+
+    /** Igual que {@link #generar(List)} (sin streaming) con otra temperatura: el evaluador de correo (F8) usa una baja para respuestas estables. */
+    public Generacion generar(List<Mensaje> mensajes, double temperaturaLlamada) {
         if (!habilitado) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "LLM_DESHABILITADO", "El asistente conversacional no esta habilitado en este servidor.");
         boolean conCupo;
         try {
@@ -163,9 +168,9 @@ public class ProveedorLlm {
             ObjectNode cuerpo = JSON.createObjectNode().put("model", modelo).put("stream", false);
             if (nativoOllama) {
                 cuerpo.put("keep_alive", KEEP_ALIVE);
-                cuerpo.putObject("options").put("num_ctx", contextoTokens).put("num_predict", maxTokens).put("temperature", temperatura);
+                cuerpo.putObject("options").put("num_ctx", contextoTokens).put("num_predict", maxTokens).put("temperature", temperaturaLlamada);
             } else {
-                cuerpo.put("temperature", temperatura).put("max_tokens", maxTokens);
+                cuerpo.put("temperature", temperaturaLlamada).put("max_tokens", maxTokens);
             }
             var arr = cuerpo.putArray("messages");
             mensajes.forEach(m -> arr.addObject().put("role", m.rol()).put("content", m.contenido()));

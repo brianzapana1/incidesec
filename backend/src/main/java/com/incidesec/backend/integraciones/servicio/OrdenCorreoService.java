@@ -15,6 +15,7 @@ import com.incidesec.backend.integraciones.repositorio.OrdenCorreoRepositorio;
 import com.incidesec.backend.integraciones.repositorio.OrdenCorreoRepositorio.Mensaje;
 import com.incidesec.backend.integraciones.repositorio.OrdenCorreoRepositorio.Orden;
 import com.incidesec.backend.integraciones.repositorio.OrdenCorreoRepositorio.Politica;
+import com.incidesec.backend.integraciones.repositorio.OrdenCorreoRepositorio.Retenido;
 import com.incidesec.backend.integraciones.servicio.AutenticadorColector.ContextoColector;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.OrdenGateway;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.OrdenResponse;
@@ -46,12 +47,13 @@ public class OrdenCorreoService {
     private final OrdenCorreoRepositorio repo;
     private final FuenteRepositorio fuentes;
     private final AuditoriaService auditoria;
+    private final EvaluacionCorreoService evaluaciones;
     private final int horasSolicitada;
     private final int minutosAprobada;
     private final int minutosAtascada;
 
     /** Plazos configurables (D-GW-08): SOLICITADA 24 h; APROBADA sin tomar 60 min; EN_PROCESO se considera atascada a los 30 min (solo alerta). */
-    public OrdenCorreoService(OrdenCorreoRepositorio repo, FuenteRepositorio fuentes, AuditoriaService auditoria,
+    public OrdenCorreoService(OrdenCorreoRepositorio repo, FuenteRepositorio fuentes, AuditoriaService auditoria, EvaluacionCorreoService evaluaciones,
             @org.springframework.beans.factory.annotation.Value("${incidesec.correo.ordenes.horas-solicitada:24}") int horasSolicitada,
             @org.springframework.beans.factory.annotation.Value("${incidesec.correo.ordenes.minutos-aprobada:60}") int minutosAprobada,
             @org.springframework.beans.factory.annotation.Value("${incidesec.correo.ordenes.minutos-atascada:30}") int minutosAtascada) {
@@ -59,6 +61,7 @@ public class OrdenCorreoService {
         this.repo = repo;
         this.fuentes = fuentes;
         this.auditoria = auditoria;
+        this.evaluaciones = evaluaciones;
         this.horasSolicitada = horasSolicitada;
         this.minutosAprobada = minutosAprobada;
         this.minutosAtascada = minutosAtascada;
@@ -143,6 +146,7 @@ public class OrdenCorreoService {
         Mensaje m = mensaje(org, senalId);
         expirar(org, null, senalId, actor.usuarioId());
         if (!"RETENER".equals(m.accionSmtp())) throw conflicto("MENSAJE_NO_RETENIDO", "Solo se libera un correo que el gateway informo como retenido.");
+        evaluaciones.exigirLiberable(org, m.fuenteId(), m.smtpQueueId()); // F8: cubre tambien la via DIRECTA (nace en este metodo)
         if (repo.liberacionEjecutada(org, senalId)) throw conflicto("YA_LIBERADO", "Este correo ya fue liberado.");
         if (repo.entregado(org, m.fuenteId(), m.smtpQueueId(), m.destinatario(), m.fechaEvento())) throw conflicto("YA_ENTREGADO", "El gateway ya informo la entrega.");
         Politica politica = repo.politica(org);
@@ -224,6 +228,7 @@ public class OrdenCorreoService {
         o = repo.bloquear(org, ordenId).orElseThrow();
         if (!o.tipo().equals("LIBERAR") || !o.estado().equals("SOLICITADA")) throw conflicto("ORDEN_NO_PENDIENTE", "La orden ya no espera aprobacion.");
         if (o.solicitadaPor().equals(actor.usuarioId())) throw conflicto("MISMO_SOLICITANTE", "La liberacion la aprueba una persona distinta de quien la pidio.");
+        if (aprobar) evaluaciones.exigirLiberable(org, o.fuenteId(), o.smtpQueueId()); // F8: la evaluacion pudo cambiar tras la solicitud
         if (aprobar && repo.entregado(org, o.fuenteId(), o.smtpQueueId(), o.destinatario(), o.solicitadaAt().minusSeconds(120))) {
             throw conflicto("YA_ENTREGADO", "El gateway ya informo la entrega.");
         }
@@ -257,9 +262,15 @@ public class OrdenCorreoService {
     public List<RetenidoResponse> retenidos(UsuarioAutenticado actor, Set<String> permisos) {
         Politica p = repo.politica(actor.organizacionId());
         boolean contenido = permisos.contains("PERM_SENALES_LEER_CONTENIDO");
-        return repo.retenidos(actor.organizacionId(), contenido, 100).stream().map(r -> new RetenidoResponse(r.senalId(), r.fuenteId(), r.smtpQueueId(),
-                r.fechaEvento(), r.puntuacionRspamd(), r.accionRspamd(), r.remitente(), r.destinatario(), r.asunto(), r.ordenId(), r.ordenTipo(),
-                r.ordenEstado(), r.entregaConfirmada(), r.fuenteNombre(), r.motivoTecnico(), r.politica(), directa(p, permisos, r.puntuacionRspamd()))).toList();
+        var lista = repo.retenidos(actor.organizacionId(), contenido, 100);
+        var eval = evaluaciones.evaluados(actor.organizacionId(), lista.stream().map(Retenido::fuenteId).toList(), lista.stream().map(Retenido::smtpQueueId).toList());
+        return lista.stream().map(r -> {
+            var e = eval.get(r.fuenteId() + "|" + r.smtpQueueId());
+            return new RetenidoResponse(r.senalId(), r.fuenteId(), r.smtpQueueId(),
+                    r.fechaEvento(), r.puntuacionRspamd(), r.accionRspamd(), r.remitente(), r.destinatario(), r.asunto(), r.ordenId(), r.ordenTipo(),
+                    r.ordenEstado(), r.entregaConfirmada(), r.fuenteNombre(), r.motivoTecnico(), r.politica(), directa(p, permisos, r.puntuacionRspamd()),
+                    e == null ? null : e.veredicto(), e == null || e.liberable());
+        }).toList();
     }
 
     // ---------------------------------------------------------------- gateway (clave ORDENES de la fuente)

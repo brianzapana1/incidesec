@@ -119,4 +119,45 @@ public class ClienteIa {
             cupos.release();
         }
     }
+
+    static final java.util.Set<String> CATEGORIAS_CORREO = java.util.Set.of("LEGITIMO", "SPAM", "PHISHING");
+
+    /**
+     * Clasifica un correo con TF-IDF + LinearSVC (F8, doc 22 sec. 5.4). Valida la respuesta de forma estricta: lo que no cumple el esquema es
+     * SALIDA_INVALIDA (se reintenta, nunca se interpreta). Sin servicio, sin modelos (503) o con error: IA_NO_DISPONIBLE. Nunca registra el texto.
+     */
+    public ClasificacionCorreo clasificarCorreo(String asunto, String texto, java.util.List<String> urls) {
+        Respuesta r;
+        try {
+            r = post("/v1/clasificar-correo", java.util.Map.of("asunto", asunto == null ? "" : asunto, "texto", texto == null ? "" : texto,
+                    "urls", urls == null ? java.util.List.<String>of() : urls));
+        } catch (ApiException e) {
+            throw new ErrorEvaluacionIa(ErrorEvaluacionIa.NO_DISPONIBLE);
+        }
+        if (r.estado() != 200) throw new ErrorEvaluacionIa(ErrorEvaluacionIa.NO_DISPONIBLE);
+        return validarClasificacionCorreo(r.cuerpo());
+    }
+
+    static ClasificacionCorreo validarClasificacionCorreo(JsonNode b) {
+        if (b == null || !b.isObject()) throw new ErrorEvaluacionIa(ErrorEvaluacionIa.SALIDA_INVALIDA);
+        JsonNode abst = b.path("abstencion"), cat = b.path("categoria");
+        boolean ok = abst.isBoolean() && b.path("margenes").isObject() && b.path("umbrales").isObject() && b.path("modelos").isArray()
+                && b.path("modelos").size() > 0 && b.path("modelos").size() <= 5 && b.path("version_cascada").isString()
+                && (cat.isString() ? CATEGORIAS_CORREO.contains(cat.asString()) : (cat.isNull() || cat.isMissingNode()) && abst.asBoolean());
+        java.util.List<ClasificacionCorreo.Modelo> modelos = new java.util.ArrayList<>();
+        if (ok) {
+            for (JsonNode m : b.path("modelos")) {
+                if (!m.isObject() || !m.path("version_modelo").isString() || !m.path("sha256_modelo").isString() || !m.path("estado").isString()
+                        || !m.path("version_taxonomia").isString()) {
+                    ok = false;
+                    break;
+                }
+                modelos.add(new ClasificacionCorreo.Modelo(m.path("version_modelo").asString(), m.path("sha256_modelo").asString(),
+                        m.path("estado").asString(), m.path("version_taxonomia").asString()));
+            }
+        }
+        if (!ok) throw new ErrorEvaluacionIa(ErrorEvaluacionIa.SALIDA_INVALIDA);
+        return new ClasificacionCorreo(cat.isString() ? cat.asString() : null, abst.asBoolean(), b.path("margenes"), b.path("umbrales"),
+                java.util.List.copyOf(modelos), b.path("version_cascada").asString());
+    }
 }
