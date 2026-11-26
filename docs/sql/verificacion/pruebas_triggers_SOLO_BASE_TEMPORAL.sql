@@ -36,9 +36,12 @@ SELECT pg_temp.debe_fallar('T04 trg_proteger_historial_contrasenas (V2) DELETE',
 UPDATE politicas_autenticacion SET exigir_numeros = TRUE;
 DO $t$ BEGIN IF (SELECT updated_at FROM politicas_autenticacion) <= '2000-01-02' THEN RAISE EXCEPTION 'FALLO T05'; END IF;
   RAISE NOTICE 'OK   T05 trg_politicas_autenticacion_updated (V2) renueva updated_at'; END $t$;
-SELECT pg_temp.debe_fallar('T06 CHECK longitud_minima >= 15 (forma final, igual a DB definitivo)', $$UPDATE politicas_autenticacion SET longitud_minima = 12$$, 'check');
-DO $t$ BEGIN IF (SELECT longitud_minima FROM politicas_autenticacion) <> 15 OR (SELECT rotacion_intervalo_valor FROM politicas_autenticacion) <> 30 THEN RAISE EXCEPTION 'FALLO T07'; END IF;
-  RAISE NOTICE 'OK   T07 valores por defecto longitud_minima=15 y rotacion=30'; END $t$;
+-- Esquema OFICIAL (BD FINAL = Incidesec_test, sin V3): la columna admite 12..128 con default 12 y rotacion 90; el minimo del sistema (15)
+-- lo impone la aplicacion (PoliticaAutenticacion.getLongitudMinima = max(15, valor)). V3 (CHECK 15..128, defaults 15/30) sigue sin aplicar:
+-- decision pendiente del propietario (doc 03 de BD FINAL, limitaciones). Esta prueba describe lo que el esquema REAL garantiza.
+SELECT pg_temp.debe_fallar('T06 CHECK longitud_minima 12..128 (esquema oficial sin V3)', $$UPDATE politicas_autenticacion SET longitud_minima = 11$$, 'check');
+DO $t$ BEGIN IF (SELECT longitud_minima FROM politicas_autenticacion) <> 12 OR (SELECT rotacion_intervalo_valor FROM politicas_autenticacion) <> 90 THEN RAISE EXCEPTION 'FALLO T07'; END IF;
+  RAISE NOTICE 'OK   T07 valores por defecto del esquema oficial: longitud_minima=12 (la aplicacion eleva a 15) y rotacion=90'; END $t$;
 
 -- V5 agentes_wazuh
 SELECT pg_temp.debe_fallar('T08 trg_validar_agente_wazuh: fuente de tipo CORREO', $$INSERT INTO agentes_wazuh (organizacion_id, fuente_id, nombre_equipo, solicitado_por)
@@ -72,5 +75,26 @@ SELECT pg_temp.debe_fallar('T19 CHECK REVOCADA exige revocada_at/por', $$UPDATE 
 UPDATE organizaciones SET updated_at = '2000-01-01' WHERE id = '00000000-0000-4000-8000-00000000000a';
 DO $t$ BEGIN IF (SELECT updated_at FROM organizaciones WHERE id = '00000000-0000-4000-8000-00000000000a') <= '2000-01-02' THEN RAISE EXCEPTION 'FALLO T20'; END IF;
   RAISE NOTICE 'OK   T20 trg_org_updated fuerza updated_at = now() (incluso si se intenta fijar otro valor)'; END $t$;
+
+-- V10 evaluaciones_correo (esquema OFICIAL de 49 tablas, BD FINAL): la decision preentrega no se borra, no se reescribe y es coherente
+INSERT INTO senales (id, organizacion_id, fuente_tipo, titulo, fecha_evento) VALUES
+  ('00000000-0000-4000-8000-0000000000d1', '00000000-0000-4000-8000-00000000000a', 'CORREO', 'Correo ENTREGAR (FILTRADO)', now());
+INSERT INTO evaluaciones_correo (id, organizacion_id, fuente_id, smtp_queue_id, sha256, senal_id, entrada) VALUES
+  ('00000000-0000-4000-8000-0000000000e2', '00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-0000000000f2',
+   'ABCDEFGHIJ0123456789', repeat('c', 64), '00000000-0000-4000-8000-0000000000d1', '{}');
+DO $t$ BEGIN RAISE NOTICE 'OK   T21 alta valida de evaluacion PENDIENTE'; END $t$;
+SELECT pg_temp.debe_fallar('T22 CHECK veredicto coherente: ENTREGAR un PHISHING', $$UPDATE evaluaciones_correo SET estado = 'DECIDIDA', categoria = 'PHISHING',
+  veredicto = 'ENTREGAR', version_motor = 'motor-correo-v1', decidida_at = now()$$, 'check');
+SELECT pg_temp.debe_fallar('T23 CHECK DECIDIDA sin veredicto', $$UPDATE evaluaciones_correo SET estado = 'DECIDIDA'$$, 'check');
+UPDATE evaluaciones_correo SET estado = 'DECIDIDA', categoria = 'PHISHING', veredicto = 'BLOQUEAR', version_motor = 'motor-correo-v1',
+  decidida_at = now(), gateway_estado = 'PENDIENTE';
+DO $t$ BEGIN RAISE NOTICE 'OK   T24 veredicto BLOQUEAR coherente aceptado'; END $t$;
+SELECT pg_temp.debe_fallar('T25 trg_proteger_veredicto_correo: BLOQUEAR no pasa a ENTREGAR', $$UPDATE evaluaciones_correo SET veredicto = 'ENTREGAR', categoria = 'LEGITIMO'$$, 'no se modifica');
+SELECT pg_temp.debe_fallar('T26 trg_proteger_veredicto_correo: identidad del mensaje inmutable', $$UPDATE evaluaciones_correo SET sha256 = repeat('d', 64)$$, 'no se modifica');
+SELECT pg_temp.debe_fallar('T27 trg_proteger_evaluaciones_correo: DELETE', $$DELETE FROM evaluaciones_correo$$, 'conserva registros historicos');
+SELECT pg_temp.debe_fallar('T28 FK compuesta: evaluacion de B con la fuente de A', $$INSERT INTO evaluaciones_correo (organizacion_id, fuente_id, smtp_queue_id, sha256, entrada)
+  VALUES ('00000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-0000000000f2', 'ZZZZZZZZZZ0123456789', repeat('e', 64), '{}')$$, 'foreign key|llave foranea|clave for');
+SELECT pg_temp.debe_fallar('T29 unica evaluacion por mensaje de una fuente', $$INSERT INTO evaluaciones_correo (organizacion_id, fuente_id, smtp_queue_id, sha256, entrada)
+  VALUES ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-0000000000f2', 'ABCDEFGHIJ0123456789', repeat('f', 64), '{}')$$, 'uq_evaluaciones_correo_mensaje');
 ROLLBACK;
 SELECT 'filas tras ROLLBACK: organizaciones=' || (SELECT count(*) FROM organizaciones) || ' agentes=' || (SELECT count(*) FROM agentes_wazuh);

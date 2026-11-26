@@ -48,6 +48,20 @@ class DatosMaestrosSqlTest {
     }
 
     private static final String FINAL = "../docs/sql/BASE DE DATOS FINAL 48 TABLAS";
+    /** Estructura OFICIAL de instalacion (49 tablas, V1 a V10 consolidadas). */
+    private static final String BD_FINAL = "sql/propuestas/BD FINAL";
+
+    @Test
+    void losDatosInicialesDeBdFinalSonExactamenteElCatalogoYNoTienenCuentasNiSecretos() throws IOException {
+        assertEquals(new TreeMap<>(Permisos.CATALOGO), permisosDe(BD_FINAL + "/02_DATOS_INICIALES.sql"));
+        for (String archivo : new String[] { BD_FINAL + "/01_ESQUEMA_COMPLETO.sql", BD_FINAL + "/02_DATOS_INICIALES.sql" }) {
+            String sql = Files.readString(Path.of(System.getProperty("user.dir"), archivo), StandardCharsets.UTF_8).toLowerCase();
+            for (String prohibido : new String[] { "insert into usuarios", "insert into roles", "insert into administradores_plataforma",
+                    "$2a$", "$2b$", "insert into factores_mfa", "drop table", "drop database" }) {
+                assertFalse(sql.contains(prohibido), archivo + ": " + prohibido);
+            }
+        }
+    }
 
     @Test
     void losPermisosDeV8CoincidenConElCatalogo() throws IOException {

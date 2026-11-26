@@ -10,7 +10,7 @@
   4. Ejecuta PlataformaBdTemporalIT contra la base nueva: bootstrap del SUPERADMIN, inscripcion TOTP, alta de organizacion, invitacion, activacion
      del administrador y aislamiento (servicios reales; cifrado y limitador dobles).
   5. Arranca el JAR real contra la base nueva con el bootstrap de organizacion (contrasenas aleatorias de un solo uso, nunca impresas) y comprueba
-     por HTTP: login con la cookie HttpOnly, /api/auth/me con los 36 permisos, rechazo de contrasena incorrecta, aislamiento entre dos
+     por HTTP: login con la cookie HttpOnly, /api/auth/me con los 37 permisos, rechazo de contrasena incorrecta, aislamiento entre dos
      organizaciones y que repetir el bootstrap no cambia la contrasena ni duplica el administrador.
   6. Detiene el JAR y BORRA la base solo si su OID es el anotado (salvo -Conservar). Escribe un informe sin secretos.
 
@@ -19,7 +19,9 @@
   Uso (desde backend\):  .\scripts\reconstruir-bd.ps1 [-Puerto 18082] [-Conservar] [-SinJar]
 #>
 #  -CarpetaFinal: en el paso 2 aplica docs\sql\BASE DE DATOS FINAL 48 TABLAS\01_ESQUEMA_COMPLETO.sql y 02_DATOS_MAESTROS.sql (en lugar de 47 + V8 + maestros).
-param([string]$PgBin = 'D:\Program Files\bin', [int]$Puerto = 18082, [switch]$Conservar, [switch]$SinJar, [string]$Jar, [switch]$CarpetaFinal)
+#  -BdFinal: aplica la estructura OFICIAL backend\sql\propuestas\BD FINAL\01_ESQUEMA_COMPLETO.sql y 02_DATOS_INICIALES.sql (49 tablas, V1 a V10)
+#            y espera el catalogo 49/596/126/157/33/13 con 37 permisos y cero diferencias con Incidesec_test.
+param([string]$PgBin = 'D:\Program Files\bin', [int]$Puerto = 18082, [switch]$Conservar, [switch]$SinJar, [string]$Jar, [switch]$CarpetaFinal, [switch]$BdFinal)
 $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent
 $repo = Split-Path $backend -Parent
@@ -70,7 +72,13 @@ try {
     Ok "creada $base (OID $oid); PostgreSQL $(Sql $base 'SHOW server_version')"
 
     Linea "== 2. Esquema y datos maestros"
-    if ($CarpetaFinal) {
+    $esperado = '48/569/121/150/31/12'
+    if ($BdFinal) {
+        $oficial = Join-Path $backend 'sql\propuestas\BD FINAL'
+        $maestros = Join-Path $oficial '02_DATOS_INICIALES.sql'
+        $esperado = '49/596/126/157/33/13'
+        Ok ("esquema OFICIAL 49 (BD FINAL): " + (Archivo $base (Join-Path $oficial '01_ESQUEMA_COMPLETO.sql')))
+    } elseif ($CarpetaFinal) {
         $final = Join-Path $repo 'docs\sql\BASE DE DATOS FINAL 48 TABLAS'
         $maestros = Join-Path $final '02_DATOS_MAESTROS.sql'
         Ok ("esquema completo 48 (carpeta final): " + (Archivo $base (Join-Path $final '01_ESQUEMA_COMPLETO.sql')))
@@ -82,11 +90,11 @@ try {
     Ok ("datos maestros: " + (Archivo $base $maestros))
     Ok ("datos maestros repetidos (idempotente): " + (Archivo $base $maestros))
     # V9 (liberacion directa) va DESPUES de los datos maestros y de ambos caminos de esquema: anade 3 columnas y el permiso CORREO_LIBERAR_DIRECTO (el catalogo pasa de 36 a 37)
-    Ok ("V9: " + (Archivo $base (Join-Path $backend 'sql\propuestas\V9__liberacion_directa.sql')))
+    if (-not $BdFinal) { Ok ("V9: " + (Archivo $base (Join-Path $backend 'sql\propuestas\V9__liberacion_directa.sql'))) } # BD FINAL ya incluye V9 y V10
 
     Linea "== 3. Catalogo e integridad"
     $cat = Sql $base $CATALOGO
-    if ($cat -eq '48/569/121/150/31/12') { Ok "catalogo tablas/columnas/FK/indices/triggers/funciones = $cat" } else { Falla "catalogo $cat (esperado 48/569/121/150/31/12)" }
+    if ($cat -eq $esperado) { Ok "catalogo tablas/columnas/FK/indices/triggers/funciones = $cat" } else { Falla "catalogo $cat (esperado $esperado)" }
     $perm = Sql $base 'SELECT count(*) FROM permisos'
     if ($perm -eq '37') { Ok 'permisos: 37' } else { Falla "permisos: $perm" }
     $h = Sql $base "SELECT (to_regclass('public.ordenes_correo') IS NOT NULL) AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='credenciales_fuente' AND column_name='ambito') AND EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_proteger_ordenes_correo')"
@@ -99,7 +107,7 @@ try {
     $test = & $psql -h localhost -U $env:INCIDESEC_TEST_DB_USER -d Incidesec_test -X -A -t -f $extraer
     Remove-Item Env:PGOPTIONS
     $dif = @(Compare-Object $nuevo $test)
-    Linea "      diferencias de catalogo con Incidesec_test: $($dif.Count) lineas (esperadas: las de V3, longitud_minima 15 sin aplicar en Incidesec_test)"
+    Linea "      diferencias de catalogo con Incidesec_test: $($dif.Count) lineas (con -BdFinal se esperan solo diferencias de forma: attnum por columnas borradas en Incidesec_test, CHECK/indices re-deparseados por PostgreSQL al restaurar un volcado y CR de fin de linea en 2 funciones; sin -BdFinal, las de V3)"
     # <= solo en la base nueva; => solo en Incidesec_test. Todas al informe: se analizan, no se ocultan.
     $dif | Sort-Object { $_.InputObject } | ForEach-Object { Linea "        $($_.SideIndicator) $($_.InputObject)" }
 
@@ -159,7 +167,7 @@ try {
         $c = Login $da $ca $claveA $gA
         if ($c -eq 200) { Ok 'login del administrador A con su contrasena: 200 (cookie de sesion HttpOnly)' } else { Falla "login A: HTTP $c" }
         $me = Obtener '/api/auth/me' $gA
-        if (@($me.permisos).Count -eq 36) { Ok "/api/auth/me de A: 36 permisos (rol ADMIN con el catalogo completo)" } else { Falla "/api/auth/me de A: $(@($me.permisos).Count) permisos" }
+        if (@($me.permisos).Count -eq 37) { Ok "/api/auth/me de A: 37 permisos (rol ADMIN con el catalogo completo, incluido CORREO_LIBERAR_DIRECTO de V9)" } else { Falla "/api/auth/me de A: $(@($me.permisos).Count) permisos" }
         $mal = Login $da $ca $claveOtra (Join-Path $env:TEMP "$base-x.cookies")
         if ($mal -eq 401) { Ok 'contrasena incorrecta: 401' } else { Falla "contrasena incorrecta: HTTP $mal" }
         Detener-Proceso $proceso; Start-Sleep -Seconds 2
