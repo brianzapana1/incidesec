@@ -96,9 +96,15 @@ public class EvaluacionCorreoProgramado {
         this.esperaSenalSegundos = esperaSenalSegundos;
         this.esperaSenalMaxMinutos = esperaSenalMaxMinutos;
         this.arrendamientoSegundos = arrendamientoSegundos;
-        // Prueba de que el programador existe en esta ejecución (un 401 HTTP no lo demuestra). No registra datos.
-        LOG.info("Evaluacion de correo HABILITADA (programador activo; modelos no validados permitidos={}; espera de senal {} s, maximo {} min; arrendamiento {} s)",
-                permitirNoValidado, esperaSenalSegundos, esperaSenalMaxMinutos, arrendamientoSegundos);
+        // Construir este bean NO basta: las tareas @Scheduled solo corren si el planificador esta encendido (el perfil 'test' lo apaga: F8, 2026-11-27).
+        boolean planificador = env.getProperty("incidesec.planificador.habilitado", Boolean.class, true);
+        if (planificador) {
+            LOG.info("Evaluacion de correo HABILITADA y planificador ENCENDIDO (modelos no validados permitidos={}; espera de senal {} s, maximo {} min; arrendamiento {} s)",
+                    permitirNoValidado, esperaSenalSegundos, esperaSenalMaxMinutos, arrendamientoSegundos);
+        } else {
+            LOG.warn("Evaluacion de correo habilitada pero el planificador esta APAGADO (incidesec.planificador.habilitado=false, p. ej. perfil 'test'): "
+                    + "NINGUN correo se evaluara. Arranque con INCIDESEC_PLANIFICADOR_HABILITADO=true.");
+        }
     }
 
     /** fixedDelay: nunca se solapa consigo mismo en esta instancia (concurrencia 1). */

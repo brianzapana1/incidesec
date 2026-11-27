@@ -53,8 +53,11 @@ try {
     $env:INCIDESEC_IA_HABILITADA = 'true'
     $env:INCIDESEC_CORREO_EVALUACION_HABILITADA = 'true'
     $env:INCIDESEC_CORREO_EVALUACION_PERMITIR_NO_VALIDADO = 'true'   # solo laboratorio
+    # El perfil 'test' (laboratorio) apaga el planificador y sin el las evaluaciones de correo NUNCA se procesan (hallazgo F8 2026-11-27). Una variable de
+    # entorno prevalece sobre application-test.properties. Cada tarea @Scheduled conserva su propia bandera (Wazuh PULL, notificaciones y avisos siguen apagados).
+    $env:INCIDESEC_PLANIFICADOR_HABILITADO = 'true'
     & (Join-Path $PSScriptRoot 'iniciar.ps1') lab
 } finally {
     if ($fa -and -not $fa.HasExited) { Stop-Process -Id $fa.Id -Force }
-    Remove-Item Env:INCIDESEC_IA_TOKEN, Env:INCIDESEC_IA_HABILITADA, Env:INCIDESEC_CORREO_EVALUACION_HABILITADA, Env:INCIDESEC_CORREO_EVALUACION_PERMITIR_NO_VALIDADO -ErrorAction SilentlyContinue
+    Remove-Item Env:INCIDESEC_IA_TOKEN, Env:INCIDESEC_IA_HABILITADA, Env:INCIDESEC_CORREO_EVALUACION_HABILITADA, Env:INCIDESEC_CORREO_EVALUACION_PERMITIR_NO_VALIDADO, Env:INCIDESEC_PLANIFICADOR_HABILITADO -ErrorAction SilentlyContinue
 }
