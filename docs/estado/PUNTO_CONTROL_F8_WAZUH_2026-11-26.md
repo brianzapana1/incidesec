@@ -142,3 +142,11 @@ Ubuntu (F5–F7 sobre `2709d22`: lo ejecuta el estudiante); F8 real; backup + en
 **Pasos de React** (§10 sigue vigente). Orden recomendado: (1) iniciar sesión (contraseña + TOTP físico) como `admin@lab-brian-a.example`; (2) Fuentes → Nueva fuente → CORREO → marcar «Exigir el veredicto…» → Crear → Activar; (3) «Claves del gateway» → Generar las tres (contraseña actual); (4) Correo → Políticas → política RETENER (solo para el escenario manual); (5) dejar `incidentesAutomaticos` desmarcado hasta resolver F8-CAT.
 
 **Estado de revisión:** HEAD publicado contiene solo scripts y documentación nuevos sobre `bf895da`; el código de `smtp/` y `backend/` de la candidata no cambia. En Ubuntu usar `git switch --detach bf895da`.
+
+## 13. Valores de la fuente CORREO `smtp_propio_lab` para la candidata `bf895da` (2026-11-26, noche)
+Comprobado en `FuenteValidador` y `VerificacionGatewayService`: `dominio` y `gatewayHost` (nombres DNS en minúsculas con ≥ 2 etiquetas) **solo** alimentan el panel de verificación de DNS del gateway (lectura de los MX públicos); **no** intervienen en la ingesta, la evaluación, las políticas ni las órdenes. Por tanto son **opcionales** para F8:
+- `Gateway`: texto libre (p. ej. `smtp-ubuntu`); `Etiqueta`: texto libre (p. ej. `laboratorio F8`).
+- `dominio` = `lab.invalid` y `gatewayHost` = `smtp.lab.invalid` **son válidos** para el validador; el panel de DNS mostrará «no válido» (esos nombres no existen en DNS): es esperado y no afecta a F8. Dejarlos vacíos también es válido (el panel dirá «no configurada»). No tocar DNS.
+- Obligatorio para F8: marcar «Exigir el veredicto de las dos IA…» (`evaluacionObligatoria`); **sin** incidentes automáticos y **sin** UUID en la primera corrida.
+- «Correo (Postfix/Rspamd)» en el selector de tipo es **una etiqueta histórica** de `sources.types.CORREO` en `es.ts`/`en.ts`; el valor del enum sigue siendo `CORREO`. Cambiarla a «Correo (SMTP)» es solo texto de interfaz, compatible con las fuentes existentes: se hará **después** de la candidata (D-F8-CAND-01).
+- Estado comprobado hoy: backend y FastAPI siguen vivos desde el arranque de la candidata; no se reinició nada.
