@@ -38,5 +38,8 @@ export const plataformaApi = {
     peticion<void>(`/api/plataforma/wazuh/fuentes/${encodeURIComponent(id)}/confirmar`, { ...OP, metodo: 'POST', cuerpo: { instancia, clusterUuid } }),
   descartarAcceso: (id: string) => peticion<void>(`/api/plataforma/wazuh/fuentes/${encodeURIComponent(id)}/descartar-acceso`, { ...OP, metodo: 'POST' }),
   retirarDedicada: (id: string) => peticion<void>(`/api/plataforma/wazuh/fuentes/${encodeURIComponent(id)}/retirar`, { ...OP, metodo: 'POST' }),
+  /** D-F8-PERM-03: concede al ADMIN de la organizacion los permisos empresariales nuevos del catalogo; devuelve solo los codigos agregados. */
+  sincronizarPermisos: (id: string) =>
+    peticion<{ agregados: string[] }>(`/api/plataforma/organizaciones/${encodeURIComponent(id)}/sincronizar-permisos`, { ...OP, metodo: 'POST' }),
   estado: (id: string, activa: boolean) => peticion<void>(`/api/plataforma/organizaciones/${encodeURIComponent(id)}/${activa ? 'reactivar' : 'suspender'}`, { ...OP, metodo: 'POST' }),
 }

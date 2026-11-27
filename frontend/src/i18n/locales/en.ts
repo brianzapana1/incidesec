@@ -882,7 +882,7 @@ const en: Recursos = {
     inviteFailed: 'Organization registered, but the invitation email could not be sent. Resend it when email works.',
     orgs: 'Organizations', state: 'Status', users: 'Users', created: 'Registered', actions: 'Actions',
     states: { PENDIENTE: 'Invitation pending', VENCIDA: 'Invitation expired', ACTIVA: 'Active', SUSPENDIDA: 'Suspended' },
-    sendFailed: 'sending failed', resend: 'Resend invitation', suspend: 'Suspend', reactivate: 'Reactivate',
+    sendFailed: 'sending failed', resend: 'Resend invitation', suspend: 'Suspend', reactivate: 'Reactivate', syncPerms: 'Sync permissions', syncDone: 'Permissions synced: {{n}} added to the administrator.',
     wazuh: {
       title: 'Dedicated Wazuh installations', help: 'Confirm that a verified installation belongs to the given organization. Holding a credential does not prove ownership. Only technical data is shown; never alerts or incidents.',
       empty: 'There are no verified dedicated installations.', source: 'Source', instance: 'Instance and cluster', verified: 'Verified', confirmed: 'Confirmed', pending: 'Pending confirmation',

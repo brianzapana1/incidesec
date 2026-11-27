@@ -1,0 +1,13 @@
+{
+  "nombre": "multiclase-correo-propio-v1",
+  "tarea": "multiclase-correo-propio-v1",
+  "categorias": ["LEGITIMO", "SPAM", "PHISHING"],
+  "dataset": "dataset_propio_humano.csv",
+  "sha256_dataset": "<SHA-256 de informe_etiquetado.json>",
+  "semillas": [42, 7, 1234],
+  "cv_pliegues": 5,
+  "criterio_abstencion": {"riesgo_max": 0.02},
+  "bootstrap": 1000,
+  "version_modelo": "propio-multiclase-1",
+  "aviso": "Definir ANTES de medir los criterios de aceptacion por clase e idioma (docs/ia/PROPUESTA_CORRECCION_IA1_TFIDF_LINEARSVC_2026-11-27.md §3)."
+}

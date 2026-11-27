@@ -879,7 +879,7 @@ const es = {
     inviteFailed: 'Organización registrada, pero el correo de invitación no se pudo enviar. Reenvíela cuando el correo funcione.',
     orgs: 'Organizaciones', state: 'Estado', users: 'Usuarios', created: 'Registrada', actions: 'Acciones',
     states: { PENDIENTE: 'Invitación pendiente', VENCIDA: 'Invitación vencida', ACTIVA: 'Activa', SUSPENDIDA: 'Suspendida' },
-    sendFailed: 'envío fallido', resend: 'Reenviar invitación', suspend: 'Suspender', reactivate: 'Reactivar',
+    sendFailed: 'envío fallido', resend: 'Reenviar invitación', suspend: 'Suspender', reactivate: 'Reactivar', syncPerms: 'Sincronizar permisos', syncDone: 'Permisos sincronizados: {{n}} agregado(s) al administrador.',
     wazuh: {
       title: 'Instalaciones Wazuh dedicadas', help: 'Confirme que una instalación verificada pertenece a la organización indicada. Tener una credencial no prueba la propiedad. Solo se muestran datos técnicos; nunca alertas ni incidentes.',
       empty: 'No hay instalaciones dedicadas verificadas.', source: 'Fuente', instance: 'Instancia y cluster', verified: 'Verificada', confirmed: 'Confirmada', pending: 'Pendiente de confirmación',

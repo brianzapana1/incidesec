@@ -94,4 +94,21 @@ describe('plataforma SUPERADMIN (/plataforma)', () => {
     expect(cuerpo(api, 'POST /api/plataforma/organizaciones')).toEqual({ nombre: 'Panadería Sol', dominio: 'sol.example.bo', correoAdmin: 'admin@sol.example.bo', nombreAdmin: '' })
     await waitFor(() => expect(api.cuenta('GET /api/plataforma/organizaciones')).toBeGreaterThan(1))
   })
+
+  it('sincronizar permisos: POST sin cuerpo con la cabecera de plataforma y solo informa cuantos codigos se agregaron', async () => {
+    const api = simularApi({
+      'GET /api/plataforma/auth/yo': () => respuesta(200, { correo: 'op@incidesec.example', nombre: 'Operador' }),
+      'GET /api/plataforma/organizaciones': () => respuesta(200, [
+        { id: 'o-9', nombre: 'Laboratorio A', dominio: 'lab.example.bo', activa: true, creadaAt: '2026-11-12T10:00:00Z', usuarios: 5,
+          invitacionEstado: 'USADA', invitacionExpira: '2099-01-01T00:00:00Z', envioEstado: 'ENVIADO' },
+      ]),
+      'POST /api/plataforma/organizaciones/o-9/sincronizar-permisos': () => respuesta(200, { agregados: ['CORREO_LIBERAR_DIRECTO', 'CORREO_RETENER'] }),
+    })
+    const usuario = userEvent.setup()
+    await montar('/plataforma')
+    await usuario.click(await screen.findByRole('button', { name: 'Sincronizar permisos' }))
+    expect(await screen.findByText('Permisos sincronizados: 2 agregado(s) al administrador.')).toBeInTheDocument()
+    expect(cabecera(api, 'POST /api/plataforma/organizaciones/o-9/sincronizar-permisos')).toBe('1')
+    expect(screen.queryByText(/CORREO_RETENER/)).toBeNull() // la interfaz no lista contenido ni codigos: solo el conteo
+  })
 })

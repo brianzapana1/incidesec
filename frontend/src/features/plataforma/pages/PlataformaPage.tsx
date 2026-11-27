@@ -104,6 +104,9 @@ function Panel({ nombre }: { nombre: string }) {
   const accion = useMutation({ mutationFn: async (a: { id: string; tipo: 'reenviar' | 'suspender' | 'reactivar' }) =>
     a.tipo === 'reenviar' ? (await plataformaApi.reenviar(a.id)).invitacionEnviada : (await plataformaApi.estado(a.id, a.tipo === 'reactivar'), true),
   onSuccess: (enviado, a) => { if (a.tipo === 'reenviar') setResultado(enviado ? t('plat.invited') : t('plat.inviteFailed')); refrescar() } })
+  const [sincronizado, setSincronizado] = useState('')
+  const sincronizar = useMutation({ mutationFn: (id: string) => plataformaApi.sincronizarPermisos(id),
+    onSuccess: (r) => setSincronizado(t('plat.syncDone', { n: r.agregados.length })) })
   const salir = useMutation({ mutationFn: plataformaApi.logout, onSettled: refrescar })
   const enviar = (e: FormEvent) => { e.preventDefault(); setResultado(''); crear.mutate() }
   return (
@@ -130,6 +133,8 @@ function Panel({ nombre }: { nombre: string }) {
         <h2 id="plat-lista" className="text-lg font-semibold">{t('plat.orgs')}</h2>
         {orgs.isError && <Alert tipo="error">{mensajeDeError(orgs.error, t).texto}</Alert>}
         {accion.isError && <Alert tipo="error">{mensajeDeError(accion.error, t).texto}</Alert>}
+        {sincronizar.isError && <Alert tipo="error">{mensajeDeError(sincronizar.error, t).texto}</Alert>}
+        {sincronizado && !sincronizar.isError && <Alert tipo="ok">{sincronizado}</Alert>}
         <div className="overflow-x-auto rounded-xl border border-line">
           <table className="w-full min-w-[44rem] text-sm">
             <thead className="bg-surface-2 text-left">
@@ -156,6 +161,7 @@ function Panel({ nombre }: { nombre: string }) {
                       {(e === 'PENDIENTE' || e === 'VENCIDA') && <Button variante="secondary" className="h-8 px-2" onClick={() => accion.mutate({ id: o.id, tipo: 'reenviar' })}>{t('plat.resend')}</Button>}
                       {e === 'ACTIVA' && <Button variante="danger" className="h-8 px-2" onClick={() => accion.mutate({ id: o.id, tipo: 'suspender' })}>{t('plat.suspend')}</Button>}
                       {e === 'SUSPENDIDA' && <Button variante="secondary" className="h-8 px-2" onClick={() => accion.mutate({ id: o.id, tipo: 'reactivar' })}>{t('plat.reactivate')}</Button>}
+                      <Button variante="ghost" className="h-8 px-2" onClick={() => { setSincronizado(''); sincronizar.mutate(o.id) }}>{t('plat.syncPerms')}</Button>
                     </td>
                   </tr>
                 )

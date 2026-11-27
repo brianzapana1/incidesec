@@ -9731,6 +9731,56 @@
     {
       "name": "8m. Plataforma SUPERADMIN e invitaciones (V6 APLICADA en Incidesec_test el 2026-11-13 con aplicar-v6-v7.ps1, sin SUPERADMIN creado: el login no puede completarse hasta un bootstrap autorizado; solo responde con incidesec.plataforma.habilitada=true sobre una base con V6; sin ella, 404; cookie HttpOnly propia (estas solicitudes reactivan las cookies de Postman) + Origin permitido + cabecera X-Incidesec-Plataforma: 1; codigoTotp distinto en cada login; invitacionToken = el valor tras #t= del enlace del correo (Mailpit), a mano; sin secretos en la coleccion; preparada, NO ejecutada con Newman)",
       "item": [
+    {
+      "name": "Sincronizar permisos del ADMIN de una organizacion (SUPERADMIN): 200 {agregados} idempotente; 404 si no existe; sin sesion de plataforma 401",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "http://localhost:5173"
+          },
+          {
+            "key": "X-Incidesec-Plataforma",
+            "value": "1"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/plataforma/organizaciones/{{platOrgId}}/sincronizar-permisos",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "plataforma",
+            "organizaciones",
+            "{{platOrgId}}",
+            "sincronizar-permisos"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con la lista de codigos agregados (sin contenido de la organizacion)', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.agregados).to.be.an('array'); });"
+            ]
+          }
+        }
+      ],
+      "protocolProfileBehavior": {
+        "disableCookies": false
+      }
+    },
         {
           "name": "Sesion sin cookie de plataforma (401; 404 = plataforma no habilitada)",
           "request": {
