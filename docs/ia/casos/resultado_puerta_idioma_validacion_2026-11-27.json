@@ -1,0 +1,129 @@
+[
+ {
+  "corpus": "MeAJOR (spam TREC frente a legitimo, ingles)",
+  "particion": "validacion",
+  "n": 8408,
+  "por_idioma_detectado": {
+   "en": 7407,
+   "indeterminado": 971,
+   "es": 30
+  },
+  "actual": {
+   "negativo|en": {
+    "ABSTENCION": 4366,
+    "PHISHING": 185,
+    "LEGITIMO": 28,
+    "SPAM": 44
+   },
+   "negativo|es": {
+    "ABSTENCION": 1
+   },
+   "negativo|indeterminado": {
+    "ABSTENCION": 230,
+    "PHISHING": 63
+   },
+   "positivo|en": {
+    "SPAM": 2602,
+    "PHISHING": 135,
+    "ABSTENCION": 47
+   },
+   "positivo|es": {
+    "ABSTENCION": 28,
+    "PHISHING": 1
+   },
+   "positivo|indeterminado": {
+    "ABSTENCION": 645,
+    "PHISHING": 28,
+    "LEGITIMO": 5
+   }
+  },
+  "simetrica": {
+   "negativo|en": {
+    "LEGITIMO": 4579,
+    "SPAM": 44
+   },
+   "negativo|es": {
+    "ABSTENCION": 1
+   },
+   "negativo|indeterminado": {
+    "ABSTENCION": 230,
+    "PHISHING": 63
+   },
+   "positivo|en": {
+    "SPAM": 2735,
+    "LEGITIMO": 49
+   },
+   "positivo|es": {
+    "ABSTENCION": 28,
+    "PHISHING": 1
+   },
+   "positivo|indeterminado": {
+    "ABSTENCION": 645,
+    "PHISHING": 28,
+    "LEGITIMO": 5
+   }
+  }
+ },
+ {
+  "corpus": "SpaPhish (phishing frente a legitimo, espanol)",
+  "particion": "validacion",
+  "n": 188,
+  "por_idioma_detectado": {
+   "es": 173,
+   "indeterminado": 12,
+   "en": 3
+  },
+  "actual": {
+   "negativo|en": {
+    "ABSTENCION": 1,
+    "SPAM": 1
+   },
+   "negativo|es": {
+    "LEGITIMO": 74,
+    "ABSTENCION": 19,
+    "PHISHING": 1
+   },
+   "negativo|indeterminado": {
+    "LEGITIMO": 2
+   },
+   "positivo|en": {
+    "PHISHING": 1
+   },
+   "positivo|es": {
+    "PHISHING": 55,
+    "ABSTENCION": 23,
+    "LEGITIMO": 1
+   },
+   "positivo|indeterminado": {
+    "PHISHING": 6,
+    "ABSTENCION": 4
+   }
+  },
+  "simetrica": {
+   "negativo|en": {
+    "LEGITIMO": 1,
+    "SPAM": 1
+   },
+   "negativo|es": {
+    "LEGITIMO": 74,
+    "ABSTENCION": 19,
+    "PHISHING": 1
+   },
+   "negativo|indeterminado": {
+    "LEGITIMO": 2
+   },
+   "positivo|en": {
+    "SPAM": 1
+   },
+   "positivo|es": {
+    "PHISHING": 55,
+    "ABSTENCION": 23,
+    "LEGITIMO": 1
+   },
+   "positivo|indeterminado": {
+    "PHISHING": 6,
+    "ABSTENCION": 4
+   }
+  }
+ }
+]
