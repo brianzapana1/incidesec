@@ -150,4 +150,15 @@ Comprobado en `FuenteValidador` y `VerificacionGatewayService`: `dominio` y `gat
 - Obligatorio para F8: marcar «Exigir el veredicto de las dos IA…» (`evaluacionObligatoria`); **sin** incidentes automáticos y **sin** UUID en la primera corrida.
 - «Correo (Postfix/Rspamd)» en el selector de tipo es **una etiqueta histórica** de `sources.types.CORREO` en `es.ts`/`en.ts`; el valor del enum sigue siendo `CORREO`. Cambiarla a «Correo (SMTP)» es solo texto de interfaz, compatible con las fuentes existentes: se hará **después** de la candidata (D-F8-CAND-01).
 - Estado comprobado hoy: backend y FastAPI siguen vivos desde el arranque de la candidata; no se reinició nada.
+## 14. Dependencias de `validar-f8-real.sh` y `curl` (2026-11-27)
+Revisado el guion: usa `git`, `mvn`, `java`, `python3`, `ss` (iproute2), `sha256sum`, `awk`, `sed`, `sort`, `uniq`, `xargs`, `tee`, `column` (solo para mostrar la tabla) y **`curl`, que es imprescindible**: el paso 1 lo usa para `GET /ordenes`, `/ordenes/veredictos` y `/politicas`, y sin él el guion falla en las precondiciones (`1-backend-real-f8`, salida 1) antes de arrancar nada. No hace falta instalar nada: `smtp/scripts/curl_shim.py` (nuevo, solo biblioteca estándar de Python 3; implementa únicamente las opciones que usa el guion, sin seguir redirecciones, con TLS verificado y sin imprimir cabeceras) hace de `curl`. Probado en Windows contra el backend real: `401 CLAVE_API_INVALIDA` con una clave falsa, `000` sin conexión, opción no admitida rechazada. **No altera la candidata** (Ubuntu sigue en `bf895da`; el archivo se toma de `origin/main` sin cambiar de revisión). En Ubuntu:
+```bash
+cd <clon-incidesec> && git fetch origin
+mkdir -p ~/lab-bin && git show origin/main:smtp/scripts/curl_shim.py > ~/lab-bin/curl_shim.py
+printf '#!/bin/sh\nexec python3 -I "$HOME/lab-bin/curl_shim.py" "$@"\n' > ~/lab-bin/curl && chmod +x ~/lab-bin/curl
+PATH="$HOME/lab-bin:$PATH" curl --version                  # curl-shim 1.0 ...
+PATH="$HOME/lab-bin:$PATH" bash smtp/scripts/validar-f8-real.sh; echo "salida=$?"   # las 3 claves ya exportadas con read -rs
+```
+Los archivos del shim quedan **fuera del repositorio** (`~/lab-bin`), así que `git status --short -- smtp` sigue limpio (el guion lo exige). `INCIDESEC_F8_URL=http://127.0.0.1:18080/api/ingesta/correo` (el patrón del guion también admite este formulario). Si `column` faltara, solo se pierde el formato de la tabla.
+
 - **CORRECCIÓN IMPORTANTE (misma noche):** para **Activar** una fuente (incluida CORREO PUSH) el backend exige además `referenciaSecreto` (`FuenteValidador.faltantesParaActivar`): `smtp_propio_lab` la tiene nula. Modificar la fuente y poner un identificador (p. ej. `smtp-propio-lab`; no es un secreto) antes de Activar. Pasos y permisos: `PROCEDIMIENTO_PERMISOS_CORREO_F8_2026-11-26.md`.
