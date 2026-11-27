@@ -48,3 +48,59 @@ Reutiliza el LLM local aprobado y el RAG SQL; no se entrena ni se descarga otro 
 - La pantalla Riesgos (existente en `frontend/src/features/riesgos`) debe mostrar la matriz 5×5 siempre: sin modelo, plantilla de referencia desactivada y botón «Configurar perfil de riesgo» solo para quien tenga el permiso (decisión pendiente §3); con modelo y sin incidentes, matriz real con contadores en 0. Patrón del mockup: mapa de calor, formulario de evaluación al lado y tabla de evaluaciones recientes, con el diseño React vigente.
 - **Orden propuesto:** (1) este motor (hecho); (2) traducción EN y etiquetas en `i18n`; (3) decisión sobre la extensión mínima (V12 + permiso 38); (4) API + cifrado + aviso/consentimiento; (5) asistente por pasos en React; (6) generación del modelo propuesto y activación atómica (reutiliza `R01`/`R02`); (7) Nexo; (8) informe. Nada de (4)–(8) se hace sin la decisión de (3).
 - **Académico:** verificar RF/HU y la matriz de trazabilidad cuando se implemente; `REFERENCIA_ACADEMICA_INCIDESEC.md` no cambia sin confirmación del propietario.
+
+## 7. V12 propuesta (2026-11-26, noche): SQL exacto, diccionario, ciclo de vida y conteos — NO APLICADA
+**Autorización vigente:** se acepta estudiar `perfiles_riesgo` y `RIESGOS_GESTIONAR`; **no se autoriza aplicar V12** (ni V11). SQL exacto: `backend/sql/propuestas/V12__perfiles_riesgo_PROPUESTA.sql`; reversión protegida: `V12__perfiles_riesgo_REVERSION_PROPUESTA.sql`. Esto sustituye el esbozo de §3 (16 columnas exactas, `estado` de 12 caracteres, FK compuestas por organización, dos índices únicos parciales).
+
+**Diccionario de `perfiles_riesgo` (16 columnas)**
+| Columna | Tipo | Nulo | Significado |
+|---|---|---|---|
+| `id` | uuid | no | PK, `gen_random_uuid()` |
+| `organizacion_id` | uuid | no | organización dueña (FK a `organizaciones`, RESTRICT); toda consulta lleva este filtro, tomado de la sesión |
+| `version_perfil` | integer > 0 | no | versión del perfil de la organización (1, 2, …); `UNIQUE (organizacion_id, version_perfil)` |
+| `version_banco` | varchar(40) | no | versión del banco y reglas usadas (p. ej. `perfil-riesgo-banco-v1`) |
+| `estado` | varchar(12) | no | `DECLINADO`, `EN_CURSO`, `FINALIZADO`, `APROBADO`, `REEMPLAZADO` |
+| `aviso_version` | varchar(40) | no | versión del aviso de privacidad mostrado |
+| `aviso_aceptado_at` / `aviso_aceptado_por` | timestamptz / uuid | sí (obligatorios salvo `DECLINADO`) | constancia de la aceptación (FK compuesta a `usuarios`) |
+| `respuestas_cifradas` | bytea | sí | respuestas y borradores cifrados (AES-GCM, 29 a 65 536 bytes); nulo si declinó |
+| `clave_version` | varchar(40) | sí | versión de la clave maestra usada; nulo si no hay respuestas (va en par con la columna anterior) |
+| `modelo_id` | uuid | sí | modelo 5×5 propuesto o aprobado (FK compuesta a `modelos_riesgo`, RESTRICT); obligatorio al aprobar |
+| `creado_at` / `creado_por` | timestamptz / uuid | no | alta y autor (FK compuesta) |
+| `actualizado_at` | timestamptz | no | última modificación |
+| `aprobado_at` / `aprobado_por` | timestamptz / uuid | sí (par) | aprobación (quién y cuándo) |
+**Claves e índices:** PK `id`; `UNIQUE (organizacion_id, id)` (para FK compuestas de otras tablas); `UNIQUE (organizacion_id, version_perfil)`; índices únicos parciales `ux_perfiles_riesgo_aprobado` (un solo `APROBADO` por organización) y `ux_perfiles_riesgo_trabajo` (un solo perfil en `DECLINADO`, `EN_CURSO` o `FINALIZADO`). **11 CHECK** de coherencia: estados válidos; versión positiva; textos no vacíos; tamaño del cifrado; aceptación obligatoria salvo declinado; declinado sin respuestas ni modelo; par cifrado/clave; finalizado y aprobado con respuestas; par de aprobación; aprobado con fecha y modelo.
+
+**Ciclo de vida** (cada paso es una fila o una transición auditada; nada se sobrescribe sin versión)
+1. Sin fila = *no configurado*. «No usar por ahora» → fila `DECLINADO` (sin respuestas).
+2. «Aceptar y comenzar» (aviso no premarcado) → fila `EN_CURSO` con `aviso_*`; cada «guardar» actualiza `respuestas_cifradas` y `actualizado_at`.
+3. Revisar y finalizar → `FINALIZADO`; se genera el modelo **propuesto** (`modelos_riesgo` con `vigente=false`, como hace `R01`) y se enlaza en `modelo_id`.
+4. Previsualizar, editar criterios y **aprobar** (`RIESGOS_GESTIONAR`) en un acto atómico: el modelo pasa a `vigente`, los demás de ese código a no vigentes (como `R02`), el perfil queda `APROBADO` y el anterior `REEMPLAZADO`.
+5. **Rehacer:** nueva fila (`version_perfil + 1`) `EN_CURSO`; el `APROBADO` sigue vigente hasta aprobar el nuevo. Reactivar tras `DECLINADO`: nueva fila `EN_CURSO` por un usuario autorizado. Un borrador rechazado se deja sin aprobar o vuelve a `EN_CURSO`; **nada se borra** y el histórico sigue legible.
+
+**Cifrado autenticado y claves.** Formato `[versión 1 byte][nonce 12][texto cifrado + etiqueta 16]`, AES-GCM (JCA) con nonce aleatorio único por cifrado. **AAD** = `organizacion_id | id | version_perfil | version_banco | "respuestas"`: copiar la fila a otra organización o versión **no descifra**. Clave por organización **derivada** de una clave maestra con HKDF-SHA256 (`info = "perfil-riesgo|" + organizacion_id`): **no se guardan claves de datos en la base**; la maestra es una variable de entorno/DPAPI propia (no la de TOTP ni la de credenciales V7), identificada por `clave_version`. **Rotación:** nueva versión de maestra, re-cifrado fila a fila y retiro de la anterior solo cuando ninguna fila la use. **Respaldo y restauración:** la maestra se respalda aparte (como `mfa-lab.ps1 Exportar`); sin ella los datos cifrados no se recuperan, y ese es el riesgo asumido. **Aislamiento:** filtro de organización de la sesión en cada consulta, AAD por organización y ninguna ruta de plataforma que devuelva el contenido.
+
+**Compatibilidad con evaluaciones históricas.** `evaluaciones_riesgo` referencia `modelo_id` con FK compuesta RESTRICT: un modelo ya usado **no se edita ni se borra** y cada cambio de criterios es una versión nueva. `perfiles_riesgo` solo añade un puntero al modelo; las evaluaciones antiguas conservan modelo, celda y justificación.
+
+**Riesgo inherente, actual/residual y objetivo.** `evaluaciones_riesgo` no tiene columna de tipo: cada fila es la evaluación humana **actual** del incidente. V12 **no** cambia eso. Guardar inherente y objetivo sería otra migración (p. ej. una columna `tipo` con `CHECK`) con su aprobación; mientras tanto el informe y Nexo pueden **describir** las tres miradas, pero solo la actual es oficial y comparable.
+
+**Análisis de Nexo (trazabilidad).** V12 no los almacena: se generan bajo demanda y no se persisten. La traza (modelo de IA, versión de prompt, versión de perfil y de modelo, ids de evidencia, hash del contexto, fecha y usuario) va en `eventos_auditoria` **sin contenido**. Si se decide conservarlos, la opción es una tabla aparte `analisis_riesgo_ia` (cifrada igual, con `incidente_id`, `modelo_id`, `perfil_id`, versión de prompt y estado de revisión humana): propuesta separada, no incluida.
+
+**Recuperación y reversión sin pérdida.** Respaldo `pg_dump` verificado antes de aplicar y ensayo con ROLLBACK. Reversión **ordinaria = desactivar** (propiedad de configuración y retirada de `RIESGOS_GESTIONAR` de los roles) conservando la tabla. El archivo de reversión **se niega si la tabla tiene filas** y solo retira la estructura si está vacía (migración recién aplicada). No se usa `DROP TABLE` como procedimiento ordinario con datos reales.
+
+**Conteos físicos previstos (BD FINAL tras V12):** tablas 49 → **50**; columnas 596 → **612**; permisos 37 → **38**; PK 49 → 50; FK 126 → **131**; UNIQUE (constraints) 36 → **38**; CHECK (`contype='c'`) 253 → **264**; índices 157 → **162**; triggers 33 y funciones 13 sin cambio. Se verificarán contra el catálogo real tras el ensayo; no se declara congelada la BD FINAL.
+
+## 8. Precedencias de las ramificaciones: NO aprobadas (decisión del propietario por posición)
+Las reglas A→D y las prioridades de Q13/Q14 son **mi propuesta**, no una norma. El motor las implementa para poder probarlas; cualquier cambio exige actualizar `BancoPerfil` y sus pruebas. Casos concretos (cubiertos por `RecorridoPerfilTest.condicionesSolapadas_prioridadDeQ13`):
+| Posición | Respuestas previas | Variante | Por qué (regla propuesta) |
+|---|---|---|---|
+| Q13 | Q11 = GRAVE, Q12 = PERDIDAS | **A** | un daño grave en confidencialidad o integridad gana a «pérdidas importantes» |
+| Q13 | Q11 = PERDIDA_IMPORTANTE, Q12 = FACIL | **B** | pérdidas importantes en una dimensión ganan a efectos menores en la otra |
+| Q13 | Q11 = MOLESTIA, Q12 = NO_SE | **C** | hay un efecto menor declarado y ninguna señal más grave |
+| Q13 | Q11 = NO_SE, Q12 = NO_APLICA | **D** | sin respuesta relevante: pregunta genérica, sin asumir bajo riesgo |
+| Q14 | Q12 = PERDIDAS, Q11 = GRAVE, Q07 = SE_DETIENE | **A** | integridad > confidencialidad > caída (propuesta) |
+| Q14 | Q12 = FACIL, Q11 = GRAVE | **B** | solo la divulgación grave es relevante |
+| Q14 | Q12 = FACIL, Q11 = MOLESTIA, Q07 = PERDIDA_ESENCIAL | **C** | solo la caída o pérdida es relevante |
+| Q15 | Q04 = CORREO, Q14 = «sin registros» | **A** | la condición «Q14 sin registros» del borrador no cambia nada: decide Q04 |
+| Q17 | Q08 = NO_APLICA, Q04 = SERVICIO_LINEA | **C** | solo con «no aplica» exacto; con «no sé» cae en D |
+| Q12 | Q10 = INTERNOS + CUENTAS_PAGOS_CONTRATOS | **A** | la especificidad financiera gana a la de documentos internos |
+**Alternativas a elegir:** (a) invertir el orden de Q14 (caída antes que integridad); (b) usar Q15D cuando Q14 = «sin registros» aunque Q04 sea un servicio; (c) aceptar también «no sé» en Q17C. Mientras no decida, se mantiene lo implementado y se registra como **no aprobado**.
