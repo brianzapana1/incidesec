@@ -8,6 +8,8 @@ public class ErrorEvaluacionIa extends RuntimeException {
 
     public static final String NO_DISPONIBLE = "IA_NO_DISPONIBLE";
     public static final String SALIDA_INVALIDA = "SALIDA_INVALIDA";
+    /** El modelo o el servicio de IA atiende otras consultas (p. ej. el asistente): se espera sin gastar intentos (acotado por EvaluacionCorreoProgramado). */
+    public static final String OCUPADA = "IA_OCUPADA";
 
     private final String motivo;
 

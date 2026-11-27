@@ -76,7 +76,11 @@ public class EvaluadorCorreoLlm {
             g = llm.generar(List.of(new Mensaje("system", sistema), new Mensaje("user", usuario)), temperatura);
         } catch (ApiException e) {
             log.warn("evaluador de correo: el LLM no respondio ({})", e.getCodigo()); // sin cuerpo ni respuesta
-            throw new ErrorEvaluacionIa(e.getCodigo().equals("LLM_RESPUESTA_INVALIDA") ? ErrorEvaluacionIa.SALIDA_INVALIDA : ErrorEvaluacionIa.NO_DISPONIBLE);
+            throw new ErrorEvaluacionIa(switch (e.getCodigo()) {
+                case "LLM_RESPUESTA_INVALIDA" -> ErrorEvaluacionIa.SALIDA_INVALIDA;
+                case "LLM_OCUPADO" -> ErrorEvaluacionIa.OCUPADA;
+                default -> ErrorEvaluacionIa.NO_DISPONIBLE;
+            });
         }
         EvaluacionLlm r = validar(g.texto(), datos);
         return new EvaluacionLlm(r.categoria(), r.indicadores(), r.explicacion(), g.modelo());

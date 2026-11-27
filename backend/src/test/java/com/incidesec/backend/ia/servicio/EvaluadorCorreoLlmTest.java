@@ -26,6 +26,25 @@ class EvaluadorCorreoLlmTest {
     }
 
     @Test
+    void modeloOcupadoSeDistingueDeNoDisponibleYDeSalidaInvalida() {
+        var llm = org.mockito.Mockito.mock(ProveedorLlm.class);
+        var evaluador = new EvaluadorCorreoLlm(llm, 0.1);
+        var entrada = new tools.jackson.databind.json.JsonMapper().createObjectNode();
+        entrada.put("asunto", "a").put("texto", "t");
+        entrada.putArray("urls");
+        entrada.putArray("adjuntos");
+        entrada.putObject("autenticacion");
+        entrada.putArray("indicadores");
+        for (String[] caso : new String[][] {{"LLM_OCUPADO", ErrorEvaluacionIa.OCUPADA}, {"LLM_RESPUESTA_INVALIDA", ErrorEvaluacionIa.SALIDA_INVALIDA},
+                {"LLM_TIEMPO_AGOTADO", ErrorEvaluacionIa.NO_DISPONIBLE}}) {
+            org.mockito.Mockito.doThrow(new com.incidesec.backend.seguridad.web.ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, caso[0], "x"))
+                    .when(llm).generar(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyDouble());
+            ErrorEvaluacionIa e = assertThrows(ErrorEvaluacionIa.class, () -> evaluador.evaluar(entrada, null));
+            assertEquals(caso[1], e.motivo(), caso[0]);
+        }
+    }
+
+    @Test
     void salidaValidaConCitaLiteralSeConserva() {
         EvaluacionLlm r = EvaluadorCorreoLlm.validar(salida("PHISHING", "[{\"tipo\":\"URL\",\"cita\":\"http://bank-secure.test/login\"},{\"tipo\":\"TEXTO\",\"cita\":\"su cuenta sera bloqueada\"}]", "Urgencia y enlace"), DATOS);
         assertEquals("PHISHING", r.categoria());

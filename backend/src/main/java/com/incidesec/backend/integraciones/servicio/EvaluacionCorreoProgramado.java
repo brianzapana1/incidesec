@@ -158,6 +158,15 @@ public class EvaluacionCorreoProgramado {
             String m = motivoFallo(e);
             if (fallo == null || m.equals(ErrorEvaluacionIa.NO_DISPONIBLE)) fallo = m; // si una IA no esta disponible, ese es el motivo (no se enmascara con la salida invalida de la otra)
         }
+        // Modelo/IA ocupados (p. ej. el asistente conversacional comparte los cupos del LLM): no es un fallo de la evaluacion. Se vuelve a intentar en 20 s sin
+        // gastar intentos, como maximo durante 30 min desde la creacion; pasado ese plazo cuenta como IA no disponible (reintentos 1/2/4/8/16 min -> INCIERTA).
+        if (ErrorEvaluacionIa.OCUPADA.equals(fallo)) {
+            if (t.creadaAt().plusSeconds(ESPERA_MAX_OCUPADA_S).isAfter(java.time.Instant.now())) {
+                repo.reprogramar(t.organizacionId(), t.id(), t.intentos(), 20);
+                return;
+            }
+            fallo = ErrorEvaluacionIa.NO_DISPONIBLE;
+        }
         Set<String> isc = new HashSet<>(lista(entrada.path("indicadores")));
         MotorCorreo.Resultado r = MotorCorreo.evaluar(new MotorCorreo.Entrada(isc, entrada.path("autenticacion").path("dmarc").asString(null),
                 entrada.path("accionPolitica").asString(""), entrada.path("truncado").asBoolean(false),
@@ -178,8 +187,13 @@ public class EvaluacionCorreoProgramado {
 
     /** Cualquier fallo de una IA (tambien uno inesperado) cuenta como intento fallido: nunca deja un reclamo que se repite sin limite. */
     private static String motivoFallo(RuntimeException e) {
+        if (e instanceof com.incidesec.backend.seguridad.web.ApiException a && ("IA_OCUPADA".equals(a.getCodigo()) || "LLM_OCUPADO".equals(a.getCodigo()))) {
+            return ErrorEvaluacionIa.OCUPADA; // cupos de IA agotados por otras consultas
+        }
         return e instanceof ErrorEvaluacionIa ei ? ei.motivo() : ErrorEvaluacionIa.NO_DISPONIBLE;
     }
+
+    private static final long ESPERA_MAX_OCUPADA_S = 30 * 60L;
 
     private static java.util.List<String> lista(JsonNode n) {
         java.util.List<String> l = new java.util.ArrayList<>();
