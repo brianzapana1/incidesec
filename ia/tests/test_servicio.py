@@ -45,6 +45,8 @@ def test_estado_y_clasificar_503_sin_modelo():
     c = _c()
     e = c.get("/v1/estado").json()
     assert e["version_contrato"] == "1" and e["clasificador"] == {"disponible": False, "motivo": "SIN_MODELO"}
+    # el clasificador de CORREO se informa aparte (antes no figuraba en /v1/estado); sin modelos de correo tambien esta no disponible
+    assert e["clasificador_correo"]["disponible"] is False and e["clasificador_correo"]["motivo"] and "version_cascada" not in e["clasificador_correo"]
     r = c.post("/v1/clasificar", json={"texto": "hola"})
     assert r.status_code == 503 and r.json()["codigo"] == "MODELO_NO_DISPONIBLE"
 

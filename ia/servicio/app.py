@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from incidesec_ia.asistente import VERSION_ASISTENTE, consultar
-from incidesec_ia.correo import cargar_cascada
+from incidesec_ia.correo import VERSION_CASCADA, cargar_cascada
 from incidesec_ia.entrenar import cargar_modelo
 from incidesec_ia.evaluar import aportes, margenes
 from incidesec_ia.recuperar import UMBRAL_PROVISIONAL, Recuperador, componer
@@ -155,7 +155,11 @@ def create_app(modelo_dir: str | None = None, token: str | None = None, permitir
 
     @app.get("/v1/estado")
     def estado():
+        # "clasificador" es SOLO el clasificador de INCIDENTES (taxonomia v2, INCIDESEC_IA_MODELO_DIR). El de CORREO (cascada SpaPhish + MeAJOR, tres variables
+        # INCIDESEC_IA_MODELO_PHISHING_DIR/_SPAM_DIR/UMBRALES_CORREO) es otro y antes no figuraba aqui: SIN_MODELO no implicaba que el correo no se clasificara.
         return {"version_contrato": VERSION_CONTRATO, "clasificador": publico,
+                "clasificador_correo": {"disponible": correo["disponible"], "motivo": correo["motivo"],
+                                        **({"version_cascada": VERSION_CASCADA, "modelos": correo["cascada"].modelos} if correo["disponible"] else {})},
                 "mecanismos": {"similares": {"version": VERSION_SIMILARES, "umbral_por_defecto": UMBRAL_PROVISIONAL, "umbral_validado": False},
                                "resumen": {"version": VERSION_RESUMEN, "generativo": False},
                                "asistente": {"version": VERSION_ASISTENTE, "generativo": False}}}

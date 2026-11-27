@@ -43,7 +43,14 @@ resultado() {
 }
 propio() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null && grep -qa 'incidesec-smtp' "/proc/$1/cmdline"; }
 limpiar() {
+  local rc=$?
   if propio "$PID"; then kill -9 "$PID" 2>/dev/null; fi
+  # Si la corrida falla se CONSERVAN la cola y los buzones (mensajes sinteticos; las claves nunca estan ahi) junto a la evidencia, con permisos 700.
+  if { [ "$rc" -ne 0 ] || [ "${FALLOS:-0}" -gt 0 ]; } && [ -d "$COLA" ]; then
+    mkdir -p "$EVID/conservado" && chmod 700 "$EVID/conservado"
+    cp -a "$COLA" "$EVID/conservado/cola" 2>/dev/null; [ -d "$BUZONES" ] && cp -a "$BUZONES" "$EVID/conservado/buzones" 2>/dev/null
+    echo "cola y buzones CONSERVADOS en $EVID/conservado (la corrida tuvo fallos)"
+  fi
   rm -rf "$LAB"
 }
 trap limpiar EXIT
@@ -126,11 +133,20 @@ if [ "$ENTREGADO_ANTES" -eq 0 ]; then resultado "5-sin-veredicto-sin-entrega" OK
 
 paso "6 Veredictos de IncideSec REAL (hasta $ESPERA s)"
 FIN=$((SECONDS + ESPERA))
+INICIO_ESPERA=$SECONDS
 QUEDAN=0
 while [ $SECONDS -lt $FIN ]; do
   QUEDAN=0
   for ID in $(cut -f3 "$EVID/ids.tsv"); do [ "$(estado_de "$ID" estado)" = "PENDIENTE_EVALUACION" ] && QUEDAN=$((QUEDAN + 1)); done
   [ $QUEDAN -eq 0 ] && break
+  # Diagnostico temprano (una vez, a los 120 s): si NINGUN mensaje recibio veredicto, el problema esta del lado de IncideSec, no del SMTP.
+  if [ "${AVISO_TEMPRANO:-0}" -eq 0 ] && [ $((SECONDS - INICIO_ESPERA)) -ge 120 ]; then
+    HAY=0; for ID in $(cut -f3 "$EVID/ids.tsv"); do [ -n "$(estado_de "$ID" evaluacion.veredicto)" ] && HAY=1; done
+    if [ $HAY -eq 0 ]; then
+      echo "DIAGNOSTICO TEMPRANO: ningun veredicto tras 120 s. Compruebe en Windows: planificador ENCENDIDO (jstack: hilo scheduling-1), FastAPI y Ollama vivos, y verificar-f8.ps1 (estado/intentos)."
+    fi
+    AVISO_TEMPRANO=1
+  fi
   sleep 10
 done
 sleep 5 # una vuelta de entrega
