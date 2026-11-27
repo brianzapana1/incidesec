@@ -47,3 +47,28 @@ Descartado con evidencia: INGESTA (llegaron los 6 eventos), outbox y entrada (6 
 # 5) Tercera corrida: PATH="$HOME/lab-bin:$PATH" bash ~/lab-bin/credenciales-smtp.sh ejecutar   (o validar-f8-real.sh)
 ```
 Resultado esperado de la tercera corrida: veredictos reales de ambas IA para los 6 mensajes (por ejemplo abstenciones en los legítimos: **se conservan, no se corrigen**) y, si ningún legítimo recibe consenso, `6-veredictos-reales` puede seguir fallando por falta de entrega real (honesto).
+
+## 7. Señales frente a evaluaciones sin señal (colas_con_senal = 6 y evaluaciones_sin_senal = 6)
+**No es una contradicción ni un defecto adicional: son dos hechos distintos.** `verificar-f8.ps1` cuenta (a) `count(DISTINCT smtp_queue_id)` en `senales_correo` (existencia de señal por cola) y (b) las filas de `evaluaciones_correo` con `senal_id IS NULL` (asociación). Comprobado por SELECT: existen **6 señales independientes** (6 `senal_id` distintos, fase `FILTRADO`, estado `PENDIENTE`, `fecha_evento` 15:58:59), creadas por el evento de INGESTA del SMTP (`CorreoIngestaService`). La **asociación** evaluación→señal no se hace al registrar la evaluación: la hace **solo el programador**, la primera vez que reclama la fila (`EvaluacionCorreoProgramado.procesar`: `repo.senalDe(...)` y `repo.enlazarSenal(...)`; si aún no hay señal espera `senal-espera-s` = 30 s hasta `senal-espera-max-min` = 60 min y luego cierra INCIERTA `SENAL_AUSENTE`). Como el planificador estuvo apagado, las 6 filas nunca se reclamaron y quedaron sin enlazar. Observación menor del verificador: la consulta de señales no filtra por organización (los identificadores de cola son únicos, no afecta aquí).
+
+## 8. Los cuatro procesos de `f8-detener-real.ps1 -Simular` (todos del laboratorio)
+| PID | Proceso | Padre | Qué es |
+|---|---|---|---|
+| 21464 | `Common Files\Oracle\Java\javapath\java.exe` | 4692 (PowerShell que lanzó el script) | el «shim» de Oracle en el PATH: arranca el JDK real como hijo |
+| 29740 | `Program Files\Java\jdk-21\bin\java.exe` `-jar …\ejecucion\backend-d9da13ef726a9a10.jar --spring.profiles.active=test` | 21464 | la **JVM real** del backend (escucha en 8080) |
+| 11384 | `venv-ia\Scripts\python.exe -m uvicorn servicio.app:app` | 4692 | lanzador del entorno virtual |
+| 41920 | `Python312\python.exe -m uvicorn servicio.app:app --host 127.0.0.1 --port 8090` | 11384 | el intérprete real de FastAPI (escucha en 8090) |
+El script solo detiene a quien ESCUCHA en 8080/8090 si su línea de órdenes coincide, y a su padre solo si también coincide; no toca PostgreSQL, Ollama ni otros java/python. El PowerShell 4692 es la consola que arrancó el laboratorio; terminará solo (su `finally` ya no tendrá nada que detener).
+
+## 9. Tareas `@Scheduled` que quedan activas al encender el planificador (estado efectivo en laboratorio)
+| Tarea | Bandera | Efectiva | Efecto externo |
+|---|---|---|---|
+| `EvaluacionCorreoProgramado.tic` (5 s) | `incidesec.correo.evaluacion.habilitada` | **ACTIVA** (la define el script) | llama a FastAPI y Ollama locales; escribe en `evaluaciones_correo` y auditoría |
+| `OrdenesCorreoProgramado.barrer` (60 s) | `incidesec.correo.ordenes.barrido` (`matchIfMissing=true`) | **ACTIVA por defecto** | solo BD: cancela órdenes de liberación vencidas y audita las atascadas; sin red |
+| `SondeoWazuhProgramado.revisar` (120 s) | `…wazuh.sondeo-automatico` (por defecto `true`) | tarea ACTIVA pero **inerte**: `WazuhPullService.sondearProgramadas` hace `if (!habilitado) return 0` y `pull-habilitado` = `INCIDESEC_WAZUH_PULL_HABILITADO` (por defecto `false`, no definida por los scripts) | ninguna consulta a Wazuh |
+| `CorreoAvisos` | `incidesec.notificaciones.correo` | APAGADA (`false`) | ningún correo de avisos |
+| `GeneradorNotificaciones` | `incidesec.notificaciones.senales-relevantes` | APAGADA (`false`) | ninguna notificación generada |
+| `LimpiezaSesionesJob` | `incidesec.sesion.limpieza-activa` | APAGADA (`false`) | ninguna purga de sesiones |
+No existe ninguna tarea programada que purgue evidencias. **Antes del reinicio**, en la consola que lo hará, comprobar que nadie definió variables que cambien lo anterior (muestra nombres y solo valores booleanos):
+`Get-ChildItem Env: | Where-Object Name -match '^INCIDESEC_(WAZUH|NOTIFICACIONES|LIMPIEZA|PLANIFICADOR|CORREO_ORDENES)' | Select-Object Name,@{n='Valor';e={if($_.Value -in 'true','false'){$_.Value}else{'(definida)'}}}`
+Debe salir vacío (el script añade `INCIDESEC_PLANIFICADOR_HABILITADO=true` al arrancar). **Verificación posterior (no basta el mensaje de arranque):** hilo `scheduling-1` en `jstack`, y las 6 filas pasando de `PENDIENTE`/`intentos 0` a reclamadas (`senal_id` enlazado; luego `EN_PROCESO`/`DECIDIDA`/`INCIERTA`).
