@@ -165,6 +165,26 @@ class PlataformaBdTemporalIT {
     }
 
     @Test
+    void sincronizarPermisosConcedeAlAdminSoloLoQueFaltaEsIdempotenteYNoTocaOtrosRoles() {
+        var actor = superadmin();
+        String dominio = "emp-" + UUID.randomUUID().toString().substring(0, 8) + ".invalid";
+        var creada = plataforma.crearOrganizacion(actor, "[DEMO] Sincronizar", dominio, "admin@" + dominio, "Ana");
+        UUID org = creada.organizacionId();
+        UUID rol = jdbc.queryForObject("SELECT id FROM roles WHERE organizacion_id = ? AND upper(codigo) = 'ADMIN'", UUID.class, org);
+        int catalogo = jdbc.queryForObject("SELECT count(*) FROM permisos", Integer.class);
+        assertEquals(catalogo, jdbc.queryForObject("SELECT count(*) FROM rol_permisos WHERE rol_id = ?", Integer.class, rol), "el ADMIN nuevo nace con todo el catalogo");
+        // organizacion antigua simulada: le faltan dos permisos
+        jdbc.update("DELETE FROM rol_permisos WHERE rol_id = ? AND permiso_id IN (SELECT id FROM permisos WHERE codigo IN ('CORREO_LIBERAR_DIRECTO', 'CORREO_RETENER'))", rol);
+        long otros = jdbc.queryForObject("SELECT count(*) FROM rol_permisos WHERE rol_id <> ?", Long.class, rol);
+        assertEquals(List.of("CORREO_LIBERAR_DIRECTO", "CORREO_RETENER"), plataforma.sincronizarPermisos(actor, org));
+        assertEquals(catalogo, jdbc.queryForObject("SELECT count(*) FROM rol_permisos WHERE rol_id = ?", Integer.class, rol));
+        assertEquals(otros, jdbc.queryForObject("SELECT count(*) FROM rol_permisos WHERE rol_id <> ?", Long.class, rol), "no toca otros roles ni organizaciones");
+        assertTrue(plataforma.sincronizarPermisos(actor, org).isEmpty(), "idempotente");
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'SINCRONIZACION_PERMISOS_PLATAFORMA'", Integer.class, org));
+        assertThrows(ApiException.class, () -> plataforma.sincronizarPermisos(actor, UUID.randomUUID()));
+    }
+
+    @Test
     void altaDeOrganizacionInvitacionYActivacionDeUnSoloUso() {
         var actor = superadmin();
         String dominio = "emp-" + UUID.randomUUID().toString().substring(0, 8) + ".invalid";

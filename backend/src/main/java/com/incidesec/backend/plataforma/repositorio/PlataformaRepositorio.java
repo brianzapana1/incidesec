@@ -194,6 +194,36 @@ public class PlataformaRepositorio {
         return jdbc.update("UPDATE organizaciones SET activa = ? WHERE id = ? AND deleted_at IS NULL", activa, org);
     }
 
+    /** Rol ADMIN vigente de una organizacion vigente (vacio si la organizacion no existe o no tiene ADMIN). */
+    public java.util.Optional<UUID> rolAdmin(UUID org) {
+        return jdbc.query("""
+                SELECT r.id FROM roles r JOIN organizaciones o ON o.id = r.organizacion_id
+                 WHERE o.id = ? AND o.deleted_at IS NULL AND upper(r.codigo) = 'ADMIN' AND r.deleted_at IS NULL
+                """, (rs, n) -> rs.getObject("id", UUID.class), org).stream().findFirst();
+    }
+
+    /**
+     * Sincroniza permisos: asegura que {@code codigos} existan en el catalogo y concede al ADMIN de UNA organizacion los que le falten
+     * (idempotente). Devuelve solo los agregados. Escribe unicamente rol_permisos y auditoria; nunca lee contenido de la organizacion.
+     */
+    public List<String> sincronizarPermisosAdmin(UUID org, UUID rol, Map<String, String> catalogo) {
+        catalogo.forEach((codigo, descripcion) -> jdbc.update("INSERT INTO permisos (codigo, descripcion) VALUES (?, ?) ON CONFLICT (codigo) DO NOTHING",
+                codigo, descripcion));
+        List<String> agregados = jdbc.query("""
+                WITH ins AS (
+                    INSERT INTO rol_permisos (organizacion_id, rol_id, permiso_id)
+                    SELECT ?, ?, p.id FROM permisos p WHERE p.codigo = ANY (?)
+                    ON CONFLICT DO NOTHING RETURNING permiso_id)
+                SELECT p.codigo FROM ins JOIN permisos p ON p.id = ins.permiso_id ORDER BY p.codigo
+                """, (rs, n) -> rs.getString("codigo"), org, rol, catalogo.keySet().toArray(String[]::new));
+        for (String codigo : agregados) {
+            jdbc.update("INSERT INTO eventos_auditoria (organizacion_id, actor_id, accion, entidad, entidad_id, despues, correlacion_id) "
+                    + "VALUES (?, NULL, 'SINCRONIZACION_PERMISOS_PLATAFORMA', 'rol', ?, jsonb_build_object('motivo', 'SINCRONIZACION_PERMISOS_PLATAFORMA', "
+                    + "'agregados', jsonb_build_array(?::text), 'retirados', '[]'::jsonb), gen_random_uuid())", org, rol, codigo);
+        }
+        return agregados;
+    }
+
     // --------------------------------------------------------------------------------------------------- invitaciones
 
     public UUID crearInvitacion(UUID org, UUID usuario, String correo, String tokenHash, Instant expira, UUID creadaPor) {

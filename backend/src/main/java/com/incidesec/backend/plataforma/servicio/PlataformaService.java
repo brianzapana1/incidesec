@@ -216,6 +216,20 @@ public class PlataformaService {
         }
     }
 
+    /**
+     * D-F8-PERM-03: concede al rol ADMIN de una organizacion los permisos empresariales del catalogo que aun no tenga (permisos nuevos tras V8/V9, etc.).
+     * No toca otros roles, usuarios ni contenido, no crea permisos fuera de {@link Permisos#CATALOGO} y deja un evento de plataforma y uno de auditoria por permiso.
+     * Idempotente: una segunda llamada devuelve una lista vacia. El techo de privilegios de los usuarios de la organizacion no cambia.
+     */
+    public List<String> sincronizarPermisos(Admin actor, UUID org) {
+        return tx.execute(s -> {
+            UUID rol = repo.rolAdmin(org).orElseThrow(() -> ApiException.noEncontrado("Organizacion"));
+            List<String> agregados = repo.sincronizarPermisosAdmin(org, rol, Permisos.CATALOGO);
+            repo.evento(actor.id(), "PERMISOS_SINCRONIZADOS", org, "{\"agregados\":" + agregados.size() + "}");
+            return agregados;
+        });
+    }
+
     /** Suspender o reactivar solo organizaciones ya activadas por su ADMIN; no toca su contenido. */
     public void fijarEstado(Admin actor, UUID org, boolean activa) {
         tx.executeWithoutResult(s -> {

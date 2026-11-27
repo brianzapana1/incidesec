@@ -2,8 +2,10 @@
 Solo implementa lo que el guion usa:  curl --version  y  curl -sS --max-time N --proto X --max-redirs 0 -o ARCHIVO -w '%{http_code}' -H @ARCHIVO|-H 'Cab: valor' URL
 No sigue redirecciones, verifica TLS (https) y NUNCA imprime las cabeceras (la clave de API viaja en un archivo). Cualquier otra opcion se rechaza.
 Uso en Ubuntu (fuera del repositorio, sin instalar nada):  ver docs/estado/PUNTO_CONTROL_F8_WAZUH_2026-11-26.md §14."""
+import ssl
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 
@@ -16,7 +18,7 @@ def main(argv):
     if argv == ["--version"]:
         print("curl-shim 1.0 (python3 urllib; solo lo que usa validar-f8-real.sh)")
         return 0
-    espera, salida, formato, url, cabeceras = 20.0, None, "", None, {}
+    espera, salida, formato, url, cabeceras, permitidos = 20.0, None, "", None, {}, {"http", "https"}
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -31,7 +33,8 @@ def main(argv):
             if a == "--max-time":
                 espera = float(v)
             elif a == "--proto":
-                if v not in ("=https,http", "=https", "=http"):
+                permitidos = set(v[1:].split(",")) if v.startswith("=") else set()
+                if not permitidos or not permitidos <= {"http", "https"}:
                     print("curl-shim: --proto no admitido", file=sys.stderr)
                     return 2
             elif a == "--max-redirs":
@@ -54,10 +57,16 @@ def main(argv):
         else:
             url = a
         i += 1
-    if not url or not url.startswith(("http://", "https://")):
-        print("curl-shim: URL no valida", file=sys.stderr)
+    partes = urllib.parse.urlsplit(url) if url else None
+    if not partes or partes.scheme not in permitidos or not partes.hostname or partes.username or partes.password:
+        print("curl-shim: URL no valida o protocolo no permitido por --proto", file=sys.stderr)
         return 3
-    opener = urllib.request.build_opener(_SinRedireccion)
+    # HTTP en claro solo hacia el loopback (el tunel SSH ya cifra el tramo); cualquier otro destino debe ser HTTPS.
+    if partes.scheme == "http" and partes.hostname not in ("127.0.0.1", "::1", "localhost"):
+        print("curl-shim: HTTP solo se admite hacia el loopback; use https", file=sys.stderr)
+        return 3
+    # Sin proxies heredados del entorno (HTTP_PROXY, ALL_PROXY...), TLS verificado (contexto por defecto) y sin redirecciones.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=ssl.create_default_context()), _SinRedireccion)
     codigo, cuerpo, rc = 0, b"", 0
     try:
         with opener.open(urllib.request.Request(url, headers=cabeceras, method="GET"), timeout=espera) as r:

@@ -128,6 +128,12 @@ public class PlataformaController {
         return Map.of("invitacionEnviada", plataforma.reenviarInvitacion(a, id));
     }
 
+    /** Concede al ADMIN de la organizacion los permisos empresariales nuevos del catalogo; devuelve solo los codigos agregados (sin contenido). */
+    @PostMapping("/api/plataforma/organizaciones/{id}/sincronizar-permisos")
+    public Map<String, List<String>> sincronizarPermisos(@AuthenticationPrincipal Admin a, @PathVariable UUID id) {
+        return Map.of("agregados", plataforma.sincronizarPermisos(a, id));
+    }
+
     @PostMapping("/api/plataforma/organizaciones/{id}/suspender")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void suspender(@AuthenticationPrincipal Admin a, @PathVariable UUID id) {
