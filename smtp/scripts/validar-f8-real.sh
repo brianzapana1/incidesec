@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Validacion F8 REAL: SMTP propio en Ubuntu -> backend IncideSec REAL (Spring Boot + PostgreSQL Incidesec_test) -> FastAPI
-# (TF-IDF+LinearSVC) y Nexo (Ollama/Qwen) -> veredicto -> entrega Maildir. Distinto de los guiones F2-F4 y F5-F7.
+# (IA 1: TF-IDF+LinearSVC) -> motor determinista (motor-correo-v2) -> veredicto -> entrega Maildir. Nexo (Ollama/Qwen) solo EXPLICA la decision despues, sin
+# afectar al veredicto. Distinto de los guiones F2-F4 y F5-F7. La cola SMTP conserva PENDIENTE_EVALUACION tanto si IncideSec aun no decidio como si la
+# evaluacion quedo INCIERTA (fallo cerrado: IA 1 se abstuvo o no estuvo disponible): el SMTP no puede distinguirlas; Windows si (verificar-f8.ps1).
 # Uso, desde el clon:  bash smtp/scripts/validar-f8-real.sh
 #
 # PRECONDICIONES (el guion FALLA si no puede comprobarlas; NUNCA arranca un backend simulado):
@@ -11,7 +13,7 @@
 #                               Cargarlas con `read -rs` (sin eco, fuera del historial); el guion nunca las imprime.
 #   Backend con F8 desplegado y V10 aplicada en Incidesec_test, fuente con evaluacionObligatoria=true, FastAPI con los
 #   modelos de correo y Ollama con el modelo autorizado (lo comprueba IncideSec; aqui se comprueba que responde F8).
-#   ESPERA_SEGUNDOS (opcional, 900): cuanto esperar los veredictos (Qwen local puede tardar).
+#   ESPERA_SEGUNDOS (opcional, 900): cuanto esperar los veredictos (IA 1 es rapida; el tope cubre reintentos y la espera si IA 1 esta ocupada).
 #
 # - Solo loopback para el SMTP (127.0.0.1:2530); mensajes SINTETICOS (escenarios_f8.py); no se envia nada a terceros.
 # - DNS de laboratorio (F7). La resolucion DNS real es de F9.
@@ -156,7 +158,8 @@ while IFS=$'\t' read -r CASO COD ID; do
     "$(estado_de "$ID" evaluacion.categoria)" "$(estado_de "$ID" destinatario.1.entrega)" >> "$EVID/estados.tsv"
 done < "$EVID/ids.tsv"
 column -t -s $'\t' "$EVID/estados.tsv"
-echo "pendientes sin veredicto al terminar la espera: $QUEDAN (INCIERTA en IncideSec tambien queda aqui: es fallo cerrado, no un error del guion)"
+echo "sin veredicto al terminar la espera: $QUEDAN (INCIERTA = IA 1 se abstuvo o fallo: fallo cerrado, NO se entrega; o aun pendiente. Distinga con verificar-f8.ps1 en Windows: estado INCIERTA/PENDIENTE/EN_PROCESO)"
+if [ "$QUEDAN" -gt 0 ]; then echo "AVISO: $QUEDAN mensaje(s) sin entregar por abstencion/indisponibilidad de IA 1 o por no haber terminado: no se ocultan ni se cuentan como aprobados."; fi
 # Lo que decidio la IA se REGISTRA; no se compara con una etiqueta fija (los modelos pueden discrepar del caso sintetico).
 # Pero F8 NO se aprueba si no hubo ningun veredicto real o ninguna entrega real: todo PENDIENTE/INCIERTA no demuestra nada.
 DECIDIDOS=0
@@ -166,7 +169,7 @@ echo "mensajes con veredicto de IncideSec: $DECIDIDOS de $(cut -f3 "$EVID/ids.ts
 if [ "$DECIDIDOS" -eq 0 ]; then
   resultado "6-veredictos-reales" FALLO "ningun mensaje recibio veredicto (todo pendiente o INCIERTA): F8 NO demostrado"
 elif [ "$ENTREGAS" -eq 0 ]; then
-  resultado "6-veredictos-reales" FALLO "hubo veredictos pero ninguna entrega real (ninguna pareja de IA coincidio en LEGITIMO sin retencion): la entrega no se demostro"
+  resultado "6-veredictos-reales" FALLO "hubo veredictos pero ninguna entrega real (IA 1 no clasifico ningun mensaje como LEGITIMO sin retencion de politica o DMARC): la entrega no se demostro"
 else
   resultado "6-veredictos-reales" OK
 fi

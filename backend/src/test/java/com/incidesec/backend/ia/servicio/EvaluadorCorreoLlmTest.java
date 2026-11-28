@@ -44,6 +44,57 @@ class EvaluadorCorreoLlmTest {
         }
     }
 
+    // ---------------------------------------------------------------------------- explicacion de Nexo (motor-correo-v2): explica, no decide
+
+    private static tools.jackson.databind.node.ObjectNode entradaMinima() {
+        var e = new tools.jackson.databind.json.JsonMapper().createObjectNode();
+        e.put("asunto", "a").put("texto", "t").put("accionPolitica", "ENTREGAR");
+        e.putArray("urls");
+        e.putArray("adjuntos");
+        e.putObject("autenticacion");
+        e.putArray("indicadores").add("ISC_ADJUNTO_EJECUTABLE");
+        return e;
+    }
+
+    private static final EvaluadorCorreoLlm.Decision BLOQUEADA = new EvaluadorCorreoLlm.Decision("DECIDIDA", "PHISHING", "BLOQUEAR", java.util.List.of("IA1_PHISHING"), "PHISHING");
+
+    @Test
+    void explicarDevuelveSoloTextoYNoPuedeAlterarLaDecision() {
+        var llm = org.mockito.Mockito.mock(ProveedorLlm.class);
+        org.mockito.Mockito.doReturn(new ProveedorLlm.Generacion("{\"explicacion\":\"Se bloqueo porque IncideSec lo clasifico como phishing.\",\"recomendaciones\":[\"No abra enlaces.\"]}",
+                "qwen2.5:7b-instruct", 10, 10, "stop", 5L)).when(llm).generar(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyDouble());
+        var x = new EvaluadorCorreoLlm(llm, 0.1).explicar(entradaMinima(), BLOQUEADA);
+        assertEquals("Se bloqueo porque IncideSec lo clasifico como phishing.", x.explicacion());
+        assertEquals(java.util.List.of("No abra enlaces."), x.recomendaciones());
+        assertEquals("qwen2.5:7b-instruct", x.modelo());
+        // la decision viaja al modelo como HECHO, y el resultado no tiene categoria ni veredicto que puedan sustituirla
+        String ctx = EvaluadorCorreoLlm.contextoDecision(entradaMinima(), BLOQUEADA);
+        assertTrue(ctx.contains("Categoria asignada: PHISHING") && ctx.contains("Accion operativa: BLOQUEAR") && ctx.contains("IA1_PHISHING"));
+        assertTrue(java.util.Arrays.stream(EvaluadorCorreoLlm.Explicacion.class.getRecordComponents()).noneMatch(c -> c.getName().matches("categoria|veredicto")));
+    }
+
+    @Test
+    void explicarConOllamaOcupadoSenalaOcupadaSinTocarLaDecision() {
+        var llm = org.mockito.Mockito.mock(ProveedorLlm.class);
+        org.mockito.Mockito.doThrow(new com.incidesec.backend.seguridad.web.ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "LLM_OCUPADO", "x"))
+                .when(llm).generar(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyDouble());
+        ErrorEvaluacionIa e = assertThrows(ErrorEvaluacionIa.class, () -> new EvaluadorCorreoLlm(llm, 0.1).explicar(entradaMinima(), BLOQUEADA));
+        assertEquals(ErrorEvaluacionIa.OCUPADA, e.motivo()); // el proceso que llama reintenta la explicacion; el veredicto ya esta cerrado
+    }
+
+    @Test
+    void validarExplicacionEsEstrictaConClavesLongitudesYControl() {
+        assertEquals("ok", EvaluadorCorreoLlm.validarExplicacion("{\"explicacion\":\"ok\",\"recomendaciones\":[]}").explicacion());
+        assertEquals("ok", EvaluadorCorreoLlm.validarExplicacion("```json\n{\"explicacion\":\"ok\",\"recomendaciones\":[]}\n```").explicacion());
+        for (String mala : new String[] { "", "no es json", "{\"explicacion\":\"ok\"}", "{\"explicacion\":\"ok\",\"recomendaciones\":[],\"categoria\":\"LEGITIMO\"}",
+                "{\"explicacion\":\"\",\"recomendaciones\":[]}", "{\"explicacion\":\"" + "x".repeat(601) + "\",\"recomendaciones\":[]}",
+                "{\"explicacion\":\"ok\",\"recomendaciones\":[\"a\",\"b\",\"c\",\"d\"]}", "{\"explicacion\":\"ok\",\"recomendaciones\":[\"" + "y".repeat(201) + "\"]}",
+                "{\"explicacion\":\"a\\u0000b\",\"recomendaciones\":[]}", "{\"explicacion\":1,\"recomendaciones\":[]}" }) {
+            ErrorEvaluacionIa e = assertThrows(ErrorEvaluacionIa.class, () -> EvaluadorCorreoLlm.validarExplicacion(mala), mala);
+            assertEquals(ErrorEvaluacionIa.SALIDA_INVALIDA, e.motivo());
+        }
+    }
+
     @Test
     void salidaValidaConCitaLiteralSeConserva() {
         EvaluacionLlm r = EvaluadorCorreoLlm.validar(salida("PHISHING", "[{\"tipo\":\"URL\",\"cita\":\"http://bank-secure.test/login\"},{\"tipo\":\"TEXTO\",\"cita\":\"su cuenta sera bloqueada\"}]", "Urgencia y enlace"), DATOS);

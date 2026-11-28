@@ -131,14 +131,61 @@ public class EvaluacionCorreoRepositorio {
      */
     public int cerrar(UUID org, UUID id, String estado, UUID senalId, int intentos, String clasificadorJson, String llmJson, String categoria, String veredicto,
             String motivosJson, String versionMotor, Boolean modeloValidado) {
+        return cerrar(org, id, estado, senalId, intentos, clasificadorJson, llmJson, categoria, veredicto, motivosJson, versionMotor, modeloValidado, false);
+    }
+
+    /**
+     * conservarTexto = true SOLO en motor-correo-v2: el texto y las URLs se conservan hasta que Nexo genere la explicacion (o venza el plazo) y entonces se eliminan
+     * ({@link #guardarExplicacion}); el veredicto ya esta cerrado y no depende de ese texto.
+     */
+    public int cerrar(UUID org, UUID id, String estado, UUID senalId, int intentos, String clasificadorJson, String llmJson, String categoria, String veredicto,
+            String motivosJson, String versionMotor, Boolean modeloValidado, boolean conservarTexto) {
         return jdbc.update("""
                 UPDATE evaluaciones_correo
-                   SET estado = ?, senal_id = COALESCE(?::uuid, senal_id), intentos = ?, entrada = entrada - 'texto' - 'urls',
+                   SET estado = ?, senal_id = COALESCE(?::uuid, senal_id), intentos = ?,
+                       entrada = CASE WHEN ? THEN entrada ELSE entrada - 'texto' - 'urls' END,
                        resultado_clasificador = ?::jsonb, resultado_llm = ?::jsonb, categoria = ?, veredicto = ?, motivos = ?::jsonb,
                        version_motor = ?, modelo_validado = ?, gateway_estado = CASE WHEN ?::text IS NULL THEN 'NO_APLICA' ELSE 'PENDIENTE' END,
                        decidida_at = now(), proximo_intento_at = now()
                  WHERE organizacion_id = ? AND id = ? AND estado = 'EN_PROCESO'
-                """, estado, senalId, intentos, clasificadorJson, llmJson, categoria, veredicto, motivosJson, versionMotor, modeloValidado, veredicto, org, id);
+                """, estado, senalId, intentos, conservarTexto, clasificadorJson, llmJson, categoria, veredicto, motivosJson, versionMotor, modeloValidado, veredicto, org, id);
+    }
+
+    // ---------------------------------------------------------------------------------------------- explicacion de Nexo (motor-correo-v2)
+
+    /** Una decision ya cerrada cuya explicacion esta pendiente. El texto sigue en {@code entrada} hasta que se genere o venza el plazo. */
+    public record Explicable(UUID id, UUID organizacionId, String smtpQueueId, String entrada, String estado, String categoria, String veredicto, String motivos,
+            String resultadoClasificador, Instant decididaAt) {
+    }
+
+    /**
+     * Reclama (con arrendamiento) UNA explicacion pendiente: estado terminal, {@code resultado_llm.explicacion_estado = PENDIENTE} y fecha de reintento vencida.
+     * Usa {@code proximo_intento_at}, que tras cerrar ya no sirve a la evaluacion. No toca veredicto, categoria ni gateway.
+     */
+    public Optional<Explicable> reclamarExplicacion(int arrendamientoSegundos) {
+        Optional<Explicable> x = jdbc.query("""
+                SELECT id, organizacion_id, smtp_queue_id, entrada::text, estado, categoria, veredicto, motivos::text, resultado_clasificador::text, decidida_at
+                  FROM evaluaciones_correo
+                 WHERE estado IN ('DECIDIDA', 'INCIERTA') AND resultado_llm->>'explicacion_estado' = 'PENDIENTE' AND proximo_intento_at <= now()
+                 ORDER BY decidida_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
+                """, (rs, n) -> new Explicable(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6),
+                rs.getString(7), rs.getString(8), rs.getString(9), t(rs, "decidida_at"))).stream().findFirst();
+        x.ifPresent(e -> jdbc.update("UPDATE evaluaciones_correo SET proximo_intento_at = now() + ? * interval '1 second' WHERE organizacion_id = ? AND id = ?",
+                arrendamientoSegundos, e.organizacionId(), e.id()));
+        return x;
+    }
+
+    /** Guarda la explicacion (o su vencimiento) y elimina texto y URLs. Solo si sigue PENDIENTE: no pisa una explicacion ya generada. */
+    public int guardarExplicacion(UUID org, UUID id, String resultadoLlmJson) {
+        return jdbc.update("""
+                UPDATE evaluaciones_correo SET resultado_llm = ?::jsonb, entrada = entrada - 'texto' - 'urls', proximo_intento_at = now()
+                 WHERE organizacion_id = ? AND id = ? AND resultado_llm->>'explicacion_estado' = 'PENDIENTE'
+                """, resultadoLlmJson, org, id);
+    }
+
+    public void reprogramarExplicacion(UUID org, UUID id, int segundos) {
+        jdbc.update("UPDATE evaluaciones_correo SET proximo_intento_at = now() + ? * interval '1 second' WHERE organizacion_id = ? AND id = ? "
+                + "AND resultado_llm->>'explicacion_estado' = 'PENDIENTE'", segundos, org, id);
     }
 
     // ---------------------------------------------------------------------------------------------- incidente automatico

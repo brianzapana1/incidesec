@@ -69,7 +69,7 @@ describe('fuentes de integración', () => {
     await usuario.selectOptions(within(d).getByLabelText('Tipo'), 'CORREO')
     await usuario.type(within(d).getByLabelText('Clave'), 'smtp-1')
     await usuario.type(within(d).getByLabelText('Nombre'), 'SMTP propio')
-    await usuario.click(within(d).getByLabelText('Exigir el veredicto de las dos IA antes de entregar o liberar'))
+    await usuario.click(within(d).getByLabelText('Exigir el veredicto de la evaluación automática antes de entregar o liberar'))
     await usuario.click(within(d).getByRole('button', { name: 'Crear fuente' }))
     await waitFor(() => expect(api.cuenta('POST /api/integraciones/fuentes')).toBe(1))
     const cuerpo = JSON.parse(String(api.llamadas.find((l) => l.clave === 'POST /api/integraciones/fuentes')!.init.body))

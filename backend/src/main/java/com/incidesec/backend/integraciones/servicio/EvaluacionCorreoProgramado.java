@@ -72,13 +72,26 @@ public class EvaluacionCorreoProgramado {
     private final int esperaSenalSegundos;
     private final int esperaSenalMaxMinutos;
     private final int arrendamientoSegundos;
+    /** motor-correo-v2 (por defecto): IA 1 decide y Nexo solo explica despues. v1 (consenso de las dos IA) se conserva para trazabilidad y regresion. */
+    private final boolean motorV2;
+    private final java.util.concurrent.atomic.AtomicBoolean explicando = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private final java.util.concurrent.ExecutorService hiloExplicaciones = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread h = new Thread(r, "explicacion-correo");
+        h.setDaemon(true);
+        return h;
+    });
+    /** Plazo maximo para que Nexo explique: pasado, la explicacion vence y se elimina el texto (minimizacion). La decision operativa no depende de ella. */
+    private static final long EXPLICACION_MAX_S = 60 * 60L;
 
     public EvaluacionCorreoProgramado(EvaluacionCorreoRepositorio repo, ClienteIa clasificador, EvaluadorCorreoLlm llm, AuditoriaService auditoria,
             PlatformTransactionManager tm, IncidenteService incidentes, FuenteRepositorio fuentes, SenalRepositorio senales, JdbcTemplate jdbc, Environment env,
             @Value("${incidesec.correo.evaluacion.permitir-modelo-no-validado:false}") boolean permitirNoValidado,
             @Value("${incidesec.correo.evaluacion.senal-espera-s:30}") int esperaSenalSegundos,
             @Value("${incidesec.correo.evaluacion.senal-espera-max-min:60}") int esperaSenalMaxMinutos,
-            @Value("${incidesec.correo.evaluacion.arrendamiento-s:600}") int arrendamientoSegundos) {
+            @Value("${incidesec.correo.evaluacion.arrendamiento-s:600}") int arrendamientoSegundos,
+            @Value("${incidesec.correo.evaluacion.motor:v2}") String motor) {
+        if (!"v1".equals(motor) && !"v2".equals(motor)) throw new IllegalArgumentException("incidesec.correo.evaluacion.motor debe ser v1 o v2");
+        this.motorV2 = "v2".equals(motor);
         if (permitirNoValidado && !env.acceptsProfiles(Profiles.of("lab", "test"))) {
             throw new IllegalStateException("incidesec.correo.evaluacion.permitir-modelo-no-validado solo se admite en laboratorio (perfil 'lab' o 'test').");
         }
@@ -113,9 +126,66 @@ public class EvaluacionCorreoProgramado {
         try {
             if ("incidesec_dev".equals(jdbc.queryForObject("SELECT current_database()", String.class))) return;
             procesarSiguiente();
+            lanzarExplicacion();
         } catch (RuntimeException e) {
             LOG.error("Evaluacion de correo fallida: {}", e.getClass().getSimpleName()); // sin mensaje: puede traer datos
         }
+    }
+
+    /** La explicacion de Nexo va en su propio hilo: un Ollama lento u ocupado nunca retrasa las decisiones operativas (ni sus veredictos). */
+    private void lanzarExplicacion() {
+        if (!motorV2 || !explicando.compareAndSet(false, true)) return;
+        hiloExplicaciones.execute(() -> {
+            try {
+                explicarSiguiente();
+            } catch (RuntimeException e) {
+                LOG.error("Explicacion de correo fallida: {}", e.getClass().getSimpleName()); // sin mensaje: puede traer datos
+            } finally {
+                explicando.set(false);
+            }
+        });
+    }
+
+    /**
+     * Genera la explicacion de UNA decision ya cerrada. No puede cambiar veredicto, categoria ni gateway (solo escribe resultado_llm y elimina el texto, y el
+     * trigger de V10 protege el veredicto). Si Nexo esta ocupado o falla, la explicacion queda PENDIENTE y se reintenta (20 s ocupado, 60 s error) hasta el plazo;
+     * vencido, se marca VENCIDA y se elimina el texto. true si reclamo alguna (para pruebas).
+     */
+    public boolean explicarSiguiente() {
+        Optional<EvaluacionCorreoRepositorio.Explicable> reclamada = tx.execute(s -> repo.reclamarExplicacion(180));
+        if (reclamada == null || reclamada.isEmpty()) return false;
+        EvaluacionCorreoRepositorio.Explicable x = reclamada.get();
+        if (x.decididaAt() != null && x.decididaAt().plusSeconds(EXPLICACION_MAX_S).isBefore(java.time.Instant.now())) {
+            tx.executeWithoutResult(s -> repo.guardarExplicacion(x.organizacionId(), x.id(), JSON.createObjectNode().put("explicacion_estado", "VENCIDA").toString()));
+            LOG.warn("Explicacion de correo {} vencida sin generarse (Nexo no disponible durante el plazo); se elimina el texto", x.id());
+            return true;
+        }
+        try {
+            JsonNode entrada = JSON.readTree(x.entrada());
+            JsonNode clas = x.resultadoClasificador() == null ? null : JSON.readTree(x.resultadoClasificador());
+            String ia1 = clas == null || clas.path("abstencion").asBoolean(false) ? null : clas.path("categoria").asString(null);
+            java.util.List<String> motivos = new java.util.ArrayList<>();
+            JSON.readTree(x.motivos() == null ? "[]" : x.motivos()).forEach(m -> motivos.add(m.asString("")));
+            EvaluadorCorreoLlm.Explicacion e = llm.explicar(entrada, new EvaluadorCorreoLlm.Decision(x.estado(), x.categoria(), x.veredicto(), motivos, ia1));
+            ObjectNode o = JSON.createObjectNode().put("explicacion_estado", "GENERADA").put("explicacion", e.explicacion()).put("modelo", e.modelo())
+                    .put("version_instrucciones", EvaluadorCorreoLlm.VERSION_EXPLICADOR).put("generada_at", java.time.Instant.now().toString());
+            var recs = o.putArray("recomendaciones");
+            e.recomendaciones().forEach(recs::add);
+            Integer n = tx.execute(s -> {
+                int filas = repo.guardarExplicacion(x.organizacionId(), x.id(), o.toString());
+                if (filas == 1) {
+                    auditoria.registrarDetalle(x.organizacionId(), null, "CORREO_EXPLICACION_GENERADA", "evaluacion_correo", x.id(),
+                            Map.of("cola", x.smtpQueueId(), "modelo", String.valueOf(e.modelo()), "instrucciones", EvaluadorCorreoLlm.VERSION_EXPLICADOR));
+                }
+                return filas;
+            });
+            if (n == null || n != 1) LOG.warn("Explicacion de correo {}: ya estaba resuelta por otra instancia", x.id());
+        } catch (RuntimeException ex) { // incluye JacksonException (Jackson 3)
+            boolean ocupada = ex instanceof ErrorEvaluacionIa ei && ErrorEvaluacionIa.OCUPADA.equals(ei.motivo());
+            tx.executeWithoutResult(s -> repo.reprogramarExplicacion(x.organizacionId(), x.id(), ocupada ? 20 : 60));
+            LOG.info("Explicacion de correo {} pendiente de reintento ({})", x.id(), ocupada ? "modelo ocupado" : ex.getClass().getSimpleName());
+        }
+        return true;
     }
 
     /** Procesa como maximo una evaluacion. true si reclamo alguna (para vaciar la cola en pruebas). */
@@ -148,6 +218,10 @@ public class EvaluacionCorreoProgramado {
             entrada = JSON.readTree(t.entrada());
         } catch (JacksonException e) {
             throw new IllegalStateException("entrada ilegible"); // no ocurre: el CHECK exige un objeto
+        }
+        if (motorV2) {
+            procesarV2(t, senal, entrada);
+            return;
         }
         // las dos IA se consultan siempre (para la traza), fuera de transaccion
         String fallo = null;
@@ -191,6 +265,43 @@ public class EvaluacionCorreoProgramado {
         if (r.tipo() == MotorCorreo.Tipo.DECIDIDA && "BLOQUEAR".equals(r.veredicto())) crearIncidente(t, senal, r);
     }
 
+    /**
+     * motor-correo-v2: SOLO IA 1 (TF-IDF + LinearSVC) alimenta la decision; el motor determinista aplica clasificacion, politica y reglas tecnicas. Nexo no se
+     * consulta aqui: la explicacion se genera despues, aparte ({@link #explicarSiguiente}), asi que un Ollama ocupado o caido no retrasa ni cambia el veredicto.
+     * La decision se cierra con la explicacion PENDIENTE y el texto conservado hasta que se genere o venza el plazo.
+     */
+    private void procesarV2(Trabajo t, UUID senal, JsonNode entrada) {
+        String fallo = null;
+        ClasificacionCorreo c = null;
+        try {
+            c = clasificador.clasificarCorreo(entrada.path("asunto").asString(""), entrada.path("texto").asString(""), lista(entrada.path("urls")));
+        } catch (RuntimeException e) {
+            fallo = motivoFallo(e);
+        }
+        if (ErrorEvaluacionIa.OCUPADA.equals(fallo)) { // misma regla que v1: esperar 20 s sin gastar intentos, como maximo 30 min
+            if (t.creadaAt().plusSeconds(ESPERA_MAX_OCUPADA_S).isAfter(java.time.Instant.now())) {
+                repo.reprogramar(t.organizacionId(), t.id(), t.intentos(), 20);
+                return;
+            }
+            fallo = ErrorEvaluacionIa.NO_DISPONIBLE;
+        }
+        Set<String> isc = new HashSet<>(lista(entrada.path("indicadores")));
+        MotorCorreo.Resultado r = MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(isc, entrada.path("autenticacion").path("dmarc").asString(null),
+                entrada.path("accionPolitica").asString(""), entrada.path("truncado").asBoolean(false),
+                c == null ? null : new MotorCorreo.Clasificador(c.categoria(), c.abstencion(), c.validado()), fallo, permitirNoValidado));
+        if (r.tipo() == MotorCorreo.Tipo.REINTENTAR) {
+            int fallos = t.intentos() + 1;
+            if (fallos > MAX_REINTENTOS) {
+                cerrar(t, senal, "INCIERTA", c, null, new MotorCorreo.Resultado(MotorCorreo.Tipo.INCIERTA, "INCIERTO", null, r.motivos()), fallos, MotorCorreoV2.VERSION, true);
+            } else {
+                repo.reprogramar(t.organizacionId(), t.id(), fallos, (int) (60L << (fallos - 1))); // 1, 2, 4, 8, 16 min
+            }
+            return;
+        }
+        cerrar(t, senal, r.tipo() == MotorCorreo.Tipo.DECIDIDA ? "DECIDIDA" : "INCIERTA", c, null, r, t.intentos(), MotorCorreoV2.VERSION, true);
+        if (r.tipo() == MotorCorreo.Tipo.DECIDIDA && "BLOQUEAR".equals(r.veredicto())) crearIncidente(t, senal, r);
+    }
+
     /** Cualquier fallo de una IA (tambien uno inesperado) cuenta como intento fallido: nunca deja un reclamo que se repite sin limite. */
     private static String motivoFallo(RuntimeException e) {
         if (e instanceof com.incidesec.backend.seguridad.web.ApiException a && ("IA_OCUPADA".equals(a.getCodigo()) || "LLM_OCUPADO".equals(a.getCodigo()))) {
@@ -208,11 +319,18 @@ public class EvaluacionCorreoProgramado {
     }
 
     private void cerrar(Trabajo t, UUID senal, String estado, ClasificacionCorreo c, EvaluacionLlm l, MotorCorreo.Resultado r, int intentos) {
+        cerrar(t, senal, estado, c, l, r, intentos, MotorCorreo.VERSION, false);
+    }
+
+    /** version: motor que decidio. explicacionPendiente (solo v2): resultado_llm queda {explicacion_estado: PENDIENTE} y el texto se conserva hasta explicar. */
+    private void cerrar(Trabajo t, UUID senal, String estado, ClasificacionCorreo c, EvaluacionLlm l, MotorCorreo.Resultado r, int intentos, String version,
+            boolean explicacionPendiente) {
         String motivos = JSON.writeValueAsString(r.motivos());
         Boolean validado = c == null ? null : c.validado();
+        String llmJson = explicacionPendiente ? "{\"explicacion_estado\":\"PENDIENTE\"}" : l == null ? null : jsonLlm(l);
         Integer n = tx.execute(s -> {
-            int filas = repo.cerrar(t.organizacionId(), t.id(), estado, senal, intentos, c == null ? null : jsonClasificador(c), l == null ? null : jsonLlm(l),
-                    r.categoria(), r.veredicto(), motivos, MotorCorreo.VERSION, validado);
+            int filas = repo.cerrar(t.organizacionId(), t.id(), estado, senal, intentos, c == null ? null : jsonClasificador(c), llmJson,
+                    r.categoria(), r.veredicto(), motivos, version, validado, explicacionPendiente);
             if (filas == 1) {
                 Map<String, String> detalle = new LinkedHashMap<>();
                 detalle.put("evaluacion", t.id().toString());
@@ -221,7 +339,7 @@ public class EvaluacionCorreoProgramado {
                 detalle.put("categoria", r.categoria());
                 if (r.veredicto() != null) detalle.put("veredicto", r.veredicto());
                 detalle.put("motivos", String.join(",", r.motivos()));
-                detalle.put("motor", MotorCorreo.VERSION);
+                detalle.put("motor", version);
                 auditoria.registrarDetalle(t.organizacionId(), null, "DECIDIDA".equals(estado) ? "CORREO_EVALUACION_DECIDIDA" : "CORREO_EVALUACION_INCIERTA",
                         senal == null ? "evaluacion_correo" : "senal", senal == null ? t.id() : senal, detalle);
             }
@@ -281,7 +399,7 @@ public class EvaluacionCorreoProgramado {
                 String titulo = "MALWARE_INDICIO".equals(r.categoria()) ? "Correo bloqueado: indicio de malware en adjunto" : "Correo bloqueado: phishing";
                 String descripcion = "Incidente creado automaticamente por " + CRITERIO_INCIDENTE + " al bloquear un correo antes de su entrega.\n"
                         + "Cola SMTP: " + t.smtpQueueId() + "\nSHA-256 del mensaje: " + t.sha256() + "\nCategoria: " + r.categoria() + "\nMotivos: "
-                        + String.join(", ", r.motivos()) + "\nMotor: " + MotorCorreo.VERSION + "\nSenal: " + senal
+                        + String.join(", ", r.motivos()) + "\nMotor: " + (motorV2 ? MotorCorreoV2.VERSION : MotorCorreo.VERSION) + "\nSenal: " + senal
                         + "\nEl texto del correo no se copia aqui. La evaluacion de riesgo la realiza una persona.";
                 UUID id = incidentes.crear(new UsuarioAutenticado(responsable, org, null, null, null), new CrearIncidenteRequest(titulo, descripcion, categoria, null)).id();
                 repo.enlazarIncidente(org, t.id(), id);

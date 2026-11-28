@@ -1,10 +1,10 @@
 """Prueba FUNCIONAL SUPLEMENTARIA de F8 (D-F8-SUPL-01): tres mensajes legitimos en espanol, SINTETICOS e inventados, enviados a un SMTP propio ya en marcha.
 NO sustituye ni corrige los resultados del guion original (validar-f8-real.sh) y NO es una medicion de eficacia: se identificaron DESPUES de ver que la cascada
 actual los acepta (docs/ia/casos/bateria_exploratoria_ia1.py), asi que solo sirven para comprobar el camino de entrega fisica, retencion y liberacion
-cuando ambas IA coinciden en LEGITIMO. Si Nexo no coincide el mensaje queda INCIERTA y asi se informa. Dominios .invalid; no se abre ningun enlace.
+cuando IA 1 (TF-IDF+LinearSVC) clasifica LEGITIMO. Si IA 1 se abstiene el mensaje queda INCIERTA (no se entrega) y asi se informa; Nexo solo explica. Dominios .invalid; no se abre ningun enlace.
 Uso:  python3 -I escenarios_f8_suplementarios.py PUERTO SALIDA_TSV [REMITENTE_DE_POLITICA]
   PUERTO: el del SMTP en marcha (p. ej. 2530). REMITENTE_DE_POLITICA (opcional): remitente que una politica RETENER publicada en React debe retener
-  (por ejemplo ana@bueno.test): se envia ademas el caso 'retener-politica' (mismo texto legitimo) para comprobar que la politica se respeta aunque ambas IA digan LEGITIMO.
+  (por ejemplo ana@bueno.test): se envia ademas el caso 'retener-politica' (mismo texto legitimo) para comprobar que la politica se respeta aunque IA 1 diga LEGITIMO.
 Salida: 'caso<TAB>respuesta<TAB>idCola'. Codigo 0 si todos reciben 250."""
 import re
 import smtplib

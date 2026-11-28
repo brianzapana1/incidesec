@@ -52,7 +52,8 @@ import tools.jackson.databind.JsonNode;
  * guardia de liberacion -> incidente automatico. Se omite si la tabla evaluaciones_correo (V10) aun no existe. Datos SINTETICOS; no hay Postfix real.
  * El asunto decide lo que responden las IA simuladas: LEG, PHI, SPA, FAL (la IA falla), DES (desacuerdo).
  */
-@TestPropertySource(properties = { "incidesec.correo.evaluacion.habilitada=true", "incidesec.correo.evaluacion.permitir-modelo-no-validado=true" })
+@TestPropertySource(properties = { "incidesec.correo.evaluacion.habilitada=true", "incidesec.correo.evaluacion.permitir-modelo-no-validado=true",
+        "incidesec.correo.evaluacion.motor=v1" }) // regresion de motor-correo-v1 (consenso de las dos IA); motor-correo-v2: MotorCorreoV2Test + pruebas de explicacion
 class EvaluacionCorreoIT extends IntegracionBase {
 
     @Autowired FuenteRepositorio fuentes;

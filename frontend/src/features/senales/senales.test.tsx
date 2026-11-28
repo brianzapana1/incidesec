@@ -137,12 +137,12 @@ describe('detalle de señal', () => {
     expect(await screen.findByText(/Detalle del incidente oculto/)).toBeInTheDocument()
   })
 
-  describe('evaluacion automatica (dos IA)', () => {
+  describe('evaluacion automatica', () => {
     const evaluacion = (extra = {}) => ({
       id: 'e-1', estado: 'DECIDIDA', categoria: 'PHISHING', veredicto: 'BLOQUEAR', motivos: ['AMBAS_IA_PHISHING'], versionMotor: 'motor-correo-v1', modeloValidado: false,
       gatewayEstado: 'APLICADO', incidenteId: 'i-7', incidenteMotivo: null, decididaAt: '2026-11-25T10:00:00Z',
       clasificador: { categoria: 'PHISHING', abstencion: false, versionesModelo: ['m-1'], versionCascada: 'correo-cascada-v1', modeloValidado: false, margen: 0.42 },
-      llm: { categoria: 'PHISHING', indicadores: [{ tipo: 'URL', cita: 'http://evil.example/login' }], explicacion: 'Pide credenciales.', modelo: 'nexo-x' }, ...extra,
+      llm: { categoria: 'PHISHING', indicadores: [{ tipo: 'URL', cita: 'http://evil.example/login' }], explicacion: 'Pide credenciales.', modelo: 'nexo-x', explicacionEstado: null, recomendaciones: [] }, ...extra,
     })
 
     it('muestra categoria, veredicto, modelo NO validado, margen e indicadores como texto plano (sin enlaces)', async () => {
@@ -150,7 +150,7 @@ describe('detalle de señal', () => {
         'GET /api/senales/s-1': () => respuesta(200, detalle()),
         'GET /api/correo/senales/s-1/evaluacion': () => respuesta(200, evaluacion()),
       }, '/senales/s-1')
-      expect(await screen.findByText('Evaluación automática (dos IA)')).toBeInTheDocument()
+      expect(await screen.findByText('Evaluación automática')).toBeInTheDocument()
       expect(await screen.findByText('Bloqueado')).toBeInTheDocument()
       expect(screen.getAllByText(/Modelo no validado \(laboratorio\)/).length).toBeGreaterThan(0)
       expect(screen.queryByText('Modelo validado')).not.toBeInTheDocument()
@@ -161,6 +161,28 @@ describe('detalle de señal', () => {
       expect(cita.closest('a')).toBeNull()
       expect(screen.queryByRole('link', { name: /evil\.example/ })).not.toBeInTheDocument()
       expect(screen.getByRole('link', { name: 'Ver incidente creado' })).toHaveAttribute('href', '/incidentes/i-7')
+    })
+
+    it('motor v2: la decision es de IA 1 y Nexo solo explica (pendiente, generada)', async () => {
+      const v2 = (llm: object | null) => evaluacion({ versionMotor: 'motor-correo-v2', motivos: ['IA1_PHISHING'], llm })
+      await entrar(BASE, {
+        'GET /api/senales/s-1': () => respuesta(200, detalle()),
+        'GET /api/correo/senales/s-1/evaluacion': () => respuesta(200, v2({ categoria: null, indicadores: [], explicacion: null, modelo: null, explicacionEstado: 'PENDIENTE', recomendaciones: [] })),
+      }, '/senales/s-1')
+      expect(await screen.findByText('IA 1: phishing')).toBeInTheDocument()
+      expect(await screen.findByText(/La explicación aún no está lista/)).toBeInTheDocument()
+      expect(screen.queryByText(/Ambas IA/)).not.toBeInTheDocument()
+      expect(screen.queryByText('IA 2 · Nexo (modelo de lenguaje)')).not.toBeInTheDocument()
+    })
+
+    it('motor v2: muestra la explicacion de Nexo y sus recomendaciones como texto', async () => {
+      await entrar(BASE, {
+        'GET /api/senales/s-1': () => respuesta(200, detalle()),
+        'GET /api/correo/senales/s-1/evaluacion': () => respuesta(200, evaluacion({ versionMotor: 'motor-correo-v2', motivos: ['IA1_PHISHING'],
+          llm: { categoria: null, indicadores: [], explicacion: 'Se bloqueó por phishing.', modelo: 'qwen', explicacionEstado: 'GENERADA', recomendaciones: ['No abra enlaces.'] } })),
+      }, '/senales/s-1')
+      expect(await screen.findByText('Se bloqueó por phishing.')).toBeInTheDocument()
+      expect(screen.getByText('No abra enlaces.')).toBeInTheDocument()
     })
 
     it('sin evaluacion (404) lo dice sin error', async () => {

@@ -24,8 +24,8 @@ SELECT current_database() AS base, :'dominio' AS organizacion, (SELECT count(*) 
 SELECT e.smtp_queue_id AS cola, e.estado, e.categoria, e.veredicto, e.motivos::text AS motivos, e.version_motor AS motor,
        e.modelo_validado AS validado, e.gateway_estado AS gateway, e.gateway_codigo AS codigo,
        s.estado AS senal, i.codigo AS incidente, e.incidente_motivo, e.intentos,
-       e.resultado_clasificador->>'categoria' AS ia1, e.resultado_llm->>'categoria' AS ia2,
-       (e.entrada ? 'texto') AS texto_conservado
+       e.resultado_clasificador->>'categoria' AS ia1, e.resultado_llm->>'categoria' AS ia2_v1,
+       e.resultado_llm->>'explicacion_estado' AS nexo_explicacion, (e.entrada ? 'texto') AS texto_conservado
 FROM evaluaciones_correo e
 LEFT JOIN senales s ON s.organizacion_id = e.organizacion_id AND s.id = e.senal_id
 LEFT JOIN incidentes i ON i.organizacion_id = e.organizacion_id AND i.id = e.incidente_id

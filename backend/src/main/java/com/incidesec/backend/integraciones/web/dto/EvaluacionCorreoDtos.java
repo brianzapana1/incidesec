@@ -54,7 +54,8 @@ public final class EvaluacionCorreoDtos {
     public record IndicadorLlm(String tipo, String cita) {
     }
 
-    public record ResumenLlm(String categoria, List<IndicadorLlm> indicadores, String explicacion, String modelo) {
+    /** motor-correo-v1: categoria e indicadores de IA 2. motor-correo-v2: solo explicacion de Nexo (categoria null); explicacionEstado = PENDIENTE|GENERADA|VENCIDA. */
+    public record ResumenLlm(String categoria, List<IndicadorLlm> indicadores, String explicacion, String modelo, String explicacionEstado, List<String> recomendaciones) {
     }
 
     /** Sec. 9 item 9: nunca incluye el texto del correo. */

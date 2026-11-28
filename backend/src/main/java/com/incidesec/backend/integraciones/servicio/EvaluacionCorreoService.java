@@ -159,7 +159,10 @@ public class EvaluacionCorreoService {
             JsonNode n = JSON.readTree(json);
             List<IndicadorLlm> ind = new java.util.ArrayList<>();
             n.path("indicadores").forEach(i -> ind.add(new IndicadorLlm(i.path("tipo").asString(""), i.path("cita").asString(""))));
-            return new ResumenLlm(n.path("categoria").asString(null), ind, n.path("explicacion").asString(null), n.path("modelo").asString(null));
+            List<String> rec = new java.util.ArrayList<>();
+            n.path("recomendaciones").forEach(r -> rec.add(r.asString("")));
+            return new ResumenLlm(n.path("categoria").asString(null), ind, n.path("explicacion").asString(null), n.path("modelo").asString(null),
+                    n.path("explicacion_estado").asString(null), rec);
         } catch (JacksonException e) {
             return null;
         }

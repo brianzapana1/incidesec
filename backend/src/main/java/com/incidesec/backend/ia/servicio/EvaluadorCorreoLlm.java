@@ -86,6 +86,99 @@ public class EvaluadorCorreoLlm {
         return new EvaluacionLlm(r.categoria(), r.indicadores(), r.explicacion(), g.modelo());
     }
 
+    // ---------------------------------------------------------------------------------------------- explicacion (motor-correo-v2)
+
+    public static final String VERSION_EXPLICADOR = "explicador-correo-v1";
+    static final int MAX_EXPLICACION_V2 = 600, MAX_RECOMENDACION = 200, MAX_RECOMENDACIONES = 3;
+
+    /** La decision YA TOMADA por el motor determinista (hechos para Nexo; no es una entrada que pueda cambiar). ia1Categoria null = IA 1 se abstuvo o fallo. */
+    public record Decision(String estado, String categoria, String veredicto, List<String> motivos, String ia1Categoria) {
+    }
+
+    public record Explicacion(String explicacion, List<String> recomendaciones, String modelo) {
+    }
+
+    private String instruccionesExplicador;
+
+    /**
+     * Pide a Nexo que EXPLIQUE una decision ya tomada. No devuelve categoria ni veredicto: no puede alterarlos. Los fallos (modelo ocupado = OCUPADA, error,
+     * salida invalida) se señalan con {@link ErrorEvaluacionIa} y el proceso que lo llama reintenta sin afectar a la decision operativa.
+     */
+    public Explicacion explicar(JsonNode entrada, Decision decision) {
+        if (instruccionesExplicador == null) {
+            try {
+                instruccionesExplicador = new String(new ClassPathResource("ia/" + VERSION_EXPLICADOR + ".txt").getContentAsByteArray(), StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                throw new IllegalStateException("Falta el recurso de instrucciones del explicador de correo.");
+            }
+        }
+        byte[] azar = new byte[12];
+        AZAR.nextBytes(azar);
+        String nonce = HexFormat.of().formatHex(azar);
+        String inicio = "<<<DATOS_NO_CONFIABLES_" + nonce + ">>>", fin = "<<<FIN_DATOS_NO_CONFIABLES_" + nonce + ">>>";
+        String sistema = instruccionesExplicador.replace("{{INICIO}}", inicio).replace("{{FIN}}", fin);
+        String usuario = contextoDecision(entrada, decision) + "\n" + inicio + "\n" + bloqueDatos(entrada) + "\n" + fin + "\n";
+        ProveedorLlm.Generacion g;
+        try {
+            g = llm.generar(List.of(new Mensaje("system", sistema), new Mensaje("user", usuario)), temperatura);
+        } catch (ApiException e) {
+            log.warn("explicador de correo: el LLM no respondio ({})", e.getCodigo()); // sin cuerpo ni respuesta
+            throw new ErrorEvaluacionIa(switch (e.getCodigo()) {
+                case "LLM_RESPUESTA_INVALIDA" -> ErrorEvaluacionIa.SALIDA_INVALIDA;
+                case "LLM_OCUPADO" -> ErrorEvaluacionIa.OCUPADA;
+                default -> ErrorEvaluacionIa.NO_DISPONIBLE;
+            });
+        }
+        Explicacion x = validarExplicacion(g.texto());
+        return new Explicacion(x.explicacion(), x.recomendaciones(), g.modelo());
+    }
+
+    /** Hechos de IncideSec (no del correo): estado, categoria, veredicto, motivos, indicadores ISC_* y lo que respondio IA 1. */
+    static String contextoDecision(JsonNode entrada, Decision d) {
+        StringBuilder sb = new StringBuilder("DECISION DE INCIDESEC (hecho; no la discutas ni la cambies):\n");
+        sb.append("- Estado: ").append("INCIERTA".equals(d.estado()) ? "SIN DECISION por falta de certeza (el mensaje no se entrega)" : "DECIDIDA").append('\n');
+        sb.append("- Categoria asignada: ").append(d.categoria() == null ? "ninguna" : d.categoria()).append('\n');
+        sb.append("- Accion operativa: ").append(d.veredicto() == null ? "ninguna (queda en revision humana)" : d.veredicto()).append('\n');
+        sb.append("- Motivos tecnicos: ").append(d.motivos().isEmpty() ? "ninguno" : String.join(", ", d.motivos())).append('\n');
+        List<String> isc = new ArrayList<>();
+        entrada.path("indicadores").forEach(i -> isc.add(i.asString("")));
+        sb.append("- Indicadores del servidor SMTP: ").append(isc.isEmpty() ? "ninguno" : String.join(", ", isc)).append('\n');
+        sb.append("- Accion de la politica de la organizacion: ").append(entrada.path("accionPolitica").asString("?")).append('\n');
+        sb.append("- Clasificador estadistico (IA 1): ").append(d.ia1Categoria() == null ? "se abstuvo o no estuvo disponible" : "categoria " + d.ia1Categoria()).append('\n');
+        return sb.toString();
+    }
+
+    /** Validacion estricta de la salida del explicador (testeable sin LLM): claves exactas, longitudes y sin caracteres de control. */
+    static Explicacion validarExplicacion(String salida) {
+        String s = salida == null ? "" : salida.strip();
+        if (s.startsWith("```")) {
+            s = s.replaceFirst("^```[a-zA-Z]*\\s*", "").replaceFirst("\\s*```$", "").strip();
+        }
+        if (s.isEmpty() || s.length() > MAX_SALIDA) throw invalida();
+        JsonNode n;
+        try {
+            n = JSON.readTree(s);
+        } catch (JacksonException e) {
+            throw invalida();
+        }
+        if (n == null || !n.isObject() || n.size() != 2 || !n.has("explicacion") || !n.has("recomendaciones")) throw invalida();
+        JsonNode exp = n.path("explicacion"), rec = n.path("recomendaciones");
+        if (!exp.isString() || exp.asString().isBlank() || exp.asString().length() > MAX_EXPLICACION_V2 || tieneControl(exp.asString())
+                || !rec.isArray() || rec.size() > MAX_RECOMENDACIONES) {
+            throw invalida();
+        }
+        List<String> recs = new ArrayList<>();
+        for (JsonNode r : rec) {
+            if (!r.isString() || r.asString().isBlank() || r.asString().length() > MAX_RECOMENDACION || tieneControl(r.asString())) throw invalida();
+            recs.add(r.asString());
+        }
+        return new Explicacion(exp.asString(), List.copyOf(recs), null);
+    }
+
+    private static boolean tieneControl(String t) {
+        return t.codePoints().anyMatch(c -> Character.isISOControl(c) && c != '\n' && c != '\t');
+    }
+
     /** Contexto TECNICO (de IncideSec, no del correo): indicadores ISC_* con su procedencia y el resultado del clasificador. */
     static String contexto(JsonNode entrada, ClasificacionCorreo c) {
         StringBuilder sb = new StringBuilder("CONTEXTO TECNICO DE INCIDESEC (informativo, no es dato del correo):\n");

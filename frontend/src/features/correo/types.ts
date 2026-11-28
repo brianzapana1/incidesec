@@ -95,7 +95,7 @@ export interface ResumenClasificador {
   margen?: number | null
 }
 export interface IndicadorLlm { tipo: string; cita: string }
-export interface ResumenLlm { categoria: string | null; indicadores: IndicadorLlm[]; explicacion: string | null; modelo: string | null }
+export interface ResumenLlm { categoria: string | null; indicadores: IndicadorLlm[]; explicacion: string | null; modelo: string | null; explicacionEstado: string | null; recomendaciones: string[] }
 export interface EvaluacionCorreo {
   id: string
   estado: string

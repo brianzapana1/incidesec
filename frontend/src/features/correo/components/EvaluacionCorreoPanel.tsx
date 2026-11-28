@@ -12,7 +12,7 @@ function Fila({ k, children }: { k: string; children: React.ReactNode }) {
   return <div className="grid gap-x-4 sm:grid-cols-[12rem_1fr]"><dt className="text-fg-muted">{k}</dt><dd className="min-w-0 break-words">{children}</dd></div>
 }
 
-/** Cuerpo de la seccion «Evaluacion automatica (dos IA)». Todo es texto plano: las citas del LLM provienen del correo y son NO CONFIABLES (nunca HTML ni enlaces). */
+/** Cuerpo de la seccion «Evaluacion automatica». Todo es texto plano: las citas del LLM provienen del correo y son NO CONFIABLES (nunca HTML ni enlaces). */
 export function EvaluacionCorreoPanel({ senalId, puedeVerIncidente }: { senalId: string; puedeVerIncidente: boolean }) {
   const { t } = useTranslation()
   const q = useQuery({ queryKey: ['correo', 'evaluacion', senalId], queryFn: () => correoApi.evaluacion(senalId) })
@@ -25,7 +25,7 @@ export function EvaluacionCorreoPanel({ senalId, puedeVerIncidente }: { senalId:
   const cat = (x: string | null) => (x ? t(`mail.eval.categories.${x}`, { defaultValue: x }) : t('common.none'))
   return (
     <div className="space-y-3 text-sm">
-      <p className="text-fg-muted">{t('mail.eval.note')}</p>
+      <p className="text-fg-muted">{t(e.versionMotor === 'motor-correo-v1' ? 'mail.eval.noteV1' : 'mail.eval.note')}</p>
       {e.modeloValidado !== true && <Alert tipo="info">{t('mail.eval.notValidated')}</Alert>}
       <dl className="space-y-1.5">
         <Fila k={t('mail.eval.verdict')}><VeredictoBadge veredicto={e.veredicto} /></Fila>
@@ -54,6 +54,23 @@ export function EvaluacionCorreoPanel({ senalId, puedeVerIncidente }: { senalId:
           </dl>
         ) : <p className="text-fg-muted">{t('mail.eval.noData')}</p>}
       </div>
+      {l?.explicacionEstado ? (
+        <div className="rounded-lg border border-line p-3">
+          <h3 className="font-medium">{t('mail.eval.nexo')}</h3>
+          {l.explicacionEstado === 'GENERADA' && l.explicacion ? (
+            <div className="mt-1.5 space-y-2">
+              <p className="whitespace-pre-wrap">{l.explicacion}</p>
+              {l.recomendaciones.length > 0 && (
+                <div>
+                  <h4 className="text-fg-muted">{t('mail.eval.recommendations')}</h4>
+                  <ul className="mt-1 list-disc space-y-1 pl-5">{l.recomendaciones.map((x, n) => <li key={n}>{x}</li>)}</ul>
+                </div>
+              )}
+              {l.modelo && <p className="text-xs text-fg-muted">{t('mail.eval.model')}: <span className="font-mono">{l.modelo}</span></p>}
+            </div>
+          ) : <p className="mt-1.5 text-fg-muted" role="status">{t(l.explicacionEstado === 'PENDIENTE' ? 'mail.eval.explainPending' : 'mail.eval.explainExpired')}</p>}
+        </div>
+      ) : e.versionMotor === 'motor-correo-v1' && (
       <div className="rounded-lg border border-line p-3">
         <h3 className="font-medium">{t('mail.eval.ia2')}</h3>
         {l ? (
@@ -80,6 +97,7 @@ export function EvaluacionCorreoPanel({ senalId, puedeVerIncidente }: { senalId:
           </div>
         ) : <p className="text-fg-muted">{t('mail.eval.noData')}</p>}
       </div>
+      )}
     </div>
   )
 }
