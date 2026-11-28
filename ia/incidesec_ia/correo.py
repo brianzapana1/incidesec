@@ -136,6 +136,9 @@ def cargar_umbrales(ruta, man_phishing: dict, man_spam: dict) -> dict:
 
 
 class Cascada:
+    version = VERSION_CASCADA
+    modo = "cascada"
+
     def __init__(self, pipe_phishing, man_phishing, pipe_spam, man_spam, umbrales):
         self.pipes = {"phishing": pipe_phishing, "spam": pipe_spam}
         self.modelos = [info_modelo(man_phishing), info_modelo(man_spam)]
@@ -164,6 +167,49 @@ def cargar_cascada(dir_phishing, dir_spam, ruta_umbrales, permitir_ensayo: bool 
     if (mp.get("datos_ensayo") or ms.get("datos_ensayo")) and not permitir_ensayo:
         raise ValueError("modelo de ensayo no permitido")
     return Cascada(pp, mp, ps, ms, cargar_umbrales(ruta_umbrales, mp, ms))
+
+
+# ---------------------------------------------------------------- candidato multiclase (alternativa configurable a la cascada)
+TAXONOMIA_MULTICLASE = "multiclase-correo-propio-v1"
+CLASES_MULTICLASE = ("LEGITIMO", "SPAM", "PHISHING")
+
+
+class Multiclase:
+    """Un unico TF-IDF + LinearSVC de tres clases con abstencion por margen top1-top2 (umbral fijado en VALIDACION por el experimento). Mismo contrato de respuesta que la
+    cascada para el backend; `version_cascada` lleva la version del modelo. Sirve para laboratorio con el modelo en BORRADOR: el backend lo trata como no validado."""
+    modo = "multiclase"
+
+    def __init__(self, pipe, man: dict):
+        self.pipe = pipe
+        self.modelos = [info_modelo(man)]
+        self.umbral = float(man["umbral_abstencion"])
+        self.version = str(man["version_modelo"])
+
+    def clasificar(self, asunto: str, texto: str, urls=None) -> dict:
+        unido = unir(asunto, texto)
+        s = np.asarray(self.pipe.decision_function([unido]), dtype=float)[0]
+        clases = [str(c) for c in self.pipe.classes_]
+        orden = np.sort(s)
+        margen = float(orden[-1] - orden[-2])
+        abst = margen < self.umbral
+        cat = None if abst else clases[int(s.argmax())]
+        margenes = {"top1_top2": round(margen, 6), **{f"puntaje_{c.lower()}": round(float(v), 6) for c, v in zip(clases, s)}}
+        if cat is not None:
+            margenes[cat.lower()] = round(margen, 6)  # el backend muestra el margen bajo la clave de la categoria decidida
+        return {"categoria": cat, "abstencion": abst, "margenes": margenes, "umbrales": {"abstencion": self.umbral}, "modelos": list(self.modelos),
+                "version_cascada": self.version, "idioma": detectar_idioma(unido), "etapa_spam": "NO_APLICA_MULTICLASE", "tipo_clasificador": "multiclase"}
+
+
+def cargar_multiclase(directorio, permitir_ensayo: bool = False) -> Multiclase:
+    """Lanza ValueError/OSError si algo falla (hash distinto, clases o taxonomia que no son de correo, sin umbral, modelo de ensayo no permitido)."""
+    pipe, man = cargar_modelo(directorio)
+    if sorted(map(str, pipe.classes_)) != sorted(CLASES_MULTICLASE):
+        raise ValueError("las clases del modelo no son LEGITIMO/SPAM/PHISHING")
+    if man.get("version_taxonomia") != TAXONOMIA_MULTICLASE or "umbral_abstencion" not in man or not man.get("version_modelo"):
+        raise ValueError("manifiesto no es de correo multiclase")
+    if man.get("datos_ensayo") and not permitir_ensayo:
+        raise ValueError("modelo de ensayo no permitido")
+    return Multiclase(pipe, man)
 
 
 # ---------------------------------------------------------------- calibracion

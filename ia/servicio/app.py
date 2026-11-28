@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from incidesec_ia.asistente import VERSION_ASISTENTE, consultar
-from incidesec_ia.correo import VERSION_CASCADA, cargar_cascada
+from incidesec_ia.correo import VERSION_CASCADA, cargar_cascada, cargar_multiclase
 from incidesec_ia.entrenar import cargar_modelo
 from incidesec_ia.evaluar import aportes, margenes
 from incidesec_ia.recuperar import UMBRAL_PROVISIONAL, Recuperador, componer
@@ -115,18 +115,36 @@ def _cargar_cascada(dir_phishing: str | None, dir_spam: str | None, umbrales: st
         return {"disponible": False, "motivo": "MODELO_INVALIDO"}
 
 
+def _cargar_multiclase(directorio: str | None, permitir_ensayo: bool) -> dict:
+    """Nunca lanza: sin modelo o con un artefacto invalido, /v1/clasificar-correo responde 503 y el resto del servicio sigue."""
+    if not directorio:
+        return {"disponible": False, "motivo": "SIN_MODELO"}
+    try:
+        return {"disponible": True, "motivo": None, "cascada": cargar_multiclase(directorio, permitir_ensayo)}
+    except Exception as e:
+        log.warning("modelo multiclase de correo no cargado: %s", type(e).__name__)
+        return {"disponible": False, "motivo": "MODELO_INVALIDO"}
+
+
 def create_app(modelo_dir: str | None = None, token: str | None = None, permitir_ensayo: bool | None = None,
                permitir_sin_token: bool = False, modelo_phishing_dir: str | None = None, modelo_spam_dir: str | None = None,
-               umbrales_correo: str | None = None) -> FastAPI:
+               umbrales_correo: str | None = None, correo_modo: str | None = None, modelo_correo_multiclase_dir: str | None = None) -> FastAPI:
     """Sin token configurado el servicio rechaza todo (401 TOKEN_NO_CONFIGURADO), salvo permitir_sin_token (solo pruebas)."""
     app = FastAPI(title="IncideSec IA (auxiliar)", docs_url=None, redoc_url=None, openapi_url=None)
     modelo_dir = modelo_dir or os.environ.get("INCIDESEC_IA_MODELO_DIR")
     token = token if token is not None else os.environ.get("INCIDESEC_IA_TOKEN") or None
     permitir_ensayo = permitir_ensayo if permitir_ensayo is not None else os.environ.get("INCIDESEC_IA_PERMITIR_MODELO_ENSAYO") == "1"
     clasificador = _cargar(modelo_dir, permitir_ensayo)
-    correo = _cargar_cascada(modelo_phishing_dir or os.environ.get("INCIDESEC_IA_MODELO_PHISHING_DIR"),
-                             modelo_spam_dir or os.environ.get("INCIDESEC_IA_MODELO_SPAM_DIR"),
-                             umbrales_correo or os.environ.get("INCIDESEC_IA_UMBRALES_CORREO"), permitir_ensayo)
+    # Seleccion del clasificador de correo (rollback = quitar INCIDESEC_IA_CORREO_MODO y reiniciar): "cascada" (por defecto, correo-cascada-v1) o "multiclase" (candidato BORRADOR).
+    correo_modo = (correo_modo or os.environ.get("INCIDESEC_IA_CORREO_MODO") or "cascada").strip().lower()
+    if correo_modo == "multiclase":
+        correo = _cargar_multiclase(modelo_correo_multiclase_dir or os.environ.get("INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR"), permitir_ensayo)
+    elif correo_modo == "cascada":
+        correo = _cargar_cascada(modelo_phishing_dir or os.environ.get("INCIDESEC_IA_MODELO_PHISHING_DIR"),
+                                 modelo_spam_dir or os.environ.get("INCIDESEC_IA_MODELO_SPAM_DIR"),
+                                 umbrales_correo or os.environ.get("INCIDESEC_IA_UMBRALES_CORREO"), permitir_ensayo)
+    else:
+        correo = {"disponible": False, "motivo": "MODO_CORREO_INVALIDO"}
 
     @app.middleware("http")
     async def frontera(request: Request, call_next):
@@ -158,8 +176,8 @@ def create_app(modelo_dir: str | None = None, token: str | None = None, permitir
         # "clasificador" es SOLO el clasificador de INCIDENTES (taxonomia v2, INCIDESEC_IA_MODELO_DIR). El de CORREO (cascada SpaPhish + MeAJOR, tres variables
         # INCIDESEC_IA_MODELO_PHISHING_DIR/_SPAM_DIR/UMBRALES_CORREO) es otro y antes no figuraba aqui: SIN_MODELO no implicaba que el correo no se clasificara.
         return {"version_contrato": VERSION_CONTRATO, "clasificador": publico,
-                "clasificador_correo": {"disponible": correo["disponible"], "motivo": correo["motivo"],
-                                        **({"version_cascada": VERSION_CASCADA, "modelos": correo["cascada"].modelos} if correo["disponible"] else {})},
+                "clasificador_correo": {"disponible": correo["disponible"], "motivo": correo["motivo"], "modo": correo_modo,
+                                        **({"version_cascada": correo["cascada"].version, "modelos": correo["cascada"].modelos} if correo["disponible"] else {})},
                 "mecanismos": {"similares": {"version": VERSION_SIMILARES, "umbral_por_defecto": UMBRAL_PROVISIONAL, "umbral_validado": False},
                                "resumen": {"version": VERSION_RESUMEN, "generativo": False},
                                "asistente": {"version": VERSION_ASISTENTE, "generativo": False}}}

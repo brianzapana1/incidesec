@@ -8,14 +8,17 @@
   - permitir-modelo-no-validado=true: solo laboratorio (los modelos estan en BORRADOR). Nunca produccion.
   - No toca incidesec_dev/staging, no ejecuta bootstrap, no genera claves (las de DPAPI/MFA las gestiona iniciar.ps1).
   - Se niega a arrancar si 8080 o 8090 ya estan ocupados (no mata procesos ajenos).
-  Uso (desde backend\):  .\scripts\f8-arrancar-real.ps1 [-SoloVerificar]
+  - -ModeloCorreo cascada (por defecto: correo-cascada-v1, SpaPhish + MeAJOR) | multiclase (candidato BORRADOR TF-IDF+LinearSVC de 3 clases, solo laboratorio).
+    Rollback: volver a arrancar SIN -ModeloCorreo (no se borra ni modifica ningun artefacto).
+  Uso (desde backend\):  .\scripts\f8-arrancar-real.ps1 [-SoloVerificar] [-ModeloCorreo cascada|multiclase]
 #>
-param([switch]$SoloVerificar)
+param([switch]$SoloVerificar, [ValidateSet('cascada', 'multiclase')][string]$ModeloCorreo = 'cascada')
 $ErrorActionPreference = 'Stop'
 $repo = (& git -C $PSScriptRoot rev-parse --show-toplevel).Trim()
 $py = Join-Path $env:LOCALAPPDATA 'IncideSec\venv-ia\Scripts\python.exe'
 $e = Join-Path $env:LOCALAPPDATA 'IncideSec\datos-ia\experimentos'
 $rutas = @{ INCIDESEC_IA_MODELO_PHISHING_DIR = "$e\spaphish\corrida_1\modelo"; INCIDESEC_IA_MODELO_SPAM_DIR = "$e\meajor\corrida_1\modelo"; INCIDESEC_IA_UMBRALES_CORREO = "$e\correo_cascada_v1\umbrales_correo.json" }
+if ($ModeloCorreo -eq 'multiclase') { $rutas = @{ INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR = "$e\propio_humano_v1\dataset_asistido_v1\corrida_1\modelo" } }
 function Paso($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
 function Ocupado($p) { [bool](Get-NetTCPConnection -State Listen -LocalPort $p -ErrorAction SilentlyContinue) }
 
@@ -31,6 +34,8 @@ if ($SoloVerificar) { Write-Host 'Verificacion correcta. No se arranco nada.'; r
 Paso '2. FastAPI (127.0.0.1:8090)'
 $env:INCIDESEC_IA_TOKEN = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
 foreach ($k in $rutas.Keys) { Set-Item "Env:$k" $rutas[$k] }
+if ($ModeloCorreo -eq 'multiclase') { $env:INCIDESEC_IA_CORREO_MODO = 'multiclase' } else { Remove-Item Env:INCIDESEC_IA_CORREO_MODO -ErrorAction SilentlyContinue }
+Write-Host "   clasificador de correo: $ModeloCorreo"
 $log = Join-Path $env:LOCALAPPDATA 'IncideSec\ejecucion'; New-Item -ItemType Directory -Force $log | Out-Null
 $fa = Start-Process $py -ArgumentList '-m', 'uvicorn', 'servicio.app:app', '--host', '127.0.0.1', '--port', '8090' -WorkingDirectory (Join-Path $repo 'ia') `
     -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $log 'fastapi-f8.out.log') -RedirectStandardError (Join-Path $log 'fastapi-f8.err.log')
@@ -59,5 +64,5 @@ try {
     & (Join-Path $PSScriptRoot 'iniciar.ps1') lab
 } finally {
     if ($fa -and -not $fa.HasExited) { Stop-Process -Id $fa.Id -Force }
-    Remove-Item Env:INCIDESEC_IA_TOKEN, Env:INCIDESEC_IA_HABILITADA, Env:INCIDESEC_CORREO_EVALUACION_HABILITADA, Env:INCIDESEC_CORREO_EVALUACION_PERMITIR_NO_VALIDADO, Env:INCIDESEC_PLANIFICADOR_HABILITADO -ErrorAction SilentlyContinue
+    Remove-Item Env:INCIDESEC_IA_TOKEN, Env:INCIDESEC_IA_HABILITADA, Env:INCIDESEC_CORREO_EVALUACION_HABILITADA, Env:INCIDESEC_CORREO_EVALUACION_PERMITIR_NO_VALIDADO, Env:INCIDESEC_PLANIFICADOR_HABILITADO, Env:INCIDESEC_IA_CORREO_MODO, Env:INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR -ErrorAction SilentlyContinue
 }

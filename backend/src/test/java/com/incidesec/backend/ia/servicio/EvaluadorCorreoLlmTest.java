@@ -172,4 +172,19 @@ class EvaluadorCorreoLlmTest {
             assertEquals(ErrorEvaluacionIa.SALIDA_INVALIDA, e.motivo());
         }
     }
+
+    @Test
+    void respuestaDelClasificadorMulticlaseCumpleElContratoYQuedaNoValidadaMientrasSeaBorrador() {
+        JsonMapper j = JsonMapper.builder().build();
+        String modelo = "{\"version_modelo\":\"propio-asistido-multiclase-1\",\"sha256_modelo\":\"" + "a".repeat(64) + "\",\"estado\":\"BORRADOR\",\"version_taxonomia\":\"multiclase-correo-propio-v1\"}";
+        String r = "{\"categoria\":\"PHISHING\",\"abstencion\":false,\"margenes\":{\"top1_top2\":1.2,\"puntaje_legitimo\":-1.0,\"puntaje_spam\":-0.8,\"puntaje_phishing\":0.4,\"phishing\":1.2},"
+                + "\"umbrales\":{\"abstencion\":0.83},\"modelos\":[" + modelo + "],\"version_cascada\":\"propio-asistido-multiclase-1\",\"idioma\":\"es\",\"etapa_spam\":\"NO_APLICA_MULTICLASE\",\"tipo_clasificador\":\"multiclase\"}";
+        ClasificacionCorreo c = ClienteIa.validarClasificacionCorreo(j.readTree(r));
+        assertEquals("PHISHING", c.categoria());
+        assertEquals("propio-asistido-multiclase-1", c.versionCascada());
+        assertFalse(c.validado()); // BORRADOR: sin el permiso de laboratorio, MotorCorreoV2 la deja INCIERTA (MODELO_NO_VALIDADO)
+        ClasificacionCorreo abst = ClienteIa.validarClasificacionCorreo(j.readTree(r.replace("\"categoria\":\"PHISHING\"", "\"categoria\":null").replace("\"abstencion\":false", "\"abstencion\":true")));
+        assertEquals(null, abst.categoria());
+        assertTrue(abst.abstencion());
+    }
 }
