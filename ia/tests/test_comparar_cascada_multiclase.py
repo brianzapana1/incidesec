@@ -44,7 +44,7 @@ def _multiclase(tmp_path):
     for etq, vocab, idioma in (("PHISHING", PHISH, "es"), ("SPAM", SPAM, "en"), ("LEGITIMO", LEGIT_ES, "es"), ("LEGITIMO", LEGIT_EN, "en")):
         for i in range(40):
             filas.append({"id_ejemplo": f"{etq[:2]}{idioma}-{i}", "texto": txt(vocab), "etiqueta": etq, "fuente": "CORREO", "tipo_ejemplo": "SINTETICO_PRUEBA",
-                          "procedencia": f"prueba; idioma={idioma}", "grupo_escenario": f"{etq}{idioma}{i}", "estado": "CATEGORIA_CONOCIDA", "corpus": "ENSAYO"})
+                          "procedencia": f"prueba; idioma={idioma}; solapa_cascada={'SI' if i % 2 == 0 else 'NO'}(prueba)", "grupo_escenario": f"{etq}{idioma}{i}", "estado": "CATEGORIA_CONOCIDA", "corpus": "ENSAYO"})
     rng.shuffle(filas)
     d = tmp_path / "multi"
     d.mkdir()
@@ -89,3 +89,16 @@ def test_dataset_alterado_aborta(exps, calibrado, tmp_path):  # noqa: F811
     with pytest.raises(SystemExit):
         comparar(corrida, exps[0] / "corrida_1" / "modelo", exps[1] / "corrida_1" / "modelo", calibrado[0] / "umbrales_correo.json", "val", False, True, 10)
     assert callable(main)
+
+
+def test_excluir_solapamiento_descarta_lo_que_la_cascada_ya_vio_y_avisa_si_no_se_excluye(exps, calibrado, tmp_path):  # noqa: F811
+    corrida = _multiclase(tmp_path)
+    dp, ds, _ = exps
+    args = dict(dir_phishing=dp / "corrida_1" / "modelo", dir_spam=ds / "corrida_1" / "modelo", umbrales=calibrado[0] / "umbrales_correo.json", particion="val",
+                permitir_test=False, permitir_ensayo=True, n_boot=20)
+    todo = comparar(corrida, **args)
+    assert todo["solapamiento"]["vistas_por_la_cascada"] > 0 and "inflada" in todo["solapamiento"]["advertencia"] and todo["excluye_solapamiento"] is False
+    assert todo["tipo_comparacion"].startswith("A_cascada_historica_vs_B_multiclase_reentrenado")
+    limpio = comparar(corrida, excluir_solapamiento=True, **args)
+    assert limpio["n"] == todo["n"] - todo["solapamiento"]["vistas_por_la_cascada"] - todo["solapamiento"]["no_verificadas"] and limpio["n"] > 0
+    assert limpio["solapamiento"]["advertencia"] is None and limpio["excluye_solapamiento"] is True

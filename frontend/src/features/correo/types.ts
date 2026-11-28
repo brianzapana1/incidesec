@@ -51,7 +51,7 @@ export interface RetenidoCorreo {
   politica: string | null
   /** Para ESTA persona la liberacion de este mensaje no necesita segunda aprobacion (modo DIRECTA, permiso y puntaje bajo el tope). */
   liberacionDirecta?: boolean
-  /** Veredicto de la evaluacion automatica (dos IA); null si aun no hay veredicto. */
+  /** Veredicto de la evaluacion automatica (motor-correo-v2: IA 1 decide; v1: consenso de dos IA); null si aun no hay veredicto. */
   evaluacionVeredicto?: VeredictoCorreo | null
   /** Calculado por el servidor: false = el mensaje NO se puede liberar (BLOQUEADO, spam o evaluacion sin decidir). Ausente = liberable. */
   liberable?: boolean

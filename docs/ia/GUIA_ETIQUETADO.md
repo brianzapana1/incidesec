@@ -1,5 +1,7 @@
 # Guia de etiquetado del piloto VCDB (dos evaluadores independientes)
 
+> **Alcance (2026-11-28):** esta guía es la del piloto **VCDB de INCIDENTES** (taxonomía de incidentes, texto en inglés). **NO** sirve para etiquetar correo LEGITIMO/SPAM/PHISHING: para eso use `GUIA_ETIQUETADO_CORREO.md`.
+
 Secciones 3.8 y 3.6. Taxonomia: **propuesta** (`TAXONOMIA_PROPUESTA.md`). Los ids de ejemplo son reales del piloto (`ia/datos/vcdb_piloto/vcdb_piloto.csv`); son ejemplos orientativos, **no etiquetas aprobadas**: el estudiante debe confirmarlos. Cada evaluador etiqueta solo con la columna `texto`, **sin ver** `veris_referencia.csv`, sin consultar al otro evaluador y sin buscar el incidente en internet.
 
 ## Reglas generales

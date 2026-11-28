@@ -1,5 +1,7 @@
 # Propuesta: spam en español y evaluación de Nexo (2026-11-26)
 
+> **Nota 2026-11-28 (D-IA-ARQ-01):** este documento describe el motor `motor-correo-v1`, donde IA 1 y Nexo debian coincidir. Desde `motor-correo-v2` IA 1 es la ÚNICA clasificación que decide y Nexo solo explica después; la abstención de IA 1 deja INCIERTA y Nexo no puede vetar ni provocar INCIERTA. Se conserva como historia de v1.
+
 Estado: **PROPUESTA, nada ejecutado.** No se descargó ningún corpus, no se entrenó ni se recalibró ningún modelo, no se tocó ningún umbral, no se cambiaron las tecnologías aprobadas (TF-IDF + LinearSVC y Nexo con Ollama/Qwen). No existen etiquetas humanas hoy: no se inventan. Complementa `REVISION_FOCALIZADA_IA1_NEXO_2026-11-26.md`.
 
 ## 1. Evaluación funcional frente a estadística

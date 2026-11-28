@@ -1,7 +1,12 @@
 """Comparacion REPRODUCIBLE entre la cascada activa (correo-cascada-v1) y el modelo multiclase propio (TF-IDF + LinearSVC) sobre LA MISMA particion y con LAS MISMAS metricas.
 
   python -m incidesec_ia.comparar_cascada_multiclase --corrida <corrida_multiclase> --dir-phishing <modelo> --dir-spam <modelo> --umbrales <json> --salida <informe.json>
-        [--particion val|test] [--permitir-test] [--permitir-ensayo] [--bootstrap 1000]
+        [--particion val|test] [--permitir-test] [--permitir-ensayo] [--bootstrap 1000] [--excluir-solapamiento]
+
+TIPO DE COMPARACION (metodologia): A es la cascada HISTORICA (entrenada con SpaPhish/MeAJOR) y B es un multiclase REENTRENADO con la particion propia. NO es una comparacion de
+arquitecturas en igualdad de datos: es "modelo historico frente a modelo propio". Las filas que la cascada ya vio (`solapa_cascada=SI` en la procedencia, por origen o por texto) inflan
+su metrica: `--excluir-solapamiento` las descarta (y las `NO_VERIFICADO`) para evaluar A solo con datos que no vio. Una comparacion de arquitecturas exige entrenar AMBAS (cascada de dos
+etapas binarias y multiclase) con el mismo train y evaluarlas en el mismo val/test: pendiente de implementar (ver docs/ia/PROCEDIMIENTO_ETIQUETADO_Y_ENTRENAMIENTO_IA1.md).
 
 - Las particiones salen de `<corrida>/modelo/particiones.json` (las del propio experimento): el multiclase no entrena con ellas y la cascada nunca entreno con datos propios.
 - Cada sistema produce UNA decision por mensaje: categoria o abstencion (el multiclase se abstiene bajo su umbral de validacion; la cascada, por sus reglas). La abstencion
@@ -76,7 +81,7 @@ def bootstrap_pareado(y, dec_a, dec_b, n_boot: int, semilla: int) -> dict:
             "B_multiclase": {"exactitud_forzada": float(b.mean()), "ic95": ic(mb)}, "diferencia_A_menos_B": {"valor": float(a.mean() - b.mean()), "ic95": ic(ma - mb)}}
 
 
-def comparar(corrida: Path, dir_phishing, dir_spam, umbrales, particion: str, permitir_test: bool, permitir_ensayo: bool, n_boot: int) -> dict:
+def comparar(corrida: Path, dir_phishing, dir_spam, umbrales, particion: str, permitir_test: bool, permitir_ensayo: bool, n_boot: int, excluir_solapamiento: bool = False) -> dict:
     if particion == "test" and not permitir_test:
         raise SystemExit("la particion test exige --permitir-test (segunda mirada al test: coordinela con experimento abrir-test)")
     pipe, man = cargar_modelo(corrida / "modelo")
@@ -87,6 +92,11 @@ def comparar(corrida: Path, dir_phishing, dir_spam, umbrales, particion: str, pe
     filas = {f["id_ejemplo"]: f for f in leer_filas(ruta_ds)}
     ids = json.loads((corrida / "modelo" / "particiones.json").read_text(encoding="utf-8"))[particion]
     cls = [filas[i] for i in ids if filas[i]["estado"] == CATEGORIA_CONOCIDA]
+    vistas = [f for f in cls if "solapa_cascada=SI" in (f.get("procedencia") or "")]
+    sin_verificar = [f for f in cls if "solapa_cascada=NO_VERIFICADO" in (f.get("procedencia") or "")]
+    if excluir_solapamiento:
+        quitar = {f["id_ejemplo"] for f in vistas + sin_verificar}
+        cls = [f for f in cls if f["id_ejemplo"] not in quitar]
     if not cls:
         raise SystemExit(f"la particion {particion} no tiene casos con categoria conocida")
     y = [f["etiqueta"] for f in cls]
@@ -102,7 +112,9 @@ def comparar(corrida: Path, dir_phishing, dir_spam, umbrales, particion: str, pe
     idiomas = [_idioma(f) for f in cls]
     por_idioma = {i: {"n": idiomas.count(i), "A_cascada": resumen([y[k] for k in range(len(y)) if idiomas[k] == i], [dec_a[k] for k in range(len(y)) if idiomas[k] == i]),
                       "B_multiclase": resumen([y[k] for k in range(len(y)) if idiomas[k] == i], [dec_b[k] for k in range(len(y)) if idiomas[k] == i])} for i in sorted(set(idiomas))}
-    return {"particion": particion, "n": len(y), "dataset_sha256": man["sha256_dataset"], "version_modelo_multiclase": man["version_modelo"],
+    return {"tipo_comparacion": "A_cascada_historica_vs_B_multiclase_reentrenado (no es igualdad de datos)", "excluye_solapamiento": excluir_solapamiento,
+            "solapamiento": {"vistas_por_la_cascada": len(vistas), "no_verificadas": len(sin_verificar), "advertencia": None if excluir_solapamiento or not (vistas or sin_verificar) else "La metrica de A esta inflada por datos que la cascada ya vio: use --excluir-solapamiento."},
+            "particion": particion, "n": len(y), "dataset_sha256": man["sha256_dataset"], "version_modelo_multiclase": man["version_modelo"],
             "modelos_cascada": [m.get("version_modelo") for m in casc.modelos], "umbral_abstencion_multiclase": man["umbral_abstencion"],
             "distribucion": {c: y.count(c) for c in CLASES}, "A_cascada": resumen(y, dec_a), "B_multiclase": resumen(y, dec_b), "por_idioma": por_idioma,
             "bootstrap_pareado": bootstrap_pareado(y, dec_a, dec_b, n_boot, man["semilla"]),
@@ -120,8 +132,9 @@ def main(argv=None) -> int:
     p.add_argument("--permitir-test", action="store_true")
     p.add_argument("--permitir-ensayo", action="store_true", help="solo para la semilla sintetica (datos de ensayo)")
     p.add_argument("--bootstrap", type=int, default=1000)
+    p.add_argument("--excluir-solapamiento", action="store_true")
     a = p.parse_args(argv)
-    inf = comparar(Path(a.corrida), a.dir_phishing, a.dir_spam, a.umbrales, a.particion, a.permitir_test, a.permitir_ensayo, a.bootstrap)
+    inf = comparar(Path(a.corrida), a.dir_phishing, a.dir_spam, a.umbrales, a.particion, a.permitir_test, a.permitir_ensayo, a.bootstrap, a.excluir_solapamiento)
     texto = json.dumps(inf, indent=2, ensure_ascii=False, sort_keys=True)
     Path(a.salida).write_text(texto, encoding="utf-8")
     print(f"OK particion={inf['particion']} n={inf['n']} sha256_informe={hashlib.sha256(texto.encode()).hexdigest()}")

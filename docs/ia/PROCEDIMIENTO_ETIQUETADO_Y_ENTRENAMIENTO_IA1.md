@@ -13,7 +13,7 @@ Contexto: desde `motor-correo-v2` IA 1 es la **única** clasificación que decid
 | Claude / pipeline | Divide, une, entrena y mide. No etiqueta, no inventa filas ni resultados. |
 
 ## Antes de etiquetar (se acuerda por escrito antes de empezar)
-1. Guía: `docs/ia/GUIA_ETIQUETADO.md` (clases LEGITIMO / SPAM / PHISHING; `docs/ia/FICHA_ANOTACION.md` para dudosos).
+1. Guía: `docs/ia/GUIA_ETIQUETADO_CORREO.md` (clases LEGITIMO / SPAM / PHISHING y manejo de dudosos). `GUIA_ETIQUETADO.md` y `FICHA_ANOTACION.md` son del piloto VCDB de incidentes y NO se usan para correo.
 2. Umbral de acuerdo: kappa de Cohen ≥ 0,6 (el script aborta por debajo).
 3. Criterios de aceptación por clase e idioma, **fijados antes de medir** (`PROPUESTA_CORRECCION_IA1_TFIDF_LINEARSVC_2026-11-27.md` §3).
 4. Cobertura mínima sugerida: legítimo empresarial en español (facturas, pedidos, cotizaciones, administración, soporte) y en inglés; spam comercial ES/EN; phishing ES/EN (banco, entrega, credenciales, factura falsa). Equilibrar por idioma y clase para no repetir la fuga idioma→clase de MeAJOR.
@@ -38,6 +38,32 @@ El experimento deduplica, agrupa por escenario, particiona sin fuga, elige hiper
 
 ## Hojas ya preparadas (2026-11-28)
 `ia/datos/propio/preparar_corpus_etiquetado.py` arma `corpus.csv` (90 sintéticos propios + 60 SpaPhish es + 60 MeAJOR en, ids opacos M001…, sin la etiqueta de la fuente) y `mapa_origen.csv` (PRIVADO, no se entrega) y `hojas_revisores.py dividir` genera `hoja_revisor1.csv` / `hoja_revisor2.csv`. Están en `%LOCALAPPDATA%\IncideSec\datos-ia\experimentos\propio_humano_v1\hojas` (fuera del repo). Para rehacerlas: `python -I datos\propio\preparar_corpus_etiquetado.py <carpeta> --semilla-sintetica <csv> --spaphish <jsonl> --meajor <jsonl>`. Las etiquetas de SpaPhish/MeAJOR son de sus autores: el acuerdo humano se compara después con `mapa_origen.csv`, nunca se copia de él. Un corpus de correo empresarial real autorizado (facturas, pedidos…) sigue pendiente de reunirse.
+
+## Camino B: dataset experimental de etiquetado asistido (2026-11-28)
+Para ensayar el pipeline con una propuesta de etiquetas hecha por un asistente. **No sustituye** el camino de dos revisores: no hay kappa, no hay segundo revisor y el manifiesto declara `apto_para_validar_un_modelo = false`. `hojas_revisores.py` y `unir_etiquetas_humanas.py` siguen disponibles e intactos.
+
+```powershell
+cd <repo>\ia
+$py = "$env:LOCALAPPDATA\IncideSec\venv-ia\Scripts\python.exe"; $D = "$env:LOCALAPPDATA\IncideSec\datos-ia"; $E = "$D\experimentos\propio_humano_v1"
+# 1) dataset (excluye dudosos y sin etiqueta; comprueba integridad y solapamiento con SpaPhish/MeAJOR; escribe config.json sin BOM)
+& $py -I datos\propio\preparar_dataset_asistido.py --corpus "$E\corpus.csv" --mapa "$E\mapa_origen.csv" --propuesta "$E\IncideSec_propuesta_etiquetado_correo.csv" `
+  --salida "$E\dataset_asistido_v1" --spaphish "$D\spaphish\derivado\spaphish_v5.jsonl" --meajor "$D\meajor\derivado\meajor_v2.jsonl"
+#    con revision humana de dudosos: añadir  --aprobaciones aprobaciones.csv  (id_ejemplo,etiqueta_final,revisor)  y, para usar SOLO lo revisado,  --solo-revisados
+# 2) entrenamiento + validacion (NO abre el test; no toca los modelos activos)
+& $py -m incidesec_ia.experimento ejecutar --config "$E\dataset_asistido_v1\config.json" --salida "$E\dataset_asistido_v1\corrida_1" --sellos "$E\dataset_asistido_v1\sellos"
+# 3) comparacion historica frente a propio, en validacion y sin lo que la cascada ya vio
+$m = "$D\experimentos"
+& $py -m incidesec_ia.comparar_cascada_multiclase --corrida "$E\dataset_asistido_v1\corrida_1" --dir-phishing "$m\spaphish\corrida_1\modelo" --dir-spam "$m\meajor\corrida_1\modelo" `
+  --umbrales "$m\correo_cascada_v1\umbrales_correo.json" --salida "$E\dataset_asistido_v1\comparacion_val_sin_solapamiento.json" --particion val --excluir-solapamiento
+# 4) (solo con autorizacion y criterios ya fijados) apertura UNICA del test:
+#    & $py -m incidesec_ia.experimento abrir-test --corrida "$E\dataset_asistido_v1\corrida_1" --sellos "$E\dataset_asistido_v1\sellos"
+```
+Los comandos 1–3 se ejecutaron el 2026-11-28 sobre los 210 mensajes: 143 incluidos (LEGITIMO 71, SPAM 38, PHISHING 34; 72 es / 71 en), 67 excluidos (63 dudosos, 4 sin etiqueta), 70 mensajes solapan con los corpora que entrenaron la cascada (por origen SpaPhish/MeAJOR), 0 revisados por una persona. La validación quedó con n = 22 (12 sin solapamiento): **demasiado pequeña para sacar conclusiones**; las cifras solo prueban que el procedimiento corre. El test NO se abrió y los modelos activos NO se sustituyeron.
+
+### Metodología: qué compara y qué no
+- **Modelo histórico frente a modelo propio (lo que hace hoy `comparar_cascada_multiclase.py`):** A = cascada `correo-cascada-v1` (entrenada con SpaPhish/MeAJOR), B = multiclase entrenado con el `train` propio. Es una evaluación de dos modelos que se usan hoy o se usarían, **no una comparación de arquitecturas en igualdad de datos**. Las filas con `solapa_cascada=SI` (la cascada ya las vio) inflan a A: `--excluir-solapamiento` las descarta, y las `NO_VERIFICADO` también.
+- **Comparación de arquitecturas (pendiente de implementar):** entrenar AMBAS (cascada de dos etapas binarias y multiclase) con el mismo `train`, elegir umbrales solo en el mismo `val` y medir en el mismo `test`, sobre un dataset etiquetado por personas. Hasta que exista no se afirma que una arquitectura supere a la otra.
+- **Fuga:** las particiones agrupan por escenario y el experimento elimina duplicados y casi duplicados; la semilla sintética propia usa plantillas similares, así que su `val` puede ser optimista.
 
 ## Comparación cascada frente a multiclase
 - **Comando reproducible** (misma partición, mismas métricas, abstención = no entrega, bootstrap pareado): `python -m incidesec_ia.comparar_cascada_multiclase --corrida <corrida> --dir-phishing <modelo> --dir-spam <modelo> --umbrales <json> --salida <informe.json> [--particion val|test --permitir-test]`. `val` por defecto; `test` es una segunda mirada y se hace una sola vez junto con `abrir-test`. Probado solo con datos sintéticos de vocabulario inventado.

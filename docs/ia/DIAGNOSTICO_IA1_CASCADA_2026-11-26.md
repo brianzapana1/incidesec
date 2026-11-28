@@ -1,5 +1,7 @@
 # Diagnóstico de la IA 1 de correo (`correo-cascada-v1`) — 2026-11-26
 
+> **Nota 2026-11-28 (D-IA-ARQ-01):** este documento describe el motor `motor-correo-v1`, donde IA 1 y Nexo debian coincidir. Desde `motor-correo-v2` IA 1 es la ÚNICA clasificación que decide y Nexo solo explica después; la abstención de IA 1 deja INCIERTA y Nexo no puede vetar ni provocar INCIERTA. Se conserva como historia de v1.
+
 Solo lectura de artefactos y del informe de calibración (`%LOCALAPPDATA%\IncideSec\datos-ia\experimentos\correo_cascada_v1\informe_calibracion.md`) más una ejecución en proceso de la batería exploratoria. **No se modificó ningún modelo, umbral ni dato; no se descargó nada; la candidata `bf895da` y sus artefactos quedan intactos.** Estado de ambos modelos: BORRADOR. Etiquetas: las de la fuente, no de personas.
 
 ## 1. Artefactos recuperados
