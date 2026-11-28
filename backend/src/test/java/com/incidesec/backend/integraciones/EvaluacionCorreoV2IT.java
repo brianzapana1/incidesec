@@ -189,6 +189,9 @@ class EvaluacionCorreoV2IT extends IntegracionBase {
         verify(evaluadorLlm, never()).evaluar(any(), any()); // la decision no consulta a Nexo
         // el gateway ya recibe el veredicto aunque la explicacion siga pendiente
         gw(get("/api/ingesta/correo/ordenes/veredictos"), ordenes, null).andExpect(status().isOk()).andExpect(jsonPath("$.veredictos[?(@.smtpQueueId=='" + cola + "')].veredicto").value("ENTREGAR"));
+        // estado por cola (ORDENES): DECIDIDA con veredicto no nulo
+        gw(get("/api/ingesta/correo/ordenes/evaluaciones/estado").param("cola", cola), ordenes, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.evaluaciones[0].estado").value("DECIDIDA")).andExpect(jsonPath("$.evaluaciones[0].veredicto").value("ENTREGAR"));
         // Nexo ocupado: la explicacion se reintenta pronto, el veredicto no cambia y el texto sigue hasta explicar
         programado.explicarSiguiente();
         assertEquals("PENDIENTE", col(id, "resultado_llm->>'explicacion_estado'"));
