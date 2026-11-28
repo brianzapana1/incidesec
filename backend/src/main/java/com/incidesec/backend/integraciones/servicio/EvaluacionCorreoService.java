@@ -11,10 +11,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.incidesec.backend.integraciones.repositorio.EvaluacionCorreoRepositorio;
 import com.incidesec.backend.integraciones.repositorio.EvaluacionCorreoRepositorio.Detalle;
+import com.incidesec.backend.integraciones.repositorio.EvaluacionCorreoRepositorio.EstadoCola;
 import com.incidesec.backend.integraciones.repositorio.EvaluacionCorreoRepositorio.Resumen;
 import com.incidesec.backend.integraciones.repositorio.EvaluacionCorreoRepositorio.VeredictoFila;
 import com.incidesec.backend.integraciones.repositorio.FuenteRepositorio;
 import com.incidesec.backend.integraciones.servicio.AutenticadorColector.ContextoColector;
+import com.incidesec.backend.integraciones.web.dto.EvaluacionCorreoDtos.EstadoEvaluacion;
+import com.incidesec.backend.integraciones.web.dto.EvaluacionCorreoDtos.EstadosEvaluacion;
 import com.incidesec.backend.integraciones.web.dto.EvaluacionCorreoDtos.EvaluacionAceptada;
 import com.incidesec.backend.integraciones.web.dto.EvaluacionCorreoDtos.EvaluacionRequest;
 import com.incidesec.backend.integraciones.web.dto.EvaluacionCorreoDtos.EvaluacionResponse;
@@ -96,6 +99,22 @@ public class EvaluacionCorreoService {
         fuenteGateway(c);
         return new PendientesVeredictos(repo.tomar(c.contexto().organizacionId(), c.contexto().fuenteId(), c.credencialId()).stream()
                 .map(v -> new VeredictoGateway(v.id(), v.smtpQueueId(), v.sha256(), v.veredicto(), v.categoria(), motivos(v.motivos()), v.versionMotor())).toList());
+    }
+
+    /**
+     * Estado de las evaluaciones de hasta 50 colas de la fuente de la clave (solo lectura, sin texto): permite distinguir INCIERTA (terminal, no se entrega) de
+     * PENDIENTE/EN_PROCESO (aun sin terminar). Mismo ambito ORDENES que los veredictos: no amplia permisos.
+     */
+    @Transactional(readOnly = true)
+    public EstadosEvaluacion estados(ContextoColector c, List<String> colas) {
+        fuenteGateway(c);
+        if (colas == null || colas.isEmpty() || colas.size() > 50 || colas.stream().anyMatch(q -> q == null || !q.matches("[0-9A-Z]{20}"))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "SOLICITUD_INVALIDA", "Indique de 1 a 50 identificadores de cola validos.");
+        }
+        Map<String, EstadoCola> hay = new HashMap<>();
+        repo.estadosPorCola(c.contexto().organizacionId(), c.contexto().fuenteId(), colas).forEach(e -> hay.put(e.smtpQueueId(), e));
+        return new EstadosEvaluacion(colas.stream().distinct().map(q -> hay.containsKey(q) ? new EstadoEvaluacion(q, hay.get(q).estado(), hay.get(q).veredicto())
+                : new EstadoEvaluacion(q, "SIN_EVALUACION", null)).toList());
     }
 
     /** Solo la credencial que tomo el veredicto lo cierra (otra: 409 GATEWAY_DISTINTO). Repetir el mismo resultado es idempotente; otro distinto, 409. */

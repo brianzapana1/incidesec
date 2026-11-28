@@ -20,7 +20,7 @@
 
 ## 1.1 Qué cambia respecto de F7
 
-Hasta F7 la política local (o la de IncideSec) decidía ENTREGAR / ADVERTIR / RETENER y el mensaje pasaba a `PENDIENTE_ENTREGA` o `RETENIDO`. Con **`--evaluacion-obligatoria`** (F8) toda aceptación pasa por las **dos IA de IncideSec** (clasificador TF-IDF + LinearSVC y Nexo con Qwen local; decide **código determinista** del backend, no un modelo) **después** del `250`. Mientras no haya veredicto, el mensaje espera en `PENDIENTE_EVALUACION`: **fallo cerrado**.
+Hasta F7 la política local (o la de IncideSec) decidía ENTREGAR / ADVERTIR / RETENER y el mensaje pasaba a `PENDIENTE_ENTREGA` o `RETENIDO`. Con **`--evaluacion-obligatoria`** (F8) toda aceptación pasa por las **dos IA de IncideSec** (clasificador TF-IDF + LinearSVC y Nexo con Qwen local; decide **código determinista** del backend, no un modelo) **después** del `250` (**desde 2026-11-28, D-IA-ARQ-01, el backend decide solo con IA 1 y Nexo solo explica**; este archivo y los demás de `ARCHIVOS/` describen el código de `smtp/`, que no cambió: sus menciones a «las dos IA» son del contrato v1, ver `22_F8_DECISION_PREENTREGA_DOS_IA.md` §11). Mientras no haya veredicto, el mensaje espera en `PENDIENTE_EVALUACION`: **fallo cerrado**.
 
 ```mermaid
 stateDiagram-v2
@@ -228,6 +228,8 @@ Otras dos pruebas y una clase no tocadas: `PruebasF7` y `PruebasF6` cambian por 
 # 5. `smtp/scripts/validar-f8-real.sh` (191 líneas), comando a comando
 
 > **Estado:** escrito y revisado; **NO EJECUTADO**. Es la validación **real** de F8 (backend Spring Boot + PostgreSQL `Incidesec_test` + FastAPI + Ollama), **distinta** de los guiones de F2–F4 y F5–F7, y **nunca** arranca un backend simulado. Exige que `smtp/` no tenga cambios locales (la evidencia lleva el hash del commit). El resultado de la validación lo escribe el coordinador en el doc 23; aquí solo qué hace cada línea.
+
+> **Desactualizado en el paso 6 (2026-11-28, D-IA-ARQ-01; cambio de `validar-f8-real.sh` sin confirmar, ahora 249 líneas).** Las filas «128–134», «142» y «144» de la tabla de abajo describen el guion original: el paso 6 ahora consulta `GET /ordenes/evaluaciones/estado` (clave ORDENES) para esperar a que todas las evaluaciones sean terminales (`INCIERTA` cuenta como terminal), guarda `estados_backend.tsv`, informa las INCIERTAS por separado, registra `6-espera FALLO` si quedan evaluaciones sin terminar y vuelve a la condición antigua si el backend no responde 200. Descripción vigente: `22_F8_DECISION_PREENTREGA_DOS_IA.md` §11.6. Los números de línea de esta tabla, y los de H-F8-10 y H-F8-11, quedaron desplazados y **no se rehicieron** (la fila «144» ya estaba por detrás del código: el guion tiene también `6-veredictos-reales`). Comentarios del guion y de `escenarios_f8_suplementarios.py`: ahora dicen IA 1 en lugar de «ambas IA»; sin cambio de comportamiento propio.
 
 ## 5.1 Cabecera y preparación (1–58)
 

@@ -69,7 +69,7 @@ flowchart LR
 
 | Necesidad | Estado |
 |---|---|
-| Evaluación obligatoria con las dos IA | IMPLEMENTADO (F8) |
+| Evaluación obligatoria con las dos IA (desde 2026-11-28, D-IA-ARQ-01: decide IA 1 y Nexo solo explica; doc 22 §11) | IMPLEMENTADO (F8) |
 | Presupuesto DNS total por mensaje | IMPLEMENTADO (`2709d22`) |
 | Resolutor DNS real (`--dns-sistema`) | IMPLEMENTADO, **NO VALIDADO**: requiere su prueba controlada antes del GO |
 | **Perfil público**: escucha en una dirección explícita (hoy siempre 127.0.0.1) y destinatarios de un dominio piloto explícito (hoy solo dominios reservados), exigiendo TLS, evaluación obligatoria, DNS del sistema y límites | **PENDIENTE** (siguiente hito de código F9; doc 22 de diseño) |

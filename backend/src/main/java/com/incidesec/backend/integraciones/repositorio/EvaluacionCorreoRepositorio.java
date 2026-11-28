@@ -151,6 +151,19 @@ public class EvaluacionCorreoRepositorio {
                 """, estado, senalId, intentos, conservarTexto, clasificadorJson, llmJson, categoria, veredicto, motivosJson, versionMotor, modeloValidado, veredicto, org, id);
     }
 
+    /** Estado de la evaluacion de una cola (sin texto, categoria ni motivos): lo justo para saber si ya es terminal. */
+    public record EstadoCola(String smtpQueueId, String estado, String veredicto) {
+    }
+
+    public List<EstadoCola> estadosPorCola(UUID org, UUID fuenteId, List<String> colas) {
+        if (colas.isEmpty()) return List.of();
+        String marcas = String.join(",", java.util.Collections.nCopies(colas.size(), "?"));
+        java.util.List<Object> p = new java.util.ArrayList<>(List.of(org, fuenteId));
+        p.addAll(colas);
+        return jdbc.query("SELECT smtp_queue_id, estado, veredicto FROM evaluaciones_correo WHERE organizacion_id = ? AND fuente_id = ? AND smtp_queue_id IN (" + marcas
+                + ") ORDER BY smtp_queue_id", (rs, n) -> new EstadoCola(rs.getString(1).strip(), rs.getString(2), rs.getString(3)), p.toArray());
+    }
+
     // ---------------------------------------------------------------------------------------------- explicacion de Nexo (motor-correo-v2)
 
     /** Una decision ya cerrada cuya explicacion esta pendiente. El texto sigue en {@code entrada} hasta que se genere o venza el plazo. */

@@ -136,10 +136,31 @@ if [ "$ENTREGADO_ANTES" -eq 0 ]; then resultado "5-sin-veredicto-sin-entrega" OK
 paso "6 Veredictos de IncideSec REAL (hasta $ESPERA s)"
 FIN=$((SECONDS + ESPERA))
 INICIO_ESPERA=$SECONDS
-QUEDAN=0
+QUEDAN=0; INCIERTAS=0; BACKEND_ESTADOS=1
+# Consulta autorizada (clave ORDENES, la misma del gateway; sin permisos nuevos) para distinguir INCIERTA (terminal: no se entrega) de pendiente real.
+# Si el backend es anterior a esta consulta (no responde 200) se avisa y se vuelve a la condicion antigua: fin cuando ninguna cola sigue PENDIENTE_EVALUACION.
+backend_estados() { # escribe $EVID/estados_backend.tsv (cola, estado, veredicto); 0 si el backend respondio 200
+  local q; q=$(cut -f3 "$EVID/ids.tsv" | sed 's/^/cola=/' | paste -sd'&')
+  [ "$(api ORDENES "/ordenes/evaluaciones/estado?$q")" = "200" ] || return 1
+  python3 -I -c 'import json,sys
+for e in json.load(open(sys.argv[1]))["evaluaciones"]: print("	".join([e["cola"], e["estado"], e.get("veredicto") or ""]))' "$LAB/resp" > "$EVID/estados_backend.tsv" 2>/dev/null
+}
 while [ $SECONDS -lt $FIN ]; do
-  QUEDAN=0
-  for ID in $(cut -f3 "$EVID/ids.tsv"); do [ "$(estado_de "$ID" estado)" = "PENDIENTE_EVALUACION" ] && QUEDAN=$((QUEDAN + 1)); done
+  QUEDAN=0; INCIERTAS=0
+  if [ $BACKEND_ESTADOS -eq 1 ] && backend_estados; then
+    for ID in $(cut -f3 "$EVID/ids.tsv"); do
+      E=$(awk -F'	' -v c="$ID" '$1 == c {print $2}' "$EVID/estados_backend.tsv")
+      case "$E" in
+        INCIERTA) INCIERTAS=$((INCIERTAS + 1)) ;;                                  # terminal: IA 1 se abstuvo o fallo; no se entrega
+        DECIDIDA) [ "$(estado_de "$ID" estado)" = "PENDIENTE_EVALUACION" ] && QUEDAN=$((QUEDAN + 1)) ;;  # decidida; falta que el SMTP aplique el veredicto
+        *) QUEDAN=$((QUEDAN + 1)) ;;                                                # PENDIENTE, EN_PROCESO o sin evaluacion todavia
+      esac
+    done
+  else
+    if [ $BACKEND_ESTADOS -eq 1 ]; then echo "AVISO: el backend no respondio a /ordenes/evaluaciones/estado (version anterior?): se espera hasta el tope sin distinguir INCIERTA de pendiente."; fi
+    BACKEND_ESTADOS=0
+    for ID in $(cut -f3 "$EVID/ids.tsv"); do [ "$(estado_de "$ID" estado)" = "PENDIENTE_EVALUACION" ] && QUEDAN=$((QUEDAN + 1)); done
+  fi
   [ $QUEDAN -eq 0 ] && break
   # Diagnostico temprano (una vez, a los 120 s): si NINGUN mensaje recibio veredicto, el problema esta del lado de IncideSec, no del SMTP.
   if [ "${AVISO_TEMPRANO:-0}" -eq 0 ] && [ $((SECONDS - INICIO_ESPERA)) -ge 120 ]; then
@@ -158,7 +179,12 @@ while IFS=$'\t' read -r CASO COD ID; do
     "$(estado_de "$ID" evaluacion.categoria)" "$(estado_de "$ID" destinatario.1.entrega)" >> "$EVID/estados.tsv"
 done < "$EVID/ids.tsv"
 column -t -s $'\t' "$EVID/estados.tsv"
-echo "sin veredicto al terminar la espera: $QUEDAN (INCIERTA = IA 1 se abstuvo o fallo: fallo cerrado, NO se entrega; o aun pendiente. Distinga con verificar-f8.ps1 en Windows: estado INCIERTA/PENDIENTE/EN_PROCESO)"
+if [ $BACKEND_ESTADOS -eq 1 ]; then
+  echo "evaluaciones INCIERTAS (terminales, no se entregan): $INCIERTAS; aun sin terminar tras la espera: $QUEDAN (estados del backend en estados_backend.tsv)"
+  [ "$QUEDAN" -gt 0 ] && resultado "6-espera" FALLO "$QUEDAN evaluacion(es) sin llegar a estado terminal en $ESPERA s"
+else
+  echo "sin veredicto al terminar la espera: $QUEDAN (sin consulta de estado del backend no se distingue INCIERTA de pendiente; use verificar-f8.ps1 en Windows)"
+fi
 if [ "$QUEDAN" -gt 0 ]; then echo "AVISO: $QUEDAN mensaje(s) sin entregar por abstencion/indisponibilidad de IA 1 o por no haber terminado: no se ocultan ni se cuentan como aprobados."; fi
 # Lo que decidio la IA se REGISTRA; no se compara con una etiqueta fija (los modelos pueden discrepar del caso sintetico).
 # Pero F8 NO se aprueba si no hubo ningun veredicto real o ninguna entrega real: todo PENDIENTE/INCIERTA no demuestra nada.

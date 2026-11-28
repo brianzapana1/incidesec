@@ -1,5 +1,7 @@
 # 23 — F8: validación con los componentes REALES (Windows + Ubuntu)
 
+> **Nota 2026-11-28 (D-IA-ARQ-01):** el backend usa por defecto `motor-correo-v2` (IA 1 decide; Nexo solo explica; doc 22 §11). Donde este documento dice «las dos IA» describe el contrato v1; la corrida F8 con v2 **NO está ejecutada**.
+>
 > **ESTADO (2026-11-25):** guion y precondiciones IMPLEMENTADOS. **No ejecutado todavía con el backend real**: falta aplicar V10 en `Incidesec_test` (requiere autorización) y desplegar el backend con F8. Ninguna prueba con backend simulado cuenta como evidencia de este documento.
 
 ## 1. Qué corre dónde (topología de laboratorio vigente)
@@ -49,7 +51,7 @@ flowchart LR
 4. **FastAPI** con `INCIDESEC_IA_MODELO_PHISHING_DIR`, `INCIDESEC_IA_MODELO_SPAM_DIR` e `INCIDESEC_IA_UMBRALES_CORREO`, que apuntan a los artefactos de `%LOCALAPPDATA%\IncideSec\datos-ia\experimentos\` (`docs/ia/CLASIFICADOR_CORREO_CASCADA.md`).
 5. **En React, con un usuario autorizado:**
    - crear la fuente CORREO del servidor propio;
-   - marcar «Exigir el veredicto de las dos IA antes de entregar o liberar» (`evaluacionObligatoria`; campo añadido al formulario el 2026-11-26: antes no existía en React) y, si se quiere el incidente automático, `incidentesAutomaticos` con el UUID del responsable y de las categorías (doc 22 §7); pantallas exactas en `docs/estado/PUNTO_CONTROL_F8_WAZUH_2026-11-26.md` §10;
+   - marcar «Exigir el veredicto de la evaluación automática antes de entregar o liberar» (antes del 2026-11-28 decía «de las dos IA»; `evaluacionObligatoria`; campo añadido al formulario el 2026-11-26: antes no existía en React) y, si se quiere el incidente automático, `incidentesAutomaticos` con el UUID del responsable y de las categorías (doc 22 §7); pantallas exactas en `docs/estado/PUNTO_CONTROL_F8_WAZUH_2026-11-26.md` §10;
    - generar las **tres** credenciales INGESTA, POLITICAS y ORDENES. La clave se muestra una sola vez: copiarla directamente a la terminal de Ubuntu (§4) y no guardarla en archivos.
 
 ## 3. Canal privado
@@ -94,7 +96,7 @@ Pasos del guion y criterio de aceptación:
 | 3 | escucha solo en loopback | otra dirección |
 | 4 | 6 mensajes sintéticos (`escenarios_f8.py`) aceptados con 250 | sin 250 |
 | 5 | **antes del veredicto no se entrega nada** | una copia sin veredicto |
-| 6 | registra lo que decide IncideSec real (estado, veredicto, categoría). **No** lo compara con una etiqueta fija | ningún mensaje recibe veredicto (todo pendiente o INCIERTA) o no hay ninguna copia entregada en el buzón (`6-veredictos-reales`, desde 2026-11-26: antes este paso aprobaba siempre) |
+| 6 | registra lo que decide IncideSec real (estado, veredicto, categoría). **No** lo compara con una etiqueta fija. **Sin confirmar (D-IA-ARQ-01):** espera hasta que todas las evaluaciones sean terminales (`INCIERTA` cuenta como terminal) con `GET /ordenes/evaluaciones/estado` (clave ORDENES; doc 22 §5.6 y §11.6); si el backend no responde 200, vuelve a la condición antigua | ningún mensaje recibe veredicto (todo pendiente o INCIERTA) o no hay ninguna copia entregada en el buzón (`6-veredictos-reales`, desde 2026-11-26: antes este paso aprobaba siempre); con la consulta de estado, `6-espera` si quedan evaluaciones sin terminar al agotar la espera |
 | 7 | invariantes: toda copia entregada tiene veredicto ENTREGAR (o una liberación autorizada); ningún BLOQUEADO en el buzón; toda entrada se envió | se rompe uno |
 | 8 | lectura con `VisorBuzon` y cabeceras de traza | — |
 | 9 | `kill -9` y reinicio: no se pierde, no se reentrega y no cambia ninguna decisión | cambia algo |
@@ -106,17 +108,17 @@ Después, en Windows (solo lectura):
 . .\scripts\entorno-pruebas.ps1; .\scripts\verificar-f8.ps1 -Ids <ruta>\ids.tsv
 ```
 
-Correlaciona cada cola con su señal, la evaluación de las dos IA (categorías), el veredicto, el motor, si el modelo estaba validado, la confirmación del gateway y el incidente automático. Comprueba también que `texto` ya no se conserva.
+Correlaciona cada cola con su señal, la evaluación (categorías de IA 1; con `motor-correo-v1` también la de Nexo; con v2 la columna `nexo_explicacion` muestra el estado de la explicación: PENDIENTE, GENERADA o VENCIDA), el veredicto, el motor, si el modelo estaba validado, la confirmación del gateway y el incidente automático. Comprueba también que `texto` ya no se conserva.
 
 ## 5. Pruebas manuales complementarias (con evidencia)
 
 | Prueba | Cómo | Esperado |
 |---|---|---|
 | IA 1 caída | detener FastAPI y enviar un mensaje | evaluación con reintentos y luego INCIERTA; el SMTP sigue en `PENDIENTE_EVALUACION` y no entrega |
-| IA 2 caída | detener Ollama | igual que la anterior |
+| IA 2 caída | detener Ollama | **v1:** igual que la anterior. **v2 (por defecto, D-IA-ARQ-01):** la decisión y la entrega no cambian; la explicación queda `PENDIENTE` (reintento 20 s ocupado, 60 s error) y vence a los 60 min (`VENCIDA`, se elimina el texto). **Sin ejecutar** |
 | Backend caído | cortar el túnel | el SMTP acepta, encola y espera; al volver, envía; nada se entrega sin veredicto |
 | Liberación prohibida | en React o por la API, LIBERAR un BLOQUEADO | 409 `NO_LIBERABLE` del backend; y aunque se forzara, el SMTP responde `NO_LIBERABLE` |
-| Retención liberable | política RETENER publicada desde React y un mensaje que ambas IA ven LEGITIMO | `RETENIDO`, LIBERAR DOBLE o DIRECTA, y entrega |
+| Retención liberable | política RETENER publicada desde React y un mensaje que IA 1 clasifica LEGITIMO (v1: que ambas IA ven LEGITIMO) | `RETENIDO`, LIBERAR DOBLE o DIRECTA, y entrega |
 | Dos organizaciones | credencial de la organización B contra la cola de A | no ve ni decide nada de A (404/403) |
 | Wazuh | alerta de prueba segura desde la API de Wazuh existente | señal y sospecha **sin** incidente automático; confirmación humana |
 

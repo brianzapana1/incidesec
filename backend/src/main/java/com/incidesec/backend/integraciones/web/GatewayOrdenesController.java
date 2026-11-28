@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.incidesec.backend.integraciones.servicio.AutenticadorColector.ContextoColector;
 import com.incidesec.backend.integraciones.servicio.EvaluacionCorreoService;
 import com.incidesec.backend.integraciones.servicio.OrdenCorreoService;
+import com.incidesec.backend.integraciones.web.dto.EvaluacionCorreoDtos.EstadosEvaluacion;
 import com.incidesec.backend.integraciones.web.dto.EvaluacionCorreoDtos.PendientesVeredictos;
 import com.incidesec.backend.integraciones.web.dto.EvaluacionCorreoDtos.ResultadoVeredictoRequest;
 import com.incidesec.backend.integraciones.web.dto.EvaluacionCorreoDtos.ResultadoVeredictoResponse;
@@ -50,6 +51,12 @@ public class GatewayOrdenesController {
     @GetMapping("/veredictos")
     public PendientesVeredictos veredictos(@AuthenticationPrincipal ContextoColector colector) {
         return evaluaciones.pendientes(colector);
+    }
+
+    /** Estado de las evaluaciones de hasta 50 colas de la fuente de la clave (INCIERTA frente a pendiente); solo lectura, mismo ambito ORDENES. */
+    @GetMapping("/evaluaciones/estado")
+    public EstadosEvaluacion estados(@AuthenticationPrincipal ContextoColector colector, @org.springframework.web.bind.annotation.RequestParam(name = "cola", required = false) java.util.List<String> colas) {
+        return evaluaciones.estados(colector, colas);
     }
 
     /** Resultado de aplicar un veredicto (sec. 5.3): solo la clave que lo tomo; repetir el mismo es idempotente, otro distinto 409. */

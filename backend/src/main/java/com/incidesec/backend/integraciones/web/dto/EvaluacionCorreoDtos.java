@@ -39,6 +39,13 @@ public final class EvaluacionCorreoDtos {
     public record PendientesVeredictos(List<VeredictoGateway> veredictos) {
     }
 
+    /** Estado terminal o no de las evaluaciones de las colas pedidas (clave ORDENES). SIN_EVALUACION = la cola no existe para esta fuente. */
+    public record EstadoEvaluacion(String cola, String estado, String veredicto) {
+    }
+
+    public record EstadosEvaluacion(List<EstadoEvaluacion> evaluaciones) {
+    }
+
     /** Sec. 5.3. codigo: motivo fijo del adaptador. */
     public record ResultadoVeredictoRequest(@NotBlank @Pattern(regexp = "APLICADO|FALLIDO") String estado,
             @NotBlank @Size(max = 60) @Pattern(regexp = "APLICADO|NO_EN_COLA|HASH_DISTINTO|ESTADO_NO_EVALUABLE|VEREDICTO_INVALIDO") String codigo) {

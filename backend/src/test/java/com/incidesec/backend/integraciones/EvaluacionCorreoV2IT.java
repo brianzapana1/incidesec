@@ -1,0 +1,340 @@
+package com.incidesec.backend.integraciones;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import com.incidesec.backend.ia.servicio.ClasificacionCorreo;
+import com.incidesec.backend.ia.servicio.ClienteIa;
+import com.incidesec.backend.ia.servicio.ErrorEvaluacionIa;
+import com.incidesec.backend.ia.servicio.EvaluadorCorreoLlm;
+import com.incidesec.backend.integraciones.repositorio.FuenteRepositorio;
+import com.incidesec.backend.integraciones.servicio.EvaluacionCorreoProgramado;
+import com.incidesec.backend.seguridad.IntegracionBase;
+import com.incidesec.backend.seguridad.Permisos;
+
+import tools.jackson.databind.JsonNode;
+
+/**
+ * motor-correo-v2 contra Incidesec_test (D-IA-ARQ-01): IA 1 decide sin consultar a Nexo; la explicacion se genera despues, se persiste, no cambia el veredicto,
+ * se recupera tras un reclamo abandonado, soporta hilos concurrentes sin duplicar trabajo y elimina el texto al generarse o vencer. IA 1 y Nexo SIMULADOS
+ * (@MockitoBean): no se valida la calidad de ningun modelo. Escribe en Incidesec_test: NO ejecutar durante una corrida F8 sin coordinar. Se omite si V10 no existe.
+ * El asunto decide la respuesta de IA 1: LEG (legitimo), PHI (phishing), ABS (abstencion).
+ */
+@TestPropertySource(properties = { "incidesec.correo.evaluacion.habilitada=true", "incidesec.correo.evaluacion.permitir-modelo-no-validado=true",
+        "incidesec.correo.evaluacion.motor=v2" })
+class EvaluacionCorreoV2IT extends IntegracionBase {
+
+    @Autowired FuenteRepositorio fuentes;
+    @Autowired EvaluacionCorreoProgramado programado;
+    @MockitoBean ClienteIa clienteIa;
+    @MockitoBean EvaluadorCorreoLlm evaluadorLlm;
+
+    private record Usuario(UsuarioPrueba u, String token) {
+    }
+
+    @BeforeEach
+    void preparar() {
+        Assumptions.assumeTrue(Boolean.TRUE.equals(jdbc.queryForObject("SELECT to_regclass('public.evaluaciones_correo') IS NOT NULL", Boolean.class)),
+                "V10 (evaluaciones_correo) no esta aplicada en esta base");
+        when(clienteIa.clasificarCorreo(any(), any(), any())).thenAnswer(i -> {
+            String asunto = i.getArgument(0);
+            boolean abst = asunto.startsWith("ABS");
+            String cat = abst ? null : asunto.startsWith("PHI") ? "PHISHING" : "LEGITIMO";
+            var modelo = new ClasificacionCorreo.Modelo("it-modelo-1", "c".repeat(64), "BORRADOR", "tax-1");
+            return new ClasificacionCorreo(cat, abst, JSON.createObjectNode().put("phishing", 0.5), JSON.createObjectNode().put("phishing", 0.1), List.of(modelo), "correo-cascada-v1");
+        });
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------------ ayudas
+
+    private Usuario usuario(OrgPrueba org, String... permisos) throws Exception {
+        UsuarioPrueba u = crearUsuario(org, crearRol(org, "EVAL2", permisos));
+        return new Usuario(u, token(u));
+    }
+
+    private UUID fuente(OrgPrueba org) {
+        return tx(() -> {
+            UUID f = fuentes.insertar(org.id(), "CORREO", "gw-" + aleatorio(), "Gateway IT v2", "PUSH", null, "{}", "vault:it/ref", null);
+            fuentes.fijarActiva(org.id(), f, true);
+            return f;
+        });
+    }
+
+    private ResultActions web(MockHttpServletRequestBuilder r, Usuario a, Object cuerpo) throws Exception {
+        r = r.header("Authorization", "Bearer " + a.token());
+        if (cuerpo != null) r = r.contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(cuerpo));
+        return mvc.perform(r);
+    }
+
+    private ResultActions gw(MockHttpServletRequestBuilder r, String clave, Object cuerpo) throws Exception {
+        r = r.header("X-Incidesec-Api-Key", clave).with(x -> {
+            x.setRemoteAddr("10." + (int) (Math.random() * 250) + "." + (int) (Math.random() * 250) + "." + (1 + (int) (Math.random() * 250)));
+            return x;
+        });
+        if (cuerpo != null) r = r.contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(cuerpo));
+        return mvc.perform(r);
+    }
+
+    private String clave(Usuario a, UUID fuente, String ambito) throws Exception {
+        return JSON.readTree(web(post("/api/integraciones/fuentes/" + fuente + "/credenciales"), a, Map.of("passwordActual", a.u().password(), "ambito", ambito))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("claveApi").asString();
+    }
+
+    private static String cola() {
+        return "Q" + UUID.randomUUID().toString().replace("-", "").substring(0, 19).toUpperCase();
+    }
+
+    private UUID enviar(String claveIngesta, String cola, String asunto) throws Exception {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("smtpQueueId", cola);
+        m.put("sha256", (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "").substring(0, 64));
+        m.put("remitente", "a@b.test");
+        m.put("destinatarios", List.of("d@lab.invalid"));
+        m.put("asunto", asunto);
+        m.put("texto", "texto sintetico del correo");
+        m.put("urls", List.of("http://ejemplo.invalid/x"));
+        m.put("adjuntos", List.of());
+        m.put("autenticacion", Map.of("spf", "PASS", "dkim", "NONE", "dmarc", "PASS"));
+        m.put("indicadores", List.of("ISC_URL"));
+        m.put("accionPolitica", "ENTREGAR");
+        m.put("versionPolitica", "local");
+        m.put("truncado", false);
+        m.put("fechaAceptacion", java.time.Instant.now().toString());
+        String cuerpo = gw(post("/api/ingesta/correo/evaluaciones"), claveIngesta, m).andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
+        UUID id = UUID.fromString(JSON.readTree(cuerpo).get("id").asString());
+        // la asociacion con la senal la hace el planificador: la evaluacion necesita una senal para cerrarse
+        jdbc.update("UPDATE evaluaciones_correo SET proximo_intento_at = now() - interval '1 second' WHERE id = ?", id);
+        return id;
+    }
+
+    /** Decide la evaluacion indicada (senal creada como lo hace el gateway al informar el mensaje FILTRADO). */
+    private String decidir(OrgPrueba org, UUID fuente, UUID id, String cola) {
+        crearSenalCorreo(org, fuente, cola);
+        for (int i = 0; i < 100; i++) {
+            programado.procesarSiguiente();
+            String estado = jdbc.queryForObject("SELECT estado FROM evaluaciones_correo WHERE id = ?", String.class, id);
+            if (!estado.equals("PENDIENTE") && !estado.equals("EN_PROCESO")) return estado;
+        }
+        throw new AssertionError("la evaluacion no se decidio");
+    }
+
+    private void crearSenalCorreo(OrgPrueba org, UUID fuente, String cola) {
+        correo.ingerir(new com.incidesec.backend.integraciones.servicio.IngestaService.ContextoFuente(org.id(), fuente),
+                new com.incidesec.backend.integraciones.web.dto.CorreoDtos.LoteCorreoRequest(null, List.of(new com.incidesec.backend.integraciones.web.dto.CorreoDtos.EventoCorreo(
+                        cola, null, null, "r@lab.invalid", "d@lab.invalid", "SINTETICO", "FILTRADO", java.time.Instant.now().minusSeconds(30), null, null, null,
+                        new java.math.BigDecimal("2.05"), null, "no action", "RETENER", null, null, null, null, null, null))));
+    }
+
+    @Autowired com.incidesec.backend.integraciones.servicio.CorreoIngestaService correo;
+
+    private String col(UUID id, String sql) {
+        return jdbc.queryForObject("SELECT " + sql + " FROM evaluaciones_correo WHERE id = ?", String.class, id);
+    }
+
+    private void explicarHasta(UUID id) {
+        for (int i = 0; i < 100 && "PENDIENTE".equals(col(id, "resultado_llm->>'explicacion_estado'")); i++) programado.explicarSiguiente();
+    }
+
+    private void nexoResponde() {
+        when(evaluadorLlm.explicar(any(), any())).thenAnswer(i -> new EvaluadorCorreoLlm.Explicacion("Explicacion simulada.", List.of("No abra enlaces."), "nexo-simulado"));
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------------ pruebas
+
+    @Test
+    void laDecisionNoDependeDeOllamaYLaExplicacionOcupadaQuedaPendiente() throws Exception {
+        OrgPrueba org = crearOrg();
+        Usuario admin = usuario(org, Permisos.SENALES_LEER, Permisos.FUENTES_GESTIONAR, Permisos.CORREO_LIBERAR_APROBAR);
+        UUID f = fuente(org);
+        String ingesta = clave(admin, f, "INGESTA"), ordenes = clave(admin, f, "ORDENES");
+        when(evaluadorLlm.explicar(any(), any())).thenThrow(new ErrorEvaluacionIa(ErrorEvaluacionIa.OCUPADA)); // Ollama ocupado todo el tiempo
+        String cola = cola();
+        UUID id = enviar(ingesta, cola, "LEG hola");
+        assertEquals("DECIDIDA", decidir(org, f, id, cola));
+        assertEquals("ENTREGAR", col(id, "veredicto"));
+        assertEquals("motor-correo-v2", col(id, "version_motor"));
+        assertEquals("PENDIENTE", col(id, "resultado_llm->>'explicacion_estado'"));
+        verify(evaluadorLlm, never()).evaluar(any(), any()); // la decision no consulta a Nexo
+        // el gateway ya recibe el veredicto aunque la explicacion siga pendiente
+        gw(get("/api/ingesta/correo/ordenes/veredictos"), ordenes, null).andExpect(status().isOk()).andExpect(jsonPath("$.veredictos[?(@.smtpQueueId=='" + cola + "')].veredicto").value("ENTREGAR"));
+        // Nexo ocupado: la explicacion se reintenta pronto, el veredicto no cambia y el texto sigue hasta explicar
+        programado.explicarSiguiente();
+        assertEquals("PENDIENTE", col(id, "resultado_llm->>'explicacion_estado'"));
+        assertEquals("ENTREGAR", col(id, "veredicto"));
+        assertTrue(Boolean.parseBoolean(col(id, "(entrada ? 'texto')::text")));
+        assertTrue(Boolean.parseBoolean(col(id, "(proximo_intento_at > now())::text"))); // espera antes de reintentar
+    }
+
+    @Test
+    void explicacionGeneradaSePersisteNoCambiaElVeredictoYEliminaElTexto() throws Exception {
+        OrgPrueba org = crearOrg();
+        Usuario admin = usuario(org, Permisos.SENALES_LEER, Permisos.FUENTES_GESTIONAR, Permisos.CORREO_LIBERAR_APROBAR);
+        UUID f = fuente(org);
+        String ingesta = clave(admin, f, "INGESTA");
+        nexoResponde();
+        String cola = cola();
+        UUID id = enviar(ingesta, cola, "PHI factura");
+        assertEquals("DECIDIDA", decidir(org, f, id, cola));
+        assertEquals("BLOQUEAR", col(id, "veredicto"));
+        jdbc.update("UPDATE evaluaciones_correo SET proximo_intento_at = now() - interval '1 second' WHERE id = ?", id);
+        explicarHasta(id);
+        assertEquals("GENERADA", col(id, "resultado_llm->>'explicacion_estado'"));
+        assertEquals("Explicacion simulada.", col(id, "resultado_llm->>'explicacion'"));
+        assertEquals("BLOQUEAR", col(id, "veredicto")); // Nexo no altera la decision
+        assertEquals("PHISHING", col(id, "categoria"));
+        assertFalse(Boolean.parseBoolean(col(id, "(entrada ? 'texto' OR entrada ? 'urls')::text"))); // minimizacion tras explicar
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM evaluaciones_correo WHERE id = ? AND (entrada::text LIKE '%texto sintetico%' OR entrada::text LIKE '%ejemplo.invalid%')",
+                Integer.class, id));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE accion = 'CORREO_EXPLICACION_GENERADA' AND entidad = 'evaluacion_correo' AND entidad_id = ?", Integer.class, id));
+        // lo que ve la persona: explicacion y recomendaciones, nunca el texto
+        UUID senal = jdbc.queryForObject("SELECT senal_id FROM evaluaciones_correo WHERE id = ?", UUID.class, id);
+        Usuario lector = usuario(org, Permisos.SENALES_LEER);
+        web(get("/api/correo/senales/" + senal + "/evaluacion"), lector, null).andExpect(status().isOk()).andExpect(jsonPath("$.versionMotor").value("motor-correo-v2"))
+                .andExpect(jsonPath("$.llm.explicacionEstado").value("GENERADA")).andExpect(jsonPath("$.llm.explicacion").value("Explicacion simulada."))
+                .andExpect(jsonPath("$.llm.recomendaciones[0]").value("No abra enlaces.")).andExpect(jsonPath("$.llm.categoria").doesNotExist());
+    }
+
+    @Test
+    void explicacionVencidaMarcaVencidaEliminaElTextoYConservaLaDecision() throws Exception {
+        OrgPrueba org = crearOrg();
+        Usuario admin = usuario(org, Permisos.SENALES_LEER, Permisos.FUENTES_GESTIONAR, Permisos.CORREO_LIBERAR_APROBAR);
+        UUID f = fuente(org);
+        String ingesta = clave(admin, f, "INGESTA");
+        String cola = cola();
+        UUID id = enviar(ingesta, cola, "LEG hola");
+        assertEquals("DECIDIDA", decidir(org, f, id, cola));
+        jdbc.update("UPDATE evaluaciones_correo SET decidida_at = now() - interval '2 hours', proximo_intento_at = now() - interval '1 second' WHERE id = ?", id);
+        explicarHasta(id);
+        assertEquals("VENCIDA", col(id, "resultado_llm->>'explicacion_estado'"));
+        assertEquals("ENTREGAR", col(id, "veredicto"));
+        assertFalse(Boolean.parseBoolean(col(id, "(entrada ? 'texto' OR entrada ? 'urls')::text")));
+        verify(evaluadorLlm, never()).explicar(any(), any());
+    }
+
+    @Test
+    void reclamoAbandonadoSeRecuperaSinDuplicarLaExplicacion() throws Exception {
+        OrgPrueba org = crearOrg();
+        Usuario admin = usuario(org, Permisos.SENALES_LEER, Permisos.FUENTES_GESTIONAR, Permisos.CORREO_LIBERAR_APROBAR);
+        UUID f = fuente(org);
+        String ingesta = clave(admin, f, "INGESTA");
+        String cola = cola();
+        UUID id = enviar(ingesta, cola, "LEG hola");
+        assertEquals("DECIDIDA", decidir(org, f, id, cola));
+        jdbc.update("UPDATE evaluaciones_correo SET proximo_intento_at = now() - interval '1 second' WHERE id = ?", id);
+        // un proceso que cae tras reclamar deja el arrendamiento: nadie mas la toma mientras dure (aqui, un fallo inesperado tras reclamar)
+        when(evaluadorLlm.explicar(any(), any())).thenThrow(new IllegalStateException("el proceso cayo")); // primer intento: falla inesperada
+        programado.explicarSiguiente();
+        assertEquals("PENDIENTE", col(id, "resultado_llm->>'explicacion_estado'"));
+        assertTrue(Boolean.parseBoolean(col(id, "(proximo_intento_at > now())::text")));
+        programado.explicarSiguiente(); // aun en espera: no vuelve a intentarla
+        // vencido el arrendamiento se recupera y se genera UNA sola vez
+        nexoResponde();
+        jdbc.update("UPDATE evaluaciones_correo SET proximo_intento_at = now() - interval '1 second' WHERE id = ?", id);
+        explicarHasta(id);
+        assertEquals("GENERADA", col(id, "resultado_llm->>'explicacion_estado'"));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE accion = 'CORREO_EXPLICACION_GENERADA' AND entidad = 'evaluacion_correo' AND entidad_id = ?", Integer.class, id));
+    }
+
+    @Test
+    void hilosConcurrentesNoDuplicanNiPierdenExplicaciones() throws Exception {
+        OrgPrueba org = crearOrg();
+        Usuario admin = usuario(org, Permisos.SENALES_LEER, Permisos.FUENTES_GESTIONAR, Permisos.CORREO_LIBERAR_APROBAR);
+        UUID f = fuente(org);
+        String ingesta = clave(admin, f, "INGESTA");
+        Map<String, AtomicInteger> llamadas = new ConcurrentHashMap<>();
+        when(evaluadorLlm.explicar(any(), any())).thenAnswer(i -> {
+            String asunto = ((JsonNode) i.getArgument(0)).path("asunto").asString("");
+            llamadas.computeIfAbsent(asunto, k -> new AtomicInteger()).incrementAndGet();
+            Thread.sleep(50);
+            return new EvaluadorCorreoLlm.Explicacion("ok", List.of(), "nexo-simulado");
+        });
+        List<UUID> ids = new ArrayList<>();
+        String marca = "CONC" + aleatorio();
+        for (int n = 0; n < 6; n++) {
+            String cola = cola();
+            UUID id = enviar(ingesta, cola, "LEG " + marca + " " + n);
+            assertEquals("DECIDIDA", decidir(org, f, id, cola));
+            ids.add(id);
+        }
+        jdbc.update("UPDATE evaluaciones_correo SET proximo_intento_at = now() - interval '1 second' WHERE organizacion_id = ?", org.id());
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try {
+            List<Future<?>> fs = new ArrayList<>();
+            for (int t = 0; t < 4; t++) fs.add(pool.submit(() -> {
+                for (int i = 0; i < 12; i++) programado.explicarSiguiente();
+            }));
+            for (Future<?> x : fs) x.get(60, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        for (UUID id : ids) assertEquals("GENERADA", col(id, "resultado_llm->>'explicacion_estado'"));
+        for (int n = 0; n < 6; n++) assertEquals(1, llamadas.get("LEG " + marca + " " + n).get(), "cada explicacion se genera exactamente una vez"); // FOR UPDATE SKIP LOCKED
+    }
+
+    @Test
+    void abstencionDeIa1EsIncierta_SinVeredictoNiEntregaYElEstadoLoDistingue() throws Exception {
+        OrgPrueba org = crearOrg();
+        Usuario admin = usuario(org, Permisos.SENALES_LEER, Permisos.FUENTES_GESTIONAR, Permisos.CORREO_LIBERAR_APROBAR);
+        UUID f = fuente(org);
+        String ingesta = clave(admin, f, "INGESTA"), ordenes = clave(admin, f, "ORDENES");
+        nexoResponde();
+        String colaAbs = cola(), colaPend = cola();
+        UUID abs = enviar(ingesta, colaAbs, "ABS dudoso");
+        UUID pend = enviar(ingesta, colaPend, "LEG aun no procesado");
+        jdbc.update("UPDATE evaluaciones_correo SET proximo_intento_at = now() + interval '1 hour' WHERE id = ?", pend); // pendiente real: aun no vence
+        assertEquals("INCIERTA", decidir(org, f, abs, colaAbs));
+        assertNull(col(abs, "veredicto"));
+        assertEquals("[\"ABSTENCION\"]", col(abs, "motivos"));
+        gw(get("/api/ingesta/correo/ordenes/veredictos"), ordenes, null).andExpect(jsonPath("$.veredictos[?(@.smtpQueueId=='" + colaAbs + "')]").isEmpty());
+        // la INCIERTA tambien se explica (por que no se entrego) sin cambiar su estado
+        jdbc.update("UPDATE evaluaciones_correo SET proximo_intento_at = now() - interval '1 second' WHERE id = ?", abs);
+        explicarHasta(abs);
+        assertEquals("GENERADA", col(abs, "resultado_llm->>'explicacion_estado'"));
+        assertEquals("INCIERTA", col(abs, "estado"));
+        // consulta autorizada (ORDENES): INCIERTA es terminal; PENDIENTE no; otra cola no existe
+        gw(get("/api/ingesta/correo/ordenes/evaluaciones/estado").param("cola", colaAbs).param("cola", colaPend).param("cola", cola()), ordenes, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.evaluaciones[0].estado").value("INCIERTA")).andExpect(jsonPath("$.evaluaciones[0].veredicto").doesNotExist())
+                .andExpect(jsonPath("$.evaluaciones[1].estado").value("PENDIENTE")).andExpect(jsonPath("$.evaluaciones[2].estado").value("SIN_EVALUACION"));
+        // permisos: la clave INGESTA no la consulta; ids invalidos o demasiados: 400
+        gw(get("/api/ingesta/correo/ordenes/evaluaciones/estado").param("cola", colaAbs), ingesta, null).andExpect(status().isForbidden());
+        gw(get("/api/ingesta/correo/ordenes/evaluaciones/estado").param("cola", "x"), ordenes, null).andExpect(status().isBadRequest());
+        gw(get("/api/ingesta/correo/ordenes/evaluaciones/estado"), ordenes, null).andExpect(status().isBadRequest());
+        // aislamiento: otra organizacion con su propia clave no ve estas colas
+        OrgPrueba otra = crearOrg();
+        Usuario adminOtra = usuario(otra, Permisos.SENALES_LEER, Permisos.FUENTES_GESTIONAR, Permisos.CORREO_LIBERAR_APROBAR);
+        String ordenesOtra = clave(adminOtra, fuente(otra), "ORDENES");
+        gw(get("/api/ingesta/correo/ordenes/evaluaciones/estado").param("cola", colaAbs), ordenesOtra, null).andExpect(jsonPath("$.evaluaciones[0].estado").value("SIN_EVALUACION"));
+    }
+}

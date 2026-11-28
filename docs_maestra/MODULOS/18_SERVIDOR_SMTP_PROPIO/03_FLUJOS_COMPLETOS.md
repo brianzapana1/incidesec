@@ -1115,7 +1115,7 @@ flowchart TD
     ING["INGESTA: Outbox"]
     EVL["EVALUACION: entrada minima"]
   end
-  API["Backend IncideSec real: dos IA y motor determinista"]
+  API["Backend IncideSec real: IA 1 y motor determinista (v2; Nexo solo explica)"]
   SIM["Backend SIMULADO de las pruebas"]
   BZN[("Buzones Maildir F6")]
   PUB["F9 piloto mayecy.com: recepcion publica"]
@@ -1166,7 +1166,7 @@ Lectura:
 
 ## 18. Cómo explicarlo en voz alta (F8 y F9, ≈ 1 minuto)
 
-«Hasta F7 el servidor decidía solo con lo local. En F8 la decisión final es de IncideSec: el servidor acepta con `250` y deja el mensaje en `PENDIENTE_EVALUACION`; un canal manda la entrada mínima a IncideSec y otro trae el veredicto de las dos IA. Solo `ENTREGAR` con categoría legítima lo deja listo para entregar, y el spam, el phishing o el malware acaban en una cuarentena que nadie libera. Si algo falla, el correo espera: es un fallo cerrado, probado en Windows con un backend simulado y todavía sin el real. F9 añade una guarda: por defecto escucho en loopback, y si alguien pide otra IP el arranque exige cola, certificado, evaluación, DNS del sistema y un dominio piloto exacto. Hoy el piloto público es NO-GO.»
+«Hasta F7 el servidor decidía solo con lo local. En F8 la decisión final es de IncideSec: el servidor acepta con `250` y deja el mensaje en `PENDIENTE_EVALUACION`; un canal manda la entrada mínima a IncideSec y otro trae el veredicto (desde D-IA-ARQ-01, 2026-11-28, decide el clasificador IA 1 con un motor determinista y Nexo solo explica después; antes, las dos IA). Solo `ENTREGAR` con categoría legítima lo deja listo para entregar, y el spam, el phishing o el malware acaban en una cuarentena que nadie libera. Si algo falla, el correo espera: es un fallo cerrado, probado en Windows con un backend simulado y todavía sin el real. F9 añade una guarda: por defecto escucho en loopback, y si alguien pide otra IP el arranque exige cola, certificado, evaluación, DNS del sistema y un dominio piloto exacto. Hoy el piloto público es NO-GO.»
 
 ## 19. Preguntas difíciles (F8 y F9)
 

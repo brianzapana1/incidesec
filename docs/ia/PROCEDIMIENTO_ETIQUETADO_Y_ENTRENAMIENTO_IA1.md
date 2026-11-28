@@ -36,9 +36,13 @@ $d  = "$env:LOCALAPPDATA\IncideSec\datos-ia\experimentos\propio_humano_v1"; New-
 ```
 El experimento deduplica, agrupa por escenario, particiona sin fuga, elige hiperparámetros solo con validación cruzada dentro de train y el umbral de abstención solo en validación.
 
+## Hojas ya preparadas (2026-11-28)
+`ia/datos/propio/preparar_corpus_etiquetado.py` arma `corpus.csv` (90 sintéticos propios + 60 SpaPhish es + 60 MeAJOR en, ids opacos M001…, sin la etiqueta de la fuente) y `mapa_origen.csv` (PRIVADO, no se entrega) y `hojas_revisores.py dividir` genera `hoja_revisor1.csv` / `hoja_revisor2.csv`. Están en `%LOCALAPPDATA%\IncideSec\datos-ia\experimentos\propio_humano_v1\hojas` (fuera del repo). Para rehacerlas: `python -I datos\propio\preparar_corpus_etiquetado.py <carpeta> --semilla-sintetica <csv> --spaphish <jsonl> --meajor <jsonl>`. Las etiquetas de SpaPhish/MeAJOR son de sus autores: el acuerdo humano se compara después con `mapa_origen.csv`, nunca se copia de él. Un corpus de correo empresarial real autorizado (facturas, pedidos…) sigue pendiente de reunirse.
+
 ## Comparación cascada frente a multiclase
+- **Comando reproducible** (misma partición, mismas métricas, abstención = no entrega, bootstrap pareado): `python -m incidesec_ia.comparar_cascada_multiclase --corrida <corrida> --dir-phishing <modelo> --dir-spam <modelo> --umbrales <json> --salida <informe.json> [--particion val|test --permitir-test]`. `val` por defecto; `test` es una segunda mirada y se hace una sola vez junto con `abrir-test`. Probado solo con datos sintéticos de vocabulario inventado.
 - **Multiclase propia** (3 clases): el paso 4 anterior (`multiclase-correo-propio-v1`).
-- **Cascada actual** (`correo-cascada-v1`): se evalúa sobre el **mismo conjunto de test** pasando cada mensaje por `POST /v1/clasificar-correo` del FastAPI local con los modelos activos, y comparando categoría/abstención con la etiqueta humana. No existe todavía un comando que haga este barrido automáticamente: hay que escribirlo (script de evaluación sobre el CSV de test) y registrarlo en el informe; hasta entonces **no se afirma ninguna comparación**.
+- **Cascada actual** (`correo-cascada-v1`): se evalúa sobre el **mismo conjunto de test** pasando cada mensaje por `POST /v1/clasificar-correo` del FastAPI local con los modelos activos, y comparando categoría/abstención con la etiqueta humana. El barrido lo hace `comparar_cascada_multiclase.py`; hasta que existan etiquetas humanas reales **no se afirma ninguna comparación**.
 - Métricas que se reportan siempre por clase **e idioma**: precisión, exhaustividad, F1, tasa de abstención y errores peligrosos (PHISHING/SPAM entregados como LEGITIMO), con intervalo bootstrap. Las abstenciones **no se ocultan**: cuentan como no entregado.
 - Un modelo propio solo pasa a `VALIDADO` por decisión humana tras cumplir los criterios fijados antes de medir y sin abrir el test dos veces.
 

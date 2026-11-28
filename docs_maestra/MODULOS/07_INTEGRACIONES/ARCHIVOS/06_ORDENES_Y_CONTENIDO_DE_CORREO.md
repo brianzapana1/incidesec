@@ -251,9 +251,10 @@ stateDiagram-v2
 
 | Método (líneas) | HTTP | Servicio |
 |---|---|---|
-| `GatewayOrdenesController(OrdenCorreoService)` (29–31) | — | Inyección |
+| `GatewayOrdenesController(OrdenCorreoService)` (29–31) | — | Inyección (**desde F8 recibe también `EvaluacionCorreoService`**, líneas 35–38 del código actual) |
 | `pendientes(ContextoColector)` (33–36) | `GET` | `OrdenCorreoService.pendientes` |
 | `resultado(ContextoColector, id, ResultadoOrdenRequest)` (38–41) | `POST /{id}/resultado` (JSON) | `OrdenCorreoService.resultado` |
+| `veredictos`, `resultadoVeredicto` (**F8**) y `estados` (**F8, D-IA-ARQ-01, sin confirmar**: `GET /evaluaciones/estado?cola=`) | `GET /veredictos`, `POST /veredictos/{id}/resultado`, `GET /evaluaciones/estado` | `EvaluacionCorreoService.pendientes`, `.resultado`, `.estados`. Contrato en `MODULOS/18_SERVIDOR_SMTP_PROPIO/22_F8_DECISION_PREENTREGA_DOS_IA.md` §5.2, §5.3 y §5.6; sin A–J propia (cobertura pendiente en `06_INDICE_METODOS_Y_COBERTURA.md` §4) |
 
 **H:** solo una clave de ámbito `ORDENES` (`ColectorSecurityConfig`). La organización y la fuente salen de la clave. `ResultadoOrdenRequest.codigo` solo admite `[A-Za-z0-9_.:/ -]+` (≤ 60): un código de motivo, nunca texto libre.
 

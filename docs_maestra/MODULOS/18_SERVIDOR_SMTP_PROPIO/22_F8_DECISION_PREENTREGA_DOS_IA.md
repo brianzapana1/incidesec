@@ -2,7 +2,11 @@
 
 > **ESTADO (2026-11-25):** PROPUESTO → en implementación. Este documento es el **contrato** que siguen el servidor SMTP propio (`smtp/`), el backend (`backend/`), el servicio Python (`ia/`) y el frontend. Decisión: **D-CORREO-IA-01** (`docs/estado/DECISIONES_TECNICAS.md`). Cambia el alcance anterior de la IA (que solo **asistía**) **únicamente para el correo**; Wazuh sigue con confirmación humana.
 
+> **ACTUALIZACIÓN D-IA-ARQ-01 (2026-11-28; código en `ab8864b` y en el árbol sin confirmar):** el motor por defecto del backend es **`motor-correo-v2`**: **IA 1 (TF-IDF + LinearSVC) es la única clasificación que decide** y **Nexo solo explica la decisión después, de forma asíncrona** (§11). El texto de este documento (§1, §5.2, §5.5, §6, §8.4 y §10) describe el contrato **v1** (consenso de las dos IA), que se **conserva** para trazabilidad y se elige con `incidesec.correo.evaluacion.motor=v1`; cada punto afectado lleva su nota. El requisito «ambas IA deben coincidir» está sustituido por D-IA-ARQ-01.
+
 ## 1. Requisito
+
+> **Nota v2:** con `motor-correo-v2` (por defecto) la decisión depende solo de IA 1; Nexo no entra en el motor. Lo que sigue es el requisito original (v1).
 
 Todo correo que el servidor propio acepta pasa por **las dos IA** (clasificador TF-IDF + LinearSVC y Nexo con Qwen local) antes de que se permita entregarlo. La decisión la toma **código determinista** del backend (motor `motor-correo-v1`), no un modelo. Ningún mensaje sin decisión válida se entrega. Spam, phishing e indicios de malware **no** se pueden liberar por ninguna vía ordinaria.
 
@@ -120,11 +124,21 @@ Respuestas:
 
 Entrega, como mucho, 50 veredictos `PENDIENTE` de la fuente de la credencial. Los marca `EN_PROCESO` para esa credencial, igual que `OrdenCorreoService.pendientes`.
 
+> **Nota v2:** con `motor-correo-v2`, `versionMotor` vale `motor-correo-v2` y los motivos son `IA1_PHISHING`, `IA1_SPAM` o `IA1_LEGITIMO` (más `POLITICA_RETENER`, `DMARC_FAIL` o `TECNICO_ADJUNTO_PELIGROSO`); el ejemplo anterior es de v1 (`AMBAS_IA_LEGITIMO`). El contrato JSON no cambia.
+
 ### 5.3 `POST /api/ingesta/correo/ordenes/veredictos/{id}/resultado` (ORDENES)
 
 - Cuerpo: `{"estado": "APLICADO" | "FALLIDO", "codigo": "APLICADO" | "NO_EN_COLA" | "HASH_DISTINTO" | "ESTADO_NO_EVALUABLE" | "VEREDICTO_INVALIDO"}`.
 - Solo lo puede confirmar la credencial que tomó el veredicto (`GATEWAY_DISTINTO`).
 - Repetir el mismo resultado es idempotente; uno distinto devuelve `409`.
+
+### 5.6 `GET /api/ingesta/correo/ordenes/evaluaciones/estado?cola=<id>[&cola=<id>…]` (ORDENES; nuevo, D-IA-ARQ-01, sin confirmar)
+
+- Implementación: `GatewayOrdenesController.estados` → `EvaluacionCorreoService.estados` → `EvaluacionCorreoRepositorio.estadosPorCola`. Solo lectura, ámbito ORDENES (mismo que `/veredictos`: no amplía permisos); la organización y la fuente salen de la clave.
+- Entrada: de 1 a 50 parámetros `cola`, cada uno `[0-9A-Z]{20}`. Sin colas, más de 50 o un identificador inválido: `400 SOLICITUD_INVALIDA`.
+- Respuesta `200`: `{"evaluaciones": [{"cola": "...", "estado": "...", "veredicto": "..."|null}]}`, una entrada por cola distinta y en el orden pedido. `estado` es el de la evaluación (`PENDIENTE`, `EN_PROCESO`, `DECIDIDA`, `INCIERTA`) o **`SIN_EVALUACION`** si la cola no existe para esa fuente. **Sin texto, sin categoría y sin motivos.**
+- Para qué sirve: distinguir `INCIERTA` (terminal, el mensaje no se entrega) de una evaluación que aún no terminó. El SMTP no puede hacerlo: en ambos casos la cola sigue en `PENDIENTE_EVALUACION`.
+- Un backend anterior a este endpoint no lo tiene: `validar-f8-real.sh` lo detecta (no responde 200) y vuelve a la condición antigua (§11.6).
 
 ### 5.4 `POST /v1/clasificar-correo` (FastAPI, solo 127.0.0.1, `X-Incidesec-Ia-Token`)
 
@@ -134,6 +148,8 @@ Entrega, como mucho, 50 veredictos `PENDIENTE` de la fuente de la credencial. Lo
 - El margen de LinearSVC **no** es una probabilidad: no se muestra como porcentaje.
 
 ### 5.5 Evaluador de correo de Nexo (backend → Ollama, sin herramientas)
+
+> **Nota v2:** `EvaluadorCorreoLlm.evaluar` (esta sección) solo lo usa `motor-correo-v1`. Con v2 Nexo no clasifica: `EvaluadorCorreoLlm.explicar` redacta la explicación de una decisión ya tomada (§11.4).
 
 - **Instrucciones** versionadas en `backend/src/main/resources/ia/evaluador-correo-v1.txt`.
 - **Entrada:** los campos de 5.1 en un bloque delimitado, declarados como **datos no confiables**, más el resultado del clasificador y los `ISC_*` con su procedencia.
@@ -146,6 +162,8 @@ Validación en Java:
 - Una salida que no se puede analizar es un **error** y se reintenta; nunca se interpreta.
 
 ## 6. Motor `motor-correo-v1` (determinista, por prioridad)
+
+> **Desde 2026-11-28 (D-IA-ARQ-01) el motor por defecto es `motor-correo-v2` (§11.2).** `MotorCorreo` (v1) está intacto y se usa solo con `incidesec.correo.evaluacion.motor=v1`; sus evaluaciones previas no se reinterpretan ni se modifican.
 
 Entradas: T (indicadores `ISC_*`, autenticación, `accionPolitica`, `truncado`), C (clasificador) y L (Nexo).
 
@@ -191,6 +209,7 @@ Las claves son **planas**, de texto o booleanas, porque `FuenteValidador` solo a
 3. **Repetición:** el veredicto va ligado a `(fuente, smtpQueueId, sha256)` y tiene un `id` único. El comparar-y-cambiar desde `PENDIENTE_EVALUACION` hace que repetirlo no tenga efecto.
 4. **Privacidad:**
    - El texto del correo solo vive en `evaluaciones_correo.entrada` mientras está pendiente; al decidir se borran `texto` y `urls` y quedan el hash y los metadatos.
+   - **Con `motor-correo-v2` (desde 2026-11-28)** `texto` y `urls` **se conservan tras decidir** hasta que Nexo genere la explicación o venza el plazo de 60 min, y entonces se eliminan (§11.3). El veredicto no depende de ese texto. Con v1 se borran al decidir, como arriba.
    - No se registra el cuerpo en los logs.
    - El LLM no recibe datos de otra organización ni tiene herramientas.
 
@@ -213,3 +232,66 @@ Las claves son **planas**, de texto o booleanas, porque `FuenteValidador` solo a
 - Evaluación de eficacia de Nexo con casos etiquetados por personas.
 
 Todo eso está en `docs/estado/PLAN_TRABAJO_PENDIENTE.md`. Con los modelos actuales (exploratorios, estado BORRADOR) el motor, en un perfil distinto de laboratorio, deja **todo** en INCIERTA (regla 3): no se entrega ningún correo hasta que haya un modelo VALIDADO. Esa es la conducta de fallo cerrado esperada, no un defecto.
+
+## 11. `motor-correo-v2`: IA 1 decide y Nexo solo explica (D-IA-ARQ-01, 2026-11-28)
+
+> **Estado:** IMPLEMENTADO en el backend (`ab8864b`, más `estados` en el árbol sin confirmar). **PROBADO** solo con unitarias del autor (`MotorCorreoV2Test`, `EvaluacionCorreoV2Test`, `EvaluadorCorreoLlmTest`; backend 443/443 en `ab8864b`; la prueba de `estados` es posterior y no consta su ejecución). **NO EJECUTADOS:** `EvaluacionCorreoV2IT` (integración, escribe en `Incidesec_test` durante F8), el arranque real, la corrida F8 con v2 y el caso de Nexo ocupado real. **NO VALIDADO** con los componentes reales. Los modelos de IA 1 siguen en **BORRADOR**.
+
+### 11.1 Qué cambia frente a v1
+
+| Aspecto | v1 | v2 (por defecto) |
+|---|---|---|
+| Quién decide | consenso de IA 1 y Nexo | **solo IA 1** (TF-IDF + LinearSVC); el motor determinista la aplica con la política y las reglas técnicas |
+| Papel de Nexo | clasifica y puede provocar `INCIERTA` (`DESACUERDO`) | **solo explica**, después y aparte; no puede vetar, cambiar ni provocar `INCIERTA` |
+| Si Ollama está ocupado o caído | reintentos y, al agotarse, `INCIERTA` | la decisión **no cambia**; la explicación queda `PENDIENTE` |
+| Texto del correo | se borra al decidir | se conserva hasta explicar o vencer (60 min) |
+| Parámetro | `incidesec.correo.evaluacion.motor=v1` | `incidesec.correo.evaluacion.motor=v2` (valor por defecto); otro valor: `IllegalArgumentException` al construir `EvaluacionCorreoProgramado` |
+
+Sin cambios de esquema: la explicación vive en `evaluaciones_correo.resultado_llm` (JSONB). Con v2 `llm.categoria` es nulo (Nexo no clasifica).
+
+### 11.2 `MotorCorreoV2.evaluar(Entrada)` (función pura: sin BD, sin red, sin azar)
+
+`MotorCorreoV2` (`integraciones/servicio/MotorCorreoV2.java`, `VERSION = "motor-correo-v2"`) reutiliza `MotorCorreo.Resultado`, `Tipo`, `Clasificador`, `ADJUNTO_PELIGROSO` y `ANALISIS_INCOMPLETO`. `Entrada(indicadores, dmarc, accionPolitica, truncado, clasificador, falloClasificador, permitirModeloNoValidado)`. Falla cerrado; se detiene en la primera regla que aplica:
+
+| # | Condición | Resultado | Motivo |
+|---|---|---|---|
+| 1 | `ISC_ADJUNTO_EJECUTABLE`, `ISC_ADJUNTO_MACROS` o `ISC_DOBLE_EXTENSION` | **BLOQUEAR**, `MALWARE_INDICIO` (ni IA 1 ni su fallo lo rebajan) | `TECNICO_ADJUNTO_PELIGROSO` |
+| 2 | IA 1 sin respuesta o con fallo | `REINTENTAR` (§11.3) | `IA_NO_DISPONIBLE` o `SALIDA_INVALIDA` |
+| 3 | modelo no `VALIDADO` y sin permiso explícito de laboratorio | **INCIERTA** | `MODELO_NO_VALIDADO` |
+| 4 | `truncado` o indicador de análisis incompleto | **INCIERTA** | `ENTRADA_INCOMPLETA` |
+| 5 | IA 1 se abstiene o no da categoría | **INCIERTA** | `ABSTENCION` |
+| 6a | `PHISHING` | **BLOQUEAR** | `IA1_PHISHING` |
+| 6b | `SPAM` | **RETENER_NO_LIBERABLE** | `IA1_SPAM` |
+| 6c | `LEGITIMO` con `accionPolitica = RETENER` o `dmarc = FAIL` | **RETENER_LIBERABLE** | `POLITICA_RETENER` y/o `DMARC_FAIL` |
+| 6d | `LEGITIMO` | **ENTREGAR** | `IA1_LEGITIMO` |
+| 6e | categoría fuera del contrato | **INCIERTA** | `SALIDA_INVALIDA` |
+
+`INCIERTA` no produce veredicto (igual que en v1, §6): el mensaje sigue en `PENDIENTE_EVALUACION` en el SMTP y no se entrega. `permitirModeloNoValidado` (`incidesec.correo.evaluacion.permitir-modelo-no-validado`, variable `INCIDESEC_CORREO_EVALUACION_PERMITIR_NO_VALIDADO`) solo se admite con perfil `lab` o `test`: en otro perfil el constructor de `EvaluacionCorreoProgramado` lanza `IllegalStateException`. Esto vale también para v1.
+
+### 11.3 `EvaluacionCorreoProgramado.procesarV2` y el cierre con la explicación pendiente
+
+1. `procesarSiguiente` reclama una evaluación y, si `motorV2`, delega en `procesarV2`. Se consulta **solo IA 1** (`clasificador.clasificarCorreo`); Nexo no se invoca aquí.
+2. IA 1 ocupada (`OCUPADA`): se reprograma a 20 s **sin gastar intentos**, como máximo 30 min desde la creación; pasado ese plazo cuenta como `NO_DISPONIBLE`.
+3. `MotorCorreoV2.evaluar`. Si devuelve `REINTENTAR`: con más de `MAX_REINTENTOS` (5) fallos, cierra `INCIERTA` con los motivos del motor; si no, reprograma con espera `60 << (fallos − 1)` s (1, 2, 4, 8, 16 min).
+4. Si no, `cerrar(…, version = motor-correo-v2, explicacionPendiente = true)`: `resultado_llm = {"explicacion_estado":"PENDIENTE"}` y `EvaluacionCorreoRepositorio.cerrar(…, conservarTexto = true)` **no** elimina `texto` ni `urls` de `entrada` (con `false`, que usa v1, sí). Se audita `CORREO_EVALUACION_DECIDIDA` o `_INCIERTA` con `motor = motor-correo-v2`. Con `BLOQUEAR` se crea el incidente automático si la fuente lo configura (§7), y su descripción cita el motor efectivo.
+5. El trigger de V10 (`fn_proteger_veredicto_correo`) impide cambiar `veredicto` y `categoria` de una evaluación con veredicto ya decidido. Para una `INCIERTA` (veredicto nulo) ese trigger no protege la categoría: la garantía es que `guardarExplicacion` y `reprogramarExplicacion` solo escriben `resultado_llm`, `entrada` y `proximo_intento_at`.
+
+### 11.4 Explicación asíncrona de Nexo
+
+- **Quién la lanza:** el tick planificado (`intervalo-ms`, 5 s por defecto) llama a `lanzarExplicacion` tras `procesarSiguiente`. Solo con v2 y con un `AtomicBoolean` (`explicando`) que evita solapes; corre en un hilo propio, demonio, `explicacion-correo`, de modo que un Ollama lento no retrasa decisiones. Con la base `incidesec_dev` no hace nada.
+- **`explicarSiguiente()`** (público, para pruebas; devuelve si reclamó alguna): `EvaluacionCorreoRepositorio.reclamarExplicacion(180)` toma, con `FOR UPDATE SKIP LOCKED`, una evaluación `DECIDIDA` o `INCIERTA` con `resultado_llm.explicacion_estado = 'PENDIENTE'` y `proximo_intento_at` vencido, y le pone un arrendamiento de 180 s en `proximo_intento_at`.
+  1. **Plazo:** si `decidida_at` + 60 min (`EXPLICACION_MAX_S`) ya pasó, guarda `{"explicacion_estado":"VENCIDA"}` y **elimina el texto y las URLs**.
+  2. Si no, `EvaluadorCorreoLlm.explicar(entrada, Decision(estado, categoria, veredicto, motivos, ia1Categoria))`; `ia1Categoria` es nulo si IA 1 se abstuvo o no hubo clasificación.
+  3. Éxito: `guardarExplicacion` escribe `{"explicacion_estado":"GENERADA","explicacion","recomendaciones":[…],"modelo","version_instrucciones":"explicador-correo-v1","generada_at"}`, elimina `texto` y `urls`, y solo actúa si sigue `PENDIENTE` (no pisa una explicación de otra instancia). Se audita `CORREO_EXPLICACION_GENERADA` (cola, modelo, instrucciones; sin texto).
+  4. Fallo (cualquier `RuntimeException`, incluidos errores de Jackson): `reprogramarExplicacion` a **20 s si Nexo está ocupado** (`OCUPADA`) o **60 s** en otro error; queda `PENDIENTE` hasta el plazo.
+- **`EvaluadorCorreoLlm.explicar`:** carga `ia/explicador-correo-v1.txt` (recurso del classpath), arma el prompt con la decisión como hechos (`contextoDecision`: estado, categoría, acción, motivos, indicadores `ISC_*`, acción de la política, categoría de IA 1) y el correo como datos no confiables entre marcas con un *nonce* aleatorio. Mapea `LLM_RESPUESTA_INVALIDA` a `SALIDA_INVALIDA`, `LLM_OCUPADO` a `OCUPADA` y lo demás a `NO_DISPONIBLE` (`ErrorEvaluacionIa`). No devuelve categoría ni veredicto.
+- **`validarExplicacion`** (estática, comprobable sin LLM): quita una cerca de código; exige un objeto JSON con **exactamente** `explicacion` y `recomendaciones`; `explicacion` texto no vacío de ≤ 600 caracteres; `recomendaciones` arreglo de 0 a 3 textos no vacíos de ≤ 200; sin caracteres de control (salvo salto de línea y tabulador). Cualquier otra forma: `SALIDA_INVALIDA`.
+- **Lectura:** `GET /api/correo/senales/{senalId}/evaluacion` (sesión, `SENALES_LEER`) devuelve `llm.explicacionEstado` (`PENDIENTE`, `GENERADA` o `VENCIDA`) y `llm.recomendaciones` (lista, vacía si no hay) además de `explicacion` y `modelo`. En React, `EvaluacionCorreoPanel` muestra la explicación de Nexo y sus recomendaciones si está `GENERADA`, y un aviso de estado si `PENDIENTE` o `VENCIDA`; usa `mail.eval.noteV1` para las evaluaciones con `versionMotor = motor-correo-v1` y nombres de motivo `IA1_*` (textos en `es.ts` y `en.ts`).
+
+### 11.5 Falla cerrado (resumen)
+
+Abstención, modelo no validado, entrada incompleta o salida inválida de IA 1: `INCIERTA` (nunca ENTREGAR). IA 1 no disponible: reintentos y luego `INCIERTA`. Adjunto peligroso: `BLOQUEAR` siempre. Nexo ocupado, caído o con salida inválida: **solo** afecta a la explicación.
+
+### 11.6 Guion `smtp/scripts/validar-f8-real.sh` (paso 6, sin confirmar)
+
+El paso 6 termina cuando todas las evaluaciones son terminales, no solo cuando el SMTP sale de `PENDIENTE_EVALUACION`: consulta `GET /ordenes/evaluaciones/estado` (§5.6, con la clave ORDENES) y guarda `estados_backend.tsv`. `INCIERTA` es terminal; `DECIDIDA` espera a que el SMTP aplique el veredicto; `PENDIENTE`, `EN_PROCESO` o sin evaluación cuentan como no terminadas. Si el backend no responde 200 (versión anterior), avisa y **vuelve a la condición antigua** (ninguna cola en `PENDIENTE_EVALUACION`), sin distinguir `INCIERTA` de pendiente. Si al agotar la espera quedan evaluaciones sin terminar, registra `6-espera FALLO`. Las `INCIERTAS` se informan, no se cuentan como aprobadas. **NO EJECUTADO** con el backend real.

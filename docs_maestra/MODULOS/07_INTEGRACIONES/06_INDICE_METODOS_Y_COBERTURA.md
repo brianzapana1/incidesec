@@ -815,13 +815,16 @@ Todos con el estado EXPLICADO_COMPLETO.
 | 421 | 139 | METODO | `revocarCredencial(UsuarioAutenticado actor, UUID id, String proposito, ReautenticacionRequest req)` | `FuenteController` | EXPLICADO_COMPLETO | `ARCHIVOS/03 §5` |
 | 422 | 147 | METODO | `verificarGateway(UsuarioAutenticado actor, UUID id)` | `FuenteController` | EXPLICADO_COMPLETO | `ARCHIVOS/03 §5` |
 
-### `web/GatewayOrdenesController.java` (3)
+### `web/GatewayOrdenesController.java` (3; 6 desde F8, ver §4)
 
 | # | Línea | Tipo | Elemento | Contenedor | Estado | Documento |
 |---:|---:|---|---|---|---|---|
-| 423 | 29 | CONSTRUCTOR | `GatewayOrdenesController(OrdenCorreoService servicio)` | `GatewayOrdenesController` | EXPLICADO_COMPLETO | `ARCHIVOS/06 §5` |
-| 424 | 34 | METODO | `pendientes(ContextoColector colector)` | `GatewayOrdenesController` | EXPLICADO_COMPLETO | `ARCHIVOS/06 §5` |
-| 425 | 39 | METODO | `resultado(ContextoColector colector, UUID id, ResultadoOrdenRequest req)` | `GatewayOrdenesController` | EXPLICADO_COMPLETO | `ARCHIVOS/06 §5` |
+| 423 | 35 | CONSTRUCTOR | `GatewayOrdenesController(OrdenCorreoService servicio, EvaluacionCorreoService evaluaciones)` (antes: un parámetro; el segundo llegó con F8) | `GatewayOrdenesController` | EXPLICADO_COMPLETO | `ARCHIVOS/06 §5` |
+| 424 | 41 | METODO | `pendientes(ContextoColector colector)` | `GatewayOrdenesController` | EXPLICADO_COMPLETO | `ARCHIVOS/06 §5` |
+| 425 | 46 | METODO | `resultado(ContextoColector colector, UUID id, ResultadoOrdenRequest req)` | `GatewayOrdenesController` | EXPLICADO_COMPLETO | `ARCHIVOS/06 §5` |
+| F8-1 | 52 | METODO | `veredictos(ContextoColector colector)` (`GET /veredictos`, F8) | `GatewayOrdenesController` | INVENTARIADO | `MODULOS/18/22 §5.2` (contrato); sin A–J propia |
+| F8-2 | 58 | METODO | `estados(ContextoColector colector, List<String> colas)` (`GET /evaluaciones/estado?cola=`, **nuevo, sin confirmar, D-IA-ARQ-01**) | `GatewayOrdenesController` | INVENTARIADO | `MODULOS/18/22 §5.6`; sin A–J propia |
+| F8-3 | 64 | METODO | `resultadoVeredicto(ContextoColector colector, UUID id, ResultadoVeredictoRequest req)` (`POST /veredictos/{id}/resultado`, F8) | `GatewayOrdenesController` | INVENTARIADO | `MODULOS/18/22 §5.3`; sin A–J propia |
 
 ### `web/GatewayPoliticasController.java` (3)
 
@@ -914,3 +917,20 @@ Todos con el estado EXPLICADO_COMPLETO.
 | # | Línea | Tipo | Elemento | Contenedor | Estado | Documento |
 |---:|---:|---|---|---|---|---|
 | 462 | 20 | CONSTRUCTOR | `PoliticasCorreoDtos()` | `PoliticasCorreoDtos` | EXPLICADO_COMPLETO | `ARCHIVOS/11` |
+
+## 4. Cobertura pendiente: evaluación de correo F8 y `motor-correo-v2` (registrada el 2026-11-28, D-IA-ARQ-01)
+
+Los totales de §1 a §3 son los de `198693f` (2026-11-24) y **no incluyen** las clases del backend de la evaluación previa a la entrega (F8, V10) que llegaron después. Estado: **INVENTARIADO** (nombre y responsabilidad); **sin sección A–J por método**. La referencia vigente del contrato, del motor y de la explicación asíncrona es `MODULOS/18_SERVIDOR_SMTP_PROPIO/22_F8_DECISION_PREENTREGA_DOS_IA.md` (§5.6 y §11). Elementos, verificados contra el código del 2026-11-28 (`ab8864b` más el árbol sin confirmar):
+
+| Archivo (`backend/src/main/java/com/incidesec/backend/`) | Elementos pendientes de A–J | Estado | Documento |
+|---|---|---|---|
+| `integraciones/servicio/MotorCorreo.java` | `MotorCorreo` (v1, consenso de dos IA; intacto), `Resultado`, `Tipo`, `Clasificador` y las constantes `ADJUNTO_PELIGROSO` y `ANALISIS_INCOMPLETO` que reutiliza v2 | INVENTARIADO | doc 22 §6 |
+| `integraciones/servicio/MotorCorreoV2.java` (**nuevo, `ab8864b`**) | `VERSION = "motor-correo-v2"`, `record Entrada`, `evaluar(Entrada)` (seis pasos por prioridad) y los auxiliares `decide` e `incierta` | INVENTARIADO | doc 22 §11.2 |
+| `integraciones/servicio/EvaluacionCorreoProgramado.java` | constructor (parámetro `motor`: v1 o v2), `procesarV2` (**nuevo**), `explicarSiguiente` (**nuevo**), `lanzarExplicacion` (**nuevo**), `cerrar(…, version, explicacionPendiente)` (sobrecarga **nueva**); `procesarSiguiente`, `crearIncidente` y los demás métodos previos a v2 | INVENTARIADO | doc 22 §11.3 y §11.4 |
+| `integraciones/servicio/EvaluacionCorreoService.java` | `estados(ContextoColector, List<String>)` (**nuevo, sin confirmar**), `llm(String)` privado (suma `explicacion_estado` y `recomendaciones`), `pendientes`, `resultado` y los demás | INVENTARIADO | doc 22 §5.6 |
+| `integraciones/servicio/EvaluacionCorreoValidador.java`, `integraciones/web/EvaluacionCorreoController.java` | sin cambios en esta pasada | INVENTARIADO | doc 22 §5.1 |
+| `integraciones/repositorio/EvaluacionCorreoRepositorio.java` | `cerrar(…, conservarTexto)` (sobrecarga **nueva**), `reclamarExplicacion`, `guardarExplicacion`, `reprogramarExplicacion`, `estadosPorCola` (**nuevo, sin confirmar**), `record Explicable`, `record EstadoCola`; el resto del repositorio previo a v2 | INVENTARIADO | doc 22 §11.3 |
+| `integraciones/web/dto/EvaluacionCorreoDtos.java` | `ResumenLlm` (suma `explicacionEstado` y `recomendaciones`), `EstadoEvaluacion` y `EstadosEvaluacion` (**nuevos, sin confirmar**) | INVENTARIADO | doc 22 §5.6 |
+| `ia/servicio/EvaluadorCorreoLlm.java` (paquete `ia`, no `integraciones`) | `explicar`, `record Decision`, `record Explicacion`, `contextoDecision`, `validarExplicacion`, `VERSION_EXPLICADOR`; recurso `src/main/resources/ia/explicador-correo-v1.txt` | INVENTARIADO | doc 22 §11.4 |
+
+Pruebas añadidas (sin fila por prueba en `ARCHIVOS/12_PRUEBAS.md`): `MotorCorreoV2Test` (7 `@Test`), `EvaluacionCorreoV2Test` (9 `@Test`, unitarias, ejecutadas por el autor del commit: backend 443/443 en `ab8864b`; la prueba nueva de `estados` está en el árbol sin confirmar y **no consta su ejecución**), `EvaluadorCorreoLlmTest` (11 `@Test`; `ab8864b` añadió las del explicador) y `EvaluacionCorreoV2IT` (7 `@Test`, integración, **compilada y NO EJECUTADA**: escribe en `Incidesec_test` durante F8). Los conteos de `@Test` salen de contar la anotación en los archivos; no son resultados de ejecución.

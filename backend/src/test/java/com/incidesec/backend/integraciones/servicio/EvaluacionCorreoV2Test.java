@@ -1,6 +1,7 @@
 package com.incidesec.backend.integraciones.servicio;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -9,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -158,5 +160,49 @@ class EvaluacionCorreoV2Test {
         when(repo.reclamarExplicacion(anyInt())).thenReturn(Optional.empty());
         assertEquals(false, prog.explicarSiguiente());
         verify(repo, never()).guardarExplicacion(any(), any(), isNull());
+    }
+
+    // ------------------------------------------------------------------ modelo NO validado: solo laboratorio
+
+    private EvaluacionCorreoProgramado con(MockEnvironment env, boolean permitir) {
+        return new EvaluacionCorreoProgramado(repo, ia1, nexo, mock(AuditoriaService.class), mock(PlatformTransactionManager.class), mock(IncidenteService.class),
+                mock(FuenteRepositorio.class), mock(SenalRepositorio.class), mock(JdbcTemplate.class), env, permitir, 30, 60, 600, "v2");
+    }
+
+    @Test
+    void permitirModeloNoValidadoSoloArrancaConPerfilLabOTest() {
+        assertThrows(IllegalStateException.class, () -> con(new MockEnvironment(), true)); // sin perfil (produccion)
+        MockEnvironment prod = new MockEnvironment();
+        prod.setActiveProfiles("prod");
+        assertThrows(IllegalStateException.class, () -> con(prod, true));
+        MockEnvironment lab = new MockEnvironment();
+        lab.setActiveProfiles("lab");
+        con(lab, true); // laboratorio: permitido
+        MockEnvironment test = new MockEnvironment();
+        test.setActiveProfiles("test");
+        con(test, true);
+        con(new MockEnvironment(), false); // apagado: siempre valido
+    }
+
+    private ClasificacionCorreo borrador(String cat) {
+        return new ClasificacionCorreo(cat, false, JSON.createObjectNode(), JSON.createObjectNode(), List.of(new Modelo("m", "h", "BORRADOR", "t")), "correo-cascada-v1");
+    }
+
+    @Test
+    void modeloBorradorQuedaIncertaSinPermisoYSoloEntregaConPermisoDeLaboratorio() {
+        when(repo.reclamar(anyInt())).thenReturn(Optional.of(trabajo()));
+        when(ia1.clasificarCorreo(anyString(), anyString(), anyList())).thenReturn(borrador("LEGITIMO"));
+        when(repo.cerrar(any(), any(), anyString(), any(), anyInt(), any(), any(), any(), any(), any(), anyString(), any(), anyBoolean())).thenReturn(1);
+        prog.procesarSiguiente(); // `prog` = sin permiso (produccion)
+        // el valor persistido sigue siendo modelo_validado = false: el permiso no marca nada como validado
+        verify(repo).cerrar(any(), any(), eq("INCIERTA"), any(), anyInt(), any(), any(), any(), any(), eq("[\"MODELO_NO_VALIDADO\"]"), anyString(), eq(false), anyBoolean());
+
+        clearInvocations(repo);
+        MockEnvironment lab = new MockEnvironment();
+        lab.setActiveProfiles("lab");
+        when(repo.reclamar(anyInt())).thenReturn(Optional.of(trabajo()));
+        when(repo.cerrar(any(), any(), anyString(), any(), anyInt(), any(), any(), any(), any(), any(), anyString(), any(), anyBoolean())).thenReturn(1);
+        con(lab, true).procesarSiguiente();
+        verify(repo).cerrar(any(), any(), eq("DECIDIDA"), any(), anyInt(), any(), any(), any(), eq("ENTREGAR"), any(), eq("motor-correo-v2"), eq(false), eq(true));
     }
 }

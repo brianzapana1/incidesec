@@ -559,6 +559,10 @@ Para reproducir SpaPhish exactamente: dataset SHA-256 `02eced13…6887`, semilla
 
 ---
 
+## 19b. Etiquetado humano, comparación cascada/multiclase y hojas de revisores (2026-11-28)
+- `ia/datos/propio/preparar_corpus_etiquetado.py`: arma `corpus.csv` (semilla sintética propia + muestra de SpaPhish es y MeAJOR en, ids opacos, sin la etiqueta de la fuente) y `mapa_origen.csv` privado.
+- `ia/datos/propio/hojas_revisores.py`: `dividir` (una hoja por revisor, orden distinto) y `combinar` (entrada de `unir_etiquetas_humanas.py`; sin dos etiquetas no entra la fila; no inventa etiquetas).
+- `ia/incidesec_ia/comparar_cascada_multiclase.py`: compara `correo-cascada-v1` y el multiclase propio sobre la MISMA partición y con las MISMAS métricas (abstención = no entrega, errores peligrosos, desglose por idioma, bootstrap pareado). `val` por defecto; `test` exige `--permitir-test`. Probado con datos sintéticos de vocabulario inventado (`ia/tests/test_comparar_cascada_multiclase.py`, 4 pruebas): demuestra la mecánica, no la calidad. Procedimiento: `docs/ia/PROCEDIMIENTO_ETIQUETADO_Y_ENTRENAMIENTO_IA1.md`. No hay etiquetas humanas ni métricas propias todavía.
 ## 20. Próximos pasos
 
 1. Etiquetado humano del piloto y cálculo de kappa (`anotacion.py`, `acuerdo.py`).

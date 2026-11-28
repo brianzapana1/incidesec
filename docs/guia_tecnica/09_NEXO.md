@@ -366,6 +366,8 @@ Comandos (desde `backend/`): `mvn -B -ntp test`; `mvn -B -ntp verify -Pintegraci
 
 ---
 
+## 18b. Nexo como explicador asíncrono del correo (2026-11-28; D-IA-ARQ-01)
+En `motor-correo-v2` Nexo no clasifica ni decide: `EvaluadorCorreoLlm.explicar(entrada, Decision)` recibe la decisión ya tomada como hecho (estado, categoría, veredicto, motivos, indicadores ISC y lo que dijo IA 1) y devuelve `{explicacion, recomendaciones}` validado de forma estricta (claves exactas, 600/200 caracteres, hasta 3 recomendaciones, sin caracteres de control) con el recurso `ia/explicador-correo-v1.txt` (datos del correo delimitados con nonce como NO CONFIABLES). Corre en un hilo propio de `EvaluacionCorreoProgramado` (`explicarSiguiente`): si el LLM está ocupado (`LLM_OCUPADO` → `IA_OCUPADA`) reintenta a los 20 s, otro fallo a los 60 s, y a los 60 min marca `VENCIDA`; el texto del correo se conserva hasta explicar o vencer y entonces se elimina. Estados en `resultado_llm.explicacion_estado` (PENDIENTE, GENERADA, VENCIDA). No toca `veredicto` ni `categoria`. La concurrencia real con dos chats y una evaluación simultáneos no está probada; solo hay pruebas con mocks (`EvaluacionCorreoV2Test`) y la integración `EvaluacionCorreoV2IT`, no ejecutada.
 ## 19. Próximos pasos
 
 1. Ejecutar el guion manual en navegador y registrar resultados.
