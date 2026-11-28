@@ -48,12 +48,18 @@ limpiar() {
   local rc=$?
   if propio "$PID"; then kill -9 "$PID" 2>/dev/null; fi
   # Si la corrida falla se CONSERVAN la cola y los buzones (mensajes sinteticos; las claves nunca estan ahi) junto a la evidencia, con permisos 700.
+  # Los originales SOLO se borran si la copia se hizo y se verifico (diff -rq): si falla (disco lleno, permisos), se dejan en $LAB y se avisa.
+  local borrar=1
   if { [ "$rc" -ne 0 ] || [ "${FALLOS:-0}" -gt 0 ]; } && [ -d "$COLA" ]; then
-    mkdir -p "$EVID/conservado" && chmod 700 "$EVID/conservado"
-    cp -a "$COLA" "$EVID/conservado/cola" 2>/dev/null; [ -d "$BUZONES" ] && cp -a "$BUZONES" "$EVID/conservado/buzones" 2>/dev/null
-    echo "cola y buzones CONSERVADOS en $EVID/conservado (la corrida tuvo fallos)"
+    if mkdir -p "$EVID/conservado" && chmod 700 "$EVID/conservado"         && cp -a "$COLA" "$EVID/conservado/cola" && diff -rq "$COLA" "$EVID/conservado/cola" >/dev/null         && { [ ! -d "$BUZONES" ] || { cp -a "$BUZONES" "$EVID/conservado/buzones" && diff -rq "$BUZONES" "$EVID/conservado/buzones" >/dev/null; }; }; then
+      echo "cola y buzones CONSERVADOS en $EVID/conservado (la corrida tuvo fallos)"
+    else
+      borrar=0
+      echo "AVISO: la copia a $EVID/conservado FALLO o no coincide: NO se borran los originales; siguen en $LAB (cola y buzones). Copielos a mano antes de limpiar." >&2
+    fi
   fi
-  rm -rf "$LAB"
+  [ "$borrar" -eq 1 ] && rm -rf "$LAB"
+  return 0
 }
 trap limpiar EXIT
 esperar_puerto() { for _ in $(seq 1 75); do ss -ltn "sport = :$1" | grep -q LISTEN && return 0; sleep 0.2; done; return 1; }

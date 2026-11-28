@@ -168,7 +168,7 @@ class EvaluacionCorreoV2IT extends IntegracionBase {
     }
 
     private void nexoResponde() {
-        when(evaluadorLlm.explicar(any(), any())).thenAnswer(i -> new EvaluadorCorreoLlm.Explicacion("Explicacion simulada.", List.of("No abra enlaces."), "nexo-simulado"));
+        org.mockito.Mockito.doAnswer(i -> new EvaluadorCorreoLlm.Explicacion("Explicacion simulada.", List.of("No abra enlaces."), "nexo-simulado")).when(evaluadorLlm).explicar(any(), any());
     }
 
     // ------------------------------------------------------------------------------------------------------------------------ pruebas
@@ -193,7 +193,7 @@ class EvaluacionCorreoV2IT extends IntegracionBase {
         programado.explicarSiguiente();
         assertEquals("PENDIENTE", col(id, "resultado_llm->>'explicacion_estado'"));
         assertEquals("ENTREGAR", col(id, "veredicto"));
-        assertTrue(Boolean.parseBoolean(col(id, "(entrada ? 'texto')::text")));
+        assertTrue(Boolean.parseBoolean(col(id, "jsonb_exists(entrada, 'texto')::text")));
         assertTrue(Boolean.parseBoolean(col(id, "(proximo_intento_at > now())::text"))); // espera antes de reintentar
     }
 
@@ -214,7 +214,7 @@ class EvaluacionCorreoV2IT extends IntegracionBase {
         assertEquals("Explicacion simulada.", col(id, "resultado_llm->>'explicacion'"));
         assertEquals("BLOQUEAR", col(id, "veredicto")); // Nexo no altera la decision
         assertEquals("PHISHING", col(id, "categoria"));
-        assertFalse(Boolean.parseBoolean(col(id, "(entrada ? 'texto' OR entrada ? 'urls')::text"))); // minimizacion tras explicar
+        assertFalse(Boolean.parseBoolean(col(id, "(jsonb_exists(entrada, 'texto') OR jsonb_exists(entrada, 'urls'))::text"))); // minimizacion tras explicar
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM evaluaciones_correo WHERE id = ? AND (entrada::text LIKE '%texto sintetico%' OR entrada::text LIKE '%ejemplo.invalid%')",
                 Integer.class, id));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE accion = 'CORREO_EXPLICACION_GENERADA' AND entidad = 'evaluacion_correo' AND entidad_id = ?", Integer.class, id));
@@ -235,11 +235,11 @@ class EvaluacionCorreoV2IT extends IntegracionBase {
         String cola = cola();
         UUID id = enviar(ingesta, cola, "LEG hola");
         assertEquals("DECIDIDA", decidir(org, f, id, cola));
-        jdbc.update("UPDATE evaluaciones_correo SET decidida_at = now() - interval '2 hours', proximo_intento_at = now() - interval '1 second' WHERE id = ?", id);
+        jdbc.update("UPDATE evaluaciones_correo SET creada_at = now() - interval '3 hours', decidida_at = now() - interval '2 hours', proximo_intento_at = now() - interval '1 second' WHERE id = ?", id);
         explicarHasta(id);
         assertEquals("VENCIDA", col(id, "resultado_llm->>'explicacion_estado'"));
         assertEquals("ENTREGAR", col(id, "veredicto"));
-        assertFalse(Boolean.parseBoolean(col(id, "(entrada ? 'texto' OR entrada ? 'urls')::text")));
+        assertFalse(Boolean.parseBoolean(col(id, "(jsonb_exists(entrada, 'texto') OR jsonb_exists(entrada, 'urls'))::text")));
         verify(evaluadorLlm, never()).explicar(any(), any());
     }
 

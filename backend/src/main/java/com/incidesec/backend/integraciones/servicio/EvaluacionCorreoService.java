@@ -105,7 +105,8 @@ public class EvaluacionCorreoService {
      * Estado de las evaluaciones de hasta 50 colas de la fuente de la clave (solo lectura, sin texto): permite distinguir INCIERTA (terminal, no se entrega) de
      * PENDIENTE/EN_PROCESO (aun sin terminar). Mismo ambito ORDENES que los veredictos: no amplia permisos.
      */
-    @Transactional(readOnly = true)
+    // NO readOnly: fuenteGateway() lee la fuente con FOR SHARE y PostgreSQL rechaza ese bloqueo en una transaccion de solo lectura (HTTP 500, 2026-11-28)
+    @Transactional
     public EstadosEvaluacion estados(ContextoColector c, List<String> colas) {
         fuenteGateway(c);
         if (colas == null || colas.isEmpty() || colas.size() > 50 || colas.stream().anyMatch(q -> q == null || !q.matches("[0-9A-Z]{20}"))) {
