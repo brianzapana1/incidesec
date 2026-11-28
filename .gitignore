@@ -66,3 +66,11 @@ test-results/
 playwright-report/
 frontend/test-results/
 frontend/playwright-report/
+
+# Documentacion interna y configuracion de asistentes: solo locales (2026-11-28). No se rastrean; las copias locales se conservan.
+/docs/
+/docs_maestra/
+/.claude/
+/CLAUDE.md
+/claude.me
+/CLAUDE.local.md

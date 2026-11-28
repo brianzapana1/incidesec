@@ -47,7 +47,7 @@ class DatosMaestrosSqlTest {
         assertFalse(sql.contains("insert into rol_permisos"), "V9 no concede el permiso: lo concede cada organizacion desde Roles");
     }
 
-    private static final String FINAL = "../docs/sql/BASE DE DATOS FINAL 48 TABLAS";
+    private static final String FINAL = "sql/historico/BASE DE DATOS FINAL 48 TABLAS";
     /** Estructura OFICIAL de instalacion (49 tablas, V1 a V10 consolidadas). */
     private static final String BD_FINAL = "sql/propuestas/BD FINAL";
 

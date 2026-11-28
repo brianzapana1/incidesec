@@ -1,7 +1,7 @@
 # Demo para tutores desde este PC: Cloudflare Tunnel + Access (2026-11-16)
 
 Estado: **PREPARADO**.
-- **Probado en el PC, en una base TEMPORAL** (`incidesec_recon_tnhymr3h`, creada solo con 01 y 02, conectada como el usuario de pruebas y ya borrada): el perfil `staging` arranca con TOTP autorizado, plano de plataforma y bootstrap del SUPERADMIN (`docs/sql/BASE DE DATOS FINAL 48 TABLAS/README_INSTALACION.md` §6).
+- **Probado en el PC, en una base TEMPORAL** (`incidesec_recon_tnhymr3h`, creada solo con 01 y 02, conectada como el usuario de pruebas y ya borrada): el perfil `staging` arranca con TOTP autorizado, plano de plataforma y bootstrap del SUPERADMIN (`backend/sql/historico/BASE DE DATOS FINAL 48 TABLAS/README_INSTALACION.md` §6).
 - **NO EJECUTADO:**
   - `preparar-bd.ps1` (la base `incidesec_staging` y el rol `incidesec_app` no existen todavía);
   - `iniciar-demo.ps1`;
@@ -37,7 +37,7 @@ Nunca se publican: 8080 (backend), 5432 (PostgreSQL), 5173 (Vite), 11434 (Ollama
    - `mvn -B -ntp -f backend\pom.xml "-Dincidesec.build.dir=$env:LOCALAPPDATA\IncideSec\build-aislado" -DskipTests package`
    - `cd frontend; pnpm build; cd ..`
 2. **Base nueva** (una vez): `.\deploy\demo-windows\preparar-bd.ps1 -UsuarioAdmin postgres`. Pide la contraseña de `postgres` oculta. Crea `incidesec_staging`; no toca `Incidesec_test` ni `incidesec_dev`.
-3. **SUPERADMIN** (una vez): `.\deploy\demo-windows\iniciar-demo.ps1 -Smtp -BootstrapSuperadmin`. Cuando el registro diga `SUPERADMIN inicial creado`, detener con Ctrl+C. Detalle: `docs/sql/BASE DE DATOS FINAL 48 TABLAS/03_BOOTSTRAP_SUPERADMIN.md`.
+3. **SUPERADMIN** (una vez): `.\deploy\demo-windows\iniciar-demo.ps1 -Smtp -BootstrapSuperadmin`. Cuando el registro diga `SUPERADMIN inicial creado`, detener con Ctrl+C. Detalle: `backend/sql/historico/BASE DE DATOS FINAL 48 TABLAS/03_BOOTSTRAP_SUPERADMIN.md`.
 4. **Servicio:** `.\deploy\demo-windows\iniciar-demo.ps1 -Smtp` (ventana 1). Si el puerto 8088 está libre, este script arranca Caddy él mismo (con `frontend\dist`) y lo detiene al salir. Requiere `frontend\dist` (`pnpm build`) y `caddy.exe` instalado; si falta, avisa y `app.mayecy.com` dará 502. **NO EJECUTADO** en la última revisión (2026-11-17; solo sintaxis).
 5. **Caddy manual** (solo si se quiere separar Caddy del script; instalar `winget install CaddyServer.Caddy` o el binario oficial; ventana 2; no ejecutar a la vez que el arranque automático):
    `$env:INCIDESEC_FRONTEND_DIST = "$PWD\frontend\dist"; caddy run --config deploy\demo-windows\Caddyfile`

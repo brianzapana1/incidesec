@@ -1,7 +1,0 @@
-﻿Comparacion pg_dump --schema-only --no-owner --no-privileges (sin las lineas \restrict/\unrestrict y "-- Dumped"):
-1) Incidesec_test tras V6+V7 frente a instalacion limpia 41 DESDE_CERO + V6 + V7: 3667 lineas cada uno; 6 lineas distintas, todas de V3 (no aplicada en Incidesec_test): longitud_minima DEFAULT 12 vs 15, CHECK 12..128 vs 15..128, rotacion_intervalo_valor DEFAULT 90 vs 30.
-2) Instalacion desde el archivo unico docs/sql/IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql (sha256 9b1c89d275e43fccc46ff367e8fa12142fe62ed7ff6508411edeb89b077d5c25) frente a 41 DESDE_CERO + V6 + V7: IDENTICO en orden (3667 lineas).
-   esquema volcado sha256 (sin lineas restrict): be3d39ecd136f6f2819fd00fa020fea55e7d654c33916bbd6916f7b935c95c3d
-3) Reinstalar el archivo unico sobre una base con tablas: rechazado (psql codigo 3, "public ya contiene 47 tabla(s)").
-4) PrecongelacionBdTemporalIT 2/2 y PlataformaBdTemporalIT 5/5 sobre una base limpia 41+V6+V7 (incidesec_ensayo_v67_agpr32f7, eliminada por OID).
-5) CredencialesSalientesIT 5/5 contra Incidesec_test con V7 real (clave maestra temporal generada para la ejecucion).

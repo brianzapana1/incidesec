@@ -71,7 +71,7 @@ try {
             $oid = Q 'postgres' "SELECT oid FROM pg_database WHERE datname = '$db'"
             Set-Content $registro "$db $oid"
             "creada $db (oid $oid)"
-            F $db (Join-Path $repo 'docs\sql\IncideSec_Esquema_Integrado_41_Tablas_DESDE_CERO.sql')
+            F $db (Join-Path $repo 'backend\sql\historico\IncideSec_Esquema_Integrado_41_Tablas_DESDE_CERO.sql')
             Catalogo $db 'base41'
             F $db $v6; Catalogo $db 'v6'
             F $db $v7; Catalogo $db 'v6v7'

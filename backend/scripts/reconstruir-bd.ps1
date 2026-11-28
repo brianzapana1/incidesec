@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   1. Crea una base nueva incidesec_recon_<8 caracteres aleatorios> (falla si existe) y anota su OID.
-  2. Aplica, en orden: docs/sql/IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql (47 tablas), backend/sql/propuestas/V8__control_gateway_correo.sql
+  2. Aplica, en orden: backend/sql/historico/IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql (47 tablas), backend/sql/propuestas/V8__control_gateway_correo.sql
      (48), backend/sql/reconstruccion/01_DATOS_MAESTROS.sql (catalogo de permisos) y V9 (liberacion directa).
   3. Comprueba el catalogo (tablas, columnas, FK, indices, triggers, funciones), los componentes de H-13/H-14 y lo compara con Incidesec_test (solo lectura).
   4. Ejecuta PlataformaBdTemporalIT contra la base nueva: bootstrap del SUPERADMIN, inscripcion TOTP, alta de organizacion, invitacion, activacion
@@ -18,7 +18,7 @@
   build aislado (mvn -Dincidesec.build.dir=%LOCALAPPDATA%\IncideSec\build-aislado -DskipTests package) o -Jar.
   Uso (desde backend\):  .\scripts\reconstruir-bd.ps1 [-Puerto 18082] [-Conservar] [-SinJar]
 #>
-#  -CarpetaFinal: en el paso 2 aplica docs\sql\BASE DE DATOS FINAL 48 TABLAS\01_ESQUEMA_COMPLETO.sql y 02_DATOS_MAESTROS.sql (en lugar de 47 + V8 + maestros).
+#  -CarpetaFinal: en el paso 2 aplica backend\sql\historico\BASE DE DATOS FINAL 48 TABLAS\01_ESQUEMA_COMPLETO.sql y 02_DATOS_MAESTROS.sql (en lugar de 47 + V8 + maestros).
 #  -BdFinal: aplica la estructura OFICIAL backend\sql\propuestas\BD FINAL\01_ESQUEMA_COMPLETO.sql y 02_DATOS_INICIALES.sql (49 tablas, V1 a V10)
 #            y espera el catalogo 49/596/126/157/33/13 con 37 permisos y cero diferencias con Incidesec_test.
 param([string]$PgBin = 'D:\Program Files\bin', [int]$Puerto = 18082, [switch]$Conservar, [switch]$SinJar, [string]$Jar, [switch]$CarpetaFinal, [switch]$BdFinal)
@@ -79,12 +79,12 @@ try {
         $esperado = '49/596/126/157/33/13'
         Ok ("esquema OFICIAL 49 (BD FINAL): " + (Archivo $base (Join-Path $oficial '01_ESQUEMA_COMPLETO.sql')))
     } elseif ($CarpetaFinal) {
-        $final = Join-Path $repo 'docs\sql\BASE DE DATOS FINAL 48 TABLAS'
+        $final = Join-Path $repo 'backend\sql\historico\BASE DE DATOS FINAL 48 TABLAS'
         $maestros = Join-Path $final '02_DATOS_MAESTROS.sql'
         Ok ("esquema completo 48 (carpeta final): " + (Archivo $base (Join-Path $final '01_ESQUEMA_COMPLETO.sql')))
     } else {
         $maestros = Join-Path $backend 'sql\reconstruccion\01_DATOS_MAESTROS.sql'
-        Ok ("esquema 47: " + (Archivo $base (Join-Path $repo 'docs\sql\IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql')))
+        Ok ("esquema 47: " + (Archivo $base (Join-Path $repo 'backend\sql\historico\IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql')))
         Ok ("V8: " + (Archivo $base (Join-Path $backend 'sql\propuestas\V8__control_gateway_correo.sql')))
     }
     Ok ("datos maestros: " + (Archivo $base $maestros))

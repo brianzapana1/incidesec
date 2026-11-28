@@ -1,5 +1,5 @@
 <#
-  Ensayo de instalacion limpia del SQL de 41 tablas (docs/sql/IncideSec_Esquema_Integrado_41_Tablas_DESDE_CERO.sql) en una base NUEVA
+  Ensayo de instalacion limpia del SQL de 41 tablas (backend/sql/historico/IncideSec_Esquema_Integrado_41_Tablas_DESDE_CERO.sql) en una base NUEVA
   incidesec_restore_tmp: crea, instala, prueba la reinstalacion bloqueada, compara el catalogo con Incidesec_test (SOLO LECTURA),
   ejecuta pruebas funcionales de triggers (ROLLBACK) y elimina UNICAMENTE la base creada (mismo OID). Aborta si la base ya existe.
   Requiere autorizacion del estudiante (concedida el 2026-11-11 para este ensayo). No escribe en Incidesec_test ni en incidesec_dev.
@@ -10,10 +10,10 @@ param([string]$PgBin = 'D:\Program Files\bin')
 # Continue: en PS 5.1 los NOTICE de psql por stderr serian excepciones con Stop. Cada paso comprueba $LASTEXITCODE y lanza throw.
 $ErrorActionPreference = 'Continue'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$ver = Join-Path $repo 'docs\sql\verificacion'
+$ver = Join-Path $repo 'backend\sql\historico\verificacion'
 $dir = Join-Path $env:TEMP 'incidesec-sql41'; New-Item -ItemType Directory -Force $dir | Out-Null
 $psql = Join-Path $PgBin 'psql.exe'
-$sql = Join-Path $repo 'docs\sql\IncideSec_Esquema_Integrado_41_Tablas_DESDE_CERO.sql'
+$sql = Join-Path $repo 'backend\sql\historico\IncideSec_Esquema_Integrado_41_Tablas_DESDE_CERO.sql'
 $TMP = 'incidesec_restore_tmp'
 . (Join-Path $repo 'backend\scripts\entorno-pruebas.ps1') *> $null
 $ErrorActionPreference = 'Continue'   # entorno-pruebas.ps1 (dot-source) la deja en Stop

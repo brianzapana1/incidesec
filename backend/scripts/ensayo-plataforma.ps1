@@ -27,7 +27,7 @@ try {
         Q 'postgres' "CREATE DATABASE $TMP" | Out-Null
         $oid = Q 'postgres' "SELECT oid FROM pg_database WHERE datname = '$TMP'"; Set-Content $oidArchivo $oid
         "creada $TMP (oid $oid)"
-        F $TMP (Join-Path $repo 'docs\sql\IncideSec_Esquema_Integrado_41_Tablas_DESDE_CERO.sql')
+        F $TMP (Join-Path $repo 'backend\sql\historico\IncideSec_Esquema_Integrado_41_Tablas_DESDE_CERO.sql')
         F $TMP (Join-Path $repo 'backend\sql\propuestas\V6__plataforma_superadmin_PROPUESTA.sql')
         "tablas en ${TMP}: " + (Q $TMP "SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r','p')")
         $env:INCIDESEC_PLATAFORMA_TMP_URL = "jdbc:postgresql://localhost:5432/$TMP"
