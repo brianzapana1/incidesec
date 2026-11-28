@@ -123,4 +123,3 @@ La ejecución completa requiere PostgreSQL y las variables de entorno descritas 
 
 **Brian Zapana** · Ingeniería de Sistemas · Universidad Católica Boliviana «San Pablo», La Paz, Bolivia.
 
-Proyecto de grado. El sistema es un prototipo académico: no se declaran resultados de validación de los modelos de IA y su uso en producción requiere una validación previa.
