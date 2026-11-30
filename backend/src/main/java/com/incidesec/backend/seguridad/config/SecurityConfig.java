@@ -47,7 +47,8 @@ public class SecurityConfig {
      */
     @Bean
     SecurityFilterChain filtros(HttpSecurity http, SesionAutenticador autenticador, SesionCookies cookies, SeguridadProperties props,
-            org.springframework.beans.factory.ObjectProvider<com.incidesec.backend.plataforma.web.PlataformaSesionFilter> plataforma) throws Exception {
+            org.springframework.beans.factory.ObjectProvider<com.incidesec.backend.plataforma.web.PlataformaSesionFilter> plataforma, Environment env) throws Exception {
+        boolean spa = env.getProperty("incidesec.web.spa.habilitada", Boolean.class, false);
         AuthenticationEntryPoint noAutenticado = (req, res, ex) -> escribir(res, 401, "NO_AUTENTICADO", "Autenticacion requerida.");
         AccessDeniedHandler denegado = (req, res, ex) -> escribir(res, 403, "ACCESO_DENEGADO", "No tiene permiso para esta operacion.");
         // Plataforma deshabilitada: sin controlador ni filtro, la ruta llega al dispatcher y responde 404 (la UI muestra "no habilitada").
@@ -55,12 +56,21 @@ public class SecurityConfig {
         http.csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
                 // Ningun Referer sale de la API (enlaces de invitacion y rutas internas); Caddy lo repite en staging.
-                .headers(h -> h.referrerPolicy(r -> r.policy(
-                        org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
+                .headers(h -> {
+                    h.referrerPolicy(r -> r.policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER));
+                    if (spa) { // mismas cabeceras que el Caddyfile de staging: aqui no hay Caddy delante
+                        h.contentSecurityPolicy(c -> c.policyDirectives("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"));
+                        h.httpStrictTransportSecurity(s -> s.maxAgeInSeconds(31536000));
+                        h.permissionsPolicyHeader(p -> p.policy("camera=(), microphone=(), geolocation=()"));
+                    }
+                })
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/mfa/verificar", "/api/auth/mfa/reenviar").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/salud").permitAll()
+                        // Frontend publico (solo con SPA habilitada): todo GET que NO sea /api/**; /api/** conserva su autorizacion
+                        .requestMatchers((org.springframework.security.web.util.matcher.RequestMatcher) r -> spa && HttpMethod.GET.matches(r.getMethod()) && !r.getRequestURI().startsWith("/api/")).permitAll()
                         // Plano de plataforma (solo si incidesec.plataforma.habilitada=true; si no, estas rutas no existen): login propio con TOTP y
                         // activacion publica de invitaciones. El resto de /api/plataforma exige la sesion de plataforma, nunca una de organizacion.
                         .requestMatchers(HttpMethod.POST, "/api/plataforma/auth/login", "/api/plataforma/auth/inscribir", "/api/plataforma/auth/confirmar",

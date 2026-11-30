@@ -894,6 +894,31 @@ const es = {
       confirm: 'Confirmar propiedad', withdraw: 'Retirar confirmación',
     },
   },
+  capabilities: {
+    "title": "Capacidades de este despliegue",
+    "intro": "Estas funciones dependen de servicios externos. «No incluido» significa que este despliegue no las tiene conectadas: no es una falla y las acciones relacionadas no estarán disponibles.",
+    "env": {
+      "CLOUD": "Entorno: demostración web (nube)",
+      "LABORATORIO": "Entorno: laboratorio",
+      "LOCAL": "Entorno: local"
+    },
+    "state": {
+      "CONFIGURADO": "Habilitado",
+      "NO_CONFIGURADO": "No incluido",
+      "EFIMERO": "Temporal (se pierde al reiniciar)"
+    },
+    "item": {
+      "IA_CLASIFICACION": "Clasificación asistida por IA",
+      "NEXO_ASISTENTE": "Nexo (asistente)",
+      "EVALUACION_CORREO": "Evaluación de correo entrante",
+      "WAZUH_PULL": "Importación de alertas Wazuh",
+      "NOTIFICACIONES_CORREO": "Avisos por correo",
+      "MFA_TOTP": "Segundo factor TOTP",
+      "MFA_CORREO": "Código por correo",
+      "ALMACEN_EVIDENCIAS": "Almacén de evidencias"
+    },
+    "error": "No se pudo consultar las capacidades."
+  },
   profile: {
     "title": "Asistente del perfil de riesgo",
     "subtitle": "Responda un cuestionario breve para orientar la evaluación de un riesgo. No cambia ningún modelo ni criterio de la organización.",

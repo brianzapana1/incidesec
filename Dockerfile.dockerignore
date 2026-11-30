@@ -1,0 +1,15 @@
+.git
+**/node_modules
+**/target
+frontend/dist
+frontend/test-results
+docs
+docs_maestra
+.claude
+CLAUDE.md
+documentacion
+Ubuntu
+INCIDESEC_SEGURIDAD_MIGRACION_Y_DICCIONARIO
+ia/**/*.joblib
+**/.env
+**/*.pwd

@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/features/auth/state/authContext'
 import { Alert } from '@/shared/ui/Alert'
+import { capacidadesApi } from '../api'
 import { BienvenidaPrimerAcceso } from '../components/BienvenidaPrimerAcceso'
 import { MODULOS_PENDIENTES, NAVEGACION } from '../navigation'
 
@@ -19,6 +21,8 @@ export default function HomePage() {
       </div>
 
       <BienvenidaPrimerAcceso />
+
+      <Capacidades />
 
       {perfil.permisos.length === 0 && <Alert tipo="info">{t('shell.noPermissions')}</Alert>}
 
@@ -76,4 +80,26 @@ function Fila({ etiqueta, valor }: { etiqueta: string; valor: string }) {
 
 function Estado({ texto, ok }: { texto: string; ok: boolean }) {
   return <span className={ok ? 'text-ok' : 'text-fg-muted'}>{texto}</span>
+}
+
+/** Verdad sobre lo que este despliegue incluye (config del servidor; sin llamadas a servicios externos). */
+function Capacidades() {
+  const { t } = useTranslation()
+  const q = useQuery({ queryKey: ['capacidades'], queryFn: capacidadesApi.obtener, retry: false, staleTime: 5 * 60_000 })
+  if (q.isError) return <Alert tipo="info">{t('capabilities.error')}</Alert>
+  if (!q.data) return null
+  return (
+    <section aria-labelledby="capacidades" className="rounded-xl border border-line bg-surface p-5">
+      <h2 id="capacidades" className="font-semibold">{t('capabilities.title')}</h2>
+      <p className="mt-1 text-sm text-fg-muted">{t(`capabilities.env.${q.data.entorno}`)}. {t('capabilities.intro')}</p>
+      <ul className="mt-3 grid gap-x-8 text-sm sm:grid-cols-2">
+        {q.data.capacidades.map((c) => (
+          <li key={c.codigo} className="flex items-center justify-between gap-3 py-1.5">
+            <span>{t(`capabilities.item.${c.codigo}`)}</span>
+            <Estado texto={t(`capabilities.state.${c.estado}`)} ok={c.estado === 'CONFIGURADO'} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
 }

@@ -1,0 +1,25 @@
+# Blueprint de Render para IncideSec (plan GRATUITO; no activa facturacion). Los valores marcados sync:false los introduce el propietario en el panel de Render;
+# nunca se versionan. Base de datos: Neon (esquema congelado), no Render Postgres (su plan gratuito expira a los 30 dias).
+services:
+  - type: web
+    name: incidesec-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/salud
+    autoDeploy: false
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: cloud
+      - key: INCIDESEC_DB_URL
+        sync: false
+      - key: INCIDESEC_DB_USER
+        sync: false
+      - key: INCIDESEC_DB_PASSWORD
+        sync: false
+      - key: INCIDESEC_CORS_ORIGINS
+        sync: false
+      - key: INCIDESEC_MFA_TOTP_KEY
+        sync: false
+      - key: INCIDESEC_PLATAFORMA_URL_PUBLICA
+        sync: false

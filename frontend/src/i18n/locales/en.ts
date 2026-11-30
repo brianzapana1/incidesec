@@ -897,6 +897,31 @@ const en: Recursos = {
       confirm: 'Confirm ownership', withdraw: 'Withdraw confirmation',
     },
   },
+  capabilities: {
+    "title": "Capabilities of this deployment",
+    "intro": "These features depend on external services. «Not included» means this deployment has them disconnected: it is not a fault and the related actions will not be available.",
+    "env": {
+      "CLOUD": "Environment: web demo (cloud)",
+      "LABORATORIO": "Environment: laboratory",
+      "LOCAL": "Environment: local"
+    },
+    "state": {
+      "CONFIGURADO": "Enabled",
+      "NO_CONFIGURADO": "Not included",
+      "EFIMERO": "Temporary (lost on restart)"
+    },
+    "item": {
+      "IA_CLASIFICACION": "AI-assisted classification",
+      "NEXO_ASISTENTE": "Nexo (assistant)",
+      "EVALUACION_CORREO": "Incoming email evaluation",
+      "WAZUH_PULL": "Wazuh alert import",
+      "NOTIFICACIONES_CORREO": "Email notices",
+      "MFA_TOTP": "TOTP second factor",
+      "MFA_CORREO": "Email code",
+      "ALMACEN_EVIDENCIAS": "Evidence storage"
+    },
+    "error": "Capabilities could not be retrieved."
+  },
   profile: {
     "title": "Risk profile assistant",
     "subtitle": "Answer a short questionnaire to guide a risk assessment. It does not change any model or criterion of the organization.",
