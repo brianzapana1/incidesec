@@ -1,0 +1,119 @@
+<#
+.SYNOPSIS
+  Ejecuta la coleccion Postman con Newman (version FIJADA) contra un entorno AISLADO y desechable: base nueva incidesec_recon_xxxxxxxx (esquema congelado, BD FINAL),
+  JAR propio en un puerto distinto y dos organizaciones de prueba con contrasenas aleatorias que solo viven en memoria y en un archivo temporal que se borra.
+
+.DESCRIPTION
+  NO toca Incidesec_test, incidesec_dev ni el servidor de laboratorio (8080). Requiere INCIDESEC_TEST_DB_USER/PASSWORD (cargue .\scripts\entorno-pruebas.ps1; el usuario necesita CREATEDB),
+  Java 21, Node/npm y psql (D:\Program Files\bin o PATH). Newman 6.2.3 se instala una sola vez en %LOCALAPPDATA%\IncideSec\tools\newman (npm install --save-exact).
+  Perfil `test` (token en el cuerpo del login y Bearer, solo laboratorio): PerfilTestGuard lo admite en una base incidesec_recon_xxxxxxxx.
+  Las carpetas de la coleccion que exigen variables a mano, otro servicio (Wazuh, gateway, IA, Ollama, SUPERADMIN) o permisos concedidos por script quedan fuera con -Carpetas; el informe
+  JSON y el resumen salen en %LOCALAPPDATA%\IncideSec\newman-run\<base>\ (sin secretos: Newman exporta con las variables de entorno ocultas).
+.EXAMPLE
+  . .\scripts\entorno-pruebas.ps1 | Out-Null; .\scripts\newman-aislado.ps1 -Carpetas '1. Autenticacion','2. Roles y permisos'
+#>
+param([int]$Puerto = 18083, [string[]]$Carpetas, [switch]$Conservar, [switch]$Reconstruir)
+$ErrorActionPreference = 'Stop'
+$backend = Split-Path $PSScriptRoot -Parent
+$repo = Split-Path $backend -Parent
+. (Join-Path $PSScriptRoot 'jar.ps1')
+$NEWMAN_VERSION = '6.2.3'
+$psql = if (Test-Path 'D:\Program Files\bin\psql.exe') { 'D:\Program Files\bin\psql.exe' } else { (Get-Command psql -ErrorAction Stop).Source }
+foreach ($n in 'INCIDESEC_TEST_DB_USER', 'INCIDESEC_TEST_DB_PASSWORD') { if (-not [Environment]::GetEnvironmentVariable($n)) { throw "Falta $n (cargue .\scripts\entorno-pruebas.ps1)." } }
+Exigir-Entorno-Spring-Limpio
+if (Get-NetTCPConnection -LocalPort $Puerto -State Listen -ErrorAction SilentlyContinue) { throw "el puerto $Puerto esta en uso" }
+
+function Sql([string]$db, [string]$q) { & $psql -h localhost -U $env:INCIDESEC_TEST_DB_USER -d $db -X -A -t -v ON_ERROR_STOP=1 -c $q }
+function Clave { $s = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'; 'Nw-' + (-join (1..22 | ForEach-Object { $s[(Get-Random -Maximum $s.Length)] })) + '-9aZ!' }
+
+# --- Newman fijado ---
+$herr = Join-Path $env:LOCALAPPDATA 'IncideSec\tools\newman'
+New-Item -ItemType Directory -Force $herr | Out-Null
+$newmanJs = Join-Path $herr 'node_modules\newman\bin\newman.js'
+$instalada = if (Test-Path (Join-Path $herr 'node_modules\newman\package.json')) { (Get-Content (Join-Path $herr 'node_modules\newman\package.json') -Raw | ConvertFrom-Json).version } else { $null }
+if ($instalada -ne $NEWMAN_VERSION) {
+    Write-Host "Instalando newman@$NEWMAN_VERSION en $herr"
+    & npm install --prefix $herr "newman@$NEWMAN_VERSION" --save-exact --no-fund --no-audit
+    if ($LASTEXITCODE -ne 0) { throw 'npm install newman fallo' }
+}
+
+$base = 'incidesec_recon_' + (-join (1..8 | ForEach-Object { 'abcdefghijklmnopqrstuvwxyz0123456789'[(Get-Random -Maximum 36)] }))
+if ($base -cnotmatch '^incidesec_recon_[a-z0-9]{8}$') { throw "nombre inesperado $base" }
+$salida = Join-Path $env:LOCALAPPDATA "IncideSec\newman-run\$base"
+New-Item -ItemType Directory -Force $salida | Out-Null
+$envNewman = Join-Path $salida 'entorno.tmp.json'
+$proceso = $null; $creada = $false
+$env:PGPASSWORD = $env:INCIDESEC_TEST_DB_PASSWORD; $env:PGOPTIONS = '-c client_min_messages=warning'   # sin avisos NOTICE en stderr (con Stop abortarian)
+$guardadas = @{}; foreach ($n in 'INCIDESEC_TEST_DB_URL') { $guardadas[$n] = [Environment]::GetEnvironmentVariable($n) }
+try {
+    Write-Host "== 1. Base desechable $base (esquema congelado)"
+    if ((Sql 'postgres' "SELECT count(*) FROM pg_database WHERE datname = '$base'") -ne '0') { throw 'la base ya existe' }
+    Sql 'postgres' "CREATE DATABASE $base" | Out-Null; $creada = $true
+    $oficial = Join-Path $backend 'sql\propuestas\BD FINAL'
+    $ErrorActionPreference = 'Continue'   # los NOTICE de los scripts salen por stderr; el exito se decide por el codigo de salida
+    foreach ($f in '01_ESQUEMA_COMPLETO.sql', '02_DATOS_INICIALES.sql') { & $psql -h localhost -U $env:INCIDESEC_TEST_DB_USER -d $base -X -q -v ON_ERROR_STOP=1 -f (Join-Path $oficial $f) *> $null; if ($LASTEXITCODE -ne 0) { throw "fallo $f" } }
+    $ErrorActionPreference = 'Stop'
+    $cat = Sql $base "SELECT (SELECT count(*) FROM pg_tables WHERE schemaname='public')||'/'||(SELECT count(*) FROM permisos)||'/'||(SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal)"
+    if ($cat -ne '49/37/33') { throw "catalogo inesperado $cat" }
+    Write-Host "   tablas/permisos/triggers = $cat"
+
+    Write-Host '== 2. JAR'
+    $build = Join-Path $env:LOCALAPPDATA 'IncideSec\build-aislado'
+    $jar = Join-Path $build 'backend-0.0.1-SNAPSHOT.jar'
+    if ($Reconstruir -or (Test-JarEjecutable $jar) -or (Test-JarVigente $backend $jar)) {
+        Push-Location $backend; try { & mvn -B -ntp -q -DskipTests package "-Dincidesec.build.dir=$build"; if ($LASTEXITCODE -ne 0) { throw 'mvn package fallo' } } finally { Pop-Location }
+    }
+    $ejecucion = Copiar-JarDeEjecucion $jar
+
+    $claveA = Clave; $claveB = Clave; $claveSP = Clave
+    $dA = 'newman-a.example'; $dB = 'newman-b.example'; $cA = "admin@$dA"; $cB = "admin@$dB"; $cSP = "sinpermisos@$dA"
+    $env:INCIDESEC_TEST_DB_URL = "jdbc:postgresql://localhost:5432/$base"
+    $env:INCIDESEC_SESION_COOKIE_SECURE = 'false'; $env:INCIDESEC_SESION_MODO_LOCAL = 'true'; $env:INCIDESEC_CORS_ORIGINS = 'http://localhost:5173'
+    $env:INCIDESEC_LOGO_DIR = Join-Path $salida 'logos'; $env:INCIDESEC_EVIDENCIAS_DIR = Join-Path $salida 'evidencias'
+    $out = Join-Path $salida 'servidor.out.log'; $err = Join-Path $salida 'servidor.err.log'
+    function Arrancar { $script:proceso = Start-Process (Obtener-Java) -ArgumentList @('-jar', "`"$ejecucion`"", '--spring.profiles.active=test', "--server.port=$Puerto") -RedirectStandardOutput $out -RedirectStandardError $err -WindowStyle Hidden -PassThru; Esperar-Servidor $script:proceso $Puerto $out $err 120 }
+    function Bootstrap($dom, $nom, $cor, $cla) {
+        $env:INCIDESEC_BOOTSTRAP_ENABLED = 'true'; $env:INCIDESEC_BOOTSTRAP_ORG_DOMINIO = $dom; $env:INCIDESEC_BOOTSTRAP_ORG_NOMBRE = $nom; $env:INCIDESEC_BOOTSTRAP_ADMIN_CORREO = $cor; $env:INCIDESEC_BOOTSTRAP_ADMIN_PASSWORD = $cla
+        try {
+            Arrancar
+            for ($i = 0; $i -lt 60 -and -not (Select-String -Path $out -Pattern 'Bootstrap completado' -Quiet); $i++) { Start-Sleep 1 }
+            if (-not (Select-String -Path $out -Pattern 'Bootstrap completado' -Quiet)) { throw "bootstrap $dom no termino (log $out)" }
+        } finally { foreach ($n in 'ENABLED', 'ORG_DOMINIO', 'ORG_NOMBRE', 'ADMIN_CORREO', 'ADMIN_PASSWORD') { Remove-Item "Env:INCIDESEC_BOOTSTRAP_$n" -ErrorAction SilentlyContinue } }
+    }
+    Write-Host '== 3. Organizaciones de prueba y usuario sin permisos'
+    Bootstrap $dB 'Newman B' $cB $claveB; Detener-Proceso $script:proceso; Start-Sleep 2; Remove-Item $out, $err -ErrorAction SilentlyContinue
+    Bootstrap $dA 'Newman A' $cA $claveA
+    $t = Invoke-RestMethod "http://localhost:$Puerto/api/auth/login" -Method Post -ContentType 'application/json' -Headers @{ 'X-Incidesec-Token-Mode' = 'body' } -Body (@{ dominio = $dA; correo = $cA; password = $claveA } | ConvertTo-Json)
+    Invoke-RestMethod "http://localhost:$Puerto/api/admin/usuarios" -Method Post -ContentType 'application/json' -Headers @{ Authorization = "Bearer $($t.accessToken)" } -Body (@{ correo = $cSP; nombre = 'Sin permisos'; password = $claveSP } | ConvertTo-Json) | Out-Null
+    Detener-Proceso $script:proceso; Start-Sleep 2; Remove-Item $out, $err -ErrorAction SilentlyContinue
+    # Modelo de riesgo de DEMOSTRACION (propuesta no aprobada) en las dos organizaciones: la carpeta 8d lo exige vigente. Prueba ademas el script de la nube.
+    $ErrorActionPreference = 'Continue'
+    foreach ($d in $dA, $dB) { & $psql -h localhost -U $env:INCIDESEC_TEST_DB_USER -d $base -X -q -v ON_ERROR_STOP=1 -v dominio=$d -f (Join-Path $repo 'deploy\cloud\neon\cargar_modelo_riesgo_demo.sql') *> $null; if ($LASTEXITCODE -ne 0) { throw "modelo de riesgo no cargado en $d" } }
+    $ErrorActionPreference = 'Stop'
+    $env:INCIDESEC_BOOTSTRAP_ENABLED = 'false'
+    Arrancar
+    Write-Host "   servidor aislado en http://localhost:$Puerto"
+
+    Write-Host "== 4. Newman $NEWMAN_VERSION"
+    $vals = @(@{ key = 'baseUrl'; value = "http://localhost:$Puerto" }, @{ key = 'dominio'; value = $dA }, @{ key = 'correo'; value = $cA }, @{ key = 'password'; value = $claveA },
+        @{ key = 'dominioB'; value = $dB }, @{ key = 'correoB'; value = $cB }, @{ key = 'passwordB'; value = $claveB }, @{ key = 'correoSinPermisos'; value = $cSP }, @{ key = 'passwordSinPermisos'; value = $claveSP })
+    @{ name = 'newman-aislado'; values = $vals } | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 $envNewman
+    # Copia temporal de la coleccion (cookies desactivadas por peticion y archivos sinteticos para las subidas): ver newman-preparar-coleccion.js
+    $col = Join-Path $salida 'coleccion.tmp.json'
+    & node (Join-Path $PSScriptRoot 'newman-preparar-coleccion.js') (Join-Path $backend 'postman\IncideSec.postman_collection.json') $col $salida
+    if ($LASTEXITCODE -ne 0) { throw 'no se pudo preparar la coleccion' }
+    $args = @($newmanJs, 'run', $col, '-e', $envNewman, '--reporters', 'cli,json', '--reporter-json-export', (Join-Path $salida 'newman.json'), '--delay-request', '10', '--timeout-request', '20000', '--color', 'off', '--working-dir', $salida)
+    foreach ($c in $Carpetas) { $args += @('--folder', $c) }
+    $ErrorActionPreference = 'Continue'
+    & node @args *> (Join-Path $salida 'newman.cli.txt')
+    $codigo = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    Write-Host "   newman termino con codigo $codigo; informe en $salida"
+} finally {
+    Detener-Proceso $proceso
+    Remove-Item $envNewman, (Join-Path $salida 'coleccion.tmp.json'), (Join-Path $salida 'logo-sintetico.png'), (Join-Path $salida 'evidencia-sintetica.txt') -ErrorAction SilentlyContinue   # contiene las contrasenas aleatorias de esta ejecucion
+    foreach ($n in $guardadas.Keys) { if ($guardadas[$n]) { [Environment]::SetEnvironmentVariable($n, $guardadas[$n]) } }
+    foreach ($n in 'INCIDESEC_SESION_COOKIE_SECURE', 'INCIDESEC_SESION_MODO_LOCAL', 'INCIDESEC_CORS_ORIGINS', 'INCIDESEC_LOGO_DIR', 'INCIDESEC_EVIDENCIAS_DIR', 'INCIDESEC_BOOTSTRAP_ENABLED') { Remove-Item "Env:$n" -ErrorAction SilentlyContinue }
+    if ($creada -and -not $Conservar) { Start-Sleep 3; Sql 'postgres' "DROP DATABASE `"$base`"" | Out-Null; Write-Host "   base $base eliminada" }
+    Remove-Item Env:PGPASSWORD, Env:PGOPTIONS -ErrorAction SilentlyContinue
+}

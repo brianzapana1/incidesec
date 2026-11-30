@@ -1599,6 +1599,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-Incidesec-Token-Mode",
+                "value": "body"
               }
             ],
             "url": {
@@ -2639,6 +2643,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-Incidesec-Token-Mode",
+                "value": "body"
               }
             ],
             "url": {
@@ -2669,11 +2677,11 @@
             {
               "script": {
                 "exec": [
-                  "const correo = \"bloqueo-\" + pm.variables.replaceIn(\"{{$guid}}\") + \"@\" + pm.collectionVariables.get(\"dominio\");",
+                  "const correo = \"bloqueo-\" + pm.variables.replaceIn(\"{{$guid}}\") + \"@\" + pm.variables.get(\"dominio\");",
                   "pm.collectionVariables.set(\"correoBloqueo\", correo);",
-                  "const url = pm.collectionVariables.get(\"baseUrl\") + \"/api/auth/login\";",
-                  "const cuerpo = { mode: \"raw\", raw: JSON.stringify({ dominio: pm.collectionVariables.get(\"dominio\"), correo: correo, password: \"mala\" }) };",
-                  "for (let i = 0; i < 5; i++) { pm.sendRequest({ url: url, method: \"POST\", header: { \"Content-Type\": \"application/json\" }, body: cuerpo }, () => {}); }"
+                  "const url = pm.variables.get(\"baseUrl\") + \"/api/auth/login\";",
+                  "const cuerpo = { mode: \"raw\", raw: JSON.stringify({ dominio: pm.variables.get(\"dominio\"), correo: correo, password: \"mala\" }) };",
+                  "for (let i = 0; i < 5; i++) { pm.sendRequest({ url: url, method: \"POST\", header: { \"Content-Type\": \"application/json\", \"X-Incidesec-Token-Mode\": \"body\" }, body: cuerpo }, () => {}); }"
                 ],
                 "type": "text/javascript"
               },

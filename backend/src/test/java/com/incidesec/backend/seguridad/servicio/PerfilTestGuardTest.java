@@ -22,8 +22,13 @@ class PerfilTestGuardTest {
     }
 
     @Test
+    void elPerfilTestAceptaUnaBaseDesechableDeReconstruccion() {
+        assertDoesNotThrow(() -> guardia("incidesec_recon_a1b2c3d4").run(null));
+    }
+
+    @Test
     void elPerfilTestAbortaContraDevCualquierOtraBaseOMinusculas() {
-        for (String otra : new String[] { "incidesec_dev", "incidesec_test", "postgres", "Incidesec_test_dev" }) {
+        for (String otra : new String[] { "incidesec_dev", "incidesec_test", "postgres", "Incidesec_test_dev", "incidesec_staging", "incidesec_recon_abc", "incidesec_recon_abcdefghi", "INCIDESEC_RECON_abcd1234" }) {
             assertThrows(IllegalStateException.class, () -> guardia(otra).run(null), otra);
         }
     }
