@@ -64,6 +64,8 @@ def test_el_hash_del_manifiesto_y_las_clases_se_verifican(tmp_path):
     with pytest.raises(ValueError):
         correo.cargar_multiclase(_modelo(tmp_path, "ensayo", datos_ensayo=True))  # modelo de ensayo no permitido
     assert correo.cargar_multiclase(_modelo(tmp_path, "ensayo_ok", datos_ensayo=True), permitir_ensayo=True)
+    # las variantes ampliadas de la misma tarea (multiclase-correo-ampliado-vN) se cargan; otras taxonomias no
+    assert correo.cargar_multiclase(_modelo(tmp_path, "ampliado", version_taxonomia="multiclase-correo-ampliado-v3"))
 
 
 def _cliente(**kw):

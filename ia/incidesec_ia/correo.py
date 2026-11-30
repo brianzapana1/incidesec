@@ -205,7 +205,7 @@ def cargar_multiclase(directorio, permitir_ensayo: bool = False) -> Multiclase:
     pipe, man = cargar_modelo(directorio)
     if sorted(map(str, pipe.classes_)) != sorted(CLASES_MULTICLASE):
         raise ValueError("las clases del modelo no son LEGITIMO/SPAM/PHISHING")
-    if man.get("version_taxonomia") != TAXONOMIA_MULTICLASE or "umbral_abstencion" not in man or not man.get("version_modelo"):
+    if not str(man.get("version_taxonomia") or "").startswith("multiclase-correo-") or "umbral_abstencion" not in man or not man.get("version_modelo"):
         raise ValueError("manifiesto no es de correo multiclase")
     if man.get("datos_ensayo") and not permitir_ensayo:
         raise ValueError("modelo de ensayo no permitido")

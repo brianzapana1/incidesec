@@ -128,6 +128,8 @@ def main(argv=None):
     p.add_argument("--corpus-210", help="corpus.csv del dataset asistido: sus textos se excluyen")
     p.add_argument("--tope", type=int, default=500, help="maximo de mensajes por (clase, idioma)")
     p.add_argument("--azar", type=int, default=42)
+    p.add_argument("--cerrar-casi-duplicados", action="store_true", help="aplica la deduplicacion final (necesario por encima de 20.000 mensajes); sin ella la salida es la historica de v2")
+    p.add_argument("--version", default="2", help="sufijo de version del modelo y de la tarea (nombre del experimento)")
     a = p.parse_args(argv)
     datos, salida = Path(a.datos), Path(a.salida)
     salida.mkdir(parents=True, exist_ok=True)
@@ -182,6 +184,20 @@ def main(argv=None):
     malos = {i for par in inf_dup["conflictos_etiqueta"] for i in par}
     quitados["conflicto_de_etiquetas_casi_duplicado"] += len(malos)
     filas = [f for f in filas if f["id_ejemplo"] not in malos]
+    if a.cerrar_casi_duplicados:
+        # Por encima de LIMITE_EXACTO la deduplicacion usa MinHash-LSH y el resultado depende de que filas se conservan: se repite hasta que el experimento (que vuelve a
+        # deduplicar) no encuentre conflictos nuevos, y se entregan ya SIN casi duplicados (se cuentan aparte; no se cambian etiquetas).
+        for _ in range(10):
+            unicas, inf_dup = deduplicar(filas)
+            malos = {i for par in inf_dup["conflictos_etiqueta"] for i in par}
+            quitados["casi_duplicado_cerrado"] += len(filas) - len(unicas) - len(malos) if not malos else 0
+            if not malos:
+                filas = unicas
+                break
+            quitados["conflicto_de_etiquetas_casi_duplicado"] += len(malos)
+            filas = [f for f in filas if f["id_ejemplo"] not in malos]
+        else:
+            raise SystemExit("no se pudo cerrar la deduplicacion")
     ruta = salida / "dataset_ampliado.csv"
     with open(ruta, "w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=["id_ejemplo", "texto", "etiqueta", "fuente", "tipo_ejemplo", "procedencia", "grupo_escenario", "estado", "corpus"])
@@ -195,9 +211,9 @@ def main(argv=None):
            "ausencias": ["SPAM en espanol de mas de una fuente", "LEGITIMO/SPAM posteriores a 2007"],
            "estado_etiquetas": "ETIQUETA_DE_LA_FUENTE_NO_REVISADA_POR_INCIDESEC", "apto_para_validar_un_modelo": False}
     (salida / "manifiesto_ampliado.json").write_text(json.dumps(man, indent=2, ensure_ascii=False), encoding="utf-8")
-    cfg = {"nombre": "multiclase-correo-ampliado-v2", "tarea": "multiclase-correo-ampliado-v2", "categorias": ["LEGITIMO", "SPAM", "PHISHING"], "dataset": ruta.name,
+    cfg = {"nombre": f"multiclase-correo-ampliado-v{a.version}", "tarea": f"multiclase-correo-ampliado-v{a.version}", "categorias": ["LEGITIMO", "SPAM", "PHISHING"], "dataset": ruta.name,
            "sha256_dataset": sha, "semillas": [42, 7, 1234], "cv_pliegues": 5, "criterio_abstencion": {"riesgo_max": 0.02}, "bootstrap": 1000,
-           "version_modelo": "ampliado-multiclase-2",
+           "version_modelo": f"ampliado-multiclase-{a.version}",
            "aviso": "Criterios de aceptacion fijados ANTES de abrir el test: ver ia/datos/propio/CRITERIOS_ACEPTACION_AMPLIADO.md"}
     (salida / "config.json").write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps({k: man[k] for k in ("mensajes", "sha256_dataset", "por_clase_idioma_fuente", "descartados")}, indent=2, ensure_ascii=False))

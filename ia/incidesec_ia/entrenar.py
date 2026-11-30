@@ -29,13 +29,15 @@ PARAMETROS_POR_DEFECTO = {"ngram_range": [1, 2], "min_df": 1, "sublinear_tf": Tr
 
 def _tfidf(p: dict) -> TfidfVectorizer:
     return TfidfVectorizer(ngram_range=tuple(p["ngram_range"]), min_df=p["min_df"], sublinear_tf=p["sublinear_tf"],
-                           lowercase=True, strip_accents="unicode", analyzer=p["analyzer"], max_features=p.get("max_features"))
+                           lowercase=True, strip_accents="unicode", analyzer=p["analyzer"], max_features=p.get("max_features"),
+                           max_df=p.get("max_df", 1.0))
 
 
 def construir_pipeline(semilla: int, parametros: dict | None = None) -> Pipeline:
     p = {**PARAMETROS_POR_DEFECTO, **(parametros or {})}
     return Pipeline([("tfidf", _tfidf(p)),
-                     ("clf", LinearSVC(C=p["C"], max_iter=p["max_iter"], class_weight=p["class_weight"], random_state=semilla))])
+                     ("clf", LinearSVC(C=p["C"], max_iter=p["max_iter"], class_weight=p["class_weight"], random_state=semilla,
+                                      loss=p.get("loss", "squared_hinge"), dual=True if p.get("loss") == "hinge" else "auto"))])
 
 
 def baseline_mayoritario() -> DummyClassifier:

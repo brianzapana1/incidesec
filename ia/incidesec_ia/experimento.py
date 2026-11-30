@@ -24,7 +24,7 @@ from pathlib import Path
 from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.metrics import f1_score
 
-from . import graficas
+from . import graficas, limpieza
 from .entrenar import (BaselinePalabrasClave, baseline_complement_nb, baseline_estratificado, baseline_mayoritario,
                        cargar_modelo, construir_pipeline, guardar)
 from .esquema import (CATEGORIA_CONOCIDA, CATEGORIAS_V2, EVIDENCIA_INSUFICIENTE, FUERA_DE_ALCANCE, TIPO_PRUEBA, VERSION_TAXONOMIA,
@@ -246,6 +246,7 @@ def _cargar_particion_fija(ruta: Path, unicas, quitados) -> dict:
 def ejecutar(ruta_config, salida, permitir_prueba=False, sellos=SELLOS_POR_DEFECTO) -> dict:
     ruta_config = Path(ruta_config).resolve()
     cfg = json.loads(ruta_config.read_text(encoding="utf-8"))
+    limpieza.LIMITE_EXACTO = cfg.get("limite_exacto", limpieza.LIMITE_EXACTO)  # corpus grandes: MinHash-LSH desde este tamano (constante en la configuracion congelada)
     base = ruta_config.parent
     ruta_ds = (base / cfg["dataset"]).resolve()
     sha = sha256_archivo(ruta_ds)
