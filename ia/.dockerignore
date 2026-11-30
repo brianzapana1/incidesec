@@ -1,0 +1,7 @@
+datos/
+tests/
+**/__pycache__/
+*.md
+requirements-dev.txt
+requirements-servicio.txt
+pyproject.toml

@@ -10,6 +10,7 @@ POST /v1/clasificar-correo responde 503).
 Arranque: uvicorn servicio.app:app --host 127.0.0.1 --port 8090"""
 from __future__ import annotations
 
+import asyncio
 import hmac
 import logging
 import os
@@ -153,9 +154,12 @@ def create_app(modelo_dir: str | None = None, token: str | None = None, permitir
 
     @app.middleware("http")
     async def frontera(request: Request, call_next):
+        if request.method == "GET" and request.url.path == "/salud":  # sonda de la plataforma (Render): sin datos, sin modelo, sin token
+            return JSONResponse({"estado": "UP"})
         if not token and not permitir_sin_token:
             return _error(401, "TOKEN_NO_CONFIGURADO")
         if token and not hmac.compare_digest(request.headers.get(CABECERA_TOKEN, "").encode(), token.encode()):
+            await asyncio.sleep(0.25)  # frena la adivinacion del token desde Internet (el despliegue cloud lo exige de 32+ caracteres)
             return _error(401, "TOKEN_INVALIDO")
         if request.method == "POST":
             largo = request.headers.get("content-length")

@@ -23,3 +23,22 @@ services:
         sync: false
       - key: INCIDESEC_PLATAFORMA_URL_PUBLICA
         sync: false
+  # IA1 (TF-IDF + LinearSVC) como servicio aparte: Spring la llama por HTTPS con X-Incidesec-Ia-Token; el navegador nunca la ve.
+  # Las 750 h/mes del plan gratuito se comparten entre los servicios del workspace y solo cuentan mientras estan despiertos (duermen a los 15 min sin trafico).
+  - type: web
+    name: incidesec-ia
+    runtime: docker
+    plan: free
+    dockerfilePath: ./ia/Dockerfile
+    dockerContext: ./ia
+    healthCheckPath: /salud
+    autoDeploy: false
+    envVars:
+      - key: INCIDESEC_IA_TOKEN
+        sync: false
+      - key: INCIDESEC_IA_ARTEFACTO_URL
+        sync: false
+      - key: INCIDESEC_IA_ARTEFACTO_SHA256
+        sync: false
+      - key: INCIDESEC_IA_ARTEFACTO_TOKEN
+        sync: false

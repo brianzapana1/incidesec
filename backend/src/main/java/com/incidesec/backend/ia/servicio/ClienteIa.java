@@ -26,8 +26,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Cliente del servicio auxiliar de IA en Python (contrato v1, docs/ia/INTEGRACION_SPRING_PYTHON.md). Solo habla con 127.0.0.1: el
- * servicio recibe texto de incidentes y no debe salir de la maquina. Limites: tiempo de conexion y de respuesta, tamano maximo de la
+ * Cliente del servicio auxiliar de IA en Python (contrato v1, docs/ia/INTEGRACION_SPRING_PYTHON.md). Solo habla con 127.0.0.1 (o, en el despliegue cloud con
+ * incidesec.ia.remoto-https=true, con SU servicio de IA por HTTPS y token tecnico): el servicio recibe texto de incidentes. Limites: tiempo de conexion y de respuesta, tamano maximo de la
  * respuesta, numero maximo de llamadas simultaneas. Nunca registra cuerpos (pueden contener texto de incidentes), solo rutas y estados.
  */
 @Component
@@ -48,16 +48,24 @@ public class ClienteIa {
     private final Semaphore cupos;
     private final long esperaCupoMs;
 
+    public ClienteIa(boolean habilitada, String url, int timeoutMs, String token, int maxConcurrentes, long esperaCupoMs) {
+        this(habilitada, url, timeoutMs, token, maxConcurrentes, esperaCupoMs, false);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     public ClienteIa(@Value("${incidesec.ia.habilitada:false}") boolean habilitada, @Value("${incidesec.ia.url:http://127.0.0.1:8090}") String url,
             @Value("${incidesec.ia.timeout-ms:5000}") int timeoutMs, @Value("${incidesec.ia.token:}") String token,
-            @Value("${incidesec.ia.max-concurrentes:4}") int maxConcurrentes, @Value("${incidesec.ia.espera-cupo-ms:2000}") long esperaCupoMs) {
+            @Value("${incidesec.ia.max-concurrentes:4}") int maxConcurrentes, @Value("${incidesec.ia.espera-cupo-ms:2000}") long esperaCupoMs,
+            @Value("${incidesec.ia.remoto-https:false}") boolean remotoHttps) {
         this.habilitada = habilitada;
         this.token = token == null ? "" : token;
         this.cupos = new Semaphore(Math.max(1, maxConcurrentes), true);
         this.esperaCupoMs = esperaCupoMs;
         URI u = URI.create(url);
-        if (habilitada && !esLoopback(u.getHost())) {
-            throw new IllegalStateException("incidesec.ia.url debe apuntar a 127.0.0.1/localhost: el servicio de IA recibe texto de incidentes");
+        // Despliegue cloud: el servicio de IA propio (Render) se admite SOLO por HTTPS y con la bandera explicita; lo demas sigue siendo loopback.
+        boolean remotoPermitido = remotoHttps && "https".equalsIgnoreCase(u.getScheme()) && u.getHost() != null && u.getUserInfo() == null;
+        if (habilitada && !esLoopback(u.getHost()) && !remotoPermitido) {
+            throw new IllegalStateException("incidesec.ia.url debe apuntar a 127.0.0.1/localhost (o a https:// con incidesec.ia.remoto-https=true): el servicio de IA recibe texto de incidentes");
         }
         if (habilitada && this.token.isBlank()) { // fail-closed: sin token cualquier proceso local podria usar el servicio
             throw new IllegalStateException("incidesec.ia.token (INCIDESEC_IA_TOKEN) es obligatorio cuando la IA esta habilitada.");

@@ -48,6 +48,12 @@ class IaServiceTest {
         assertFalse(IaServiceAcceso.esLoopback("203.0.113.10"));
         assertThrows(IllegalStateException.class, () -> new ClienteIa(true, "http://203.0.113.10:8090", 1000, "t", 2, 100));
         assertThrows(IllegalStateException.class, () -> new ClienteIa(true, "http://127.0.0.1:8090", 1000, " ", 2, 100)); // sin token: no arranca
+        // cloud: remoto solo con https:// Y la bandera; sin credenciales en la URL
+        assertThrows(IllegalStateException.class, () -> new ClienteIa(true, "https://ia.ejemplo.test", 1000, "t", 2, 100, false));
+        assertThrows(IllegalStateException.class, () -> new ClienteIa(true, "http://ia.ejemplo.test", 1000, "t", 2, 100, true));
+        assertThrows(IllegalStateException.class, () -> new ClienteIa(true, "https://u:p@ia.ejemplo.test", 1000, "t", 2, 100, true));
+        assertThrows(IllegalStateException.class, () -> new ClienteIa(true, "https://ia.ejemplo.test", 1000, "", 2, 100, true));
+        assertTrue(new ClienteIa(true, "https://ia.ejemplo.test", 1000, "t", 2, 100, true).habilitada());
         ClienteIa apagado = new ClienteIa(false, "http://203.0.113.10:8090", 1000, "", 2, 100);
         ApiException e = assertThrows(ApiException.class, () -> apagado.get("/v1/estado"));
         assertEquals("IA_DESHABILITADA", e.getCodigo());
