@@ -35,6 +35,7 @@ export default function RiesgosPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">{t('risk.title')}</h1>
         <p className="mt-1 text-fg-muted">{t('risk.subtitle')}</p>
+        {tienePermiso('RIESGOS_EVALUAR') && <Link to="/riesgos/perfil" className="mt-2 inline-block text-sm font-semibold text-brand hover:underline">{t('profile.title')}</Link>}
       </div>
 
       {noConfigurado && (

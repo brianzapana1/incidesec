@@ -12573,6 +12573,176 @@
       ]
     },
     {
+      "name": "8t. Asistente temporal del perfil de riesgo (2026-12-01; sin persistencia, D-DB-58; exige RIESGOS_EVALUAR)",
+      "item": [
+        {
+          "name": "Recorrido inicial (sin respuestas)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/riesgos/perfil/recorrido",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "riesgos",
+                "perfil",
+                "recorrido"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"respuestas\": {}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"empieza en Q01 con 20 posiciones y sin completar\", () => { pm.expect(j.siguiente).to.eql(\"Q01\"); pm.expect(j.total).to.eql(20); pm.expect(j.completo).to.eql(false); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recorrido tras Q01 = COMERCIO",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/riesgos/perfil/recorrido",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "riesgos",
+                "perfil",
+                "recorrido"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"respuestas\": {\"Q01\": {\"varianteId\": \"Q01A\", \"codigos\": [\"COMERCIO\"], \"texto\": \"\"}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"la siguiente es Q02 (variante de comercio)\", () => { const j = pm.response.json(); pm.expect(j.siguiente).to.eql(\"Q02\"); pm.expect(j.items[1].varianteId).to.eql(\"Q02A\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resumen con recorrido incompleto (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/riesgos/perfil/resumen",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "riesgos",
+                "perfil",
+                "resumen"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"respuestas\": {}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"409 PERFIL_INCOMPLETO\", () => { pm.response.to.have.status(409); pm.expect(pm.response.json().codigo).to.eql(\"PERFIL_INCOMPLETO\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "9. Logout y sesion revocable",
       "item": [
         {

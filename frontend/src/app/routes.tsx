@@ -18,6 +18,7 @@ import IncidentListPage from '@/features/incidents/pages/IncidentListPage'
 import NotificacionesPage from '@/features/notificaciones/pages/NotificacionesPage'
 import ErrorPage from '@/features/shell/pages/ErrorPage'
 import RiesgosPage from '@/features/riesgos/pages/RiesgosPage'
+import PerfilRiesgoPage from '@/features/riesgos/perfil/PerfilRiesgoPage'
 import ChatPage from '@/features/ia/pages/ChatPage'
 import ActivarPage from '@/features/plataforma/pages/ActivarPage'
 import PlataformaPage from '@/features/plataforma/pages/PlataformaPage'
@@ -51,6 +52,7 @@ export const rutas: RouteObject[] = [
           { path: 'correo/politicas', element: <RequirePermission permiso="FUENTES_LEER"><PoliticasCorreoPage /></RequirePermission> },
           { path: 'integraciones/agentes', element: <RequirePermission permiso="AGENTES_LEER"><AgentesPage /></RequirePermission> },
           { path: 'riesgos', element: <RequirePermission permiso="RIESGOS_LEER"><RiesgosPage /></RequirePermission> },
+          { path: 'riesgos/perfil', element: <RequirePermission permiso="RIESGOS_EVALUAR"><PerfilRiesgoPage /></RequirePermission> },
           { path: 'asistente', element: <RequirePermission permiso="IA_USAR"><RequirePermission permiso="INCIDENTES_LEER"><ChatPage /></RequirePermission></RequirePermission> },
           { path: 'usuarios', element: <RequirePermission permiso="USUARIOS_LEER"><UsersPage /></RequirePermission> },
           { path: 'roles', element: <RequirePermission permiso="ROLES_LEER"><RolesPage /></RequirePermission> },
