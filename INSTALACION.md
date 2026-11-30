@@ -5,6 +5,8 @@ El despliegue público (Caddy, Cloudflare, correo entrante por TCP 25, Wazuh) es
 
 > Los modelos de IA son experimentales y no están validados. El esquema de la base de datos está congelado: no se modifica, solo se instala.
 
+> Despliegue web de demostración en la nube (Render + Neon): ver `DESPLIEGUE_CLOUD.md`.
+
 ## 1. Requisitos
 
 | Componente | Versión verificada | Notas |

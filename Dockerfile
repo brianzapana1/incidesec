@@ -27,7 +27,7 @@ USER incidesec
 ENV SPRING_PROFILES_ACTIVE=cloud \
     INCIDESEC_EVIDENCIAS_DIR=/datos/evidencias \
     INCIDESEC_LOGO_DIR=/datos/logos \
-    JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k -XX:MaxMetaspaceSize=160m -XX:TieredStopAtLevel=1 -Djava.security.egd=file:/dev/urandom"
+    JAVA_TOOL_OPTIONS="-Xmx256m -Xms64m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC -Xss512k -XX:TieredStopAtLevel=1"
 EXPOSE 8080
-# Los archivos de /datos son EFIMEROS en un hosting gratuito (se pierden al reiniciar): ver DESPLIEGUE_CLOUD.md.
+# Memoria medida (JAR sobre JVM 21, perfil cloud): RSS ~272-276 MB con estas opciones; cabe en 512 MB. Los archivos de /datos son EFIMEROS en un hosting gratuito (se pierden al reiniciar): ver DESPLIEGUE_CLOUD.md.
 ENTRYPOINT ["java", "-jar", "/app/incidesec.jar"]
