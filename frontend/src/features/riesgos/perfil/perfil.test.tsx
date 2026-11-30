@@ -56,6 +56,52 @@ describe('asistente temporal del perfil de riesgo', () => {
   })
 })
 
+const resumenDePrueba = { versionBanco: 'perfil-riesgo-banco-v1', dimensiones: [{ dimension: 'DISPONIBILIDAD', evaluable: false, declarado: {} }], aConfirmar: [], orientaciones: [] }
+const completo = { versionBanco: 'perfil-riesgo-banco-v1', total: 20, invalidadas: [], siguiente: null, completo: true, items: [] }
+
+describe('explicacion de Nexo sobre el resumen (opcional)', () => {
+  it('solo con IA_USAR, exige autorizacion expresa, envia autorizo=true e idioma y muestra la explicacion marcada como no validada', async () => {
+    const { api, usuario } = await entrar(['RIESGOS_LEER', 'RIESGOS_EVALUAR', 'IA_USAR'], {
+      'POST /api/riesgos/perfil/recorrido': () => respuesta(200, completo),
+      'POST /api/riesgos/perfil/resumen': () => respuesta(200, resumenDePrueba),
+      'POST /api/riesgos/perfil/explicacion': () => respuesta(200, { explicacion: 'Faltan datos para valorar la disponibilidad.', confirmar: ['¿Quién atiende un incidente?'], modelo: 'qwen-prueba', versionBanco: 'v1' }),
+    })
+    await usuario.click(screen.getByRole('button', { name: es.profile.start }))
+    const pedir = await screen.findByRole('button', { name: es.profile.nexo.ask })
+    expect(pedir).toBeDisabled()
+    await usuario.click(screen.getByLabelText(es.profile.nexo.consent))
+    await usuario.click(pedir)
+    expect(await screen.findByText('Faltan datos para valorar la disponibilidad.')).toBeInTheDocument()
+    expect(screen.getByText(es.profile.nexo.result)).toBeInTheDocument()
+    expect(screen.getByText('¿Quién atiende un incidente?')).toBeInTheDocument()
+    const llamada = api.llamadas.find((l) => l.clave === 'POST /api/riesgos/perfil/explicacion')!
+    expect(JSON.parse(String(llamada.init.body))).toEqual({ perfil: { respuestas: {} }, idioma: 'es', autorizo: true })
+  })
+
+  it('sin IA_USAR el bloque de Nexo no aparece', async () => {
+    const { usuario } = await entrar(['RIESGOS_LEER', 'RIESGOS_EVALUAR'], {
+      'POST /api/riesgos/perfil/recorrido': () => respuesta(200, completo),
+      'POST /api/riesgos/perfil/resumen': () => respuesta(200, resumenDePrueba),
+    })
+    await usuario.click(screen.getByRole('button', { name: es.profile.start }))
+    await screen.findByRole('heading', { name: es.profile.summary.title })
+    expect(screen.queryByRole('button', { name: es.profile.nexo.ask })).not.toBeInTheDocument()
+  })
+
+  it('si el asistente no esta habilitado muestra el mensaje real y no inventa una explicacion', async () => {
+    const { usuario } = await entrar(['RIESGOS_LEER', 'RIESGOS_EVALUAR', 'IA_USAR'], {
+      'POST /api/riesgos/perfil/recorrido': () => respuesta(200, completo),
+      'POST /api/riesgos/perfil/resumen': () => respuesta(200, resumenDePrueba),
+      'POST /api/riesgos/perfil/explicacion': () => respuesta(503, { codigo: 'LLM_DESHABILITADO', mensaje: 'x' }),
+    })
+    await usuario.click(screen.getByRole('button', { name: es.profile.start }))
+    await usuario.click(await screen.findByLabelText(es.profile.nexo.consent))
+    await usuario.click(screen.getByRole('button', { name: es.profile.nexo.ask }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('El asistente conversacional no está habilitado en este servidor.')
+    expect(screen.queryByText(es.profile.nexo.result)).not.toBeInTheDocument()
+  })
+})
+
 describe('textos del perfil', () => {
   it('es y en tienen las mismas claves y ningun texto vacio', () => {
     const claves = (o: unknown, p = ''): string[] => (typeof o === 'string' ? [p] : Object.entries(o as object).flatMap(([k, v]) => claves(v, `${p}.${k}`)))

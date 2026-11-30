@@ -974,6 +974,16 @@ const es = {
       "REVISAR_PROTECCION_CUENTAS": "Revisar la protección de las cuentas (por ejemplo, confirmación en un segundo dispositivo).",
       "REVISAR_ACCESOS": "Revisar quién puede acceder y cómo, sobre todo cuentas compartidas o sin inicio de sesión."
     },
+    nexo: {
+      "title": "Explicación de Nexo (opcional)",
+      "help": "Nexo puede redactar una explicación sencilla de este resumen. No calcula probabilidad ni impacto y puede equivocarse: revísela antes de usarla.",
+      "consent": "Autorizo enviar este resumen (solo enunciados y opciones elegidas; sin textos libres) al asistente local para obtener una explicación. No se guarda.",
+      "ask": "Pedir explicación",
+      "loading": "Nexo está preparando la explicación…",
+      "result": "Explicación (generada por IA, sin validar)",
+      "confirm": "Conviene confirmar",
+      "error": "No se pudo obtener la explicación de Nexo."
+    },
     "variantes": {
       "Q01A": "¿A qué se dedica principalmente su organización?",
       "Q02A": "Si las herramientas de ventas dejaran de funcionar, ¿cuántas personas de su organización necesitarían esas herramientas para trabajar?",

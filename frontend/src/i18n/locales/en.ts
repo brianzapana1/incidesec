@@ -977,6 +977,16 @@ const en: Recursos = {
       "REVISAR_PROTECCION_CUENTAS": "Review account protection (for example, confirmation on a second device).",
       "REVISAR_ACCESOS": "Review who can access and how, especially shared accounts or no sign-in."
     },
+    nexo: {
+      "title": "Nexo explanation (optional)",
+      "help": "Nexo can write a plain-language explanation of this summary. It does not compute likelihood or impact and it can be wrong: review it before using it.",
+      "consent": "I authorize sending this summary (question texts and chosen options only; no free text) to the local assistant to get an explanation. Nothing is stored.",
+      "ask": "Ask for explanation",
+      "loading": "Nexo is preparing the explanation…",
+      "result": "Explanation (AI-generated, not validated)",
+      "confirm": "Worth confirming",
+      "error": "Nexo's explanation could not be obtained."
+    },
     "variantes": {
       "Q01A": "What does your organization mainly do?",
       "Q02A": "If the sales tools stopped working, how many people in your organization would need them to work?",

@@ -33,7 +33,7 @@ guardar() { # $1 = ambito; lee la clave sin eco; la sustituye de forma atomica c
   [[ "$c" =~ $FORMA ]] || { echo "  forma invalida para $a (isc_<id>.<43 caracteres>): no se guarda nada" >&2; unset c; return 1; }
   tmp=$(mktemp "$DIR/.tmp.XXXXXX") || return 1
   printf '%s' "$c" > "$tmp"; chmod 600 "$tmp"; unset c
-  [ -f "$f" ] && cp -p "$f" "$f.prev" && chmod 600 "$f.prev"
+  if [ -f "$f" ]; then cp -p "$f" "$f.prev" && chmod 600 "$f.prev" || { echo "  no se pudo conservar la clave anterior (.prev): no se sustituye nada" >&2; rm -f "$tmp"; return 1; }; fi
   mv -f "$tmp" "$f"                       # atomico en el mismo sistema de archivos
   echo "  $a guardada ($f, 600)" >&2
   printf 'Fecha de vencimiento de %s segun IncideSec (AAAA-MM-DD; vacio = no registrar): ' "$a" >&2
@@ -54,10 +54,14 @@ cmd_estado() {
   local mal=0 a f perm c hoy venc dias
   [ -d "$DIR" ] || { echo "no existe $DIR: ejecute 'configurar'"; return 1; }
   [ "$(stat -c %a "$DIR")" = "700" ] || { echo "PROBLEMA: $DIR no tiene permisos 700"; mal=1; }
+  [ -L "$DIR" ] && { echo "PROBLEMA: $DIR es un enlace simbolico"; mal=1; }
+  [ "$(stat -c %u "$DIR")" = "$(id -u)" ] || { echo "PROBLEMA: $DIR no pertenece a este usuario"; mal=1; }
   hoy=$(date +%s)
   for a in "${TODOS[@]}"; do
     f=$(archivo "$a")
     if [ ! -f "$f" ]; then echo "$a: FALTA"; mal=1; continue; fi
+    if [ -L "$f" ]; then echo "PROBLEMA: $f es un enlace simbolico (no se acepta)"; mal=1; continue; fi
+    [ "$(stat -c %u "$f")" = "$(id -u)" ] || { echo "PROBLEMA: $f no pertenece a este usuario"; mal=1; }
     perm=$(stat -c %a "$f"); c=$(cat "$f")
     [[ "$c" =~ $FORMA ]] && forma=OK || { forma="FORMA INVALIDA"; mal=1; }
     unset c
@@ -78,7 +82,7 @@ cmd_probar() {
   local a ruta cab cod r=0
   for par in "POLITICAS /politicas" "ORDENES /ordenes"; do
     a=${par%% *}; ruta=${par#* }
-    cab=$(mktemp "$DIR/.cab.XXXXXX"); printf 'X-Incidesec-Api-Key: %s\n' "$(cat "$(archivo "$a")")" > "$cab"
+    cab=$(mktemp "$DIR/.cab.XXXXXX"); trap 'rm -f "$cab"' EXIT INT TERM; printf 'X-Incidesec-Api-Key: %s\n' "$(cat "$(archivo "$a")")" > "$cab"
     cod=$(python3 -I "$SHIM" -sS --max-time 20 --proto '=https,http' --max-redirs 0 -o /dev/null -w '%{http_code}' -H @"$cab" "$URL$ruta"); rm -f "$cab"
     echo "$a GET $ruta -> HTTP $cod$( [ "$cod" = 200 ] && echo ' (vigente y fuente activa)' || echo ' (revisar: 401 = clave invalida, revocada, caducada o fuente inactiva; 000 = sin canal)')"
     [ "$cod" = 200 ] || r=1

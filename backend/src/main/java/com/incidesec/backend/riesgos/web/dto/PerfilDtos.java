@@ -22,6 +22,12 @@ public final class PerfilDtos {
     public record PerfilRequest(@NotNull @Size(max = 20) Map<@Size(min = 3, max = 3) String, RespuestaRequest> respuestas) {
     }
 
+    public record ExplicacionRequest(@NotNull @jakarta.validation.Valid PerfilRequest perfil, @NotNull @jakarta.validation.constraints.Pattern(regexp = "es|en") String idioma, boolean autorizo) {
+    }
+
+    public record ExplicacionResponse(String explicacion, List<String> confirmar, String modelo, String versionBanco) {
+    }
+
     public record ItemResponse(String posicion, String tipo, String varianteId, List<String> opciones, List<String> excluyentes, String estado) {
     }
 

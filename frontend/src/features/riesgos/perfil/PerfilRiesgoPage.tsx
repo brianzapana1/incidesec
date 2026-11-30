@@ -5,14 +5,17 @@ import { Link } from 'react-router-dom'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { perfilApi } from './api'
-import { MAX_TEXTO, type ItemRecorrido, type Recorrido, type RespuestasPerfil, type ResumenPerfil } from './types'
+import { ApiError } from '@/shared/api/http'
+import { useAuth } from '@/features/auth/state/authContext'
+import { MAX_TEXTO, type ExplicacionNexo, type ItemRecorrido, type Recorrido, type RespuestasPerfil, type ResumenPerfil } from './types'
 
 /**
  * Asistente temporal del perfil de riesgo. Las respuestas viven SOLO en el estado de este componente: no hay localStorage, sessionStorage, cache de
  * consultas ni borradores. El servidor decide la siguiente pregunta (una sola copia de las reglas) y no conserva nada.
  */
 export default function PerfilRiesgoPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const { tienePermiso } = useAuth()
   const [respuestas, setRespuestas] = useState<RespuestasPerfil>({})
   const [recorrido, setRecorrido] = useState<Recorrido | null>(null)
   const [resumen, setResumen] = useState<ResumenPerfil | null>(null)
@@ -23,6 +26,10 @@ export default function PerfilRiesgoPage() {
   const [error, setError] = useState(false)
   const [rehacer, setRehacer] = useState(false)
   const [copiado, setCopiado] = useState(false)
+  const [autorizoNexo, setAutorizoNexo] = useState(false)
+  const [nexo, setNexo] = useState<ExplicacionNexo | null>(null)
+  const [nexoCargando, setNexoCargando] = useState(false)
+  const [nexoError, setNexoError] = useState<string | null>(null)
   const enCurso = recorrido !== null && !resumen
 
   // Aviso del navegador al recargar o cerrar con respuestas en memoria (el texto exacto lo decide el navegador).
@@ -96,6 +103,22 @@ export default function PerfilRiesgoPage() {
     setTexto('')
     setRehacer(false)
     setCopiado(false)
+    setAutorizoNexo(false)
+    setNexo(null)
+    setNexoError(null)
+  }
+
+  const pedirNexo = async () => {
+    setNexoCargando(true)
+    setNexoError(null)
+    try {
+      setNexo(await perfilApi.explicacion(respuestas, i18n.language.startsWith('en') ? 'en' : 'es'))
+    } catch (e) {
+      setNexo(null)
+      setNexoError(e instanceof ApiError && i18n.exists(`errors.${e.codigo}`) ? t(`errors.${e.codigo}`) : t('profile.nexo.error'))
+    } finally {
+      setNexoCargando(false)
+    }
   }
 
   const textoOpcion = (pos: string, codigo: string) => t(`profile.opciones.${pos}.${codigo}`)
@@ -200,6 +223,23 @@ export default function PerfilRiesgoPage() {
             {resumen.orientaciones.length > 0 && <ul className="mt-1 list-disc pl-5 text-sm">{resumen.orientaciones.map((o) => <li key={o}>{t(`profile.orient.${o}`)}</li>)}</ul>}
           </div>
           <p className="text-sm text-fg-muted">{t('profile.summary.usage')}</p>
+          {tienePermiso('IA_USAR') && (
+            <div className="space-y-3 rounded-xl border border-line p-4">
+              <h3 className="font-semibold">{t('profile.nexo.title')}</h3>
+              <p className="text-sm text-fg-muted">{t('profile.nexo.help')}</p>
+              <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={autorizoNexo} onChange={(e) => setAutorizoNexo(e.target.checked)} /><span>{t('profile.nexo.consent')}</span></label>
+              <Button variante="secondary" onClick={() => void pedirNexo()} disabled={!autorizoNexo} cargando={nexoCargando}>{t('profile.nexo.ask')}</Button>
+              {nexoCargando && <p role="status" className="text-sm text-fg-muted">{t('profile.nexo.loading')}</p>}
+              {nexoError && <Alert tipo="error">{nexoError}</Alert>}
+              {nexo && (
+                <div className="space-y-2 text-sm">
+                  <h4 className="font-semibold">{t('profile.nexo.result')}</h4>
+                  <p className="whitespace-pre-wrap">{nexo.explicacion}</p>
+                  {nexo.confirmar.length > 0 && <><h4 className="font-semibold">{t('profile.nexo.confirm')}</h4><ul className="list-disc pl-5">{nexo.confirmar.map((c) => <li key={c}>{c}</li>)}</ul></>}
+                </div>
+              )}
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => void copiar()}>{copiado ? t('profile.summary.copied') : t('profile.summary.copy')}</Button>
             <Link to="/riesgos" className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-semibold hover:bg-surface-2">{t('profile.summary.toRisks')}</Link>

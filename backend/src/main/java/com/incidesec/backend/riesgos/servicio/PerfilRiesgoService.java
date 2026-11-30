@@ -60,7 +60,7 @@ public class PerfilRiesgoService {
     }
 
     /** Mapa validado de respuestas: solo posiciones existentes; el contenido de cada respuesta lo valida el motor al reconciliar (sin eco). */
-    private static Map<String, RecorridoPerfil.Respuesta> convertir(PerfilRequest req) {
+    static Map<String, RecorridoPerfil.Respuesta> convertir(PerfilRequest req) {
         Map<String, RecorridoPerfil.Respuesta> m = new HashMap<>();
         for (var e : req.respuestas().entrySet()) {
             if (BancoPerfil.POSICIONES.stream().noneMatch(p -> p.id().equals(e.getKey()))) {

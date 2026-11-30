@@ -55,4 +55,21 @@ class PerfilRiesgoIT extends IntegracionBase {
                 .header("Authorization", "Bearer " + token(Permisos.RIESGOS_EVALUAR));
         mvc.perform(b).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("PERFIL_INCOMPLETO"));
     }
+
+    private org.springframework.test.web.servlet.ResultActions explicacion(String token, Object cuerpo) throws Exception {
+        return mvc.perform(post("/api/riesgos/perfil/explicacion").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(cuerpo)).header("Authorization", "Bearer " + token));
+    }
+
+    @Test
+    void explicacion_exigeIaUsarAdemasDeRiesgosEvaluar() throws Exception {
+        explicacion(token(Permisos.RIESGOS_EVALUAR), Map.of("perfil", Map.of("respuestas", Map.of()), "idioma", "es", "autorizo", true)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void explicacion_sinAutorizacionExpresa_400_ConRecorridoIncompleto_409() throws Exception {
+        String t = token(Permisos.RIESGOS_EVALUAR, Permisos.IA_USAR);
+        explicacion(t, Map.of("perfil", Map.of("respuestas", Map.of()), "idioma", "es", "autorizo", false)).andExpect(status().isBadRequest());
+        explicacion(t, Map.of("perfil", Map.of("respuestas", Map.of()), "idioma", "es", "autorizo", true)).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("PERFIL_INCOMPLETO"));
+        explicacion(t, Map.of("perfil", Map.of("respuestas", Map.of()), "idioma", "fr", "autorizo", true)).andExpect(status().isBadRequest());
+    }
 }

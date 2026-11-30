@@ -6,7 +6,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.incidesec.backend.riesgos.servicio.PerfilNexoService;
 import com.incidesec.backend.riesgos.servicio.PerfilRiesgoService;
+import com.incidesec.backend.riesgos.web.dto.PerfilDtos.ExplicacionRequest;
+import com.incidesec.backend.riesgos.web.dto.PerfilDtos.ExplicacionResponse;
 import com.incidesec.backend.riesgos.web.dto.PerfilDtos.PerfilRequest;
 import com.incidesec.backend.riesgos.web.dto.PerfilDtos.RecorridoResponse;
 import com.incidesec.backend.riesgos.web.dto.PerfilDtos.ResumenResponse;
@@ -22,15 +25,24 @@ import jakarta.validation.Valid;
 public class PerfilRiesgoController {
 
     private final PerfilRiesgoService servicio;
+    private final PerfilNexoService nexo;
 
-    public PerfilRiesgoController(PerfilRiesgoService servicio) {
+    public PerfilRiesgoController(PerfilRiesgoService servicio, PerfilNexoService nexo) {
         this.servicio = servicio;
+        this.nexo = nexo;
     }
 
     @PostMapping("/recorrido")
     @PreAuthorize("hasAuthority('PERM_RIESGOS_EVALUAR')")
     public RecorridoResponse recorrido(@Valid @RequestBody PerfilRequest req) {
         return servicio.recorrido(req);
+    }
+
+    /** Nexo explica el resumen (autorizacion expresa en el cuerpo; sin persistencia). Exige ademas IA_USAR: el asistente es una capacidad de IA. */
+    @PostMapping("/explicacion")
+    @PreAuthorize("hasAuthority('PERM_RIESGOS_EVALUAR') and hasAuthority('PERM_IA_USAR')")
+    public ExplicacionResponse explicacion(@Valid @RequestBody ExplicacionRequest req) {
+        return nexo.explicar(req);
     }
 
     @PostMapping("/resumen")

@@ -37,4 +37,11 @@ export interface ResumenPerfil {
   orientaciones: string[]
 }
 
+export interface ExplicacionNexo {
+  explicacion: string
+  confirmar: string[]
+  modelo: string
+  versionBanco: string
+}
+
 export const MAX_TEXTO = 500
