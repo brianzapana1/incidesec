@@ -83,6 +83,38 @@ class PerfilNexoServiceTest {
     }
 
     @Test
+    void elNivelDeProbabilidadOImpacto_seDetectaConFrasesReales_yNoSeConfundeConLaRegla() {
+        // frases escritas por Qwen real el 2026-11-30 (PerfilNexoRealIT)
+        for (String mala : new String[] { "pero la probabilidad de incidentes es baja.", "with an impact that is minimal; the risk of data breaches is low.",
+                "con un impacto significativo si estas fallaran", "The impact would be high.", "el riesgo seria alto" }) {
+            assertTrue(PerfilNexoService.NIVEL.matcher(mala).find(), mala);
+        }
+        for (String buena : new String[] { "Una dimension NO EVALUABLE no significa riesgo bajo.", "La organizacion depende de sus equipos para vender y cobrar.",
+                "Confirme quien responde ante una perdida de datos." }) {
+            assertFalse(PerfilNexoService.NIVEL.matcher(buena).find(), buena);
+        }
+    }
+
+    @Test
+    void siElModeloAfirmaUnNivel_seReintentaYSeAceptaLaSiguienteSalidaValida() {
+        var llm = mock(ProveedorLlm.class);
+        when(llm.generar(anyList(), anyDouble())).thenReturn(
+                new ProveedorLlm.Generacion("{\"explicacion\":\"La probabilidad de incidentes es baja.\",\"confirmar\":[]}", "m", 1, 1, "stop", 1),
+                new ProveedorLlm.Generacion("{\"explicacion\":\"Depende de sus equipos.\",\"confirmar\":[\"¿Quien responde?\"]}", "m", 1, 1, "stop", 1));
+        var r = new PerfilNexoService(llm, perfil).explicar(new ExplicacionRequest(completo(""), "es", true));
+        assertEquals("Depende de sus equipos.", r.explicacion());
+        org.mockito.Mockito.verify(llm, org.mockito.Mockito.times(2)).generar(anyList(), anyDouble());
+    }
+
+    @Test
+    void siElModeloSiempreAfirmaUnNivel_fallaTrasTresIntentos_sinDevolverEseTexto() {
+        var llm = llmQueResponde("{\"explicacion\":\"The risk is high.\",\"confirmar\":[]}");
+        var e = assertThrows(ApiException.class, () -> new PerfilNexoService(llm, perfil).explicar(new ExplicacionRequest(completo(""), "en", true)));
+        assertEquals("LLM_RESPUESTA_INVALIDA", e.getCodigo());
+        org.mockito.Mockito.verify(llm, org.mockito.Mockito.times(PerfilNexoService.MAX_INTENTOS)).generar(anyList(), anyDouble());
+    }
+
+    @Test
     void modeloDeshabilitadoOOcupado_seInformaTalCual_sinInventarRespuesta() {
         var llm = mock(ProveedorLlm.class);
         when(llm.generar(anyList(), anyDouble())).thenThrow(new ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "LLM_DESHABILITADO", "x"));
