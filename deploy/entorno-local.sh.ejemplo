@@ -1,0 +1,18 @@
+# Plantilla SIN secretos para el modo de demostracion local (bash). Copiela FUERA del repositorio, complete los valores y cargue con `. ./entorno-local.sh`
+# en la terminal donde arrancara el backend. Nunca confirme el archivo ya completado.
+export INCIDESEC_DB_URL='jdbc:postgresql://localhost:5432/incidesec_local'
+export INCIDESEC_DB_USER='<usuario_postgresql>'
+export INCIDESEC_DB_PASSWORD='<contrasena_postgresql>'                  # la que usted eligio; no la comparta
+export INCIDESEC_CORS_ORIGINS='http://localhost:5173'
+export INCIDESEC_SESION_COOKIE_SECURE=false                             # solo en http://localhost
+export INCIDESEC_SESION_MODO_LOCAL=true
+export INCIDESEC_LOGO_DIR="$HOME/.local/share/incidesec/logos"          # absolutas, distintas y fuera del repositorio
+export INCIDESEC_EVIDENCIAS_DIR="$HOME/.local/share/incidesec/evidencias"
+mkdir -p "$INCIDESEC_LOGO_DIR" "$INCIDESEC_EVIDENCIAS_DIR" && chmod 700 "$INCIDESEC_LOGO_DIR" "$INCIDESEC_EVIDENCIAS_DIR"
+export INCIDESEC_MFA_TOTP_KEY="$(head -c 32 /dev/urandom | base64)"      # 32 bytes aleatorios en Base64
+export INCIDESEC_PLATAFORMA_HABILITADA=true
+export INCIDESEC_PLATAFORMA_BOOTSTRAP=true                              # solo el primer arranque
+export INCIDESEC_PLATAFORMA_BOOTSTRAP_CORREO='<su_correo>'
+export INCIDESEC_PLATAFORMA_BOOTSTRAP_PASSWORD='<contrasena_larga_propia>'
+export INCIDESEC_IA_HABILITADA=false
+# export INCIDESEC_IA_HABILITADA=true INCIDESEC_IA_URL=http://127.0.0.1:8090 INCIDESEC_IA_TOKEN="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"

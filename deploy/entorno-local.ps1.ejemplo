@@ -1,0 +1,20 @@
+# Plantilla SIN secretos para el modo de demostracion local (PowerShell). Copiela FUERA del repositorio, complete los valores y ejecutela con `. .\entorno-local.ps1`
+# en la terminal donde arrancara el backend. Las variables solo existen en esa sesion. Nunca confirme el archivo ya completado.
+$env:INCIDESEC_DB_URL = 'jdbc:postgresql://localhost:5432/incidesec_local'
+$env:INCIDESEC_DB_USER = '<usuario_postgresql>'
+$env:INCIDESEC_DB_PASSWORD = '<contrasena_postgresql>'                 # la que usted eligio; no la comparta
+$env:INCIDESEC_CORS_ORIGINS = 'http://localhost:5173'
+$env:INCIDESEC_SESION_COOKIE_SECURE = 'false'                          # solo en http://localhost
+$env:INCIDESEC_SESION_MODO_LOCAL = 'true'
+$env:INCIDESEC_LOGO_DIR = "$env:LOCALAPPDATA\IncideSecLocal\logos"      # absolutas, distintas y fuera del repositorio
+$env:INCIDESEC_EVIDENCIAS_DIR = "$env:LOCALAPPDATA\IncideSecLocal\evidencias"
+# Clave de cifrado del segundo factor: 32 bytes aleatorios en Base64 (se genera aqui, no se imprime)
+$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); $env:INCIDESEC_MFA_TOTP_KEY = [Convert]::ToBase64String($b)
+# Primer arranque: crear el SUPERADMIN y apagar despues el bootstrap
+$env:INCIDESEC_PLATAFORMA_HABILITADA = 'true'
+$env:INCIDESEC_PLATAFORMA_BOOTSTRAP = 'true'
+$env:INCIDESEC_PLATAFORMA_BOOTSTRAP_CORREO = '<su_correo>'
+$env:INCIDESEC_PLATAFORMA_BOOTSTRAP_PASSWORD = '<contrasena_larga_propia>'
+# IA (opcional): el mismo token en el backend y en el servicio FastAPI
+$env:INCIDESEC_IA_HABILITADA = 'false'
+# $env:INCIDESEC_IA_HABILITADA = 'true'; $env:INCIDESEC_IA_URL = 'http://127.0.0.1:8090'; $env:INCIDESEC_IA_TOKEN = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
