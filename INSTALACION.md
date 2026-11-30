@@ -35,8 +35,7 @@ psql -U postgres -d incidesec_local -v ON_ERROR_STOP=1 -f "backend/sql/propuesta
 
 El primer script termina con `esquema OFICIAL validado: 49 tablas, 596 columnas, 49 PK, 126 FK, 157 indices, 33 triggers, 13 funciones`; el segundo carga 37 permisos y no crea cuentas. Si alguna cifra difiere, el script aborta.
 
-Comprobación opcional de la huella estructural (solo lectura):
-`java -cp <postgresql.jar> backend/tools/HuellaEsquema.java salida.txt` (exige las variables `INCIDESEC_TEST_DB_*`; solo para la base de pruebas del autor).
+Comprobación estructural completa (solo lectura): `java -cp <postgresql.jar> backend/tools/HuellaEsquema.java salida.txt forma` con `INCIDESEC_HUELLA_URL`, `INCIDESEC_TEST_DB_USER` e `INCIDESEC_TEST_DB_PASSWORD` apuntando a una base creada con estos scripts cuyo nombre sea `incidesec_recon_` + 8 caracteres (la herramienta solo acepta ese patrón o `Incidesec_test`). El SHA-256 de la huella en modo `forma` de una base reconstruida desde `01_ESQUEMA_COMPLETO.sql` es `945f4ebb6262c9bef55986b2fd0237cd343d28cc2b256eef94158206b47f244e`, igual al de la base de referencia del autor.
 
 ## 4. Variables de entorno
 
