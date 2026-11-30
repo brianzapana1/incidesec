@@ -20,4 +20,7 @@ fs.writeFileSync(txt, 'Evidencia sintetica de prueba de la coleccion (sin datos 
 const f8b = c.item.find(i => i.name.startsWith('8b.')), fev = c.item.find(i => i.name.startsWith('Evidencias'));
 const crear = f8b && f8b.item && f8b.item.find(i => /^Crear incidente/.test(i.name));
 if (fev && crear) fev.item.unshift(JSON.parse(JSON.stringify({ ...crear, name: 'Crear incidente abierto para evidencias (copia de 8b, solo Newman)' })));
+// (4) 8e y 8g CAMBIAN la contrasena del administrador y cierran sus sesiones, y «Sesion por cookie» inicia otra sesion del mismo usuario: las carpetas posteriores fallarian con 401 por ORDEN, no por defecto. Se mueven al final (antes de Logout).
+const mover = c.item.filter(i => /^8[eg]\./.test(i.name) || i.name.startsWith('Sesion por cookie')); c.item = c.item.filter(i => !mover.includes(i));
+const iLogout = c.item.findIndex(i => i.name.startsWith('9.')); c.item.splice(iLogout < 0 ? c.item.length : iLogout, 0, ...mover);
 fs.writeFileSync(destino, JSON.stringify(c));

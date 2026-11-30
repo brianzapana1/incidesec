@@ -113,7 +113,8 @@ try {
     if (-not $SinNewman) {
     Write-Host "== 4. Newman $NEWMAN_VERSION"
     $vals = @(@{ key = 'baseUrl'; value = "http://localhost:$Puerto" }, @{ key = 'dominio'; value = $dA }, @{ key = 'correo'; value = $cA }, @{ key = 'password'; value = $claveA },
-        @{ key = 'dominioB'; value = $dB }, @{ key = 'correoB'; value = $cB }, @{ key = 'passwordB'; value = $claveB }, @{ key = 'correoSinPermisos'; value = $cSP }, @{ key = 'passwordSinPermisos'; value = $claveSP })
+        @{ key = 'dominioB'; value = $dB }, @{ key = 'correoB'; value = $cB }, @{ key = 'passwordB'; value = $claveB }, @{ key = 'correoSinPermisos'; value = $cSP }, @{ key = 'passwordSinPermisos'; value = $claveSP },
+        @{ key = 'passwordActual'; value = $claveA }, @{ key = 'passwordNueva'; value = (Clave) })
     @{ name = 'newman-aislado'; values = $vals } | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 $envNewman
     # Copia temporal de la coleccion (cookies desactivadas por peticion y archivos sinteticos para las subidas): ver newman-preparar-coleccion.js
     $col = Join-Path $salida 'coleccion.tmp.json'
