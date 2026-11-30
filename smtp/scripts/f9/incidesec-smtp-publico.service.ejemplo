@@ -1,0 +1,39 @@
+# EJEMPLO (no instalado): servicio del SMTP en perfil PUBLICO F9. Usuario dedicado sin shell, sin privilegios, sistema de archivos de solo lectura salvo la cola y los buzones.
+# Preparacion (con autorizacion):  sudo useradd --system --home /var/lib/incidesec-smtp --shell /usr/sbin/nologin incidesec-smtp
+#                                   sudo install -d -m 700 -o incidesec-smtp /var/lib/incidesec-smtp/cola /var/lib/incidesec-smtp/buzones
+# Claves: LoadCredential desde /etc/incidesec/credenciales (root:root 700/600); el almacen TLS en /etc/incidesec/tls/almacen.p12 (0600, dueno incidesec-smtp) y su clave en
+# INCIDESEC_SMTP_TLS_CLAVE dentro de /etc/incidesec/smtp-publico.env (0600; NUNCA en Git ni en ExecStart).
+[Unit]
+Description=IncideSec SMTP propio (perfil publico F9, piloto incidesec.mayecy.com)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=incidesec-smtp
+Group=incidesec-smtp
+EnvironmentFile=/etc/incidesec/smtp-publico.env
+LoadCredential=ingesta:/etc/incidesec/credenciales/ingesta.key
+LoadCredential=politicas:/etc/incidesec/credenciales/politicas.key
+LoadCredential=ordenes:/etc/incidesec/credenciales/ordenes.key
+ExecStart=/opt/incidesec/lanzador/smtp-servicio-lanzador.sh
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/incidesec-smtp
+SuccessExitStatus=143
+
+[Install]
+WantedBy=multi-user.target
+
+# /etc/incidesec/smtp-publico.env (0600):
+#   INCIDESEC_SMTP_JAR=/opt/incidesec/incidesec-smtp-0.8.0-F8.jar
+#   INCIDESEC_SMTP_TLS_CLAVE=<clave del almacen>
+#   INCIDESEC_SMTP_ARGS=--puerto=2525 --escucha=<IP_PRIVADA_O_PUBLICA_DEL_EQUIPO> --nombre-servidor=mx-incidesec.mayecy.com --destinatarios=admin@incidesec.mayecy.com,administracion@incidesec.mayecy.com,soporte@incidesec.mayecy.com --dominios-piloto=incidesec.mayecy.com --directorio-cola=/var/lib/incidesec-smtp/cola --buzones=/var/lib/incidesec-smtp/buzones --tls-almacen=/etc/incidesec/tls/almacen.p12 --tls-obligatorio=true --dns-sistema=true --evaluacion-obligatoria=true --incidesec-url=<URL_DEL_BACKEND>/api/ingesta/correo
+#   (verifique cada opcion contra smtp/README.md y la configuracion real antes de arrancar; el perfil publico se niega a iniciar si falta alguna exigencia)

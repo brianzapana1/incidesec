@@ -1,0 +1,10 @@
+# EJEMPLO (no aplicado): redirige el TCP 25 entrante al 2525 donde escucha el SMTP sin privilegios. Solo la interfaz publica; tabla PROPIA para poder retirarla entera.
+#   Aplicar (con autorizacion):   sudo nft -f reglas-nft-puerto25.nft
+#   Retirar (rollback):           sudo nft delete table ip incidesec_f9
+# Sustituya IFACE por la interfaz de red real (ip -br link). No cambia el firewall existente (ufw/otras tablas).
+table ip incidesec_f9 {
+  chain prerouting {
+    type nat hook prerouting priority dstnat; policy accept;
+    iifname "IFACE" tcp dport 25 redirect to :2525
+  }
+}

@@ -189,6 +189,21 @@ final class PruebasF8 {
             com.incidesec.smtp.arranque.Principal.exigirPerfilPublico(c, completas); // no lanza
             com.incidesec.smtp.arranque.Principal.exigirPerfilPublico(com.incidesec.smtp.arranque.Configuracion.desdeArgumentos(), incompletas);
         });
+        prueba("F9-PUB-02 las tres direcciones aprobadas del piloto y el nombre del MX arrancan solo con el perfil publico completo; otro dominio o la raiz se rechazan", () -> {
+            String[] base = { "--puerto=2525", "--nombre-servidor=mx-incidesec.mayecy.com", "--escucha=10.0.0.4", "--dominios-piloto=incidesec.mayecy.com",
+                "--destinatarios=admin@incidesec.mayecy.com,administracion@incidesec.mayecy.com,soporte@incidesec.mayecy.com", "--directorio-cola=cola" };
+            com.incidesec.smtp.arranque.Configuracion c = com.incidesec.smtp.arranque.Configuracion.desdeArgumentos(base);
+            igual(3, c.destinatarios().size());
+            igual("mx-incidesec.mayecy.com", c.nombreServidor());
+            Opciones completas = Opciones.desdeArgumentos(List.of("--incidesec-url=http://127.0.0.1:18080/api/ingesta/correo", "--evaluacion-obligatoria=true",
+                    "--tls-almacen=smtp.p12", "--tls-obligatorio=true", "--dns-sistema=true"));
+            com.incidesec.smtp.arranque.Principal.exigirPerfilPublico(c, completas); // no lanza
+            Opciones sinTls = Opciones.desdeArgumentos(List.of("--incidesec-url=http://127.0.0.1:18080/api/ingesta/correo", "--evaluacion-obligatoria=true", "--dns-sistema=true"));
+            lanza(IllegalArgumentException.class, () -> com.incidesec.smtp.arranque.Principal.exigirPerfilPublico(c, sinTls));
+            // el dominio RAIZ no es piloto: ni siquiera con el dominio piloto declarado se acepta un destinatario de mayecy.com
+            lanza(IllegalArgumentException.class, () -> com.incidesec.smtp.arranque.Configuracion.desdeArgumentos("--escucha=10.0.0.4", "--dominios-piloto=incidesec.mayecy.com",
+                    "--destinatarios=admin@mayecy.com", "--directorio-cola=cola"));
+        });
         prueba("F8-EVA-05 opciones: --evaluacion-obligatoria exige --incidesec-url", () -> {
             lanza(IllegalArgumentException.class, () -> Opciones.desdeArgumentos(List.of("--evaluacion-obligatoria=true")));
             verdadero(Opciones.desdeArgumentos(List.of("--incidesec-url=http://127.0.0.1:8080/api/ingesta/correo",
