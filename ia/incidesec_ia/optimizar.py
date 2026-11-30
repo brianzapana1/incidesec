@@ -47,6 +47,7 @@ _W = {"analyzer": "word", "ngram_range": [1, 2], "min_df": 5, "max_df": 1.0, "su
 _CW = {"analyzer": "char_wb", "ngram_range": [3, 5], "min_df": 3, "max_df": 1.0, "sublinear_tf": True, "max_features": 300000}
 _C = {"analyzer": "char", "ngram_range": [3, 5], "min_df": 3, "max_df": 1.0, "sublinear_tf": True, "max_features": 300000}
 # Experimento limitado y declarado (hipotesis: palabras y caracteres son complementarios): solo dos uniones, con los mejores C/loss de la etapa B de cada familia.
+REPRESENTACIONES_PESOS = [(_CW, 3.0, None, "hinge"), (_C, 3.0, None, "squared_hinge")]  # hipotesis: igualar el aporte de cada fuente por clase (pesos_fuente) mejora el LOSO
 REPRESENTACIONES_UNION = [({"union": [_W, _CW]}, 3.0, None, "hinge"), ({"union": [_W, _C]}, 3.0, None, "squared_hinge")]
 C_B = [0.03, 0.1, 0.3, 1.0, 3.0, 10.0]
 CW_B = [None, "balanced"]
@@ -67,6 +68,20 @@ def _vec(rep: dict):
 
 def _clave(rep: dict) -> str:
     return json.dumps(rep, sort_keys=True)
+
+
+def pesos_fuente(y, src) -> np.ndarray:
+    """Peso por muestra que iguala el aporte de cada fuente DENTRO de cada clase y el de las clases entre si: w = 1 / (n(clase,fuente) * fuentes_de_la_clase), media 1.
+    Hipotesis: MeAJOR (60 % de train) domina; si la causa de la mala generalizacion entre fuentes es ese peso, igualar fuentes la reduce. No se usa para elegir el modelo final sin LOSO."""
+    y, src = np.asarray(y), np.asarray(src)
+    w = np.zeros(len(y), dtype=np.float64)
+    for c in set(y):
+        m = y == c
+        fuentes = set(src[m])
+        for s in fuentes:
+            k = m & (src == s)
+            w[k] = 1.0 / (k.sum() * len(fuentes))
+    return w * len(w) / w.sum()
 
 
 class Particiones:
@@ -95,11 +110,11 @@ class Particiones:
         for k in [k for k in self.cache if rep is None or k[1] != _clave(rep)]:
             del self.cache[k]
 
-    def evaluar(self, rep, C, cw, loss, semilla, con_loso=True) -> dict:
+    def evaluar(self, rep, C, cw, loss, semilla, con_loso=True, pesos=False) -> dict:
         f1s, accs = [], []
         for i, (tr, te) in enumerate(self.cv):
             Xtr, Xte = self.matrices(f"cv{i}", tr, te, rep)
-            pred = LinearSVC(C=C, class_weight=cw, loss=loss, dual=True if loss == "hinge" else "auto", max_iter=20000, random_state=semilla).fit(Xtr, self.y[tr]).predict(Xte)
+            pred = LinearSVC(C=C, class_weight=cw, loss=loss, dual=True if loss == "hinge" else "auto", max_iter=20000, random_state=semilla).fit(Xtr, self.y[tr], sample_weight=pesos_fuente(self.y[tr], self.src[tr]) if pesos else None).predict(Xte)
             f1s.append(f1_score(self.y[te], pred, labels=self.etiquetas, average="macro", zero_division=0))
             accs.append(float((pred == self.y[te]).mean()))
         out = {"parametros": {**rep, "C": C, "class_weight": cw, "loss": loss}, "cv_f1_macro_media": float(np.mean(f1s)), "cv_f1_macro_desv": float(np.std(f1s)),
@@ -108,14 +123,14 @@ class Particiones:
             ba = {}
             for s, (tr, te) in self.loso.items():
                 Xtr, Xte = self.matrices(f"loso_{s}", tr, te, rep)
-                pred = LinearSVC(C=C, class_weight=cw, loss=loss, dual=True if loss == "hinge" else "auto", max_iter=20000, random_state=semilla).fit(Xtr, self.y[tr]).predict(Xte)
+                pred = LinearSVC(C=C, class_weight=cw, loss=loss, dual=True if loss == "hinge" else "auto", max_iter=20000, random_state=semilla).fit(Xtr, self.y[tr], sample_weight=pesos_fuente(self.y[tr], self.src[tr]) if pesos else None).predict(Xte)
                 ba[s] = float(balanced_accuracy_score(self.y[te], pred)) if len(set(self.y[te])) > 1 else float((pred == self.y[te]).mean())
             out["loso_exactitud_balanceada"] = ba
             out["loso_media"] = float(np.mean(list(ba.values())))
         return out
 
 
-def optimizar(cfg_ruta: Path, salida: Path, semilla: int | None = None, pliegues: int = 5, solo_a: bool = False, top_b: int = 2, union: bool = False) -> dict:
+def optimizar(cfg_ruta: Path, salida: Path, semilla: int | None = None, pliegues: int = 5, solo_a: bool = False, top_b: int = 2, union: bool = False, pesos: bool = False) -> dict:
     cfg = json.loads(Path(cfg_ruta).read_text(encoding="utf-8"))
     limpieza.LIMITE_EXACTO = cfg.get("limite_exacto", limpieza.LIMITE_EXACTO)
     base = Path(cfg_ruta).resolve().parent
@@ -134,7 +149,7 @@ def optimizar(cfg_ruta: Path, salida: Path, semilla: int | None = None, pliegues
     P = Particiones(train, grupos, pliegues, semilla)
     t0 = time.time()
     res_a = []
-    for rep in ([] if union else REPRESENTACIONES_A):
+    for rep in ([] if (union or pesos) else REPRESENTACIONES_A):
         r = P.evaluar(rep, 1.0, "balanced", "squared_hinge", semilla, con_loso=False)
         res_a.append(r)
         print(f"A {rep['analyzer']:7s} {rep['ngram_range']} min_df={rep['min_df']} max_df={rep['max_df']} sub={rep['sublinear_tf']}: F1cv={r['cv_f1_macro_media']:.4f} +-{r['cv_f1_macro_desv']:.4f} ({time.time()-t0:.0f}s)", flush=True)
@@ -149,6 +164,12 @@ def optimizar(cfg_ruta: Path, salida: Path, semilla: int | None = None, pliegues
                 res_b.append(rb)
                 print(f"B {rep['analyzer']} {rep['ngram_range']} C={C} cw={cw} loss={loss}: F1cv={rb['cv_f1_macro_media']:.4f} LOSO={rb['loso_media']:.4f} ({time.time()-t0:.0f}s)", flush=True)
             P.liberar()
+    if pesos:
+        res_p = [P.evaluar(rep, C, cw, loss, semilla, con_loso=True, pesos=True) for rep, C, cw, loss in REPRESENTACIONES_PESOS]
+        (Path(salida)).mkdir(parents=True, exist_ok=True)
+        (Path(salida) / "optimizacion_pesos_fuente.json").write_text(json.dumps(res_p, indent=2, ensure_ascii=False), encoding="utf-8")
+        for x in res_p: print("PESOS", x["parametros"]["analyzer"], f"F1cv={x['cv_f1_macro_media']:.4f} LOSO={x['loso_media']:.4f} {x['loso_exactitud_balanceada']}", flush=True)
+        return {"pesos": res_p}
     if union:
         res_u = [P.evaluar(rep, C, cw, loss, semilla, con_loso=True) for rep, C, cw, loss in REPRESENTACIONES_UNION]
         for rep, _, _, _ in REPRESENTACIONES_UNION: P.liberar(rep)
@@ -178,9 +199,10 @@ def main(argv=None) -> int:
     p.add_argument("--semilla", type=int)
     p.add_argument("--pliegues", type=int, default=5)
     p.add_argument("--etapa-a-solo", action="store_true")
+    p.add_argument("--pesos-fuente", action="store_true", help="solo el experimento limitado de pesos por muestra que igualan las fuentes")
     p.add_argument("--union", action="store_true", help="solo el experimento limitado word+char (FeatureUnion); no repite las etapas A y B")
     a = p.parse_args(argv)
-    inf = optimizar(a.config, a.salida, a.semilla, a.pliegues, a.etapa_a_solo, union=a.union)
+    inf = optimizar(a.config, a.salida, a.semilla, a.pliegues, a.etapa_a_solo, union=a.union, pesos=a.pesos_fuente)
     if "elegido" in inf:
         print(json.dumps(inf["elegido"], indent=2))
     return 0

@@ -38,3 +38,14 @@ def test_union_palabras_y_caracteres():
     P = Particiones(filas, {f["id_ejemplo"]: f["id_ejemplo"] for f in filas}, 3, 42)
     rep = {"union": [REP, {**REP, "analyzer": "char_wb", "ngram_range": [3, 4]}]}
     assert P.evaluar(rep, 1.0, None, "hinge", 42, con_loso=False)["cv_f1_macro_media"] > 0.95
+
+
+def test_pesos_por_fuente_igualan_fuentes_dentro_de_cada_clase():
+    import numpy as np
+    from incidesec_ia.optimizar import pesos_fuente
+    y = np.array(["A"] * 6 + ["B"] * 2)
+    s = np.array(["X"] * 5 + ["Y"] + ["Z", "Z"])
+    w = pesos_fuente(y, s)
+    assert abs(w.mean() - 1.0) < 1e-9
+    assert abs(w[s == "X"].sum() - w[s == "Y"].sum()) < 1e-9          # dentro de A, X e Y aportan lo mismo
+    assert abs(w[y == "A"].sum() - w[y == "B"].sum()) < 1e-9          # cada clase aporta lo mismo

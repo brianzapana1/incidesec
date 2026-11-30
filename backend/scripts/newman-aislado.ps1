@@ -8,11 +8,13 @@
   Java 21, Node/npm y psql (D:\Program Files\bin o PATH). Newman 6.2.3 se instala una sola vez en %LOCALAPPDATA%\IncideSec\tools\newman (npm install --save-exact).
   Perfil `test` (token en el cuerpo del login y Bearer, solo laboratorio): PerfilTestGuard lo admite en una base incidesec_recon_xxxxxxxx.
   Las carpetas de la coleccion que exigen variables a mano, otro servicio (Wazuh, gateway, IA, Ollama, SUPERADMIN) o permisos concedidos por script quedan fuera con -Carpetas; el informe
+  Con -Totp el servidor aislado habilita MFA TOTP con claves aleatorias solo en memoria; con -Playwright 'e2e/mfa-totp.spec.ts' (lista de specs) ejecuta Playwright contra ese servidor (implica -Totp
+  y exige que el puerto 5173 este libre, para que Vite no reutilice un servidor que apunte a 8080); -SinNewman omite Newman.
   JSON y el resumen salen en %LOCALAPPDATA%\IncideSec\newman-run\<base>\ (sin secretos: Newman exporta con las variables de entorno ocultas).
 .EXAMPLE
   . .\scripts\entorno-pruebas.ps1 | Out-Null; .\scripts\newman-aislado.ps1 -Carpetas '1. Autenticacion','2. Roles y permisos'
 #>
-param([int]$Puerto = 18083, [string[]]$Carpetas, [switch]$Conservar, [switch]$Reconstruir)
+param([int]$Puerto = 18083, [string[]]$Carpetas, [switch]$Conservar, [switch]$Reconstruir, [switch]$Totp, [string[]]$Playwright, [switch]$SinNewman)
 $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent
 $repo = Split-Path $backend -Parent
@@ -91,9 +93,24 @@ try {
     foreach ($d in $dA, $dB) { & $psql -h localhost -U $env:INCIDESEC_TEST_DB_USER -d $base -X -q -v ON_ERROR_STOP=1 -v dominio=$d -f (Join-Path $repo 'deploy\cloud\neon\cargar_modelo_riesgo_demo.sql') *> $null; if ($LASTEXITCODE -ne 0) { throw "modelo de riesgo no cargado en $d" } }
     $ErrorActionPreference = 'Stop'
     $env:INCIDESEC_BOOTSTRAP_ENABLED = 'false'
+    if ($Totp -or $Playwright) {
+        function Clave32 { $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b) }
+        $env:INCIDESEC_MFA_SECRET = Clave32; $env:INCIDESEC_MFA_TOTP_KEY = Clave32; $env:INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE = 'true'   # solo en este proceso y su servidor
+    }
     Arrancar
     Write-Host "   servidor aislado en http://localhost:$Puerto"
+    if ($Totp -or $Playwright) {   # la politica de la organizacion A debe PERMITIR TOTP (por defecto no lo permite): se cambia por la API con la contrasena del administrador
+        $tk = Invoke-RestMethod "http://localhost:$Puerto/api/auth/login" -Method Post -ContentType 'application/json' -Headers @{ 'X-Incidesec-Token-Mode' = 'body' } -Body (@{ dominio = $dA; correo = $cA; password = $claveA } | ConvertTo-Json)
+        $h = @{ Authorization = "Bearer $($tk.accessToken)" }
+        $pol = Invoke-RestMethod "http://localhost:$Puerto/api/seguridad/politica" -Headers $h
+        $cuerpo = @{}; foreach ($k in 'rotacionHabilitada', 'rotacionIntervaloValor', 'rotacionIntervaloUnidad', 'longitudMinima', 'exigirMayusculas', 'exigirMinusculas', 'exigirNumeros', 'exigirSimbolos', 'bloquearReutilizacion', 'historialCantidad', 'mfaObligatorio', 'correoOtpPermitido') { $cuerpo[$k] = $pol.$k }
+        $cuerpo.totpPermitido = $true; $cuerpo.passwordActual = $claveA
+        Invoke-RestMethod "http://localhost:$Puerto/api/seguridad/politica" -Method Put -ContentType 'application/json' -Headers $h -Body ($cuerpo | ConvertTo-Json) | Out-Null
+        Invoke-RestMethod "http://localhost:$Puerto/api/auth/logout" -Method Post -Headers $h -ErrorAction SilentlyContinue | Out-Null
+        Write-Host '   politica de la organizacion A: TOTP permitido'
+    }
 
+    if (-not $SinNewman) {
     Write-Host "== 4. Newman $NEWMAN_VERSION"
     $vals = @(@{ key = 'baseUrl'; value = "http://localhost:$Puerto" }, @{ key = 'dominio'; value = $dA }, @{ key = 'correo'; value = $cA }, @{ key = 'password'; value = $claveA },
         @{ key = 'dominioB'; value = $dB }, @{ key = 'correoB'; value = $cB }, @{ key = 'passwordB'; value = $claveB }, @{ key = 'correoSinPermisos'; value = $cSP }, @{ key = 'passwordSinPermisos'; value = $claveSP })
@@ -109,11 +126,20 @@ try {
     $codigo = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
     Write-Host "   newman termino con codigo $codigo; informe en $salida"
+    }
+    if ($Playwright) {
+        Write-Host "== 5. Playwright contra el servidor aislado ($($Playwright -join ', '))"
+        if (Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue) { throw 'el puerto 5173 esta en uso: Vite lo reutilizaria apuntando a otro backend. Detenga ese servidor y reintente.' }
+        $env:INCIDESEC_E2E_DOMINIO = $dA; $env:INCIDESEC_E2E_CORREO = $cA; $env:INCIDESEC_E2E_PASSWORD = $claveA; $env:INCIDESEC_E2E_URL_BACKEND = "http://localhost:$Puerto"
+        Push-Location (Join-Path $repo 'frontend')
+        try { $ErrorActionPreference = 'Continue'; & pnpm exec playwright test @Playwright *> (Join-Path $salida 'playwright.txt'); $codigoPw = $LASTEXITCODE; $ErrorActionPreference = 'Stop' } finally { Pop-Location }
+        Write-Host "   playwright termino con codigo $codigoPw; salida en $(Join-Path $salida 'playwright.txt')"
+    }
 } finally {
     Detener-Proceso $proceso
     Remove-Item $envNewman, (Join-Path $salida 'coleccion.tmp.json'), (Join-Path $salida 'logo-sintetico.png'), (Join-Path $salida 'evidencia-sintetica.txt') -ErrorAction SilentlyContinue   # contiene las contrasenas aleatorias de esta ejecucion
     foreach ($n in $guardadas.Keys) { if ($guardadas[$n]) { [Environment]::SetEnvironmentVariable($n, $guardadas[$n]) } }
-    foreach ($n in 'INCIDESEC_SESION_COOKIE_SECURE', 'INCIDESEC_SESION_MODO_LOCAL', 'INCIDESEC_CORS_ORIGINS', 'INCIDESEC_LOGO_DIR', 'INCIDESEC_EVIDENCIAS_DIR', 'INCIDESEC_BOOTSTRAP_ENABLED') { Remove-Item "Env:$n" -ErrorAction SilentlyContinue }
+    foreach ($n in 'INCIDESEC_E2E_DOMINIO', 'INCIDESEC_E2E_CORREO', 'INCIDESEC_E2E_PASSWORD', 'INCIDESEC_E2E_URL_BACKEND', 'INCIDESEC_MFA_SECRET', 'INCIDESEC_MFA_TOTP_KEY', 'INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE', 'INCIDESEC_SESION_COOKIE_SECURE', 'INCIDESEC_SESION_MODO_LOCAL', 'INCIDESEC_CORS_ORIGINS', 'INCIDESEC_LOGO_DIR', 'INCIDESEC_EVIDENCIAS_DIR', 'INCIDESEC_BOOTSTRAP_ENABLED') { Remove-Item "Env:$n" -ErrorAction SilentlyContinue }
     if ($creada -and -not $Conservar) { Start-Sleep 3; Sql 'postgres' "DROP DATABASE `"$base`"" | Out-Null; Write-Host "   base $base eliminada" }
     Remove-Item Env:PGPASSWORD, Env:PGOPTIONS -ErrorAction SilentlyContinue
 }
