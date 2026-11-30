@@ -20,3 +20,11 @@ def test_marcadores_y_correos_se_unifican():
 def test_asunto_mime_se_decodifica_y_el_roto_se_conserva():
     assert asunto_mime("=?UTF-8?B?SG9sYSBtdW5kbw==?=") == "Hola mundo"
     assert asunto_mime(None) == ""
+
+
+def test_regla_nigerian_exige_pretexto_y_peticion_y_longitud():
+    from preparar_corpus_ampliado import cumple_definicion_phishing as ok
+    base = "Dear friend, I am the bank manager of a foreign partner. " + "x " * 80
+    assert ok(base + "Please reply with your full name and account number.")
+    assert not ok(base)  # pretexto sin peticion
+    assert not ok("Please reply with your account number.")  # peticion sin pretexto y demasiado corto

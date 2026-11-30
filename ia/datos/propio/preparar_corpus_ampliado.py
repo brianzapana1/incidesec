@@ -4,12 +4,17 @@
 
 Fuentes (todas CC BY 4.0; se leen como TEXTO, nunca se ejecutan adjuntos ni enlaces):
   SpaPhish v5 (es)                  PHISHING_SEGUN_FUENTE -> PHISHING, LEGITIMO_SEGUN_FUENTE -> LEGITIMO
-  SpearPhishMX v1 (es)              etiqueta=1 (spear-phishing) -> PHISHING. etiqueta=0 NO se usa como LEGITIMO: la muestra revisada contiene correo comercial/de
-                                    renovacion de suscripcion con tono de urgencia, que el proyecto no etiqueta LEGITIMO sin revision (decision metodologica registrada).
-  Phishing Email Curated Datasets, Nazario (en)  todo es phishing -> PHISHING. Nigerian_Fraud NO se usa (estafa de adelanto de pago: no coincide con la definicion de PHISHING
-                                    del proyecto sin una decision del propietario).
-  MeAJOR v2.0 (en; TREC 2005-07)    DESEADO -> LEGITIMO, NO_DESEADO -> SPAM, solo mensajes de un unico idioma `en`.
-Limitaciones que el informe repite: NO hay SPAM en espanol; LEGITIMO/SPAM en ingles son de 2005-2007; cada clase esta ligada a una fuente (riesgo de aprender la fuente, no el
+  SpearPhishMX v1 (es)              etiqueta=1 (spear-phishing) -> PHISHING; etiqueta=0 (legitimo segun los autores) -> LEGITIMO. La definicion publicada de la etiqueta es solo
+                                    «1 = spear-phishing, 0 = legitimo», sin describir el origen de los legitimos; publicidad, lenguaje comercial o urgencia no demuestran por si solos
+                                    que un correo sea ilegitimo, asi que se respeta la etiqueta de los autores y se declara la incertidumbre. Aporta AMBAS clases en espanol desde
+                                    una misma fuente (permite medir dentro de la fuente).
+  Phishing Email Curated Datasets, Nazario (en)  todo es phishing -> PHISHING.
+  Nigerian_Fraud (en)               estafa de adelanto de pago. Solo se incluyen los mensajes que cumplen la definicion de PHISHING del proyecto (engano por suplantacion o pretexto para
+                                    obtener datos o pagos): longitud >= 200, un marcador de pretexto/identidad Y una peticion de datos, contacto o pago (`cumple_definicion_phishing`).
+                                    Los demas se excluyen y se cuentan en el manifiesto. Es una regla auditable, NO una revision humana.
+  MeAJOR v2.0 (en/es; TREC 2005-07) DESEADO -> LEGITIMO, NO_DESEADO -> SPAM, mensajes de un unico idioma `en` o `es` (el espanol aporta 308 SPAM y 22 LEGITIMO; el idioma lo
+                                    detecto la fuente, no IncideSec).
+Limitaciones que el informe repite: el SPAM en espanol es una sola fuente pequena (308, TREC 2005-07); LEGITIMO/SPAM son de 2005-2007; cada clase esta ligada a una fuente (riesgo de aprender la fuente, no el
 concepto): por eso se normalizan los artefactos de cada fuente (URL desactivadas, marcadores de anonimizacion) y se evalua tambien por fuente. Las etiquetas son DE LOS AUTORES de
 cada fuente, no de IncideSec ni de dos revisores: un modelo entrenado aqui permanece BORRADOR.
 Se excluyen mensajes que ya estan en `corpus.csv` (los 210 del dataset asistido, incluido su test sellado) por texto normalizado, para no contaminar la evaluacion externa.
@@ -51,6 +56,17 @@ def limpiar(t: str) -> str:
     return t[:MAX_CHARS]
 
 
+RE_PRETEXTO = re.compile(r"\b(barrister|attorney|next of kin|late (husband|father|client|mr|dr)|inherit\w*|beneficiar\w*|bank (manager|director)|foreign partner|on behalf of|"
+                         r"diplomat|minister|prince|estate|security company|deposit)\b", re.I)
+RE_PETICION = re.compile(r"\b(reply|contact me|send (me|us|your)|provide|forward|your (full )?name|bank account|account number|telephone|phone number|(telephone|fax|phone) (no|number)|"
+                         r"address|percent|\d+ ?%|share)\b", re.I)
+
+
+def cumple_definicion_phishing(texto: str) -> bool:
+    """Regla auditable para Nigerian_Fraud: pretexto de identidad + peticion de datos/contacto/pago + cuerpo suficiente. NO es una revision humana."""
+    return len(texto) >= 200 and bool(RE_PRETEXTO.search(texto)) and bool(RE_PETICION.search(texto))
+
+
 def asunto_mime(s: str) -> str:
     try:
         return str(make_header(decode_header(s or "")))
@@ -82,20 +98,26 @@ def cargar(datos: Path):
         if et:
             out.append(dict(origen="SPAPHISH", oid=r["id_ejemplo"], texto=r["texto"], etiqueta=et, idioma="es", prov="SpaPhish v5 doi:10.17632/hz2d6gz7pc.5 (CC BY 4.0)"))
     for r in _jsonl(datos / "meajor/derivado/meajor_v2.jsonl"):
-        if r["idioma"] != "en":
+        if r["idioma"] not in ("en", "es"):
             continue
         et = {"DESEADO_SEGUN_FUENTE": "LEGITIMO", "NO_DESEADO_SEGUN_FUENTE": "SPAM"}.get(r["etiqueta_original"])
         if et:
-            out.append(dict(origen="MEAJOR", oid=r["id_ejemplo"], texto=r["texto"], etiqueta=et, idioma="en", prov="MeAJOR v2.0 doi:10.5281/zenodo.18471483 (CC BY 4.0)"))
+            out.append(dict(origen="MEAJOR" if r["idioma"] == "en" else "MEAJOR_ES", oid=r["id_ejemplo"], texto=r["texto"], etiqueta=et, idioma=r["idioma"],
+                            prov="MeAJOR v2.0 doi:10.5281/zenodo.18471483 (CC BY 4.0)"))
     with open(datos / "spearphishmx_v1/SpearPhishMX_dataset_publico.csv", encoding="utf-8", newline="") as fh:
         for r in csv.DictReader(fh, delimiter=";"):
-            if r["etiqueta"] == "1":
-                out.append(dict(origen="SPEARPHISHMX", oid=r["hash"], texto=(r["asunto"] or "") + "\n\n" + (r["cuerpo_sanitizado"] or ""), etiqueta="PHISHING", idioma="es",
-                                prov="SpearPhishMX v1 doi:10.17632/h4bxjk84jb.1 (CC BY 4.0)"))
+            if r["etiqueta"] in ("0", "1"):
+                out.append(dict(origen="SPEARPHISHMX", oid=r["hash"], texto=(r["asunto"] or "") + "\n\n" + (r["cuerpo_sanitizado"] or ""),
+                                etiqueta="PHISHING" if r["etiqueta"] == "1" else "LEGITIMO", idioma="es", prov="SpearPhishMX v1 doi:10.17632/h4bxjk84jb.1 (CC BY 4.0)"))
     with open(datos / "phishing_curated_8339691/Nazario.csv", encoding="utf-8", newline="", errors="replace") as fh:
         for i, r in enumerate(csv.DictReader(fh)):
             out.append(dict(origen="NAZARIO", oid=f"NAZ-{i}", texto=asunto_mime(r["subject"]) + "\n\n" + (r["body"] or ""), etiqueta="PHISHING", idioma="en",
                             prov="Phishing Email Curated Datasets (Nazario) doi:10.5281/zenodo.8339691 (CC BY 4.0)"))
+    with open(datos / "phishing_curated_8339691/Nigerian_Fraud.csv", encoding="utf-8", newline="", errors="replace") as fh:
+        for i, r in enumerate(csv.DictReader(fh)):
+            cuerpo = (r["body"] or "")
+            out.append(dict(origen="NIGERIAN" if cumple_definicion_phishing(cuerpo) else "NIGERIAN_EXCLUIDO", oid=f"NIG-{i}", texto=asunto_mime(r["subject"]) + "\n\n" + cuerpo,
+                            etiqueta="PHISHING", idioma="en", prov="Phishing Email Curated Datasets (Nigerian_Fraud) doi:10.5281/zenodo.8339691 (CC BY 4.0)"))
     return out
 
 
@@ -119,6 +141,9 @@ def main(argv=None):
     vistos, utiles, quitados = set(), [], Counter()
     rng.shuffle(todo)
     for x in todo:
+        if x["origen"] == "NIGERIAN_EXCLUIDO":
+            quitados["nigerian_no_cumple_definicion_phishing"] += 1
+            continue
         t = limpiar(x["texto"])
         if len(t) < 40:
             quitados["demasiado_corto"] += 1
@@ -151,7 +176,7 @@ def main(argv=None):
         ide = f"A{i:05d}"
         filas.append({"id_ejemplo": ide, "texto": x["texto"], "etiqueta": x["etiqueta"], "fuente": "CORREO", "tipo_ejemplo": "PUBLICO",
                       "procedencia": f"ETIQUETA_DE_LA_FUENTE_NO_REVISADA_POR_INCIDESEC; origen={x['origen']}; idioma={x['idioma']}; {x['prov']}",
-                      "grupo_escenario": f"{x['origen']}:{x['oid']}", "estado": "CATEGORIA_CONOCIDA", "corpus": "C" if x["origen"] == "MEAJOR" else "B"})  # B correo publico, C MeAJOR (esquema.CORPUS)
+                      "grupo_escenario": f"{x['origen']}:{x['oid']}", "estado": "CATEGORIA_CONOCIDA", "corpus": "C" if x["origen"].startswith("MEAJOR") else "B"})  # B correo publico, C MeAJOR (esquema.CORPUS)
     # Casi duplicados con etiquetas DISTINTAS (la fuente se contradice): se descartan ambos; no se elige una etiqueta.
     _, inf_dup = deduplicar(filas)
     malos = {i for par in inf_dup["conflictos_etiqueta"] for i in par}
@@ -166,13 +191,13 @@ def main(argv=None):
     man = {"archivo": ruta.name, "sha256_dataset": sha, "mensajes": len(filas), "semilla_muestreo": a.azar, "tope_por_clase_idioma": a.tope,
            "por_clase_idioma_fuente": {f"{k[0]}|{k[1]}|{k[2]}": v for k, v in sorted(Counter((f["etiqueta"], f["procedencia"].split("idioma=")[1][:2], f["grupo_escenario"].split(":")[0]) for f in filas).items())},
            "disponibles_antes_de_muestrear": {f"{k[0]}|{k[1]}": v for k, v in sorted(brutos.items())}, "descartados": dict(quitados),
-           "no_usado": ["SpearPhishMX etiqueta=0 (correo comercial dudoso)", "Nigerian_Fraud (estafa de adelanto)", "MeAJOR en otros idiomas"],
-           "ausencias": ["SPAM en espanol", "LEGITIMO/SPAM posteriores a 2007 en ingles"],
+           "no_usado": ["MeAJOR en idiomas distintos de en/es", "Nigerian_Fraud que no cumple la regla de pretexto+peticion"],
+           "ausencias": ["SPAM en espanol de mas de una fuente", "LEGITIMO/SPAM posteriores a 2007"],
            "estado_etiquetas": "ETIQUETA_DE_LA_FUENTE_NO_REVISADA_POR_INCIDESEC", "apto_para_validar_un_modelo": False}
     (salida / "manifiesto_ampliado.json").write_text(json.dumps(man, indent=2, ensure_ascii=False), encoding="utf-8")
-    cfg = {"nombre": "multiclase-correo-ampliado-v1", "tarea": "multiclase-correo-ampliado-v1", "categorias": ["LEGITIMO", "SPAM", "PHISHING"], "dataset": ruta.name,
+    cfg = {"nombre": "multiclase-correo-ampliado-v2", "tarea": "multiclase-correo-ampliado-v2", "categorias": ["LEGITIMO", "SPAM", "PHISHING"], "dataset": ruta.name,
            "sha256_dataset": sha, "semillas": [42, 7, 1234], "cv_pliegues": 5, "criterio_abstencion": {"riesgo_max": 0.02}, "bootstrap": 1000,
-           "version_modelo": "ampliado-multiclase-1",
+           "version_modelo": "ampliado-multiclase-2",
            "aviso": "Criterios de aceptacion fijados ANTES de abrir el test: ver ia/datos/propio/CRITERIOS_ACEPTACION_AMPLIADO.md"}
     (salida / "config.json").write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps({k: man[k] for k in ("mensajes", "sha256_dataset", "por_clase_idioma_fuente", "descartados")}, indent=2, ensure_ascii=False))

@@ -20,6 +20,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from incidesec_ia.entrenar import cargar_modelo, construir_pipeline  # noqa: E402
+from incidesec_ia.limpieza import _tokens, jaccard, normalizar  # noqa: E402
 
 csv.field_size_limit(10**9)
 PELIGRO = {"SPAM", "PHISHING"}
@@ -77,17 +78,29 @@ def main(argv=None):
     cfg = json.loads((corrida / "config_congelada.json").read_text(encoding="utf-8"))
     with open(cfg["dataset"], encoding="utf-8", newline="") as fh:
         ds = list(csv.DictReader(fh))
+    # 1b. solapamiento entre los 122 externos y el corpus de entrenamiento/validacion/test del modelo ampliado (exacto y Jaccard por palabras)
+    tk = [(_tokens(f["texto"]), normalizar(f["texto"])) for f in ds]
+    exactos = near5 = near8 = 0
+    for r in filas:
+        tr, nr = _tokens(r["texto"]), normalizar(r["texto"])
+        mx = max((jaccard(tr, tt) for tt, _ in tk), default=0.0)
+        exactos += any(nr == nn for _, nn in tk)
+        near5 += mx >= 0.5
+        near8 += mx >= 0.8
+    informe["solapamiento_externo_vs_corpus_ampliado"] = {"externos": len(filas), "texto_exacto": exactos, "jaccard_ge_0_5": near5, "jaccard_ge_0_8": near8,
+                                                          "nota": "el builder excluye por texto exacto normalizado los 210 del dataset asistido; los casi duplicados se informan aqui"}
     for f in ds:
         f["origen"] = f["grupo_escenario"].split(":")[0]
     params = man["parametros"]
     loso = {}
-    for fuente in ("SPAPHISH", "SPEARPHISHMX", "NAZARIO"):
+    fuentes = sorted({f["origen"] for f in ds})
+    for fuente in fuentes:
         tr = [f for f in ds if f["origen"] != fuente]
         te = [f for f in ds if f["origen"] == fuente]
         mod = construir_pipeline(int(man.get("semilla", 42)), params).fit([f["texto"] for f in tr], [f["etiqueta"] for f in tr])
         mm, pp = margen_y_clase(mod, [f["texto"] for f in te])
         ab = [bool(x < umbral) for x in mm]
-        loso[fuente] = {"entrenado_con": dict(Counter((f["etiqueta"], f["origen"]) for f in tr).most_common()) and len(tr), "evaluado_en": len(te),
+        loso[fuente] = {"entrenado_con": len(tr), "evaluado_en": len(te),
                         **resumen([f["etiqueta"] for f in te], pp, ab)}
     informe["dejando_una_fuente_fuera"] = loso
     Path(a.salida).write_text(json.dumps(informe, indent=2, ensure_ascii=False), encoding="utf-8")

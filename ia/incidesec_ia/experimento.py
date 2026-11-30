@@ -266,7 +266,7 @@ def ejecutar(ruta_config, salida, permitir_prueba=False, sellos=SELLOS_POR_DEFEC
     unicas, dedup = deduplicar(filas, etiqueta=etiqueta_combinada)
     if dedup["conflictos_etiqueta"]:
         raise Abortado(f"{len(dedup['conflictos_etiqueta'])} pares duplicados con etiquetas distintas: resolverlos antes de entrenar")
-    grupos = agrupar_relacionados(unicas)
+    grupos = agrupar_relacionados(unicas, umbral=cfg.get("umbral_grupo", 0.6))  # 0.6 por defecto; texto de maquina plantillado: ver preparar_tareas_incidentes.py
     if cfg.get("particiones"):
         parts = _cargar_particion_fija((base / cfg["particiones"]).resolve(), unicas, dedup["exactos"] + dedup["casi_duplicados"])
         origen_particion = "fija (" + cfg["particiones"] + ")"
