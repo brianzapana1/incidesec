@@ -80,8 +80,15 @@ Luego inicie sesión en el navegador: debe verse el panel «Capacidades de este 
 - Con el rol mínimo `incidesec_app`: inicio de sesión (200) y alta de un incidente (201) con auditoría escrita; sin permiso `TRUNCATE` sobre la auditoría.
 - Rutas SPA devuelven `index.html`; archivos con extensión inexistentes y `/api/**` inexistente **no** caen en la SPA; los recursos `/assets/*` salen con caché inmutable.
 
-## 7. Datos de demostración
-Aún no hay un paquete de datos cargable. Hasta que el propietario revise qué datos se pueden publicar, use únicamente datos sintéticos creados desde la interfaz o con la API (los incidentes de demostración deben identificarse como tales). No exporte ni copie sesiones, contraseñas, secretos TOTP, credenciales de fuentes, claves SMTP ni credenciales de Wazuh.
+## 7. Datos de demostración (sintéticos)
+Con el administrador ya creado (paso 4) y la aplicación en marcha, `deploy/cloud/sembrar_demo.py` crea por la API pública (sin tocar la base ni su estructura): dos roles de menor alcance (`EVALUADOR_LECTURA` solo `*_LEER`; `EVALUADOR_OPERATIVO` lectura + registrar/seguir incidentes + evaluar riesgo), N cuentas de evaluador con contraseña aleatoria y 8 incidentes «[DEMO]» en distintos estados con seguimientos. Es idempotente y tiene `--simular`.
+```bash
+export INCIDESEC_DEMO_ADMIN_PASSWORD='<contraseña del administrador>'     # por variable, no por argumento
+python deploy/cloud/sembrar_demo.py --url https://<su-servicio>.onrender.com --dominio <dominio-de-la-organización> --correo-admin <correo-del-administrador> --evaluadores 2 --salida ~/credenciales-incidesec
+```
+Las contraseñas de los evaluadores quedan en `credenciales-demo.txt` (modo 600) **fuera del repositorio** (el script se niega a escribir dentro de él) y no se imprimen. En su primer inicio de sesión la aplicación exige cambiarla (la sesión no tiene permisos hasta entonces): entregue las credenciales por un canal privado. Verificado en Windows contra una base desechable: roles, 2 usuarios, 8 incidentes y repetición sin duplicados; un evaluador no puede crear roles (403).
+- **Evaluaciones de riesgo y matriz 5×5:** el script **no carga ni inventa modelos de riesgo** (los criterios y umbrales de `backend/sql/riesgos/R01_...PROPUESTO.sql` son una propuesta sin aprobar). Sin modelo vigente, Riesgos muestra «sin modelo». Si el propietario aprueba cargar R01 en la base cloud, es un `INSERT` de datos (sin cambio de estructura) y el script crea entonces las evaluaciones de ejemplo.
+- No exporte ni copie sesiones, contraseñas, secretos TOTP, credenciales de fuentes, claves SMTP ni credenciales de Wazuh de ninguna otra base.
 
 ## 8. Actualizar, revertir y detener
 - **Actualizar:** `git push` y, en Render, *Manual Deploy → Deploy latest commit* (`autoDeploy: false`).
