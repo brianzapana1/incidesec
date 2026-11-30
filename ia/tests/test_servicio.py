@@ -114,3 +114,11 @@ def test_clasificar_devuelve_aportes_del_propio_texto_y_ninguno_si_se_abstiene(f
     assert all(t in "troyano detectado en el equipo" for x in r["aportes"] for t in x["termino"].split())
     c2 = _c(modelo_dir=_modelo(filas, tmp_path / "b", umbral_abstencion=1e9), permitir_ensayo=True)
     assert c2.post("/v1/clasificar", json={"texto": "troyano detectado"}).json()["aportes"] == []
+
+
+def test_modelo_con_etiquetas_ajenas_a_la_taxonomia_v2_no_se_carga(filas, tmp_path):
+    # p. ej. acciones VERIS, fases de ataque o tacticas: el cliente Java las rechazaria; el servicio las declara incompatibles desde /v1/estado
+    d = _modelo(filas, tmp_path, etiquetas=["Hacking", "Malware"])
+    c = _c(modelo_dir=d, permitir_ensayo=True)
+    assert c.get("/v1/estado").json()["clasificador"] == {"disponible": False, "motivo": "TAXONOMIA_NO_COMPATIBLE"}
+    assert c.post("/v1/clasificar", json={"texto": "x"}).status_code == 503

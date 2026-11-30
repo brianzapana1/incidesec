@@ -10,19 +10,19 @@
   - Se niega a arrancar si 8080 o 8090 ya estan ocupados (no mata procesos ajenos).
   - -ModeloCorreo cascada (por defecto: correo-cascada-v1, SpaPhish + MeAJOR) | multiclase (candidato BORRADOR TF-IDF+LinearSVC de 3 clases, solo laboratorio).
     Rollback: volver a arrancar SIN -ModeloCorreo (no se borra ni modifica ningun artefacto).
-  - -ModeloIncidentes ninguno|vcdb|eurepoc|ait|otrf (por defecto ninguno: /v1/estado.clasificador = SIN_MODELO). Carga en INCIDESEC_IA_MODELO_DIR el artefacto BORRADOR de la tarea
-    exploratoria correspondiente (etiquetas de la fuente, NO la taxonomia v2); solo laboratorio. Rollback: arrancar sin el parametro.
-  Uso (desde backend\):  .\scripts\f8-arrancar-real.ps1 [-SoloVerificar] [-ModeloCorreo cascada|multiclase] [-ModeloIncidentes ninguno|vcdb|eurepoc|ait|otrf]
+  - -ModeloIncidentes ninguno|vcdb-v2 (por defecto ninguno: /v1/estado.clasificador = SIN_MODELO). vcdb-v2 carga en INCIDESEC_IA_MODELO_DIR el artefacto BORRADOR entrenado con
+    VCDB y correspondencia CANDIDATA VERIS->taxonomia v2 (ingles, 4 categorias; no aprobada); solo laboratorio. Rollback: arrancar sin el parametro.
+  Uso (desde backend\):  .\scripts\f8-arrancar-real.ps1 [-SoloVerificar] [-ModeloCorreo cascada|multiclase] [-ModeloIncidentes ninguno|vcdb-v2]
 #>
 param([switch]$SoloVerificar, [ValidateSet('cascada', 'multiclase')][string]$ModeloCorreo = 'cascada',
-      [ValidateSet('ninguno', 'vcdb', 'eurepoc', 'ait', 'otrf')][string]$ModeloIncidentes = 'ninguno')
+      [ValidateSet('ninguno', 'vcdb-v2')][string]$ModeloIncidentes = 'ninguno')
 $ErrorActionPreference = 'Stop'
 $repo = (& git -C $PSScriptRoot rev-parse --show-toplevel).Trim()
 $py = Join-Path $env:LOCALAPPDATA 'IncideSec\venv-ia\Scripts\python.exe'
 $e = Join-Path $env:LOCALAPPDATA 'IncideSec\datos-ia\experimentos'
 $rutas = @{ INCIDESEC_IA_MODELO_PHISHING_DIR = "$e\spaphish\corrida_1\modelo"; INCIDESEC_IA_MODELO_SPAM_DIR = "$e\meajor\corrida_1\modelo"; INCIDESEC_IA_UMBRALES_CORREO = "$e\correo_cascada_v1\umbrales_correo.json" }
 if ($ModeloCorreo -eq 'multiclase') { $rutas = @{ INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR = "$e\propio_humano_v1\dataset_asistido_v1\corrida_1\modelo" } }
-$tareaInc = @{ vcdb = 'vcdb-accion-veris'; eurepoc = 'eurepoc-tipo'; ait = 'ait-ventana'; otrf = 'otrf-tactica' }
+$tareaInc = @{ 'vcdb-v2' = 'vcdb-v2-candidato' }   # solo modelos con etiquetas de la taxonomia v2: FastAPI rechaza los demas (TAXONOMIA_NO_COMPATIBLE)
 if ($ModeloIncidentes -ne 'ninguno') { $rutas['INCIDESEC_IA_MODELO_DIR'] = "$e\$($tareaInc[$ModeloIncidentes])\corrida_1\modelo" }
 function Paso($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
 function Ocupado($p) { [bool](Get-NetTCPConnection -State Listen -LocalPort $p -ErrorAction SilentlyContinue) }

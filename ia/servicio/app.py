@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from incidesec_ia.asistente import VERSION_ASISTENTE, consultar
 from incidesec_ia.correo import VERSION_CASCADA, cargar_cascada, cargar_multiclase
 from incidesec_ia.entrenar import cargar_modelo
+from incidesec_ia.esquema import CATEGORIAS_V2
 from incidesec_ia.evaluar import aportes, margenes
 from incidesec_ia.recuperar import UMBRAL_PROVISIONAL, Recuperador, componer
 from incidesec_ia.resumir import VERSION_RESUMEN, resumir_incidente
@@ -99,6 +100,10 @@ def _cargar(modelo_dir: str | None, permitir_ensayo: bool) -> dict:
         return {"disponible": False, "motivo": "MODELO_ENSAYO_NO_PERMITIDO"}
     if man.get("version_taxonomia") is None or "umbral_abstencion" not in man:
         return {"disponible": False, "motivo": "MANIFIESTO_INCOMPLETO"}
+    # El cliente Java solo acepta las categorias de la taxonomia v2 (IaService.CATEGORIAS): un modelo con etiquetas de otra tarea (acciones VERIS, fases de
+    # ataque, tacticas) no se carga como clasificador de incidentes aunque tenga manifiesto valido (no se presentan etiquetas ajenas como categorias de IncideSec).
+    if not set(man.get("etiquetas") or []) <= set(CATEGORIAS_V2):
+        return {"disponible": False, "motivo": "TAXONOMIA_NO_COMPATIBLE"}
     info = {k: man.get(k) for k in ("version_modelo", "sha256_modelo", "estado", "datos_ensayo", "version_taxonomia", "etiquetas",
                                     "umbral_abstencion", "algoritmo", "sha256_dataset", "metrica_confianza")}
     return {"disponible": True, "motivo": None, "pipe": pipe, **info}
