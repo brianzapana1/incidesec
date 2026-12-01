@@ -38,7 +38,7 @@ from .corpus.comun import redactar_contactos
 from .entrenar import cargar_modelo  # verifica el SHA-256 del manifiesto ANTES de joblib.load (pickle: solo modelos propios)
 from .experimento import RAIZ_IA, entorno
 from .importar import leer_filas, sha256_archivo
-from .preprocesado import PREPROCESADOS
+from .preprocesado import PREPROCESADOS, sha256_preprocesado
 
 VERSION_CASCADA = "correo-cascada-v1"
 ETIQ_PHISHING, ETIQ_LEGIT_PHISH = "PHISHING_SEGUN_FUENTE", "LEGITIMO_SEGUN_FUENTE"
@@ -189,6 +189,8 @@ class Multiclase:
         prep = man.get("preprocesado")
         if prep is not None and prep not in PREPROCESADOS:
             raise ValueError("preprocesado desconocido en el manifiesto")
+        if prep is not None and man.get("preprocesado_sha256") != sha256_preprocesado(prep):
+            raise ValueError("la huella del preprocesado no coincide con el manifiesto (la limpieza cambio o falta la huella)")
         self.preprocesado = PREPROCESADOS.get(prep)
 
     def clasificar(self, asunto: str, texto: str, urls=None) -> dict:

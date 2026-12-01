@@ -4,6 +4,8 @@ Es la UNICA definicion: la usa `datos/propio/preparar_corpus_ampliado.py` al con
 manifiesto del modelo declara `"preprocesado": "ampliado-v3-limpiar"`. Un modelo sin ese campo recibe el texto tal cual (comportamiento anterior).
 Motivo: el entrenamiento vio `[URL]` y la inferencia veia la URL cruda (n-gramas de caracteres distintos); ver D-IA-COR-05.
 """
+import hashlib
+import inspect
 import re
 
 VERSION_AMPLIADO_V3 = "ampliado-v3-limpiar"
@@ -26,3 +28,11 @@ def limpiar_ampliado(t: str) -> str:
 
 
 PREPROCESADOS = {VERSION_AMPLIADO_V3: limpiar_ampliado}
+
+
+def sha256_preprocesado(nombre: str) -> str:
+    """Huella del comportamiento declarado (patrones, limite y codigo de la funcion): si cambia, el manifiesto de un modelo que la declaro deja de coincidir y la carga falla."""
+    f = PREPROCESADOS[nombre]
+    codigo = inspect.getsource(f).replace("\r\n", "\n")
+    base = "\n".join([RE_URL.pattern, RE_URL_DEF.pattern, RE_EMAIL.pattern, RE_MARC.pattern, str(MAX_CHARS), codigo])
+    return hashlib.sha256(base.encode("utf-8")).hexdigest()

@@ -8,7 +8,7 @@ import pytest
 
 from incidesec_ia import correo
 from incidesec_ia.entrenar import cargar_modelo
-from incidesec_ia.preprocesado import VERSION_AMPLIADO_V3, limpiar_ampliado
+from incidesec_ia.preprocesado import VERSION_AMPLIADO_V3, limpiar_ampliado, sha256_preprocesado
 
 from test_correo_multiclase import _modelo
 
@@ -51,7 +51,7 @@ def test_sin_el_campo_del_manifiesto_el_texto_no_se_toca(tmp_path):
 
 
 def test_con_el_campo_se_normaliza_antes_de_clasificar(tmp_path):
-    pipe, man = cargar_modelo(_modelo(tmp_path, preprocesado=VERSION_AMPLIADO_V3))
+    pipe, man = cargar_modelo(_modelo(tmp_path, preprocesado=VERSION_AMPLIADO_V3, preprocesado_sha256=sha256_preprocesado(VERSION_AMPLIADO_V3)))
     m = correo.Multiclase(pipe, man)
     vistos = []
     original = m.pipe.decision_function
@@ -62,5 +62,15 @@ def test_con_el_campo_se_normaliza_antes_de_clasificar(tmp_path):
 
 def test_un_preprocesado_desconocido_se_rechaza(tmp_path):
     pipe, man = cargar_modelo(_modelo(tmp_path, preprocesado="inventado"))
+    with pytest.raises(ValueError):
+        correo.Multiclase(pipe, man)
+
+
+@pytest.mark.parametrize("huella", [None, "0" * 64])
+def test_sin_huella_o_con_huella_distinta_el_modelo_se_rechaza(tmp_path, huella):
+    extra = {"preprocesado": VERSION_AMPLIADO_V3}
+    if huella:
+        extra["preprocesado_sha256"] = huella
+    pipe, man = cargar_modelo(_modelo(tmp_path, **extra))
     with pytest.raises(ValueError):
         correo.Multiclase(pipe, man)
