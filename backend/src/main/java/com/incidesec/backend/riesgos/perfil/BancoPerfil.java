@@ -8,7 +8,9 @@ import java.util.Set;
 /**
  * Banco adaptativo del perfil de riesgo organizacional: 20 posiciones (17 cerradas y 3 de texto opcional: Q05, Q19, Q20) y 70 enunciados.
  * Reglas PROPIAS de IncideSec (no atribuidas a ninguna norma), deterministas y versionadas; ningun LLM elige preguntas.
- * Pendiente: traduccion EN de enunciados y etiquetas, y la revision metodologica con personas. Sin persistencia ni interfaz todavia.
+ * Este banco solo guarda el texto en espanol; la traduccion al ingles vive en el frontend (i18n, claves {@code Qnn[A-Z]}) y la persistencia y la API
+ * las ofrece {@code PerfilRiesgoService}, con la pantalla {@code PerfilRiesgoPage}. Pendiente: la revision metodologica con personas.
+ * La adaptacion cambia solo la VARIANTE DE REDACCION de una posicion (las 20 posiciones y sus opciones se recorren siempre en orden).
  *
  * <p>Una condicion solo puede mirar posiciones anteriores. Si la respuesta que necesita aun no existe lanza
  * {@link RespuestaFaltante} (la variante no se puede decidir todavia); nunca se asume un hecho no declarado. En cada posicion las
