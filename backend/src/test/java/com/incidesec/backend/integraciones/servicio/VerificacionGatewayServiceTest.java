@@ -56,7 +56,7 @@ class VerificacionGatewayServiceTest {
 
     @Test
     void estadosDelGateway() {
-        when(credenciales.contarVigentes(org, id)).thenReturn(1);
+        when(credenciales.contarVigentes(org, id, "INGESTA")).thenReturn(1);
         when(ingestas.actividad(eq(org), eq(id), any())).thenReturn(new Actividad(null, 0));
 
         fuente("CORREO", "{}", true);
@@ -79,7 +79,10 @@ class VerificacionGatewayServiceTest {
         when(ingestas.actividad(eq(org), eq(id), any())).thenReturn(new Actividad(ahora.minusSeconds(3 * 86400), 0));
         assertEquals("DEGRADADO", estado(), "valido antes, sin eventos en la ventana: degradado (no bloquea incidentes)");
 
-        when(credenciales.contarVigentes(org, id)).thenReturn(0);
+        // H-INT-13: tener clave de POLITICAS u ORDENES pero ninguna de INGESTA sigue siendo PENDIENTE_CONFIGURACION
+        when(credenciales.contarVigentes(org, id, "INGESTA")).thenReturn(0);
+        when(credenciales.contarVigentes(org, id, "POLITICAS")).thenReturn(1);
+        when(credenciales.contarVigentes(org, id, "ORDENES")).thenReturn(1);
         assertEquals("PENDIENTE_CONFIGURACION", estado());
         verify(auditoria, atLeastOnce()).registrar(eq(org), any(), eq("GATEWAY_VERIFICACION"), any(), eq(id), any());
     }

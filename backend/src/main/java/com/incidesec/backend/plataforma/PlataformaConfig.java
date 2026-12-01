@@ -30,7 +30,7 @@ import com.incidesec.backend.seguridad.servicio.PoliticaPassword;
 
 /**
  * Plano de plataforma (SUPERADMIN, alta de organizaciones con invitacion). APAGADO por defecto (incidesec.plataforma.habilitada=false):
- * requiere la migracion V6 (propuesta, NO aplicada) y TOTP disponible. Si se habilita sin las tablas o sin TOTP, el arranque FALLA con
+ * requiere las tablas de plataforma (V6, parte del esquema congelado; aplicada en Incidesec_test) y TOTP disponible. Si se habilita sin las tablas o sin TOTP, el arranque FALLA con
  * un mensaje claro (nunca funciona a medias). La URL publica de los enlaces se configura (incidesec.plataforma.url-publica); jamas se
  * deriva de la cabecera Host (evita Host Header Injection). Fuera de modo local debe ser https.
  */
@@ -44,8 +44,8 @@ public class PlataformaConfig {
     PlataformaRepositorio plataformaRepositorio(JdbcTemplate jdbc) {
         PlataformaRepositorio r = new PlataformaRepositorio(jdbc);
         if (!r.esquemaDisponible()) {
-            throw new IllegalStateException("incidesec.plataforma.habilitada=true pero la base no tiene las tablas de la V6 (propuesta, no aplicada). "
-                    + "Apague la plataforma o aplique la V6 con autorizacion y respaldo.");
+            throw new IllegalStateException("incidesec.plataforma.habilitada=true pero la base no tiene las tablas de plataforma (V6, parte del esquema congelado). "
+                    + "Apague la plataforma o use una base con el esquema vigente (nunca cree tablas desde la aplicacion).");
         }
         return r;
     }
@@ -85,7 +85,6 @@ public class PlataformaConfig {
         return new PlataformaSesionFilter(servicio, props.cors().origins(), props.sesion().cookie().secure());
     }
 
-    /** Desactiva el registro automatico como filtro de servlet: solo corre dentro de la cadena de Spring Security. */
     @Bean
     com.incidesec.backend.plataforma.servicio.PlataformaWazuhService plataformaWazuhService(
             com.incidesec.backend.integraciones.repositorio.FuenteRepositorio fuentes, PlataformaRepositorio repo,
@@ -93,6 +92,7 @@ public class PlataformaConfig {
         return new com.incidesec.backend.plataforma.servicio.PlataformaWazuhService(fuentes, repo, new TransactionTemplate(tm));
     }
 
+    /** Desactiva el registro automatico como filtro de servlet: solo corre dentro de la cadena de Spring Security. */
     @Bean
     org.springframework.boot.web.servlet.FilterRegistrationBean<PlataformaSesionFilter> registroFiltroPlataforma(PlataformaSesionFilter f) {
         var r = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(f);

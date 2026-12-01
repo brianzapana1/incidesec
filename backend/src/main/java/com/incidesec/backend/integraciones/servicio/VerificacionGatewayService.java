@@ -98,7 +98,8 @@ public class VerificacionGatewayService {
                 pasos.add(new Paso("DNS_MX", dnsOk ? "OK" : "FALLO", dnsOk ? null : registros.isEmpty() ? "SIN_MX" : "MX_NO_APUNTA_AL_GATEWAY"));
             }
         }
-        boolean credencial = credenciales.contarVigentes(org, f.id()) > 0;
+        // H-INT-13: solo cuenta la clave de INGESTA; una clave POLITICAS u ORDENES no permite enviar eventos
+        boolean credencial = credenciales.contarVigentes(org, f.id(), "INGESTA") > 0;
         pasos.add(new Paso("CREDENCIAL_COLECTOR", credencial ? "OK" : "FALLO", credencial ? null : "SIN_CREDENCIAL_VIGENTE"));
         pasos.add(new Paso("FUENTE_ACTIVA", f.activa() ? "OK" : "FALLO", f.activa() ? null : "FUENTE_INACTIVA"));
 
