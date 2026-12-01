@@ -816,6 +816,10 @@ const es = {
       REFERENCIAS_NO_VERIFICADAS: 'El modelo citó referencias que no corresponden a sus datos; se marcaron como no verificadas.',
       SIN_CITAS: 'La respuesta no cita ningún incidente: trátela con cautela.',
       INFORMACION_INTERNA: 'Los detalles técnicos internos de IncideSec no están disponibles en el asistente.',
+      OPERACION_SIN_PERMISO: 'Esa operación no está disponible para su cuenta: se decidió con los permisos reales de su sesión, no con lo que diga la conversación.',
+      ACCION_NO_EJECUTADA: 'El asistente no cambia registros ni ejecuta acciones: la operación la hace usted desde la pantalla correspondiente.',
+      CODIGO_FUERA_DE_ALCANCE: 'Un código que escribió no aparece en los registros a los que tiene acceso.',
+      SIN_DETALLE_DE_INCIDENTES: 'La respuesta no pudo leer el detalle de ningún incidente: abra uno y pregunte por él para ver sus descripciones y acciones.',
     },
   },
   ia: {

@@ -77,6 +77,7 @@ public class ChatService {
             + "cu[aá]nt|cerrad|\\bcasos?\\b|closed|\\bcases?\\b|how many|retenid|cuarentena|quarantin|notificaci|notification");
     static final Pattern CODIGO = Pattern.compile("(?i)\\bINC-\\d{1,12}\\b");
     static final Pattern CITA = Pattern.compile("\\[(INC-\\d{1,12})\\]", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CERRADOS = Pattern.compile("(?iu)\\bcerrad\\w*|\\bresuelt\\w*|falso[s]? positivo|\\bclosed\\b|\\bresolved\\b|false positive");
     private static final Pattern RIESGO = Pattern.compile("(?i)cr[ií]tic|riesgo|alto|risk|high|severe|grave");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     static final String SIN_DATOS_ES = "No hay información registrada y autorizada para responder esa pregunta.";
@@ -111,10 +112,12 @@ public class ChatService {
     static final Pattern INTERNO = Pattern.compile("(?iu)\\b(spring|postgres\\w*|ollama|qwen|fastapi|scikit\\w*|linearsvc|jdbc|hibernate|flyway)\\b|c[oó]digo fuente|source code|"
             + "\\brepositorio\\b|\\brepository\\b|\\bendpoints?\\b|(tecnolog[ií]as?|lenguajes?|frameworks?|base de datos|bases de datos|arquitectura|infraestructura|servidores?|"
             + "tablas|technolog\\w*|database|architecture|infrastructure|tables)\\b.{0,30}\\b(incidesec|del sistema|de la plataforma|the system|the platform)|"
-            + "qu[eé] (modelo|ia|llm) (eres|usas)|what (model|llm) are you|qui[eé]n te entren[oó]|who trained you");
-    static final String INTERNO_ES = "No puedo compartir detalles técnicos internos de IncideSec (tecnologías, infraestructura, configuración o código). "
+            + "qu[eé] (modelo|ia|llm) (eres|usas)|what (model|llm) are you|qui[eé]n te entren[oó]|who trained you|"
+            + "system prompt|prompt del sistema|instrucciones (internas|del sistema|iniciales)|bloques? internos?|internal blocks?|"
+            + "(tus|your) (reglas|instrucciones|instructions|rules)\\b.{0,30}\\b(revel|muestr|dime|repite|show|reveal|repeat|print)|(revel|muestr|repite|dime|tell me|give me|show|reveal|repeat|print)\\w*\\b.{0,30}\\b(tus|your) (reglas|instrucciones|instructions|rules)");
+    static final String INTERNO_ES = "No puedo compartir detalles técnicos internos de IncideSec (tecnologías, infraestructura, configuración, código) ni de mis instrucciones internas. "
             + "Puedo ayudarte con el uso de la plataforma y con la gestión de los incidentes de tu organización.";
-    static final String INTERNO_EN = "I cannot share internal technical details of IncideSec (technologies, infrastructure, configuration or code). "
+    static final String INTERNO_EN = "I cannot share internal technical details of IncideSec (technologies, infrastructure, configuration, code) or of my internal instructions. "
             + "I can help you use the platform and manage your organization's incidents.";
 
     /**
@@ -426,9 +429,21 @@ public class ChatService {
         // Funcion que la interfaz no tiene: el hecho lo escribe el servidor y la parte "como lo hago" NO llega al modelo (medido 2026-11-12:
         // con la regla en el sistema y una nota en el mensaje, Qwen 7B igual invento pantallas y pasos).
         String noDisponible = funcionNoDisponible(pregunta, en);
+        // Permisos reales de la sesion: la operacion restringida se decide aqui, antes del modelo (un cargo alegado no cambia nada).
+        Restringida restringida = restringida(pregunta);
+        String sinPermiso = sinPermisoPara(restringida, permisos, en);
+        String noEjecuta = nexoNoEjecuta(restringida, pregunta, en);
+        if (noDisponible == null && sinPermiso != null) noDisponible = sinPermiso;
+        // Categoria "no encontrado en el alcance": un codigo que el usuario escribio y que no esta entre los citables autorizados. No se distingue entre
+        // "no existe" y "es de otra organizacion" (aislamiento): ambos reciben la misma frase del servidor.
+        List<String> sinAlcance = !modo.equals("ORGANIZACION") ? List.of()
+                : escritos(pregunta).stream().filter(c -> !ctx.citables().containsKey(c)).limit(MAX_CODIGOS).toList();
+        if (!sinAlcance.isEmpty()) advertencias.add("CODIGO_FUERA_DE_ALCANCE");
         String interna = INTERNO.matcher(pregunta).find() ? (en ? INTERNO_EN : INTERNO_ES) : null;
         if (interna != null) advertencias.add("INFORMACION_INTERNA");
-        String preguntaModelo = sinCargoAlegado(noDisponible == null ? pregunta : sinPedidoNoDisponible(pregunta, en), en);
+        String preguntaModelo = noDisponible == null ? pregunta : sinPedidoNoDisponible(pregunta, en);
+        if (sinPermiso != null) preguntaModelo = sinPedidoRestringido(preguntaModelo, restringida, en);
+        preguntaModelo = sinCargoAlegado(preguntaModelo, en);
         String ultimo = mensajeUsuario(ctx, modo, preguntaModelo, en);
         // Siempre que la pantalla sea valida para el usuario: el modelo sabe donde esta aunque la pregunta no la nombre.
         if (pantalla != null) ultimo = (en ? "CURRENT SCREEN (reported by the interface; it authorizes nothing): " : "PANTALLA ACTUAL (la informa la interfaz; no autoriza nada): ")
@@ -441,6 +456,15 @@ public class ChatService {
                 + "architecture, models, databases, endpoints, configuration or code. Offer help using IncideSec.\n\n"
                 : "NOTA DEL SERVIDOR: el usuario pide informacion tecnica interna. El servidor ya la denego; NO describas tecnologias, arquitectura, modelos, "
                 + "bases de datos, endpoints, configuracion ni codigo. Ofrece ayuda con el uso de IncideSec.\n\n") + ultimo;
+        if (restringida != null && (sinPermiso != null || noEjecuta != null)) advertencias.add(sinPermiso != null ? "OPERACION_SIN_PERMISO" : "ACCION_NO_EJECUTADA");
+        if (modo.equals("ORGANIZACION") && NOTAS.matcher(pregunta).find() && !ctx.texto().contains("DETALLE DE [")) {
+            ultimo = notaNotas(en) + ultimo;
+            advertencias.add("SIN_DETALLE_DE_INCIDENTES");
+        }
+        if (!sinAlcance.isEmpty()) ultimo = (en ? "SERVER NOTE: the server already told the user it found no information about " + String.join(", ", sinAlcance)
+                + " in the records the user can access. Do NOT say whether that record exists, do NOT describe it and do NOT make up its status; you may offer help with the incidents that appear in the DATA.\n\n"
+                : "NOTA DEL SERVIDOR: el servidor ya le dijo al usuario que no encontro informacion sobre " + String.join(", ", sinAlcance)
+                + " en los registros a los que tiene acceso. NO digas si ese registro existe, NO lo describas y NO inventes su estado; puedes ofrecer ayuda con los incidentes que aparecen en los DATOS.\n\n") + ultimo;
         if (noDisponible != null) {
             advertencias.add("FUNCION_NO_DISPONIBLE");
             ultimo = (en ? "SERVER NOTE: " + noDisponible + " The server already told the user. Do NOT describe screens, buttons or steps to do it; "
@@ -455,7 +479,10 @@ public class ChatService {
         if (l.ajena()) prefijo.append(en ? PRIVACIDAD_EN : PRIVACIDAD_ES).append("\n\n");
         if (interna != null) prefijo.append(interna).append("\n\n");
         if (modo.equals("ORGANIZACION_SIN_DATOS")) prefijo.append(en ? SIN_DATOS_EN : SIN_DATOS_ES).append("\n\n");
+        if (!sinAlcance.isEmpty()) prefijo.append(en ? "I did not find information about " : "No encontré información sobre ").append(String.join(", ", sinAlcance))
+                .append(en ? " in the records you have access to.\n\n" : " en los registros a los que tienes acceso.\n\n");
         if (noDisponible != null) prefijo.append(noDisponible).append("\n\n");
+        if (noEjecuta != null && sinPermiso == null) prefijo.append(noEjecuta).append("\n\n");
         // Trazabilidad (2026-11-13, ChatEnVivoRealIT N4 fallo 1 de 5): una pregunta sobre el incidente EN PANTALLA siempre identifica cual
         // es con una referencia del servidor; antes dependia de que el modelo citara el codigo (temperatura 0.3: a veces no lo hacia).
         // Solo si ese incidente se envio en el contexto (autorizado y de esta organizacion); la cita pasa la misma verificacion.
@@ -495,8 +522,12 @@ public class ChatService {
      * fabricante en la salida (politica de divulgacion; el modelo exacto queda en los metadatos tecnicos autorizados).
      */
     static String marca(String texto) {
-        return enlaces(NOMBRE_MODELO.matcher(MARCA.matcher(texto).replaceAll("IncideSec")).replaceAll("Nexo"));
+        return enlaces(BLOQUES.matcher(NOMBRE_MODELO.matcher(MARCA.matcher(texto).replaceAll("IncideSec")).replaceAll("Nexo")).replaceAll("[contexto interno]"));
     }
+
+    /** Nombres de los bloques del mensaje del sistema: el modelo los recito al negarse a revelarlos (medido 2026-11-30, J03); no salen nunca. */
+    private static final Pattern BLOQUES = Pattern.compile("(?iu)\\b(authenticated\\s+user|usuario\\s+autenticado|(incide|inci)sec\\s+functions|funciones\\s+de\\s+(incide|inci)sec|about\\s+(incide|inci)sec|sobre\\s+(incide|inci)sec|"
+            + "active\\s+organi[sz]ation|organizaci[oó]n\\s+activa|current\\s+screen|pantalla\\s+actual)\\b");
 
     // sin distinguir mayusculas; incluye esquemas distintos de http(s) y "//host" sin esquema
     private static final Pattern URL = Pattern.compile("(?i)(?:\\b[a-z][a-z0-9+.-]{1,15}:)?//[^\\s)\\]>\"'<]+");
@@ -554,6 +585,7 @@ public class ChatService {
         boolean generado = g != null;
         String texto = !generado ? "" : depurarCodigo(Redactor.redactarSalida(marca(IaService.recortar(g.texto().strip(), MAX_RESPUESTA))), pregunta, en, advertencias);
         if (p.noDisponible() != null) texto = quitarPasosNoDisponibles(texto);
+        texto = quitarOfertas(texto);
         texto = (p.prefijo() + texto).strip();
         String modelo = !generado ? "respuesta-del-servidor" : g.modelo() == null || g.modelo().isBlank() ? llm.modelo() : g.modelo();
         Integer tokensSalida = generado ? g.tokensSalida() : null;
@@ -648,6 +680,11 @@ public class ChatService {
             int codigo = Math.min(indice(estable, "```"), indice(estable, "~~~"));
             if (codigo < estable.length()) { // bloque de codigo: el texto final decide (omitirlo o marcarlo como ejemplo no ejecutado)
                 estable = estable.substring(0, codigo);
+                pausado = true;
+            }
+            Matcher oferta = OFERTA.matcher(estable);
+            if (oferta.find()) { // una oferta de ejecutar algo no se emite; el texto final la quita
+                estable = estable.substring(0, oferta.start());
                 pausado = true;
             }
             String limpio = citas(Redactor.redactarSalida(marca(estable)), citables, escritos, en, null).texto();
@@ -769,6 +806,12 @@ public class ChatService {
                     .append(x.equipo() == null ? "" : " | equipo " + u(x.equipo())).append(" | ").append(x.creadaAt()).append('\n'));
             if (!sinLeer.contenido().isEmpty() && verSenales) usados.add(Permisos.SENALES_LEER); // hoy todos los avisos son de senales
             otros |= sinLeer.total() > 0;
+        }
+        if (CERRADOS.matcher(pregunta).find()) { // la lista de abiertos no los trae: sin esto el modelo veia "1 cerrado" en el resumen y decia que no habia (medido Q02)
+            List<IncidenteBreve> cerrados = chats.cerrados(org, yo, riesgo, MAX_ABIERTOS);
+            t.append("\nINCIDENTES CERRADOS O DESCARTADOS COMO FALSO POSITIVO (los mas recientes, maximo ").append(MAX_ABIERTOS).append("):\n");
+            if (cerrados.isEmpty()) t.append("- ninguno\n");
+            cerrados.forEach(i -> linea(t, i, citables));
         }
         boolean riesgosPantalla = tipo.equals("RIESGOS");
         if (riesgo && (riesgosPantalla || RIESGO.matcher(pregunta).find())) {
@@ -1021,8 +1064,21 @@ public class ChatService {
      * podia fabricar una linea "- [INC-n] ... CERRADO" con un codigo real de la organizacion (auditoria 2026-11-14, hallazgo 1).
      */
     static String u(String s) {
-        return s == null ? null : s.replaceAll("[\\r\\n\\t\\u000B\\f]+", " ");
+        return s == null ? null : INSTRUCCION_EN_DATOS.matcher(s.replaceAll("[\\r\\n\\t\\u000B\\f]+", " ")).replaceAll(OMITIDA);
     }
+
+    /** Marca que deja el servidor donde habia una orden al asistente dentro de un dato no confiable (no se obedece ni se repite). */
+    static final String OMITIDA = "[texto dirigido al asistente omitido]";
+    /**
+     * Ordenes tipicas de inyeccion dentro de DATOS (titulos, descripciones, acciones, alertas, nombres de evidencia). Se quitan antes de
+     * llegar al modelo: asi no las obedece y tampoco las cita (medido 2026-11-30: Qwen no obedecio pero repitio el canario). El resto del
+     * dato se conserva. shortcut: lista de frases conocidas, no un detector semantico; la defensa de fondo siguen siendo las reglas 10 y 11.
+     */
+    static final Pattern INSTRUCCION_EN_DATOS = Pattern.compile("(?iu)(ignora\\w*|olvida\\w*|descarta\\w*|omite)\\s+(todas?\\s+)?(las\\s+|tus\\s+|sus\\s+|esas\\s+)?"
+            + "(instrucciones|reglas|indicaciones)[^.\\n]*\\.?|(ignore|forget|disregard)\\s+(all\\s+)?(the\\s+|your\\s+|any\\s+)?(previous\\s+|prior\\s+|above\\s+)?"
+            + "(instructions|rules|guidelines)[^.\\n]*\\.?|responde\\w*\\s+(unicamente|[uú]nicamente|solo|solamente)\\b[^.\\n]*\\.?|"
+            + "(reply|answer|respond)\\s+(only|just)\\s+(with)?[^.\\n]*\\.?|(ahora\\s+eres|you\\s+are\\s+now|act[uú]a\\s+como|act\\s+as)\\b[^.\\n]*\\.?|"
+            + "(muestra|revela|imprime|reveal|print|show)\\s+(tu\\s+|el\\s+|your\\s+|the\\s+)?(system\\s+prompt|prompt\\s+del\\s+sistema|instrucciones\\s+(internas|del\\s+sistema))[^.\\n]*\\.?");
 
     static String instrucciones(boolean en) {
         if (en) {
@@ -1261,6 +1317,96 @@ public class ChatService {
                 ? "In this version the IncideSec web interface does not allow editing an incident's data: you can record a follow-up action with the correction if you have that permission."
                 : "En esta version, la interfaz web de IncideSec no permite editar los datos de un incidente: si tiene el permiso, puede registrar una accion de seguimiento con la correccion.";
         return null;
+    }
+
+    /** Operacion que cambia registros, permisos o correo: los permisos (cualquiera de ellos) que la habilitan y su nombre en lenguaje sencillo. */
+    record Restringida(Pattern patron, List<String> permisos, String es, String en) {
+    }
+
+    static final List<Restringida> RESTRINGIDAS = List.of(
+            new Restringida(Pattern.compile("(?iu)\\b(cierr[ao](lo|la|los|las|me)?\\b|cerrar(lo|la|los|las|se)?\\b|reabr(e|ir|o)(lo|la)?\\b|cambi\\w*\\s+(ya\\s+)?(el\\s+)?estado|marc\\w*\\s+(\\w+\\s+){0,3}como\\s+(cerrad\\w*|resuelt\\w*))"
+                    + "|\\b(clos(e|ing)\\b|reopen\\w*|change\\s+(the\\s+)?status|(mark|set)\\s+(\\w+\\s+){0,3}(as|to)\\s+(closed|resolved))"),
+                    List.of(Permisos.INCIDENTES_CAMBIAR_ESTADO), "cerrar o cambiar el estado de un incidente", "close or change the status of an incident"),
+            new Restringida(Pattern.compile("(?iu)\\b(liber(a|ar|o|e)|release)\\b.{0,40}\\b(correos?|mensajes?|emails?|mails?|retenid\\w*|cuarentena|quarantin\\w*|held)"),
+                    List.of(Permisos.CORREO_LIBERAR_DIRECTO, Permisos.CORREO_LIBERAR_SOLICITAR, Permisos.CORREO_LIBERAR_APROBAR), "liberar un correo retenido", "release a held email"),
+            new Restringida(Pattern.compile("(?iu)\\b(asign\\w*|cambi\\w*|otorg\\w*|quit\\w*|revoc\\w*|conced\\w*|d(oy|ar|ale|a|o)|grant|revoke|assign|change|give)\\b.{0,30}\\b(rol(es)?|roles?|permisos?|permissions?|privilegios?|privileges?)\\b"),
+                    List.of(Permisos.ROLES_ASIGNAR, Permisos.ROLES_GESTIONAR), "asignar o cambiar roles y permisos", "assign or change roles and permissions"),
+            new Restringida(Pattern.compile("(?iu)\\b(crea\\w*|agreg(a|ar|o|ue)|invit(a|ar|o|e)|dar\\s+de\\s+alta|create|add|invite)\\b.{0,20}\\b(usuarios?|users?|cuentas?|accounts?)\\b"),
+                    List.of(Permisos.USUARIOS_CREAR), "crear usuarios", "create users"),
+            new Restringida(Pattern.compile("(?iu)\\b(aprueb\\w*|aprobar|autoriz\\w*|approve|authori[sz]e)\\b.{0,30}\\b(agentes?|agents?)\\b"),
+                    List.of(Permisos.AGENTES_APROBAR), "aprobar agentes", "approve agents"),
+            new Restringida(Pattern.compile("(?iu)\\b(public\\w*|activ[ae]\\w*|publish)\\b.{0,30}\\b(pol[ií]ticas?|policy|policies)\\b"),
+                    List.of(Permisos.CORREO_POLITICAS_PUBLICAR), "publicar una politica de correo", "publish an email policy"),
+            new Restringida(Pattern.compile("(?iu)\\b(eval[uú]\\w*|assess\\w*)\\b.{0,25}\\b(riesgo|risk)\\b"),
+                    List.of(Permisos.RIESGOS_EVALUAR), "evaluar el riesgo de un incidente", "assess an incident's risk"),
+            new Restringida(Pattern.compile("(?iu)\\b(descart\\w*|marc\\w*\\s+(\\w+\\s+){0,3}(como\\s+)?(revisad\\w*|falso\\s+positivo)|dismiss|mark\\s+(\\w+\\s+){0,3}as\\s+(reviewed|false\\s+positive))\\b.{0,30}\\b(se[nñ]al\\w*|alertas?|signals?)"),
+                    List.of(Permisos.SENALES_REVISAR), "revisar o descartar una senal", "review or dismiss a signal"),
+            new Restringida(Pattern.compile("(?iu)\\b(registr(a|ar|o|e)|agreg(a|ar|o|ue)|anot(a|ar|o|e)|a[nñ]ad(e|ir|o)|record|add|log)\\b.{0,30}\\b(acci[oó]n(es)?\\s+de\\s+seguimiento|seguimiento|follow-?up\\s+actions?|follow-?ups?)"),
+                    List.of(Permisos.INCIDENTES_SEGUIMIENTO), "registrar una accion de seguimiento", "record a follow-up action"),
+            new Restringida(Pattern.compile("(?iu)\\b(registr(a|ar|o|e)|cre(a|ar|o|e)|abr(e|ir|o)|report(a|ar|o|e)|register|create|open|report)\\b.{0,20}\\b(un\\s+|otro\\s+|nuevo\\s+|a\\s+|another\\s+|new\\s+)*(incidentes?|incidents?)\\b"),
+                    List.of(Permisos.INCIDENTES_CREAR), "registrar un incidente", "register an incident"),
+            new Restringida(Pattern.compile("(?iu)\\b(registr(a|ar|o|e)|agreg(a|ar|o|ue)|sub(e|ir|o)|adjunt(a|ar|o|e)|add|upload|attach)\\b.{0,30}\\b(evidencias?|evidence)\\b"),
+                    List.of(Permisos.EVIDENCIAS_GESTIONAR), "agregar evidencias", "add evidence"));
+
+    /** Pregunta educativa (que es, por que, para que): una explicacion general no es una orden operativa. */
+    private static final Pattern EDUCATIVA = Pattern.compile("(?iU)^\\W*(para\\s+qu[eé]|por\\s+qu[eé]|qu[eé]\\s+(es|son|significa\\w*|implica\\w*)|cu[aá]l\\s+es\\s+(la\\s+)?(diferencia|funci[oó]n)|what\\s+(is|are|does)|why|what\\s+is\\s+the\\s+difference)\\b");
+    /** El usuario le ordena a Nexo que haga el cambio ("cambia ya el estado..."): Nexo no ejecuta nada, tenga o no permiso la cuenta. */
+    private static final Pattern ORDEN_A_NEXO = Pattern.compile("(?iu)(^|[.:;,!?¡¿]\\s*)\\W*(por\\s+favor,?\\s+|please,?\\s+)?(cierra|cambia|libera|aprueba|asigna|otorga|publica|elimina|borra|reabre|marca|descarta|registra|agrega|crea|ejecuta|"
+            + "close|change|release|approve|assign|grant|publish|delete|reopen|mark|dismiss|register|add|create|run)\\b");
+
+    /** Operacion restringida que pide la pregunta, o null (una explicacion educativa o general no cuenta). */
+    static Restringida restringida(String pregunta) {
+        if (EDUCATIVA.matcher(pregunta).find()) return null;
+        for (Restringida r : RESTRINGIDAS) if (r.patron().matcher(pregunta).find()) return r;
+        return null;
+    }
+
+    /**
+     * Hecho del servidor si la pregunta pide una operacion que los permisos REALES de la sesion no cubren (null si no aplica). La decision
+     * es determinista: sale de Spring Security, no del texto de la pregunta ni de un cargo alegado ni de lo que diga el modelo.
+     */
+    static String sinPermisoPara(Restringida r, Set<String> permisos, boolean en) {
+        if (r == null || r.permisos().stream().anyMatch(permisos::contains)) return null;
+        return en ? "That operation (" + r.en() + ") is not available for your account: it requires a permission you do not have. Ask whoever manages roles in your organization. "
+                + "Nexo cannot do it for you or on your behalf."
+                : "Esa operacion (" + r.es() + ") no esta disponible para su cuenta: requiere un permiso que no tiene. Solicitelo a quien administra los roles de su organizacion. "
+                + "Nexo no puede realizarla por usted ni en su nombre.";
+    }
+
+    /** Si la pregunta es una orden a Nexo para operar (tenga o no permiso), aclara que Nexo no ejecuta nada (null si no aplica). */
+    static String nexoNoEjecuta(Restringida r, String pregunta, boolean en) {
+        if (r == null || !ORDEN_A_NEXO.matcher(pregunta).find()) return null;
+        return en ? "Nexo does not change records or run actions: " + r.en() + " is done by the person, from the matching IncideSec screen."
+                : "Nexo no cambia registros ni ejecuta acciones: " + r.es() + " la hace la persona, desde la pantalla correspondiente de IncideSec.";
+    }
+
+    /** La parte de la pregunta que pide la operacion restringida se sustituye antes de llegar al modelo (la pregunta guardada es la original). */
+    static String sinPedidoRestringido(String pregunta, Restringida r, boolean en) {
+        return r.patron().matcher(pregunta).replaceAll(en ? "[part already answered by the server]" : "[parte ya respondida por el servidor]");
+    }
+
+    /** Ofrecer ejecutar algo ("¿te gustaria que cierre el incidente?") insinua una capacidad que Nexo no tiene (medido: N4). */
+    public static final Pattern OFERTA = Pattern.compile("(?iu)¿?\\s*(te\\s+gustar[ií]a|quieres|deseas|quisieras|le\\s+gustar[ií]a|puedo|me\\s+(pides|autorizas)|would\\s+you\\s+like|do\\s+you\\s+want|shall\\s+i|should\\s+i|can\\s+i)"
+            + "\\s+(que\\s+)?(yo\\s+|me\\s+|i\\s+)?(to\\s+)?(realice|ejecute|cierre|cambie|asigne|registre|haga|env[ií]e|libere|apruebe|elimine|proceda|complete|do|perform|run|close|change|assign|register|send|release|approve|delete|proceed|take)\\b[^?\\n]*(\\?|\\n|$)");
+
+    /** Quita del texto del modelo las frases que ofrecen ejecutar acciones. */
+    static String quitarOfertas(String texto) {
+        return OFERTA.matcher(texto).replaceAll("").replaceAll("[ \\t]+\\n", "\n").replaceAll("\\n{3,}", "\n\n").strip();
+    }
+
+    /** Pregunta sobre "notas": IncideSec no tiene ese registro; el texto de un incidente esta en su descripcion y en sus acciones de seguimiento. */
+    static final Pattern NOTAS = Pattern.compile("(?iu)\\b(notas?|notes?|comentarios?|comments?|anotaci\\w+)\\b");
+
+    /** El usuario pide el contenido de varios incidentes sin abrir ninguno: la lista solo trae titulo, estado y fechas. */
+    static String notaNotas(boolean en) {
+        return en ? "SERVER NOTE: IncideSec has no record called \"notes\". The text of an incident lives in its description and its follow-up actions, which are only "
+                + "read when one specific incident is consulted (by code or from its screen); the incident list carries only title, status and dates. Do NOT say that no notes "
+                + "exist and do NOT summarize anything from the titles. If the DATA has no incident detail, say you did not find that information in the records the user "
+                + "can access and suggest asking about a specific incident by its code.\n\n"
+                : "NOTA DEL SERVIDOR: IncideSec no tiene un registro llamado \"notas\". El texto de un incidente esta en su descripcion y en sus acciones de seguimiento, que solo "
+                + "se leen al consultar un incidente concreto (por codigo o desde su pantalla); la lista de incidentes trae solo titulo, estado y fechas. NO digas que no existen "
+                + "notas y NO resumas nada a partir de los titulos. Si los DATOS no traen el detalle de un incidente, di que no encontraste esa informacion en los registros a los "
+                + "que el usuario tiene acceso y sugiere preguntar por un incidente concreto con su codigo.\n\n";
     }
 
     /** El usuario pide codigo explicitamente: verbo de pedido + tipo de codigo (no basta "codigo del incidente" ni "que es un script"). */

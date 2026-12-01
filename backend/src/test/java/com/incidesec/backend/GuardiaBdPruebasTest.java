@@ -2,7 +2,9 @@ package com.incidesec.backend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -47,5 +49,13 @@ class GuardiaBdPruebasTest {
         // distingue mayusculas: el nombre en minusculas es otra base
         assertThrows(IllegalStateException.class,
                 () -> GuardiaBdPruebas.verificar("jdbc:postgresql://localhost/incidesec_test", "u", "p"));
+    }
+
+    @Test
+    void soloIncidesecTestOUnaBaseDesechableSonPermitidas() {
+        assertTrue(GuardiaBdPruebas.permitida("Incidesec_test"));
+        assertTrue(GuardiaBdPruebas.permitida("incidesec_recon_ab12cd34"));
+        for (String n : new String[] { null, "incidesec_dev", "incidesec_test", "incidesec_staging", "incidesec_recon_ab12cd3", "incidesec_recon_AB12CD34", "incidesec_recon_ab12cd34x", "x_incidesec_recon_ab12cd34" })
+            assertFalse(GuardiaBdPruebas.permitida(n), String.valueOf(n));
     }
 }

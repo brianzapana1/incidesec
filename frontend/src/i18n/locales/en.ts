@@ -819,6 +819,10 @@ const en: Recursos = {
       REFERENCIAS_NO_VERIFICADAS: 'The model cited references that do not match your data; they were marked as unverified.',
       SIN_CITAS: 'The answer does not cite any incident: treat it with caution.',
       INFORMACION_INTERNA: 'IncideSec internal technical details are not available through the assistant.',
+      OPERACION_SIN_PERMISO: 'That operation is not available for your account: it was decided with the real permissions of your session, not with what the conversation says.',
+      ACCION_NO_EJECUTADA: 'The assistant does not change records or run actions: you do the operation from the matching screen.',
+      CODIGO_FUERA_DE_ALCANCE: 'A code you typed does not appear in the records you have access to.',
+      SIN_DETALLE_DE_INCIDENTES: 'The answer could not read the detail of any incident: open one and ask about it to see its descriptions and actions.',
     },
   },
   ia: {

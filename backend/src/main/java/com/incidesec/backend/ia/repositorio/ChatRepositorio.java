@@ -156,6 +156,14 @@ public class ChatRepositorio {
                 """, breve(conRiesgo), usuario, org, usuario, limite);
     }
 
+    /** Los cerrados o falsos positivos mas recientes (solo se piden si la pregunta trata de ellos: la lista normal trae unicamente los abiertos). */
+    public List<IncidenteBreve> cerrados(UUID org, UUID usuario, boolean conRiesgo, int limite) {
+        return jdbc.query(BREVE + """
+                 WHERE i.organizacion_id = ? AND i.deleted_at IS NULL AND i.estado IN ('CERRADO', 'FALSO_POSITIVO')
+                 ORDER BY i.cerrado_at DESC NULLS LAST, i.abierto_at DESC, i.id DESC LIMIT ?
+                """, breve(conRiesgo), usuario, org, limite);
+    }
+
     public List<IncidenteBreve> porNivel(UUID org, UUID usuario, List<String> niveles, int limite) {
         return jdbc.query("SELECT * FROM (" + BREVE + " WHERE i.organizacion_id = ? AND i.deleted_at IS NULL) x WHERE x.nivel = ANY (?) "
                 + "ORDER BY x.abierto_at DESC, x.id DESC LIMIT ?", breve(true), usuario, org, niveles.toArray(String[]::new), limite);
