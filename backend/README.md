@@ -7,7 +7,7 @@ API REST en **Java 21 + Spring Boot 4.1.2** con Spring Security, sesiones opacas
 ## 1. Requisitos (Windows)
 - JDK 21 (`java -version` debe decir 21).
 - Maven 3.9+ (`mvn -version`).
-- PostgreSQL con las bases ya creadas: `incidesec_dev` (desarrollo) e **`Incidesec_test`** (pruebas; respete las mayúsculas). Esquema de referencia: 34 tablas (`docs/IncideSec_Esquema_Completo_34_Tablas.sql`). Desde el 2026-11-10 `Incidesec_test` tiene 41 tablas (V36 incluida en V1; V4 y V5 aplicadas por estrategia C); `incidesec_dev` sigue en 34. **No** ejecute ese SQL si las tablas ya existen.
+- PostgreSQL 18 con un usuario con `CREATEDB`. El esquema vigente está **congelado** (49 tablas, 596 columnas, 126 claves foráneas, 157 índices, 33 triggers, 13 funciones) y se instala desde `backend/sql/propuestas/BD FINAL/01_ESQUEMA_COMPLETO.sql` y `02_DATOS_INICIALES.sql` (ver `INSTALACION.md` §3). Las pruebas de integración usan `Incidesec_test` (respete las mayúsculas) o una base desechable `incidesec_recon_` + 8 caracteres; `incidesec_dev` es solo de lectura. **No** ejecute el SQL si las tablas ya existen.
 - PowerShell. (Opcional) Postman.
 
 ## 2. Reglas de oro
@@ -23,7 +23,7 @@ API REST en **Java 21 + Spring Boot 4.1.2** con Spring Security, sesiones opacas
 | `INCIDESEC_DB_URL`, `INCIDESEC_DB_USER`, `INCIDESEC_DB_PASSWORD` | base de desarrollo (arranque normal sin perfil `test`) | solo desarrollo |
 | `INCIDESEC_JWT_SECRET`, `INCIDESEC_JWT_SECRET_ANTERIOR` | **Retiradas** (2026-11-09): la sesión es opaca y no necesita clave de firma. No definirlas | no |
 | `INCIDESEC_CORS_ORIGINS` | orígenes permitidos (Origin/Referer exactos y CORS con credenciales), p. ej. `http://localhost:5173` | no |
-| `INCIDESEC_SESION_COOKIE_SECURE`, `INCIDESEC_SESION_COOKIE_NOMBRE`, `INCIDESEC_SESION_MODO_LOCAL`, `INCIDESEC_SESION_BEARER_HABILITADO` | cookie de sesión (`__Host-incidesec_sid` por defecto) y modo laboratorio Bearer (solo perfil `test`). Detalle en `../docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` §2.1 | no (valores seguros por defecto) |
+| `INCIDESEC_SESION_COOKIE_SECURE`, `INCIDESEC_SESION_COOKIE_NOMBRE`, `INCIDESEC_SESION_MODO_LOCAL`, `INCIDESEC_SESION_BEARER_HABILITADO` | cookie de sesión (`__Host-incidesec_sid` por defecto) y modo laboratorio Bearer (solo perfil `test`). Detalle en documento privado del autor §2.1 | no (valores seguros por defecto) |
 | `INCIDESEC_LOGO_DIR` | directorio **absoluto y privado** para logotipos de organización (fuera del repositorio y de cualquier carpeta pública). Vacío = la subida responde 503 `ALMACENAMIENTO_NO_CONFIGURADO`; una ruta relativa impide arrancar | no para arrancar; sí para subir logotipos |
 | `INCIDESEC_EVIDENCIAS_DIR` | directorio **absoluto y privado**, distinto de `INCIDESEC_LOGO_DIR`, para evidencias de incidentes (mismas reglas: fuera del repositorio y de carpetas públicas). Los lanzadores `scripts\iniciar.*` definen ambas por defecto en `%LOCALAPPDATA%\IncideSec\almacen\{logos,evidencias}` | no para arrancar; sí para el módulo de evidencias |
 | `INCIDESEC_MFA_SECRET`, `INCIDESEC_MFA_TOTP_KEY`, `SPRING_MAIL_*` (+ `incidesec.seguridad.mfa.totp-disponible` / `correo-disponible`) | segundo factor TOTP / correo (solo si la bandera del metodo esta activa) | no (apagado) |
@@ -32,7 +32,7 @@ API REST en **Java 21 + Spring Boot 4.1.2** con Spring Security, sesiones opacas
 | `INCIDESEC_IA_TOKEN` | secreto compartido con el servicio Python (cabecera `X-Incidesec-Ia-Token`). **Obligatorio** si `INCIDESEC_IA_HABILITADA=true`; solo por variable de sesión | solo con la IA habilitada |
 | `INCIDESEC_IA_PERMITIR_NO_VALIDADO` | permite usar un modelo no `VALIDADO` (`incidesec.ia.clasificacion.permitir-no-validado`; por defecto `false`). Solo con el perfil `test`; en otro perfil el arranque falla | no (solo laboratorio) |
 | `INCIDESEC_BOOTSTRAP_*` | crear organización + administrador inicial (ver §5) | solo la primera vez |
-| `INCIDESEC_NOTIFICACIONES_CORREO` | `false`. `true` activa el aviso urgente por correo (`incidesec.notificaciones.correo`); exige SMTP (`SPRING_MAIL_*`), remitente real (`INCIDESEC_MFA_REMITENTE`) y no `incidesec_dev`. Ver `docs/arquitectura/GUIA_COMPLETA_MODULO_NOTIFICACIONES.md` §10 | no (apagado) |
+| `INCIDESEC_NOTIFICACIONES_CORREO` | `false`. `true` activa el aviso urgente por correo (`incidesec.notificaciones.correo`); exige SMTP (`SPRING_MAIL_*`), remitente real (`INCIDESEC_MFA_REMITENTE`) y no `incidesec_dev`. Ver documento privado del autor §10 | no (apagado) |
 | `INCIDESEC_NOTIFICACIONES_CORREO_PRIORIDADES` | `CRITICA` (lista separada por comas: `CRITICA`, `ALTA`, `MEDIA`). Solo importa con `INCIDESEC_NOTIFICACIONES_CORREO=true` | no |
 | `INCIDESEC_PLATAFORMA_URL_PUBLICA` | base del enlace del correo (`https://host` o `http://localhost`); vacía, el correo no lleva enlace | no |
 | `incidesec.planificador.habilitado` (propiedad, no variable) | `true` en `application.properties`; `false` en el perfil `test`. Enciende las tareas `@Scheduled` (sondeo Wazuh, regla, correo y limpieza de sesiones) | no |
@@ -49,12 +49,12 @@ cd backend
 mvn -B -ntp test                          # pruebas unitarias (no usan PostgreSQL)
 mvn -B -ntp verify -Pintegracion          # pruebas de integración contra Incidesec_test (exige INCIDESEC_TEST_DB_*)
 ```
-Los informes quedan en `target/surefire-reports/` (unitarias) y `target/failsafe-reports/` (integración). Antes de cualquier prueba de integración, `GuardiaBdPruebas` comprueba `SELECT current_database()` y **aborta** si la base no es exactamente `Incidesec_test`.
+Los informes quedan en `target/surefire-reports/` (unitarias) y `target/failsafe-reports/` (integración). Antes de cualquier prueba de integración, `GuardiaBdPruebas` comprueba `SELECT current_database()` y **aborta** si la base no es exactamente `Incidesec_test` o una base desechable `incidesec_recon_` + 8 caracteres. Para ejecutar integración sin tocar `Incidesec_test`: `. .\scripts\entorno-pruebas.ps1` y `.\scripts\it-aislado.ps1 -Pruebas <Clase1>,<Clase2>` (crea la base desechable con el esquema congelado, ejecuta las pruebas y la elimina).
 
-Suites del módulo IA (hito IA integral, 2026-11-10; contra `Incidesec_test`): `IaIT` (13, con doble de Python), `IaPythonRealIT` (5; arranca `python -m uvicorn servicio.app:app` en 127.0.0.1 con el venv `%LOCALAPPDATA%\IncideSec\venv-ia`; si no existe ese venv, la prueba se **omite** y no cuenta como aprobada), `IaServiceTest` (3, unitaria) y `SesionHttpRealIT` (2). Pruebas Python: `cd ia` y `& "$env:LOCALAPPDATA\IncideSec\venv-ia\Scripts\python.exe" -m pytest -q` (78 passed el 2026-11-10). Guía: `docs/arquitectura/GUIA_COMPLETA_MODULO_IA.md`.
+Suites del módulo IA (hito IA integral, 2026-11-10; contra `Incidesec_test`): `IaIT` (13, con doble de Python), `IaPythonRealIT` (5; arranca `python -m uvicorn servicio.app:app` en 127.0.0.1 con el venv `%LOCALAPPDATA%\IncideSec\venv-ia`; si no existe ese venv, la prueba se **omite** y no cuenta como aprobada), `IaServiceTest` (3, unitaria) y `SesionHttpRealIT` (2). Pruebas Python: `cd ia` y `& "$env:LOCALAPPDATA\IncideSec\venv-ia\Scripts\python.exe" -m pytest -q` (78 passed el 2026-11-10). Guía: documento privado del autor.
 
 ## 5. Arrancar el servidor para probar con Postman (laboratorio)
-Atajo diario (guarda la contraseña de PostgreSQL cifrada con DPAPI; ver `../docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`):
+Atajo diario (guarda la contraseña de PostgreSQL cifrada con DPAPI; ver documento privado del autor):
 ```powershell
 cd backend
 .\scripts\iniciar.cmd dev      # mvn spring-boot:run contra incidesec_dev (no escribir datos de prueba)
@@ -67,9 +67,9 @@ cd backend
 .\scripts\iniciar-laboratorio.ps1                # las siguientes
 ```
 
-Verificar la configuración de almacenamiento sin arrancar: `.\scripts\iniciar.cmd lab -SoloVerificar`. Validador del almacén privado (22 casos, solo carpetas temporales): `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\probar-almacen.ps1` (desde `backend/`). Ver `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` §2.1.
+Verificar la configuración de almacenamiento sin arrancar: `.\scripts\iniciar.cmd lab -SoloVerificar`. Validador del almacén privado (22 casos, solo carpetas temporales): `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\probar-almacen.ps1` (desde `backend/`). Ver documento privado del autor §2.1.
 
-El script verifica la base por JDBC, ejecuta el bootstrap **una vez** (y lo apaga) y, tras confirmar que IncideSec responde HTTP, deja el servidor en `http://localhost:8080`. Si otro servidor de IncideSec está en ejecución, deténgalo antes de empaquetar: Windows bloquea su JAR. Guía completa paso a paso, datos de ejemplo y evidencias: [`../docs/pruebas/GUIA_POSTMAN_WINDOWS.md`](../docs/pruebas/GUIA_POSTMAN_WINDOWS.md).
+El script verifica la base por JDBC, ejecuta el bootstrap **una vez** (y lo apaga) y, tras confirmar que IncideSec responde HTTP, deja el servidor en `http://localhost:8080`. Si otro servidor de IncideSec está en ejecución, deténgalo antes de empaquetar: Windows bloquea su JAR. Guía completa paso a paso, datos de ejemplo y evidencias: documento privado del autor.
 
 ## 5.1 JAR ejecutable y arranque verificado (2026-11-09)
 - **JAR ordinario**: solo las clases del proyecto. `java -jar` no puede arrancarlo.
@@ -79,7 +79,7 @@ El script verifica la base por JDBC, ejecuta el bootstrap **una vez** (y lo apag
   - `mvn -B -ntp -DskipTests package`: reconstruye el JAR.
   - `.\scripts\iniciar.cmd lab`: valida el JAR, lo reconstruye si hace falta y anuncia el servidor solo tras confirmar HTTP.
   - `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\probar-arranque.ps1`: prueba real en el puerto 18080; código 0 = `ARRANQUE VERIFICADO`.
-- Diagnóstico rápido: `no main manifest attribute` = JAR ordinario; `Unable to rename ... jar.original` = JAR bloqueado por otro proceso; `Java termino con codigo N` = revisar los logs en `%TEMP%`. Tabla completa en `../docs/arquitectura/GUIA_ARRANQUE_LOCAL.md` §3.14.
+- Diagnóstico rápido: `no main manifest attribute` = JAR ordinario; `Unable to rename ... jar.original` = JAR bloqueado por otro proceso; `Java termino con codigo N` = revisar los logs en `%TEMP%`. Tabla completa en documento privado del autor §3.14.
 - `EmpaquetadoIT` (3 pruebas) comprueba el JAR en `mvn verify -Pintegracion`. Un `BUILD SUCCESS` no prueba que el servidor arranque.
 
 ## 6. API
@@ -115,12 +115,12 @@ Todas bajo `/api`. Con `Authorization: Bearer <accessToken>` salvo las públicas
 | `GET /incidentes/{id}/evidencias/{eid}/archivo` | `EVIDENCIAS_LEER` | Descarga como adjunto `application/octet-stream` con `X-Evidencia-Sha256`; verifica SHA-256 y tamaño; cada descarga queda auditada |
 | `PATCH /incidentes/{id}/evidencias/{eid}/estado` | `EVIDENCIAS_GESTIONAR` | Cambiar `VIGENTE`, `RETENIDA` o `ARCHIVADA`; fecha de retención solo con `RETENIDA` y futura |
 
-Los endpoints de incidentes (`/incidentes`, permisos `INCIDENTES_*`) se documentan en `../docs/arquitectura/GUIA_COMPLETA_MODULO_INCIDENTES.md` §7. Los de evidencias, en `../docs/arquitectura/GUIA_COMPLETA_MODULO_EVIDENCIAS.md` §7. Los permisos `RIESGOS_*` y `EVIDENCIAS_*` solo llegan a la BD con el bootstrap o con el script O02 (ejecutado el 2026-11-09 solo para los ADMIN de A y B). `SEGURIDAD_LEER` y `SEGURIDAD_CONFIGURAR` llegan con O03 (ejecutado el mismo día en esas dos organizaciones).
+Los endpoints de incidentes (`/incidentes`, permisos `INCIDENTES_*`) se documentan en documento privado del autor §7. Los de evidencias, en documento privado del autor §7. Los permisos `RIESGOS_*` y `EVIDENCIAS_*` solo llegan a la BD con el bootstrap o con el script O02 (ejecutado el 2026-11-09 solo para los ADMIN de A y B). `SEGURIDAD_LEER` y `SEGURIDAD_CONFIGURAR` llegan con O03 (ejecutado el mismo día en esas dos organizaciones).
 
 Errores: JSON `{codigo, mensaje, timestamp, correlacion}`. `401` no autenticado, `403` sin permiso, `404` recurso inexistente **o de otra organización**, `409` conflicto, `429` demasiados intentos (cabecera `Retry-After`).
 
 ## 7. Segundo factor por correo (MFA)
-**Implementado (2026-11-09): TOTP, correo (OTP) y códigos de recuperación. Probado automáticamente (`MfaFuncionalIT` 18, `TotpTest`, `MfaCriptoTest`, `SmtpMfaMailerTest` con GreenMail) contra `Incidesec_test`; NO validado manualmente.** `JdbcDesafioRepositorio` ya es compatible con V36 (`sql/V36__autenticacion_politicas_mfa.sql`, aplicada en `Incidesec_test`; V35 es obsoleta). Los métodos están **apagados** (`incidesec.seguridad.mfa.totp-disponible=false`, `correo-disponible=false`); el login funciona sin ellos. El correo está bloqueado para producción (SMTP real y STARTTLS pendientes). `mfaObligatorio` no está activado. Detalle: `../docs/arquitectura/GUIA_COMPLETA_MODULO_SEGURIDAD.md` §J y `../docs/pruebas/2026-11-09/INFORME_CIERRE_BLOQUE_MFA_SESIONES.md`.
+**Implementado (2026-11-09): TOTP, correo (OTP) y códigos de recuperación. Probado automáticamente (`MfaFuncionalIT` 18, `TotpTest`, `MfaCriptoTest`, `SmtpMfaMailerTest` con GreenMail) contra `Incidesec_test`; NO validado manualmente.** `JdbcDesafioRepositorio` ya es compatible con V36 (`sql/V36__autenticacion_politicas_mfa.sql`, aplicada en `Incidesec_test`; V35 es obsoleta). Los métodos están **apagados** (`incidesec.seguridad.mfa.totp-disponible=false`, `correo-disponible=false`); el login funciona sin ellos. El correo está bloqueado para producción (SMTP real y STARTTLS pendientes). `mfaObligatorio` no está activado. Detalle: documento privado del autor §J y documento privado del autor.
 
 ## 8. Estructura (`src/main/java/com/incidesec/backend/seguridad`)
 | Paquete | Responsabilidad |
@@ -144,4 +144,4 @@ Otros paquetes de `src/main/java/com/incidesec/backend/`: `incidentes` (registro
 - Auditoría append-only en PostgreSQL (trigger); consulta paginada con permiso propio.
 
 ## 10. Estado y limitaciones
-Resultados reales y clasificación completa: [`../docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md`](../docs/pruebas/2026-11-07/INFORME_CIERRE_FINAL_SEGURIDAD.md). Limitaciones principales: el limitador de intentos es de una sola instancia; el MFA está implementado y probado automáticamente, apagado y sin validación manual; la colección Postman (166 peticiones, 2026-11-09) no se ha ejecutado en Postman y una colección importada antes debe reimportarse. Bloque MFA y sesiones (2026-11-09): `../docs/pruebas/2026-11-09/INFORME_CIERRE_BLOQUE_MFA_SESIONES.md`. Evidencias (2026-11-09): sin procedencia u origen en el esquema, sin cuota ni paginación, archivo completo en memoria (10 MB), sin prueba HTTP real ni en navegador; detalle en `../docs/arquitectura/GUIA_COMPLETA_MODULO_EVIDENCIAS.md` §14. Arranque (2026-11-09): el JAR ejecutable se valida antes de arrancar y `probar-arranque.ps1` verifica el arranque real (ARRANQUE VERIFICADO); el arranque de `dev` no se ha probado (§5.1). Riesgos (RF-07 y RF-08, guía [`../docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md`](../docs/arquitectura/GUIA_COMPLETA_MODULO_RIESGOS.md)): implementados y probados de forma automatizada; los umbrales del nivel no están aprobados y la carpeta `8d` no se ha ejecutado.
+Resultados reales y clasificación completa: documento privado del autor. Limitaciones principales: el limitador de intentos es de una sola instancia; el MFA está implementado y probado automáticamente, apagado y sin validación manual; la colección Postman (166 peticiones, 2026-11-09) no se ha ejecutado en Postman y una colección importada antes debe reimportarse. Bloque MFA y sesiones (2026-11-09): documento privado del autor. Evidencias (2026-11-09): sin procedencia u origen en el esquema, sin cuota ni paginación, archivo completo en memoria (10 MB), sin prueba HTTP real ni en navegador; detalle en documento privado del autor §14. Arranque (2026-11-09): el JAR ejecutable se valida antes de arrancar y `probar-arranque.ps1` verifica el arranque real (ARRANQUE VERIFICADO); el arranque de `dev` no se ha probado (§5.1). Riesgos (RF-07 y RF-08, guía documento privado del autor): implementados y probados de forma automatizada; los umbrales del nivel no están aprobados y la carpeta `8d` no se ha ejecutado.

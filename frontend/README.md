@@ -2,11 +2,11 @@
 
 Aplicación web en React 19 + TypeScript + Vite 8 + Tailwind CSS 4, gestionada con pnpm. Consume la API REST de Spring Boot (`backend/`).
 
-Documentación completa: `docs/arquitectura/GUIA_COMPLETA_FRONTEND.md`. Autenticación y sesión: `docs/arquitectura/GUIA_FRONTEND_AUTENTICACION.md`.
+Documentación completa: documento privado del autor. Autenticación y sesión: documento privado del autor.
 
 ## Estado
 
-Implementado y probado con pruebas automatizadas que simulan la API (`fetch` simulado). **No está validado** contra el backend real con un inicio de sesión exitoso, y no hay pruebas E2E ni de usabilidad con usuarios.
+Implementado y probado con pruebas unitarias que simulan la API (`pnpm test`) y con pruebas de extremo a extremo en Chromium (Playwright, `pnpm test:e2e`) contra un backend real de laboratorio. No hay pruebas de usabilidad con usuarios.
 
 - Inicio de sesión (dominio, correo y contraseña), con mostrar u ocultar contraseña.
 - Diseño con tokens de color, modo claro y oscuro (la opción «Sistema» se retiró de la interfaz).
@@ -14,7 +14,7 @@ Implementado y probado con pruebas automatizadas que simulan la API (`fetch` sim
 - Menú según permisos: barra lateral colapsable en escritorio y cajón en móvil (diálogo modal); páginas 403, 404 y de error.
 - Incidentes: listado con filtro y paginación, registro, detalle, cambio de estado e historial de acciones.
 - Administración: usuarios, roles y consulta de auditoría, sobre los endpoints `/api/admin` existentes.
-- Módulos sin pantalla (riesgos, evidencias, personalización por organización) muestran "Módulo en desarrollo". La personalización solo tiene un contrato propuesto (`docs/arquitectura/GUIA_COMPLETA_FRONTEND.md` §17.6).
+- Módulos sin pantalla (riesgos, evidencias, personalización por organización) muestran "Módulo en desarrollo". La personalización solo tiene un contrato propuesto (documento privado del autor §17.6).
 
 ## Requisitos
 
@@ -43,7 +43,7 @@ pnpm preview          # sirve dist/ para revisar la compilación
    .\scripts\iniciar.cmd lab
    ```
 
-   Los secretos se leen de variables de entorno o del almacén cifrado del script (ver `docs/arquitectura/GUIA_ARRANQUE_LOCAL.md`). No escriba contraseñas en archivos.
+   Los secretos se leen de variables de entorno o del almacén cifrado del script (ver documento privado del autor). No escriba contraseñas en archivos.
 
 2. En `frontend/`, ejecutar `pnpm dev` y abrir `http://localhost:5173`.
 
@@ -94,9 +94,9 @@ frontend/
 
 ## Pruebas
 
-`pnpm test` ejecuta 87 pruebas en 6 archivos según la última ejecución del hito de 2026-11-09 (comunicada; recuento por archivo por verificar): `auth.test.tsx`, `incidents.test.tsx`, `features/admin/admin.test.tsx`, `shared/prefs.test.tsx`, `shared/ui/BackButton.test.tsx` y `shared/lib/errores.test.ts`. Resultados del hito anterior (53 pruebas): `docs/pruebas/2026-11-08/INFORME_FRONTEND_HITO1.md`.
+`pnpm test` ejecuta 87 pruebas en 6 archivos según la última ejecución del hito de 2026-11-09 (comunicada; recuento por archivo por verificar): `auth.test.tsx`, `incidents.test.tsx`, `features/admin/admin.test.tsx`, `shared/prefs.test.tsx`, `shared/ui/BackButton.test.tsx` y `shared/lib/errores.test.ts`. Resultados del hito anterior (53 pruebas): documento privado del autor.
 
-Las pruebas no llaman al backend real. No cubren el inicio de sesión exitoso contra el servidor, la usabilidad ni la compatibilidad entre navegadores.
+`pnpm test` no llama al backend real. Las pruebas de extremo a extremo (`frontend/e2e/`: `humo`, `real`, `mfa-totp`, `perfil`, `plataforma`, `asistente`) exigen un backend en marcha y cuentas creadas por `backend/src/test/java/com/incidesec/backend/e2e/SemillaE2E.java`; sin ellos se omiten. Variables: `INCIDESEC_E2E_URL_BACKEND` (por defecto `http://localhost:8080`), `INCIDESEC_E2E_CUENTAS`, `INCIDESEC_E2E_PASSWORD` y, para MFA, `INCIDESEC_E2E_MAILPIT`. En Windows, `backend\scripts\newman-aislado.ps1 -Totp -Playwright` arranca un backend aislado (base desechable) y ejecuta Playwright; libere antes el puerto 5173.
 
 ## Idioma
 

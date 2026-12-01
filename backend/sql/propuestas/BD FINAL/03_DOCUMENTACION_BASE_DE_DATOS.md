@@ -6,7 +6,7 @@ Fecha de redacción: 2026-11-25. Motor: PostgreSQL 18.3.
 > - La reconstrucción real con `backend\scripts\reconstruir-bd.ps1 -BdFinal` está **NO EJECUTADA** al redactar este documento. Cuando se ejecute y pase, el coordinador actualiza esta línea.
 > - Los diagramas Mermaid de este archivo **no se verificaron con un renderizador**. La sintaxis se escribió con cuidado, pero hay que abrirlos una vez en un visor de Markdown con Mermaid.
 
-Este archivo es la guía **única** de la base de datos oficial. Reúne en un solo lugar lo que antes estaba repartido en `README_INSTALACION.md` y `03_BOOTSTRAP_SUPERADMIN.md` (carpeta histórica `docs/sql/BASE DE DATOS FINAL 48 TABLAS/`), actualizado a 49 tablas y a V10.
+Este archivo es la guía **única** de la base de datos oficial. Reúne en un solo lugar lo que antes estaba repartido en `README_INSTALACION.md` y `03_BOOTSTRAP_SUPERADMIN.md` (carpeta histórica documento privado del autor), actualizado a 49 tablas y a V10.
 
 ## 1. Qué es y de dónde sale
 
@@ -123,7 +123,7 @@ Módulos (siguen los paquetes del backend; el reparto en "correo" y "wazuh" sepa
 
 Notas de lectura:
 - Los ejemplos usan datos ficticios (organización "Mayecy", dominios `.example` o `.invalid`).
-- "Columnas principales" no es la lista completa: el detalle de las 47 primeras tablas está en `docs/academico/esquema_1_0/DICCIONARIO_DATOS_47_TABLAS.md` (generado del catálogo; ver §11 sobre su antigüedad). Para `ordenes_correo` y `evaluaciones_correo` el SQL es la fuente.
+- "Columnas principales" no es la lista completa: el detalle de las 47 primeras tablas está en documento privado del autor (generado del catálogo; ver §11 sobre su antigüedad). Para `ordenes_correo` y `evaluaciones_correo` el SQL es la fuente.
 - Los valores de los estados (`estado`, `tipo`, `veredicto`...) son **CHECK del esquema**, no filas de una tabla de catálogo.
 
 ### 4.1 Seguridad (11 tablas)
@@ -305,7 +305,7 @@ Reglas de `evaluaciones_correo` que impone el esquema (los CHECK están en el SQ
 - Solo una evaluación `DECIDIDA` tiene veredicto, categoría, versión del motor y fecha; una `INCIERTA` nunca tiene veredicto.
 - Sin bypass: `ENTREGAR` y `RETENER_LIBERABLE` solo con categoría `LEGITIMO`; `RETENER_NO_LIBERABLE` solo con `SPAM`; `BLOQUEAR` solo con `PHISHING` o `MALWARE_INDICIO`.
 - Solo `BLOQUEAR` puede tener `incidente_id`.
-- Privacidad: el texto y las URL del correo viven en `entrada` solo mientras está pendiente; al decidir se eliminan y quedan el hash y los metadatos (lo hace el backend; el contrato está en `docs_maestra/MODULOS/18_SERVIDOR_SMTP_PROPIO/22_F8_DECISION_PREENTREGA_DOS_IA.md`).
+- Privacidad: el texto y las URL del correo viven en `entrada` solo mientras está pendiente; al decidir se eliminan y quedan el hash y los metadatos (lo hace el backend; el contrato está en documento privado del autor).
 - Sin permiso nuevo: ver una evaluación exige `SENALES_LEER`; el gateway usa las credenciales `INGESTA` y `ORDENES` de su fuente.
 
 ### 4.10 Wazuh y agentes (2 tablas)
@@ -523,7 +523,7 @@ Cada script corre dentro de `BEGIN ... COMMIT`: si algo falla, `ROLLBACK` y no q
 
 **Paso 4. Rol de la aplicación con privilegios mínimos.**
 
-La aplicación **no** debe conectarse como propietario ni como superusuario. El script de mantenimiento `backend/sql/mantenimiento/06_ROL_APLICACION.sql` (copia actualizada a 49 tablas; la versión anterior de 48 tablas queda en la carpeta histórica `docs/sql/BASE DE DATOS FINAL 48 TABLAS/`) aplica los controles de abajo. **No** forma parte de `BD FINAL`: es un script de mantenimiento aparte. Es el mismo que usan `deploy\demo-windows\preparar-bd.ps1` y, con el mismo contenido, `deploy/staging/preparar-bd.sh`.
+La aplicación **no** debe conectarse como propietario ni como superusuario. El script de mantenimiento `backend/sql/mantenimiento/06_ROL_APLICACION.sql` (copia actualizada a 49 tablas; la versión anterior de 48 tablas queda en la carpeta histórica documento privado del autor) aplica los controles de abajo. **No** forma parte de `BD FINAL`: es un script de mantenimiento aparte. Es el mismo que usan `deploy\demo-windows\preparar-bd.ps1` y, con el mismo contenido, `deploy/staging/preparar-bd.sh`.
 
 > **ADVERTENCIA: los roles son GLOBALES en PostgreSQL.** Un rol pertenece al servidor (clúster), no a una base. Si `incidesec_app` (u otro rol) ya lo usa **otra base existente**, cambiarle la contraseña con `ALTER ROLE ... PASSWORD` dejaría **sin acceso** a esa otra base. **No cambie contraseñas de roles globales usados por otras bases.** El `06` actualizado ya lo respeta: la contraseña se fija **solo al crear** el rol; si `incidesec_app` ya existe, se conserva su contraseña y solo se conceden privilegios en esta base. Aun así, el script le aplica `ALTER ROLE ... NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION` (quita atributos privilegiados): es lo deseado para un rol de aplicación, pero hay que saberlo si el rol ya sirve a otra base.
 
@@ -624,7 +624,7 @@ Lo que escribe cada paso en la base:
 | Evidencia | `evidencias` | **Persona** (`EVIDENCIAS_GESTIONAR`) |
 | Liberar un retenido | `ordenes_correo` | Personas con `CORREO_LIBERAR_SOLICITAR` y `CORREO_LIBERAR_APROBAR` (o `CORREO_LIBERAR_DIRECTO` si la política lo permite). Spam, phishing y malware no se liberan por ninguna vía ordinaria |
 
-Contrato completo (momento de aceptación, estados del SMTP, motor, invariantes): `docs_maestra/MODULOS/18_SERVIDOR_SMTP_PROPIO/22_F8_DECISION_PREENTREGA_DOS_IA.md`. Estado de F8: ese documento lo marca "PROPUESTO, en implementación" (2026-11-25); esta guía describe el esquema, no declara F8 como validado.
+Contrato completo (momento de aceptación, estados del SMTP, motor, invariantes): documento privado del autor. Estado de F8: ese documento lo marca "PROPUESTO, en implementación" (2026-11-25); esta guía describe el esquema, no declara F8 como validado.
 
 ## 11. Limitaciones conocidas
 
@@ -635,7 +635,7 @@ Contrato completo (momento de aceptación, estados del SMTP, motor, invariantes)
 - **Despliegue.** `deploy\demo-windows\preparar-bd.ps1` y `deploy/staging/preparar-bd.sh` usan ahora `BD FINAL` 01 y 02 más `backend/sql/mantenimiento/05` y `06` (49 tablas y 37 permisos). **No se ejecutaron** sobre una base nueva al redactar este documento.
 - **Rol de aplicación:** el paso 4 del §8 está sin ejecutar sobre 49 tablas. El `06` conserva la contraseña de un `incidesec_app` ya existente (rol global), pero sí le quita atributos privilegiados.
 - **Sin datos de demostración.** `04_DATOS_DEMO_3_EMPRESAS.sql` (tres empresas ficticias) no existe: un administrador por organización exige contraseña y un INSERT necesitaría un hash fijo en el repositorio, que está prohibido. Diseño acordado: crear las organizaciones desde `/plataforma` con el SUPERADMIN.
-- **Diccionario de datos:** `docs/academico/esquema_1_0/DICCIONARIO_DATOS_47_TABLAS.md` describe 47 tablas (547 columnas). Faltan `ordenes_correo`, `evaluaciones_correo` y las columnas de V8/V9. No se regeneró.
+- **Diccionario de datos:** documento privado del autor describe 47 tablas (547 columnas). Faltan `ordenes_correo`, `evaluaciones_correo` y las columnas de V8/V9. No se regeneró.
 - **Reconstrucción real `-BdFinal` no ejecutada**; solo PostgreSQL 18.3 probado; la extensión no se necesita pero `transaction_timeout` exige PostgreSQL 17 o superior.
 - **Diferencia cosmética de catálogo** (heredada de la comparación de la carpeta de 48 tablas): PostgreSQL reescribe `ARRAY['A'::varchar,...]::text[]` de forma equivalente en CHECK e índices parciales; normalizados, son iguales.
 
@@ -681,11 +681,11 @@ Para el correo, cada mensaje pasa por dos IA y un motor determinista decide: sol
 |---|---|
 | Esquema oficial | `backend/sql/propuestas/BD FINAL/01_ESQUEMA_COMPLETO.sql` |
 | Datos iniciales | `backend/sql/propuestas/BD FINAL/02_DATOS_INICIALES.sql` |
-| Contrato de la evaluación de correo (F8) | `docs_maestra/MODULOS/18_SERVIDOR_SMTP_PROPIO/22_F8_DECISION_PREENTREGA_DOS_IA.md` |
+| Contrato de la evaluación de correo (F8) | documento privado del autor |
 | Origen de `evaluaciones_correo` (comentarios del porqué) | `backend/sql/propuestas/V10__evaluaciones_correo.sql` y su `_ROLLBACK.sql` |
 | Reconstrucción automatizada | `backend/scripts/reconstruir-bd.ps1` (interruptor `-BdFinal`) |
-| Script de rol de aplicación (mantenimiento, 49 tablas) | `backend/sql/mantenimiento/06_ROL_APLICACION.sql` (versión de 48 tablas, histórica: `docs/sql/BASE DE DATOS FINAL 48 TABLAS/06_ROL_APLICACION.sql`) |
-| Verificación de integridad (mantenimiento, 49 tablas) | `backend/sql/mantenimiento/05_VERIFICACION_INTEGRIDAD.sql` (versión de 48 tablas, histórica, en la carpeta `docs/sql/BASE DE DATOS FINAL 48 TABLAS/`) |
-| Diccionario de datos (47 tablas, desactualizado) | `docs/academico/esquema_1_0/DICCIONARIO_DATOS_47_TABLAS.md` |
-| Decisión de la estructura oficial | `docs/estado/DECISIONES_TECNICAS.md`, D-DB-56 |
-| Inventario y depuración de todo el SQL | `docs/estado/INVENTARIO_DEPURACION_SQL.md` |
+| Script de rol de aplicación (mantenimiento, 49 tablas) | `backend/sql/mantenimiento/06_ROL_APLICACION.sql` (versión de 48 tablas, histórica: documento privado del autor) |
+| Verificación de integridad (mantenimiento, 49 tablas) | `backend/sql/mantenimiento/05_VERIFICACION_INTEGRIDAD.sql` (versión de 48 tablas, histórica, en la carpeta documento privado del autor) |
+| Diccionario de datos (47 tablas, desactualizado) | documento privado del autor |
+| Decisión de la estructura oficial | documento privado del autor, D-DB-56 |
+| Inventario y depuración de todo el SQL | documento privado del autor |

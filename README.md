@@ -202,7 +202,7 @@ Una decisión de correo nunca depende de Nexo: IA1 clasifica, el motor determini
 | Servicio | Puerto | Cómo saber que arrancó |
 |---|---|---|
 | PostgreSQL | 5432 | `psql -U postgres -d incidesec_local -c "select count(*) from permisos"` devuelve 37 |
-| Backend | 8080 | `curl -i http://localhost:8080/api/incidentes` devuelve `401` (sin sesión) |
+| Backend | 8080 | `curl -i http://localhost:8080/api/auth/me` devuelve `401` (sin sesión) |
 | Frontend | 5173 | abrir `http://localhost:5173` |
 | FastAPI | 8090 | `curl http://127.0.0.1:8090/salud` devuelve `200`; `/v1/estado` exige la cabecera `X-Incidesec-Ia-Token` |
 | Ollama | 11434 | `curl http://127.0.0.1:11434/api/tags` lista `qwen2.5:7b-instruct` |
@@ -219,7 +219,7 @@ Detener: `Ctrl+C` en cada terminal. Reinicio limpio: `dropdb incidesec_local` y 
 | Frontend | `pnpm exec tsc -b && pnpm lint && pnpm test` (`frontend/`) | solo Node |
 | IA | `python -m pytest -q` (`ia/`) | venv con `requirements-servicio.txt` |
 | SMTP | `mvn -B -ntp clean verify` (`smtp/`) | solo Java |
-| Playwright (extremo a extremo) | `pnpm test:e2e` (`frontend/`) | backend aislado en marcha; ver `frontend/README.md` |
+| Playwright (extremo a extremo) | `pnpm test:e2e` (`frontend/`) | backend en marcha con cuentas de prueba; en Windows, `backend\scripts\newman-aislado.ps1 -Totp -Playwright` crea un backend aislado; ver `frontend/README.md` |
 | Newman (API) | `backend\scripts\newman-aislado.ps1` (Windows, desde `backend/`) | PostgreSQL con `CREATEDB`; crea y borra una base desechable; colección en `backend/postman/` |
 
 Las guardas de las pruebas de integración solo aceptan una base llamada `Incidesec_test` o `incidesec_recon_` + 8 caracteres; rechazan cualquier otra.

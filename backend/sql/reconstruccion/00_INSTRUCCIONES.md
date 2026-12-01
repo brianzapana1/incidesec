@@ -1,6 +1,6 @@
 # Reconstrucción de IncideSec desde cero
 
-> **Vigente desde el 2026-11-16:** `docs/arquitectura/GUIA_BASE_DATOS_RECONSTRUCCION.md` y `backend/scripts/reconstruir-bd.ps1` (VERIFICADO en base desechable). El orden es: SQL de 47 tablas → `backend/sql/propuestas/V8__control_gateway_correo.sql` (48 tablas) → `01_DATOS_MAESTROS.sql` (36 permisos) → bootstrap. Lo que sigue queda como historial; las cifras de 47 tablas corresponden a antes de V8.
+> **Vigente desde el 2026-11-16:** documento privado del autor y `backend/scripts/reconstruir-bd.ps1` (VERIFICADO en base desechable). El orden es: SQL de 47 tablas → `backend/sql/propuestas/V8__control_gateway_correo.sql` (48 tablas) → `01_DATOS_MAESTROS.sql` (36 permisos) → bootstrap. Lo que sigue queda como historial; las cifras de 47 tablas corresponden a antes de V8.
 
 Estado: **PREPARADO, NO EJECUTADO** (revisado el 2026-11-15). [HISTÓRICO] Cada paso que escribe en PostgreSQL requiere autorización del responsable. No se ejecuta nada sobre `Incidesec_test` ni `incidesec_dev`.
 
@@ -8,7 +8,7 @@ Las cuatro capas se mantienen separadas:
 
 | Capa | Qué contiene | Dónde está | Estado |
 |---|---|---|---|
-| 1. Esquema | 47 tablas, sin datos | `docs/sql/IncideSec_Esquema_Academico_1_0_47_Tablas_DESDE_CERO.sql` | Verificado por ejecución el 2026-11-13 en base temporal. El 2026-11-14 se corrigió el `BEGIN;` (estaba dentro de un comentario); **esa corrección no se ha vuelto a ejecutar**. Revisión estática del 2026-11-15: `BEGIN;` y `COMMIT;` reales, sin claves foráneas hacia tablas posteriores, funciones antes de sus triggers, sin extensiones (requiere PostgreSQL 13 o posterior por `gen_random_uuid()`) |
+| 1. Esquema | 47 tablas, sin datos | documento privado del autor | Verificado por ejecución el 2026-11-13 en base temporal. El 2026-11-14 se corrigió el `BEGIN;` (estaba dentro de un comentario); **esa corrección no se ha vuelto a ejecutar**. Revisión estática del 2026-11-15: `BEGIN;` y `COMMIT;` reales, sin claves foráneas hacia tablas posteriores, funciones antes de sus triggers, sin extensiones (requiere PostgreSQL 13 o posterior por `gen_random_uuid()`) |
 | 2. Configuración inicial | Organización, catálogo de permisos, rol ADMIN y primer administrador | Bootstrap de la aplicación (`INCIDESEC_BOOTSTRAP_*`, `BootstrapService`) | Implementado y probado; sin contraseñas por defecto |
 | 3. Datos maestros | Categorías de incidente por organización | `02_DATOS_INICIALES_PROPUESTO.sql` | Preparado; la taxonomía está pendiente de aprobación (H-07) |
 | 4. Datos DEMO | Incidentes y señales ficticios | No existe | Pendiente; debe ir en un script aparte y nunca mezclarse con datos reales |

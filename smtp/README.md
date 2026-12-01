@@ -1,8 +1,10 @@
-# IncideSec SMTP — F1 (receptor local de laboratorio)
+# IncideSec SMTP (servidor SMTP propio, versión 0.8.0-F8)
 
-Receptor SMTP propio en Java 21, **independiente** del backend. Solo escucha en `127.0.0.1` y **no acepta correo**: todo DATA válido recibe `451`, porque F1 no tiene cola durable. No usa dependencias de terceros.
+Servidor SMTP propio en Java 21, **independiente** del backend y sin dependencias de terceros. Recibe correo, lo somete a la evaluación previa a la entrega del backend (clasificación de IA 1 y motor determinista) y entrega, retiene o bloquea según la política de la organización. Por defecto solo escucha en `127.0.0.1`; el perfil público (`--escucha=<IP literal>` y `--dominios-piloto=<dominio>`) se niega a arrancar fuera de loopback sin cola durable, TLS y evaluación obligatoria.
 
-Documentación completa: `../docs_maestra/MODULOS/18_SERVIDOR_SMTP_PROPIO/10_IMPLEMENTACION_F1.md`.
+- Laboratorio F8 (Ubuntu, contra el backend real por túnel privado): `scripts/lab/credenciales-smtp.sh` y `scripts/validar-f8-real.sh`. Un `250` SMTP solo prueba que el servidor aceptó el mensaje, no la entrega final.
+- Piloto de recepción pública (F9, **preparación; NO-GO vigente**): `scripts/f9/README.md`. No se publica ningún DNS, MX ni puerto sin autorización.
+- Documentación detallada: documento privado del autor (no publicado).
 
 ## Compilar y probar
 
@@ -24,7 +26,7 @@ java -cp "target/classes;target/test-classes" com.incidesec.smtp.PruebasSmtp
 ## Ejecutar
 
 ```bash
-java -jar target/incidesec-smtp-0.1.0-F1.jar [--puerto=2525] [--destinatarios=buzon@lab.invalid,postmaster@lab.invalid]
+java -jar target/incidesec-smtp-0.8.0-F8.jar [--puerto=2525] [--destinatarios=buzon@lab.invalid,postmaster@lab.invalid]
 ```
 
 Otras claves:

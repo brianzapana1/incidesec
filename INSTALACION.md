@@ -117,7 +117,7 @@ Las pruebas de integración (`mvn -B -ntp verify -Pintegracion`) escriben datos:
 
 Detenga cada proceso con `Ctrl+C`. Para volver a empezar, elimine la base de demostración (`dropdb incidesec_local`) y repita el paso 3: el esquema se instala desde cero y no existen cuentas por defecto.
 
-## 11. Verificación de esta guía (2026-11-30, clon limpio sin `docs/` ni `docs_maestra/`)
+## 11. Verificación de esta guía (2026-11-30, clon limpio, sin las carpetas privadas del autor)
 
 Ejecutado desde un clon temporal del repositorio: `mvn package` del backend (JAR ejecutable) y `mvn test` (447/447); `mvn clean verify` del SMTP (suite propia); `pnpm install --frozen-lockfile`, `tsc -b`, `pnpm test` (379/379) y `pnpm build`; entorno virtual Python 3.12, `pip install -r requirements-servicio.txt` y `pytest` (168/168); y `reconstruir-bd.ps1 -BdFinal` con el JAR del clon sobre una base desechable: esquema 49/596/126/157/33/13, 37 permisos, bootstrap, inicio de sesión con cookie HttpOnly, aislamiento entre organizaciones, repetición del bootstrap sin duplicados y eliminación de la base. **No verificado:** Ubuntu como sistema de compilación de esta guía, los pasos de IA 7.1 a 7.4 de extremo a extremo desde cero, `pnpm test:e2e` y el SMTP con tráfico real.
 

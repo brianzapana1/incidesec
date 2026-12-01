@@ -18,7 +18,7 @@ Páginas oficiales leídas hoy:
 | Railway | Free: $1/mes y 0,5 GB por servicio (no alcanza). Hobby: $5/mes con $5 de uso; ≈$10 por GB de RAM al mes | Un backend de 1 GB ya cuesta ≈$10/mes | Funciona pagando (≈$10–15/mes). No es gratis |
 | Neon Free (base) | 1 GB por proyecto, 100 CU-h/mes, suspensión a los 5 min, sin tarjeta | Sirve para la base de una demo; 24/7 supera las 100 CU-h | Opcional; **no hace falta** si el backend corre en el PC |
 
-Restricciones del código que mandan (`docs/despliegue/NUBE_GRATUITA_GO_NOGO.md` §1):
+Restricciones del código que mandan (documento privado del autor §1):
 - La cookie `__Host-` con `SameSite=Strict` y CSRF exige frontend y `/api` en **un solo origen**. Cloudflare Pages + API en otro dominio rompe el login.
 - Las evidencias van a disco privado y persistente.
 
@@ -52,7 +52,7 @@ Nunca se publican: 8080 (backend), 5432 (PostgreSQL), 5173 (Vite), 11434 (Ollama
    - política **Allow** con *Emails* = la lista exacta de correos de los tutores y del estudiante;
    - método: código por correo (One-time PIN).
    - Comprobar desde otra red (datos móviles): sin pasar por Access, nada carga.
-8. **Organización y cuentas:** como SUPERADMIN en `/plataforma`, crear «Mayecy Laboratorio» (`incidesec.mayecy.com`) con el correo del administrador. El administrador activa la invitación y crea en Usuarios y Roles las cuentas individuales de los tutores, con roles `EVALUADOR_*` (`docs/despliegue/GUIA_STAGING_PRIVADO.md` §4). Cada contraseña temporal va por un canal distinto del enlace, con cambio obligatorio en el primer acceso.
+8. **Organización y cuentas:** como SUPERADMIN en `/plataforma`, crear «Mayecy Laboratorio» (`incidesec.mayecy.com`) con el correo del administrador. El administrador activa la invitación y crea en Usuarios y Roles las cuentas individuales de los tutores, con roles `EVALUADOR_*` (documento privado del autor §4). Cada contraseña temporal va por un canal distinto del enlace, con cambio obligatorio en el primer acceso.
 9. **Comprobaciones antes de enviar la URL** (cada una con evidencia):
    - [ ] `https://demo.incidesec.mayecy.com` pide Access y, después, muestra el login.
    - [ ] Login de un tutor de prueba con MFA; cerrar sesión revoca la sesión (`/api/auth/me` vuelve a 401).

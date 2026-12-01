@@ -67,10 +67,10 @@ No se creó `04_DATOS_DEMO_3_EMPRESAS.sql`. Motivo: un administrador por organiz
 3. La conexión de Wazuh y correo de AndesCloud y Altiplano será **SIMULADA** mientras no exista una topología real.
 
 ## 8. Criterios para congelar la línea base académica
-1. Aprobación del usuario (§7 de `docs/arquitectura/ESQUEMA_ACADEMICO_1_0.md`).
+1. Aprobación del usuario (§7 de documento privado del autor).
 2. 01 a 06 ejecutados en una base nueva, con la aplicación conectada como `incidesec_app`.
 3. 04 creado y probado.
-4. Diccionario de datos regenerado desde este esquema (`docs/academico/esquema_1_0/`).
+4. Diccionario de datos regenerado desde este esquema (documento privado del autor).
 5. Ninguna diferencia de lógica frente a la base de laboratorio.
 
 Hasta entonces, la línea base vigente sigue siendo el Esquema Académico 1.0 más la adenda V8 (D-DB-54).

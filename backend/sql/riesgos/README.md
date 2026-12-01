@@ -1,6 +1,6 @@
 # SQL del módulo de riesgos (PREPARADO, NO EJECUTADO)
 
-Nada de esta carpeta lo ejecuta la aplicación ni las pruebas. No crea tablas: usa `modelos_riesgo`, `matriz_riesgo_celdas` y `evaluaciones_riesgo` del esquema vigente. **Los criterios y umbrales son una propuesta** (`docs/academico/PROPUESTA_MODELO_RIESGO.md`) y no deben cargarse hasta su aprobación explícita. Los scripts no se probaron contra PostgreSQL (no estaba `psql` en el equipo de trabajo); revisar la sintaxis en el primer uso, sobre `Incidesec_test`.
+Nada de esta carpeta lo ejecuta la aplicación ni las pruebas. No crea tablas: usa `modelos_riesgo`, `matriz_riesgo_celdas` y `evaluaciones_riesgo` del esquema vigente. **Los criterios y umbrales son una propuesta** (documento privado del autor) y no deben cargarse hasta su aprobación explícita. Los scripts no se probaron contra PostgreSQL (no estaba `psql` en el equipo de trabajo); revisar la sintaxis en el primer uso, sobre `Incidesec_test`.
 
 | Archivo | Efecto | Escribe |
 |---|---|---|
