@@ -30,7 +30,7 @@ from incidesec_ia.recuperar import UMBRAL_PROVISIONAL, Recuperador, componer
 from incidesec_ia.resumir import VERSION_RESUMEN, resumir_incidente
 
 VERSION_CONTRATO = "1"
-VERSION_SIMILARES = "similares-coseno-1"
+VERSION_SIMILARES = "similares-coseno-2"  # v2 (2026-11-30): sin palabras funcionales; v1 las contaba
 MAX_TEXTO = 20_000
 MAX_DOCS = 200
 MAX_CUERPO = 5 * 1024 * 1024

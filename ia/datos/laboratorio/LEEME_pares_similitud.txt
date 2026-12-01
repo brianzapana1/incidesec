@@ -1,0 +1,1 @@
+# NOTA: los campos juicio_humano_1/2 y similitud_lexica_v2 se llenan despues: personas independientes (juicio) y el servicio (similitud). Los pares son SINTETICOS. No se simularon juicios.

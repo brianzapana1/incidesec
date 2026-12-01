@@ -48,7 +48,8 @@ def test_mrr_precision_grupo_y_sin_antecedentes():
     # Con I1 e I4 en el mismo grupo, I4 se excluye: no puede inflar el resultado
     r2 = evaluar_recuperacion(rec, consultas, juicios, k=1, grupos={"I1": "g", "I4": "g", "I2": "h", "I3": "i"}, juicios_completos=True)
     assert r2["mrr"] == 0.0 and r2["recall_at_k"] == 0.0
-    assert r["sin_antecedentes_correctos"] == 0.5  # Q9 vacio (sin palabras comunes); I2 devuelve algo con umbral 0
+    # 2026-11-30: con las palabras funcionales quitadas, I2 y Q9 ya no comparten nada con el resto y las dos acaban sin antecedentes (antes I2 devolvia algo por "de la"/"en el")
+    assert r["sin_antecedentes_correctos"] == 1.0
 
 
 def test_elegir_umbral_relevancia_con_juicios():

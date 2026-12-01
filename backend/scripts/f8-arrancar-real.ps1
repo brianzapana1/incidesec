@@ -8,13 +8,13 @@
   - permitir-modelo-no-validado=true: solo laboratorio (los modelos estan en BORRADOR). Nunca produccion.
   - No toca incidesec_dev/staging, no ejecuta bootstrap, no genera claves (las de DPAPI/MFA las gestiona iniciar.ps1).
   - Se niega a arrancar si 8080 o 8090 ya estan ocupados (no mata procesos ajenos).
-  - -ModeloCorreo cascada (por defecto: correo-cascada-v1, SpaPhish + MeAJOR) | multiclase (candidato BORRADOR TF-IDF+LinearSVC de 3 clases, solo laboratorio).
+  - -ModeloCorreo cascada (por defecto: correo-cascada-v1, SpaPhish + MeAJOR) | multiclase (candidato BORRADOR TF-IDF+LinearSVC de 3 clases, solo laboratorio) | multiclase-3b (ampliado-multiclase-3b, BORRADOR, corpus ampliado_v3; comparacion controlada, solo laboratorio).
     Rollback: volver a arrancar SIN -ModeloCorreo (no se borra ni modifica ningun artefacto).
   - -ModeloIncidentes ninguno|vcdb-v2 (por defecto ninguno: /v1/estado.clasificador = SIN_MODELO). vcdb-v2 carga en INCIDESEC_IA_MODELO_DIR el artefacto BORRADOR entrenado con
     VCDB y correspondencia CANDIDATA VERIS->taxonomia v2 (ingles, 4 categorias; no aprobada); solo laboratorio. Rollback: arrancar sin el parametro.
-  Uso (desde backend\):  .\scripts\f8-arrancar-real.ps1 [-SoloVerificar] [-ModeloCorreo cascada|multiclase] [-ModeloIncidentes ninguno|vcdb-v2]
+  Uso (desde backend\):  .\scripts\f8-arrancar-real.ps1 [-SoloVerificar] [-ModeloCorreo cascada|multiclase|multiclase-3b] [-ModeloIncidentes ninguno|vcdb-v2]
 #>
-param([switch]$SoloVerificar, [ValidateSet('cascada', 'multiclase')][string]$ModeloCorreo = 'cascada',
+param([switch]$SoloVerificar, [ValidateSet('cascada', 'multiclase', 'multiclase-3b')][string]$ModeloCorreo = 'cascada',
       [ValidateSet('ninguno', 'vcdb-v2')][string]$ModeloIncidentes = 'ninguno')
 $ErrorActionPreference = 'Stop'
 $repo = (& git -C $PSScriptRoot rev-parse --show-toplevel).Trim()
@@ -22,6 +22,8 @@ $py = Join-Path $env:LOCALAPPDATA 'IncideSec\venv-ia\Scripts\python.exe'
 $e = Join-Path $env:LOCALAPPDATA 'IncideSec\datos-ia\experimentos'
 $rutas = @{ INCIDESEC_IA_MODELO_PHISHING_DIR = "$e\spaphish\corrida_1\modelo"; INCIDESEC_IA_MODELO_SPAM_DIR = "$e\meajor\corrida_1\modelo"; INCIDESEC_IA_UMBRALES_CORREO = "$e\correo_cascada_v1\umbrales_correo.json" }
 if ($ModeloCorreo -eq 'multiclase') { $rutas = @{ INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR = "$e\propio_humano_v1\dataset_asistido_v1\corrida_1\modelo" } }
+# candidato 3b (ampliado-multiclase-3b, BORRADOR, corpus ampliado_v3): alternativa de laboratorio para una comparacion controlada; NO sustituye al modelo activo salvo que se pida este parametro
+if ($ModeloCorreo -eq 'multiclase-3b') { $rutas = @{ INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR = "$e\ampliado_v3\corrida_3b\modelo" } }
 $tareaInc = @{ 'vcdb-v2' = 'vcdb-v2-candidato' }   # solo modelos con etiquetas de la taxonomia v2: FastAPI rechaza los demas (TAXONOMIA_NO_COMPATIBLE)
 if ($ModeloIncidentes -ne 'ninguno') { $rutas['INCIDESEC_IA_MODELO_DIR'] = "$e\$($tareaInc[$ModeloIncidentes])\corrida_1\modelo" }
 function Paso($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
@@ -39,7 +41,7 @@ if ($SoloVerificar) { Write-Host 'Verificacion correcta. No se arranco nada.'; r
 Paso '2. FastAPI (127.0.0.1:8090)'
 $env:INCIDESEC_IA_TOKEN = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
 foreach ($k in $rutas.Keys) { Set-Item "Env:$k" $rutas[$k] }
-if ($ModeloCorreo -eq 'multiclase') { $env:INCIDESEC_IA_CORREO_MODO = 'multiclase' } else { Remove-Item Env:INCIDESEC_IA_CORREO_MODO -ErrorAction SilentlyContinue }
+if ($ModeloCorreo -like 'multiclase*') { $env:INCIDESEC_IA_CORREO_MODO = 'multiclase' } else { Remove-Item Env:INCIDESEC_IA_CORREO_MODO -ErrorAction SilentlyContinue }
 Write-Host "   clasificador de correo: $ModeloCorreo; clasificador de incidentes: $ModeloIncidentes"
 $log = Join-Path $env:LOCALAPPDATA 'IncideSec\ejecucion'; New-Item -ItemType Directory -Force $log | Out-Null
 $fa = Start-Process $py -ArgumentList '-m', 'uvicorn', 'servicio.app:app', '--host', '127.0.0.1', '--port', '8090' -WorkingDirectory (Join-Path $repo 'ia') `

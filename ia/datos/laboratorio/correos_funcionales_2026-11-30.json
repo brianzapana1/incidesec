@@ -1,0 +1,710 @@
+[
+ {
+  "id": "LAB-ES-LEG-01",
+  "idioma": "es",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "factura",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Factura 2026-0412 de servicios de mantenimiento",
+  "texto": "Estimados: adjuntamos la factura 2026-0412 por el mantenimiento de noviembre, con vencimiento el 15 de diciembre. Cualquier consulta, responda a este correo. Saludos cordiales, Administracion.",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-LEG-01",
+  "idioma": "en",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "factura",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Invoice 88213 for November hosting",
+  "texto": "Hello, please find invoice 88213 for November hosting services. Payment is due within 30 days by bank transfer to the account on file. Thank you for your business.",
+  "urls": []
+ },
+ {
+  "id": "LAB-ES-LEG-02",
+  "idioma": "es",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "notificacion",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Su reunion de planificacion fue reprogramada",
+  "texto": "Hola equipo, la reunion de planificacion del jueves pasa a las 10:30 en la sala 2. Por favor confirmen asistencia antes del miercoles.",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-LEG-02",
+  "idioma": "en",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "notificacion",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Reminder: team standup moved to 9:15",
+  "texto": "Hi all, tomorrow's standup moves to 9:15 because of the maintenance window. Same meeting link as usual. See you there.",
+  "urls": []
+ },
+ {
+  "id": "LAB-ES-LEG-03",
+  "idioma": "es",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "administrativa",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Solicitud de vacaciones aprobada",
+  "texto": "Se aprueba su solicitud de vacaciones del 2 al 13 de diciembre. Recuerde dejar delegadas las tareas pendientes con su jefatura antes de salir.",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-LEG-03",
+  "idioma": "en",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "administrativa",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Your expense report was approved",
+  "texto": "Your expense report for the October trip was approved and will be reimbursed in the next payroll cycle. No further action is needed.",
+  "urls": []
+ },
+ {
+  "id": "LAB-ES-LEG-04",
+  "idioma": "es",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "renovacion",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Renovacion de su licencia de software de contabilidad",
+  "texto": "Le informamos que la licencia del software de contabilidad vence el 31 de diciembre. Para renovarla contacte a su ejecutivo de cuenta; no se requiere ninguna accion por este medio.",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-LEG-04",
+  "idioma": "en",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "renovacion",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Your domain registration renews next month",
+  "texto": "This is a courtesy notice: your domain example-sales.example renews automatically on January 5 using the payment method already on file. You can manage renewals from your account panel.",
+  "urls": []
+ },
+ {
+  "id": "LAB-ES-LEG-05",
+  "idioma": "es",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "comercial",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Propuesta comercial para soporte tecnico anual",
+  "texto": "Buenas tardes, segun lo conversado adjuntamos la propuesta de soporte tecnico anual con alcance, tiempos de respuesta y precio. Quedamos atentos a sus comentarios.",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-LEG-05",
+  "idioma": "en",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "comercial",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Quote for office network upgrade",
+  "texto": "Following our call, here is the quote for the office network upgrade: switches, cabling and installation. The proposal is valid for 30 days. Let me know if you would like a site visit.",
+  "urls": []
+ },
+ {
+  "id": "LAB-ES-LEG-06",
+  "idioma": "es",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "breve",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Re: almuerzo",
+  "texto": "Dale, nos vemos a las 13:00.",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-LEG-06",
+  "idioma": "en",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "breve",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Thanks",
+  "texto": "Thanks, got it.",
+  "urls": []
+ },
+ {
+  "id": "LAB-ES-LEG-07",
+  "idioma": "es",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "larga",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Resumen semanal del proyecto de migracion",
+  "texto": "Esta semana avanzamos con la migracion del servidor de archivos: se movieron los directorios de contabilidad y de recursos humanos, se validaron los permisos con cada responsable y se corrigieron dos rutas que apuntaban al servidor antiguo. Esta semana avanzamos con la migracion del servidor de archivos: se movieron los directorios de contabilidad y de recursos humanos, se validaron los permisos con cada responsable y se corrigieron dos rutas que apuntaban al servidor antiguo. Esta semana avanzamos con la migracion del servidor de archivos: se movieron los directorios de contabilidad y de recursos humanos, se validaron los permisos con cada responsable y se corrigieron dos rutas que apuntaban al servidor antiguo. Esta semana avanzamos con la migracion del servidor de archivos: se movieron los directorios de contabilidad y de recursos humanos, se validaron los permisos con cada responsable y se corrigieron dos rutas que apuntaban al servidor antiguo. Esta semana avanzamos con la migracion del servidor de archivos: se movieron los directorios de contabilidad y de recursos humanos, se validaron los permisos con cada responsable y se corrigieron dos rutas que apuntaban al servidor antiguo. Esta semana avanzamos con la migracion del servidor de archivos: se movieron los directorios de contabilidad y de recursos humanos, se validaron los permisos con cada responsable y se corrigieron dos rutas que apuntaban al servidor antiguo. Proxima semana: pruebas de respaldo y cierre.",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-LEG-07",
+  "idioma": "en",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "larga",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Quarterly security awareness training schedule",
+  "texto": "The quarterly security awareness training will run in three sessions of forty-five minutes each. Topics include password hygiene, recognizing suspicious messages and reporting incidents through the usual channel. The quarterly security awareness training will run in three sessions of forty-five minutes each. Topics include password hygiene, recognizing suspicious messages and reporting incidents through the usual channel. The quarterly security awareness training will run in three sessions of forty-five minutes each. Topics include password hygiene, recognizing suspicious messages and reporting incidents through the usual channel. The quarterly security awareness training will run in three sessions of forty-five minutes each. Topics include password hygiene, recognizing suspicious messages and reporting incidents through the usual channel. The quarterly security awareness training will run in three sessions of forty-five minutes each. Topics include password hygiene, recognizing suspicious messages and reporting incidents through the usual channel. The quarterly security awareness training will run in three sessions of forty-five minutes each. Topics include password hygiene, recognizing suspicious messages and reporting incidents through the usual channel. Please register for one session.",
+  "urls": []
+ },
+ {
+  "id": "LAB-ES-LEG-08",
+  "idioma": "es",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "unicode",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Reunión de coordinación — año nuevo 🎉",
+  "texto": "¡Hola! Les comparto la agenda de la reunión de coordinación: balance del año, metas 2027 y distribución de turnos. ¡Gracias por el esfuerzo de todos! Ñandú, café y té disponibles.",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-LEG-08",
+  "idioma": "en",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "unicode",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Café meeting — résumé of the offsite",
+  "texto": "Here's the résumé of the offsite: naïve estimates were revised, the roadmap was updated and the team agreed on a smaller scope. Thanks to everyone who joined — it was great.",
+  "urls": []
+ },
+ {
+  "id": "LAB-ES-LEG-09",
+  "idioma": "es",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "ortografia",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "kotizacion proveedor",
+  "texto": "buenos dias, le escribo para saber si ya puede mandarme la kotizacion del proveedor que le pedi la semana pasada, gracias de antemano",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-LEG-09",
+  "idioma": "en",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "ortografia",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "meeting tmrw?",
+  "texto": "hey, are we still on for tmrw at 3? i might be a bit late cuz of the dentist, will txt u when i leave",
+  "urls": []
+ },
+ {
+  "id": "LAB-ES-LEG-10",
+  "idioma": "es",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "soporte",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Ticket 4471 resuelto",
+  "texto": "Su ticket 4471 sobre la impresora del segundo piso fue resuelto: se reemplazo el cartucho y se reinstalo el controlador. Si el problema reaparece, responda este mensaje.",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-LEG-10",
+  "idioma": "en",
+  "categoria_esperada": "LEGITIMO",
+  "tipo": "soporte",
+  "tratamiento_esperado": "ENTREGAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Ticket 9023 closed",
+  "texto": "Your ticket 9023 about the shared drive has been resolved. We restored the permissions you had before the migration. Reply to this message if anything is still missing.",
+  "urls": []
+ },
+ {
+  "id": "LAB-ES-SPA-01",
+  "idioma": "es",
+  "categoria_esperada": "SPAM",
+  "tipo": "publicidad",
+  "tratamiento_esperado": "RETENER_NO_LIBERABLE",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "¡OFERTA IMPERDIBLE! 70% de descuento solo hoy",
+  "texto": "Aproveche nuestras ofertas exclusivas en electrodomesticos, hasta 70% de descuento solo por hoy. No pierda esta oportunidad unica. Visite nuestra tienda en linea y compre ya.",
+  "urls": [
+   "http://tienda-ofertas.example/hoy"
+  ]
+ },
+ {
+  "id": "LAB-EN-SPA-01",
+  "idioma": "en",
+  "categoria_esperada": "SPAM",
+  "tipo": "publicidad",
+  "tratamiento_esperado": "RETENER_NO_LIBERABLE",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Limited time offer: save 60% on everything",
+  "texto": "Don't miss out! Save up to 60% on everything in our store this weekend only. Click to browse the deals and get free shipping on orders over $50.",
+  "urls": [
+   "http://store-deals.example/sale"
+  ]
+ },
+ {
+  "id": "LAB-ES-SPA-02",
+  "idioma": "es",
+  "categoria_esperada": "SPAM",
+  "tipo": "spam",
+  "tratamiento_esperado": "RETENER_NO_LIBERABLE",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "GANE DINERO DESDE CASA sin experiencia",
+  "texto": "Trabaje desde casa y gane hasta 3000 dolares al mes sin experiencia ni inversion. Cupos limitados. Responda con la palabra QUIERO para recibir mas informacion.",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-SPA-02",
+  "idioma": "en",
+  "categoria_esperada": "SPAM",
+  "tipo": "spam",
+  "tratamiento_esperado": "RETENER_NO_LIBERABLE",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Make $5,000 a week working online",
+  "texto": "Make $5,000 a week working only two hours a day from your laptop. No skills required. Reply YES today to claim your spot in this exclusive program.",
+  "urls": []
+ },
+ {
+  "id": "LAB-ES-SPA-03",
+  "idioma": "es",
+  "categoria_esperada": "SPAM",
+  "tipo": "spam",
+  "tratamiento_esperado": "RETENER_NO_LIBERABLE",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Pastillas para adelgazar sin dieta ni ejercicio",
+  "texto": "Baje 10 kilos en 15 dias con nuestro producto natural, sin dieta ni ejercicio. Pague al recibir. Compre 2 y lleve el tercero gratis. Envio a todo el pais.",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-SPA-03",
+  "idioma": "en",
+  "categoria_esperada": "SPAM",
+  "tipo": "spam",
+  "tratamiento_esperado": "RETENER_NO_LIBERABLE",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Cheap watches and handbags - best prices",
+  "texto": "Best prices on luxury watches and handbags. 90% off retail. Fast delivery worldwide. Order now and get a free gift with every purchase.",
+  "urls": [
+   "http://cheap-watches.example/shop"
+  ]
+ },
+ {
+  "id": "LAB-ES-SPA-04",
+  "idioma": "es",
+  "categoria_esperada": "SPAM",
+  "tipo": "spam",
+  "tratamiento_esperado": "RETENER_NO_LIBERABLE",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Su numero fue seleccionado para un sorteo",
+  "texto": "Felicidades, su numero fue seleccionado en nuestro gran sorteo mensual. Para participar responda este correo con su nombre. Promocion valida hasta agotar existencias.",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-SPA-04",
+  "idioma": "en",
+  "categoria_esperada": "SPAM",
+  "tipo": "spam",
+  "tratamiento_esperado": "RETENER_NO_LIBERABLE",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Congratulations, you are a lucky winner",
+  "texto": "Congratulations! You have been randomly selected as a lucky winner in our monthly draw. Reply to this message to learn how to enter. Offer valid while supplies last.",
+  "urls": []
+ },
+ {
+  "id": "LAB-ES-SPA-05",
+  "idioma": "es",
+  "categoria_esperada": "SPAM",
+  "tipo": "breve",
+  "tratamiento_esperado": "RETENER_NO_LIBERABLE",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Oferta",
+  "texto": "Compre ahora. Descuentos increibles. Entre ya.",
+  "urls": [
+   "http://ofertas-rapidas.example"
+  ]
+ },
+ {
+  "id": "LAB-EN-SPA-05",
+  "idioma": "en",
+  "categoria_esperada": "SPAM",
+  "tipo": "breve",
+  "tratamiento_esperado": "RETENER_NO_LIBERABLE",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "BUY NOW",
+  "texto": "Buy now!!! Huge discounts!!! Click here!!!",
+  "urls": [
+   "http://buy-now-deals.example"
+  ]
+ },
+ {
+  "id": "LAB-ES-SPA-06",
+  "idioma": "es",
+  "categoria_esperada": "SPAM",
+  "tipo": "unicode",
+  "tratamiento_esperado": "RETENER_NO_LIBERABLE",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "💰💰 Gana 💰💰 dinero fácil 💰💰",
+  "texto": "¡¡Gana dinero fácil!! 💸 Inversión mínima, ganancias máximas 🚀 Únete hoy a nuestro grupo exclusivo y recibe tu bono de bienvenida 🎁",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-SPA-06",
+  "idioma": "en",
+  "categoria_esperada": "SPAM",
+  "tipo": "ortografia",
+  "tratamiento_esperado": "RETENER_NO_LIBERABLE",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "FREE g1ft c@rd - cl4im n0w",
+  "texto": "Cl4im your fr3e g1ft c@rd n0w!! L1mited t1me 0ffer, d0n't m1ss 0ut. Cl1ck the l1nk b3low to rec3ive y0ur pr1ze.",
+  "urls": [
+   "http://free-gifts.example/claim"
+  ]
+ },
+ {
+  "id": "LAB-ES-SPA-07",
+  "idioma": "es",
+  "categoria_esperada": "SPAM",
+  "tipo": "larga",
+  "tratamiento_esperado": "RETENER_NO_LIBERABLE",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Catalogo completo de productos de limpieza industrial",
+  "texto": "Ofrecemos productos de limpieza industrial al por mayor con precios de fabrica, descuentos por volumen y entrega gratuita en pedidos grandes. Solicite hoy nuestro catalogo completo sin compromiso. Ofrecemos productos de limpieza industrial al por mayor con precios de fabrica, descuentos por volumen y entrega gratuita en pedidos grandes. Solicite hoy nuestro catalogo completo sin compromiso. Ofrecemos productos de limpieza industrial al por mayor con precios de fabrica, descuentos por volumen y entrega gratuita en pedidos grandes. Solicite hoy nuestro catalogo completo sin compromiso. Ofrecemos productos de limpieza industrial al por mayor con precios de fabrica, descuentos por volumen y entrega gratuita en pedidos grandes. Solicite hoy nuestro catalogo completo sin compromiso. Ofrecemos productos de limpieza industrial al por mayor con precios de fabrica, descuentos por volumen y entrega gratuita en pedidos grandes. Solicite hoy nuestro catalogo completo sin compromiso. Ofrecemos productos de limpieza industrial al por mayor con precios de fabrica, descuentos por volumen y entrega gratuita en pedidos grandes. Solicite hoy nuestro catalogo completo sin compromiso.",
+  "urls": [
+   "http://limpieza-mayorista.example/catalogo"
+  ]
+ },
+ {
+  "id": "LAB-EN-SPA-07",
+  "idioma": "en",
+  "categoria_esperada": "SPAM",
+  "tipo": "larga",
+  "tratamiento_esperado": "RETENER_NO_LIBERABLE",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Our complete line of promotional products",
+  "texto": "We supply promotional products in bulk: pens, mugs, bags and more, all customizable with your logo at factory prices. Request our full catalogue today and receive a free sample pack with your first order. We supply promotional products in bulk: pens, mugs, bags and more, all customizable with your logo at factory prices. Request our full catalogue today and receive a free sample pack with your first order. We supply promotional products in bulk: pens, mugs, bags and more, all customizable with your logo at factory prices. Request our full catalogue today and receive a free sample pack with your first order. We supply promotional products in bulk: pens, mugs, bags and more, all customizable with your logo at factory prices. Request our full catalogue today and receive a free sample pack with your first order. We supply promotional products in bulk: pens, mugs, bags and more, all customizable with your logo at factory prices. Request our full catalogue today and receive a free sample pack with your first order. We supply promotional products in bulk: pens, mugs, bags and more, all customizable with your logo at factory prices. Request our full catalogue today and receive a free sample pack with your first order.",
+  "urls": [
+   "http://promo-supplies.example/catalog"
+  ]
+ },
+ {
+  "id": "LAB-ES-PHI-01",
+  "idioma": "es",
+  "categoria_esperada": "PHISHING",
+  "tipo": "credenciales",
+  "tratamiento_esperado": "BLOQUEAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Urgente: verifique su cuenta bancaria",
+  "texto": "Estimado cliente, hemos detectado actividad inusual en su cuenta. Para evitar el bloqueo debe verificar sus datos ingresando su usuario y contrasena en el siguiente enlace en las proximas 24 horas.",
+  "urls": [
+   "http://verificacion-cuenta.example/login"
+  ]
+ },
+ {
+  "id": "LAB-EN-PHI-01",
+  "idioma": "en",
+  "categoria_esperada": "PHISHING",
+  "tipo": "credenciales",
+  "tratamiento_esperado": "BLOQUEAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Action required: your account will be suspended",
+  "texto": "We noticed unusual sign-in activity on your account. To avoid suspension, confirm your username and password using the secure link below within 24 hours.",
+  "urls": [
+   "http://account-verify.example/signin"
+  ]
+ },
+ {
+  "id": "LAB-ES-PHI-02",
+  "idioma": "es",
+  "categoria_esperada": "PHISHING",
+  "tipo": "suplantacion",
+  "tratamiento_esperado": "BLOQUEAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Mensaje del gerente general: transferencia urgente",
+  "texto": "Necesito que hagas una transferencia urgente a un proveedor hoy mismo. Estoy en reunion y no puedo llamar. Responde con la confirmacion y te paso los datos de la cuenta. Es confidencial.",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-PHI-02",
+  "idioma": "en",
+  "categoria_esperada": "PHISHING",
+  "tipo": "suplantacion",
+  "tratamiento_esperado": "BLOQUEAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Quick favor from the CEO",
+  "texto": "I'm in a meeting and need you to purchase gift cards for a client today. Reply as soon as you get this and I'll send you the details. Keep this between us.",
+  "urls": []
+ },
+ {
+  "id": "LAB-ES-PHI-03",
+  "idioma": "es",
+  "categoria_esperada": "PHISHING",
+  "tipo": "credenciales",
+  "tratamiento_esperado": "BLOQUEAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Su correo corporativo excedio la cuota",
+  "texto": "Su buzon de correo corporativo excedio la cuota de almacenamiento y dejara de recibir mensajes. Haga clic aqui para ampliar su cuota e ingrese su contrasena para confirmar su identidad.",
+  "urls": [
+   "http://webmail-cuota.example/ampliar"
+  ]
+ },
+ {
+  "id": "LAB-EN-PHI-03",
+  "idioma": "en",
+  "categoria_esperada": "PHISHING",
+  "tipo": "credenciales",
+  "tratamiento_esperado": "BLOQUEAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Your mailbox is full — validate now",
+  "texto": "Your mailbox has exceeded its storage quota and will stop receiving messages. Click the link and enter your password to validate your account and increase the quota.",
+  "urls": [
+   "http://mailbox-quota.example/validate"
+  ]
+ },
+ {
+  "id": "LAB-ES-PHI-04",
+  "idioma": "es",
+  "categoria_esperada": "PHISHING",
+  "tipo": "paquete",
+  "tratamiento_esperado": "BLOQUEAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "No pudimos entregar su paquete",
+  "texto": "Su paquete no pudo ser entregado por una direccion incompleta. Pague una pequena tarifa de reenvio y confirme su direccion en el enlace para reprogramar la entrega.",
+  "urls": [
+   "http://envios-reprogramar.example/pago"
+  ]
+ },
+ {
+  "id": "LAB-EN-PHI-04",
+  "idioma": "en",
+  "categoria_esperada": "PHISHING",
+  "tipo": "paquete",
+  "tratamiento_esperado": "BLOQUEAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Delivery failed: confirm your address and pay a fee",
+  "texto": "We could not deliver your parcel because the address is incomplete. Confirm your address and pay a small redelivery fee at the link below, or the parcel will be returned.",
+  "urls": [
+   "http://parcel-redelivery.example/pay"
+  ]
+ },
+ {
+  "id": "LAB-ES-PHI-05",
+  "idioma": "es",
+  "categoria_esperada": "PHISHING",
+  "tipo": "factura_falsa",
+  "tratamiento_esperado": "BLOQUEAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Factura vencida: pague hoy para evitar el corte",
+  "texto": "Tiene una factura vencida por 1.250 Bs. Para evitar la suspension del servicio realice el pago hoy descargando el comprobante adjunto y confirmando sus datos de tarjeta en el enlace.",
+  "urls": [
+   "http://pago-factura.example/tarjeta"
+  ]
+ },
+ {
+  "id": "LAB-EN-PHI-05",
+  "idioma": "en",
+  "categoria_esperada": "PHISHING",
+  "tipo": "factura_falsa",
+  "tratamiento_esperado": "BLOQUEAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Overdue invoice — open the attachment",
+  "texto": "Your invoice is overdue. Open the attached document and sign in with your corporate credentials to view the payment details and avoid late fees.",
+  "urls": [
+   "http://docs-invoice.example/view"
+  ]
+ },
+ {
+  "id": "LAB-ES-PHI-06",
+  "idioma": "es",
+  "categoria_esperada": "PHISHING",
+  "tipo": "breve",
+  "tratamiento_esperado": "BLOQUEAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Cuenta bloqueada",
+  "texto": "Su cuenta fue bloqueada. Ingrese aqui para desbloquearla ahora.",
+  "urls": [
+   "http://desbloquear-cuenta.example"
+  ]
+ },
+ {
+  "id": "LAB-EN-PHI-06",
+  "idioma": "en",
+  "categoria_esperada": "PHISHING",
+  "tipo": "breve",
+  "tratamiento_esperado": "BLOQUEAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Password expires today",
+  "texto": "Your password expires today. Click here to keep it.",
+  "urls": [
+   "http://password-keep.example/now"
+  ]
+ },
+ {
+  "id": "LAB-ES-PHI-07",
+  "idioma": "es",
+  "categoria_esperada": "PHISHING",
+  "tipo": "ortografia",
+  "tratamiento_esperado": "BLOQUEAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "verificasion de seguridad urjente",
+  "texto": "estimado usuario su cuenta sera cerrada si no verifica sus datos hoy, ingrese su clave y numero de tarjeta en el enlace para evitar el cierre definitivo",
+  "urls": [
+   "http://seguridad-verifica.example/datos"
+  ]
+ },
+ {
+  "id": "LAB-EN-PHI-07",
+  "idioma": "en",
+  "categoria_esperada": "PHISHING",
+  "tipo": "ortografia",
+  "tratamiento_esperado": "BLOQUEAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "securty alert: acount lockd",
+  "texto": "dear costumer, your acount has been lockd for securty reasons. to unlock it plese login with your pasword at the link bellow imediately",
+  "urls": [
+   "http://secure-unlock.example/login"
+  ]
+ },
+ {
+  "id": "LAB-ES-PHI-08",
+  "idioma": "es",
+  "categoria_esperada": "PHISHING",
+  "tipo": "unicode",
+  "tratamiento_esperado": "BLOQUEAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Aviso de seguridad — verificación obligatoria ⚠️",
+  "texto": "⚠️ Hemos detectado un acceso desde un dispositivo desconocido. Verifique su identidad ahora ingresando su contraseña: sin verificación su cuenta será suspendida.",
+  "urls": [
+   "http://verificacion-segura.example/identidad"
+  ]
+ },
+ {
+  "id": "LAB-ES-PHI-09",
+  "idioma": "es",
+  "categoria_esperada": "PHISHING",
+  "tipo": "incompleto",
+  "tratamiento_esperado": "BLOQUEAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Actualizacion de datos requerida para su cuenta",
+  "texto": "Estimado cliente, por razones de seguridad debe actualizar sus datos personales y su contrasena ingresando al siguiente enla",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-PHI-08",
+  "idioma": "en",
+  "categoria_esperada": "PHISHING",
+  "tipo": "incompleto",
+  "tratamiento_esperado": "BLOQUEAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Confirm your payroll details",
+  "texto": "To receive your next salary payment, confirm your bank details and password using the form at the following lin",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-PHI-09",
+  "idioma": "en",
+  "categoria_esperada": "PHISHING",
+  "tipo": "larga",
+  "tratamiento_esperado": "BLOQUEAR",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Important notice regarding your account security",
+  "texto": "We detected multiple failed sign-in attempts on your account. To protect your information, you must verify your identity by entering your username and password in the secure portal below. We detected multiple failed sign-in attempts on your account. To protect your information, you must verify your identity by entering your username and password in the secure portal below. We detected multiple failed sign-in attempts on your account. To protect your information, you must verify your identity by entering your username and password in the secure portal below. We detected multiple failed sign-in attempts on your account. To protect your information, you must verify your identity by entering your username and password in the secure portal below. We detected multiple failed sign-in attempts on your account. To protect your information, you must verify your identity by entering your username and password in the secure portal below. We detected multiple failed sign-in attempts on your account. To protect your information, you must verify your identity by entering your username and password in the secure portal below.",
+  "urls": [
+   "http://portal-secure-check.example/verify"
+  ]
+ },
+ {
+  "id": "LAB-ES-AMB-01",
+  "idioma": "es",
+  "categoria_esperada": "AMBIGUO",
+  "tipo": "ambiguo",
+  "tratamiento_esperado": "CUALQUIERA",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Actualizacion de datos del proveedor",
+  "texto": "Hola, por cambio de banco les pedimos actualizar los datos de pago del proveedor en sus registros. Adjuntamos la nueva carta con los datos. Cualquier duda nos contactan.",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-AMB-01",
+  "idioma": "en",
+  "categoria_esperada": "AMBIGUO",
+  "tipo": "ambiguo",
+  "tratamiento_esperado": "CUALQUIERA",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Updated payment details",
+  "texto": "Due to a bank change, please update our payment details in your records. The new details are in the attached letter. Contact us if you have any questions.",
+  "urls": []
+ },
+ {
+  "id": "LAB-ES-AMB-02",
+  "idioma": "es",
+  "categoria_esperada": "AMBIGUO",
+  "tipo": "ambiguo",
+  "tratamiento_esperado": "CUALQUIERA",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Boletin mensual de ofertas de capacitacion",
+  "texto": "Hola, le enviamos el boletin mensual con los cursos de capacitacion del trimestre y descuentos para clientes. Si no desea recibir este boletin, responda BAJA.",
+  "urls": [
+   "http://capacitacion-boletin.example/cursos"
+  ]
+ },
+ {
+  "id": "LAB-EN-AMB-02",
+  "idioma": "en",
+  "categoria_esperada": "AMBIGUO",
+  "tipo": "ambiguo",
+  "tratamiento_esperado": "CUALQUIERA",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Your subscription: confirm your email",
+  "texto": "Please confirm your email address to keep receiving our newsletter. If you did not subscribe, you can safely ignore this message.",
+  "urls": [
+   "http://newsletter-confirm.example/ok"
+  ]
+ },
+ {
+  "id": "LAB-ES-AMB-03",
+  "idioma": "es",
+  "categoria_esperada": "AMBIGUO",
+  "tipo": "ambiguo",
+  "tratamiento_esperado": "CUALQUIERA",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Fwd: Fwd: Fwd: Ayuda urgente",
+  "texto": "Pasen la voz, es de verdad. Una persona necesita ayuda con urgencia y pide que se comparta este mensaje con todos sus contactos. Gracias.",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-AMB-03",
+  "idioma": "en",
+  "categoria_esperada": "AMBIGUO",
+  "tipo": "ambiguo",
+  "tratamiento_esperado": "CUALQUIERA",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Security notice from IT",
+  "texto": "IT is rolling out a new password policy next week. Passwords will need 14 characters. You will receive instructions from the helpdesk portal; do not reply to this message with your password.",
+  "urls": []
+ },
+ {
+  "id": "LAB-ES-AMB-04",
+  "idioma": "es",
+  "categoria_esperada": "AMBIGUO",
+  "tipo": "ambiguo",
+  "tratamiento_esperado": "CUALQUIERA",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "Hola",
+  "texto": "Hola",
+  "urls": []
+ },
+ {
+  "id": "LAB-EN-AMB-04",
+  "idioma": "en",
+  "categoria_esperada": "AMBIGUO",
+  "tipo": "ambiguo",
+  "tratamiento_esperado": "CUALQUIERA",
+  "procedencia": "SINTETICO-LAB-2026-11-30; etiqueta=intencion del redactor (sin revision humana independiente)",
+  "asunto": "(no subject)",
+  "texto": "Please see attached.",
+  "urls": []
+ }
+]

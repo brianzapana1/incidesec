@@ -13,6 +13,15 @@ from sklearn.metrics.pairwise import linear_kernel
 
 UMBRAL_PROVISIONAL = 0.10  # sin juicios humanos todavia: NO es un valor validado
 CAMPOS_POR_DEFECTO = {"titulo": 1, "descripcion": 1, "categoria": 1}
+# Palabras funcionales (espanol e ingles, sin acentos: se aplican tras la normalizacion). Sin ellas "en el", "de la" o "por" daban una similitud artificial
+# entre incidentes sin relacion y superaban el umbral provisional (medido 2026-11-30, tests/test_similares_casos.py). shortcut: lista corta fija, no un
+# analizador linguistico; revisarla si los juicios humanos muestran terminos que aportan ruido.
+PALABRAS_FUNCIONALES = frozenset("""
+a al algo ante antes como con contra cual cuando de del desde donde durante e el ella ellas ellos en entre era eran es esa esas ese eso esos esta estaba estan estas este esto
+estos fue fueron ha han hasta hay la las le les lo los mas me mi mis muy ni no nos o otra otro para pero por porque que quien se ser si sin sobre son su sus tambien tiene tienen
+todo todos tu tus un una uno unos y ya
+a an and are as at be but by for from has have in is it its of on or that the their they this to was were with you your not
+""".split())
 
 
 def componer(campos: dict, pesos: dict | None = None) -> str:
@@ -40,7 +49,7 @@ class Recuperador:
         El vocabulario se ajusta con corpus + consulta: si solo se usara el corpus, las palabras de la consulta ausentes del corpus
         desaparecerian de su vector y una sola palabra comun daria una similitud artificialmente alta."""
         excluir = {excluir} if isinstance(excluir, str) else (excluir or set())
-        vec = TfidfVectorizer(strip_accents="unicode", sublinear_tf=True).fit([*self._textos, texto])
+        vec = TfidfVectorizer(strip_accents="unicode", sublinear_tf=True, stop_words=sorted(PALABRAS_FUNCIONALES)).fit([*self._textos, texto])
         sims = linear_kernel(vec.transform([texto]), vec.transform(self._textos)).ravel()
         par = sorted(((i, float(s)) for i, s in zip(self._ids, sims) if i not in excluir and s > 0 and s >= umbral),
                      key=lambda x: (-x[1], x[0]))  # desempate por id
