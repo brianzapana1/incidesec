@@ -81,7 +81,7 @@ pnpm dev                    # http://localhost:5173 (proxy /api -> localhost:808
 cd ia
 python3.12 -m venv .venv && . .venv/bin/activate        # Windows: py -3.12 -m venv .venv ; .venv\Scripts\Activate.ps1
 pip install -r requirements-servicio.txt
-python -m pytest -q                                     # 168 pruebas
+python -m pytest -q                                     # 193 pruebas (2026-11-30)
 export INCIDESEC_IA_TOKEN=<el mismo token que en el backend>
 python -m uvicorn servicio.app:app --host 127.0.0.1 --port 8090
 ```

@@ -109,15 +109,148 @@ deploy/     Configuración de despliegue (Caddy)
 - **Evidencias privadas** con validación de tipo y contenido, sin exposición pública.
 - **Secretos** solo por variables de entorno; claves de API almacenadas como huella.
 
-## Compilar y probar
+## Requisitos
+
+**Obligatorios para la aplicación web** (versiones con las que se probó; otras no están verificadas):
+
+| Componente | Versión | Comprobar |
+|---|---|---|
+| JDK | 21 (21.0.9) | `java -version` |
+| Maven | 3.9 (3.9.14) | `mvn -v` |
+| PostgreSQL | 18 (18.3), usuario con `CREATEDB` | `psql --version` |
+| Node.js y pnpm | Node 24 (24.18.0), pnpm 11 (11.3.0) | `node -v`, `pnpm -v` |
+
+**Opcionales** (cada uno habilita un modo; sin ellos el resto funciona):
+
+| Componente | Versión | Para qué |
+|---|---|---|
+| Python | 3.12 (3.12.10) | servicio de IA (FastAPI + scikit-learn) |
+| Ollama + modelo `qwen2.5:7b-instruct` | Ollama 0.40.16 | asistente Nexo y explicaciones; el modelo ocupa varios GB de VRAM o RAM |
+| Servidor SMTP propio | JDK 21 y Maven (carpeta `smtp/`) | recepción de correo |
+| Wazuh 4.14 | Ubuntu 24.04 | alertas y eventos de Microsoft Defender |
+
+Los modelos de IA **no se publican** (datos privados o con licencia propia): sin ellos `GET /v1/estado` responde `SIN_MODELO` y no hay clasificación automática. Cómo generarlos: `INSTALACION.md` §7.
+
+## Inicio rápido (aplicación web básica, sin IA, SMTP ni Wazuh)
+
+Desde la raíz del clon. La lista completa de variables está en `INSTALACION.md` §4.
 
 ```bash
-cd backend  && mvn -B -ntp test              # pruebas unitarias
-cd frontend && pnpm install && pnpm test     # pruebas de la interfaz
-cd ia       && python -m pytest tests        # pruebas del servicio de IA
+# 1. Clonar
+git clone https://github.com/brianzapana1/incidesec.git && cd incidesec
+
+# 2. Base nueva y vacía (no uses una con datos). Windows: psql.exe y createdb.exe en el PATH.
+createdb -U postgres incidesec_local
+psql -U postgres -d incidesec_local -v ON_ERROR_STOP=1 -f "backend/sql/propuestas/BD FINAL/01_ESQUEMA_COMPLETO.sql"   # 49 tablas
+psql -U postgres -d incidesec_local -v ON_ERROR_STOP=1 -f "backend/sql/propuestas/BD FINAL/02_DATOS_INICIALES.sql"     # 37 permisos, sin cuentas
 ```
 
-La ejecución completa requiere PostgreSQL y las variables de entorno descritas en `backend/README.md`.
+```bash
+# 3. Variables: copia la plantilla FUERA del repositorio, complétala y cárgala en la terminal del backend
+cp deploy/entorno-local.sh.ejemplo ~/entorno-local.sh && nano ~/entorno-local.sh && . ~/entorno-local.sh
+```
+
+```powershell
+# 3 (Windows, PowerShell)
+Copy-Item deploy\entorno-local.ps1.ejemplo $HOME\entorno-local.ps1 ; notepad $HOME\entorno-local.ps1 ; . $HOME\entorno-local.ps1
+```
+
+La plantilla crea el administrador inicial (SUPERADMIN) con `INCIDESEC_PLATAFORMA_BOOTSTRAP_CORREO` y `_PASSWORD`, que eliges tú: no existen cuentas por defecto. Tras el primer arranque pon `INCIDESEC_PLATAFORMA_BOOTSTRAP=false`.
+
+```bash
+# 4. Backend (desde backend/, con las variables cargadas)
+cd backend && mvn -B -ntp -DskipTests package && java -jar target/backend-0.0.1-SNAPSHOT.jar     # http://localhost:8080
+```
+
+```bash
+# 5. Frontend (otra terminal, desde la raíz del clon)
+cd frontend && pnpm install --frozen-lockfile && pnpm dev                                       # http://localhost:5173
+```
+
+Abre `http://localhost:5173` e inicia sesión con el correo y la contraseña del paso 3. El SUPERADMIN crea las organizaciones y sus administradores por invitación.
+
+### Servicio de IA y Nexo (opcional)
+
+```bash
+# FastAPI, desde la raíz del clon (Windows: py -3.12 -m venv .venv ; .venv\Scripts\Activate.ps1)
+cd ia && python3.12 -m venv .venv && . .venv/bin/activate && pip install -r requirements-servicio.txt
+export INCIDESEC_IA_TOKEN="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"     # el mismo valor en el backend
+python -m uvicorn servicio.app:app --host 127.0.0.1 --port 8090
+
+# Nexo: Ollama local con el modelo
+ollama pull qwen2.5:7b-instruct
+```
+
+Antes de arrancar el backend: `INCIDESEC_IA_HABILITADA=true`, `INCIDESEC_IA_URL=http://127.0.0.1:8090`, `INCIDESEC_IA_TOKEN` (igual que arriba) y, para Nexo, `INCIDESEC_LLM_HABILITADO=true` e `INCIDESEC_LLM_MODELO=qwen2.5:7b-instruct` (URL por defecto `http://127.0.0.1:11434/v1`; Ollama no debe exponerse a Internet). Los modelos BORRADOR exigen además `INCIDESEC_IA_PERMITIR_NO_VALIDADO=true` y solo son para laboratorio.
+
+## Modos de ejecución
+
+| Modo | Necesita | Funciona sin |
+|---|---|---|
+| Aplicación web básica (incidentes, riesgo, evidencias, usuarios, organizaciones) | PostgreSQL, backend, frontend | IA, Ollama, SMTP, Wazuh |
+| IA1 (clasificar correo, incidentes similares, resúmenes) | lo anterior + FastAPI y, para clasificar, un modelo entrenado | Ollama, SMTP, Wazuh |
+| Nexo (asistente y explicación de decisiones) | lo anterior + Ollama con `qwen2.5:7b-instruct` | SMTP, Wazuh |
+| Correo entrante (evaluación previa a la entrega) | backend + `smtp/` + fuente de correo configurada; IA1 para clasificar | Wazuh |
+| Wazuh y Defender | Wazuh en Ubuntu y una fuente WAZUH PULL | SMTP |
+| Laboratorio completo (Windows) | todo lo anterior; `backend\scripts\f8-arrancar-real.ps1` | — |
+| Nube de demostración | Render y Neon; ver `DESPLIEGUE_CLOUD.md` | Ollama, SMTP y Wazuh locales |
+
+Una decisión de correo nunca depende de Nexo: IA1 clasifica, el motor determinista decide y Nexo solo explica.
+
+## Comprobaciones
+
+| Servicio | Puerto | Cómo saber que arrancó |
+|---|---|---|
+| PostgreSQL | 5432 | `psql -U postgres -d incidesec_local -c "select count(*) from permisos"` devuelve 37 |
+| Backend | 8080 | `curl -i http://localhost:8080/api/incidentes` devuelve `401` (sin sesión) |
+| Frontend | 5173 | abrir `http://localhost:5173` |
+| FastAPI | 8090 | `curl http://127.0.0.1:8090/salud` devuelve `200`; `/v1/estado` exige la cabecera `X-Incidesec-Ia-Token` |
+| Ollama | 11434 | `curl http://127.0.0.1:11434/api/tags` lista `qwen2.5:7b-instruct` |
+| SMTP propio | 2525 | ver `smtp/README.md` |
+
+Detener: `Ctrl+C` en cada terminal. Reinicio limpio: `dropdb incidesec_local` y repetir el paso 2.
+
+## Pruebas
+
+| Qué | Comando (carpeta) | Requiere |
+|---|---|---|
+| Backend, unitarias | `mvn -B -ntp test` (`backend/`) | solo Java |
+| Backend, integración | `mvn -B -ntp verify -Pintegracion` (`backend/`) | base desechable con el esquema; **escribe datos**: nunca contra una base operativa |
+| Frontend | `pnpm exec tsc -b && pnpm lint && pnpm test` (`frontend/`) | solo Node |
+| IA | `python -m pytest -q` (`ia/`) | venv con `requirements-servicio.txt` |
+| SMTP | `mvn -B -ntp clean verify` (`smtp/`) | solo Java |
+| Playwright (extremo a extremo) | `pnpm test:e2e` (`frontend/`) | backend aislado en marcha; ver `frontend/README.md` |
+| Newman (API) | `backend\scripts\newman-aislado.ps1` (Windows, desde `backend/`) | PostgreSQL con `CREATEDB`; crea y borra una base desechable; colección en `backend/postman/` |
+
+Las guardas de las pruebas de integración solo aceptan una base llamada `Incidesec_test` o `incidesec_recon_` + 8 caracteres; rechazan cualquier otra.
+
+## Solución de problemas
+
+| Síntoma | Causa y arreglo |
+|---|---|
+| `Port 8080 was already in use` | otro proceso lo usa: `netstat -ano \| findstr :8080` (Windows) o `ss -ltnp \| grep 8080` (Linux); ciérralo o cambia `SERVER_PORT` |
+| El backend aborta al arrancar | falta una variable obligatoria (`INCIDESEC_DB_*`; `INCIDESEC_LOGO_DIR` y `INCIDESEC_EVIDENCIAS_DIR` absolutas y distintas) |
+| Base inaccesible o `password authentication failed` | `INCIDESEC_DB_URL/_USER/_PASSWORD` incorrectos o PostgreSQL apagado; prueba con `psql` |
+| El esquema aborta con «ya tiene tablas» | la base no estaba vacía: crea otra |
+| Inicio de sesión rechazado en `localhost` | faltan `INCIDESEC_SESION_COOKIE_SECURE=false` e `INCIDESEC_SESION_MODO_LOCAL=true` (solo en `http://localhost`) |
+| `/api/ia/*` responde 503 `IA_DESHABILITADA` | `INCIDESEC_IA_HABILITADA` no es `true` |
+| `/v1/estado` informa `SIN_MODELO` | normal sin modelos entrenados |
+| Nexo no responde | Ollama apagado (`ollama serve`), modelo sin descargar (`ollama pull qwen2.5:7b-instruct`) o `INCIDESEC_LLM_HABILITADO` distinto de `true` |
+| `ModuleNotFoundError` en Python | venv sin activar o sin `pip install -r requirements-servicio.txt` |
+| `no main manifest attribute` | usaste el JAR ordinario; usa el que genera `mvn package` |
+| `OutOfMemoryError` o procesos terminados | Qwen, Spring y PostgreSQL a la vez necesitan RAM: arranca solo los modos que uses y no ejecutes varias suites a la vez |
+| Error de compilación | confirma JDK 21 (`java -version`) y Maven 3.9 |
+
+## Documentación complementaria
+
+- [`INSTALACION.md`](INSTALACION.md): instalación local completa, variables y entrenamiento de IA.
+- [`DESPLIEGUE_CLOUD.md`](DESPLIEGUE_CLOUD.md): demostración en Render y Neon.
+- [`backend/README.md`](backend/README.md) y [`backend/postman/README.md`](backend/postman/README.md): backend, variables y colección Postman.
+- [`frontend/README.md`](frontend/README.md): interfaz y pruebas de extremo a extremo.
+- [`ia/README.md`](ia/README.md) y [`ia/datos/propio/README.md`](ia/datos/propio/README.md): servicio y entrenamiento de IA.
+- [`smtp/README.md`](smtp/README.md) y [`gateway/README.md`](gateway/README.md): servidor SMTP propio y adaptador Postfix/Rspamd.
+- [`deploy/wazuh/README.md`](deploy/wazuh/README.md): Wazuh en Ubuntu y conexión con IncideSec.
+- [`deploy/entorno-local.sh.ejemplo`](deploy/entorno-local.sh.ejemplo) y [`deploy/entorno-local.ps1.ejemplo`](deploy/entorno-local.ps1.ejemplo): variables de ejemplo sin secretos.
 
 ## Autor y contexto académico
 
