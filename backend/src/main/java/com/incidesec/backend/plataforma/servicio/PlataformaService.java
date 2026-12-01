@@ -90,11 +90,37 @@ public class PlataformaService {
         return new ApiException(HttpStatus.UNAUTHORIZED, "PLATAFORMA_CREDENCIALES_INVALIDAS", "Credenciales o codigo no validos.");
     }
 
+    /** Tope de eventos de fallo por ventana: eventos_plataforma es append-only y un atacante podria llenarla (H-PLA-04 / P-BD-9). */
+    static final int MAX_AUDITORIA_FALLOS = 30;
+
+    /**
+     * P-BD-9: audita un fallo de autenticacion y devuelve la MISMA respuesta 401 exista o no la cuenta. El detalle solo lleva un motivo
+     * fijo (nunca correo, contrasena, codigo ni IP); el administrador_id queda NULL si la cuenta no existe. El exceso se resume en un evento por ventana.
+     */
+    private ApiException fallo(UUID adminId, String motivo) {
+        if (limitador.reservar("aud:plat", MAX_AUDITORIA_FALLOS) == 0) {
+            repo.evento(adminId, "SUPERADMIN_LOGIN_FALLIDO", null, "{\"motivo\":\"" + motivo + "\"}");
+        } else if (limitador.reservar("audres:plat", 1) == 0) {
+            repo.evento(null, "SUPERADMIN_LOGIN_FALLIDO_LIMITADO", null, "{}");
+        }
+        return credenciales();
+    }
+
+    /** H-PLA-04: tras una autenticacion COMPLETA (contrasena + TOTP) se devuelven los cupos, igual que AuthService. Los fallos siguen contando. */
+    private void liberarTrasExito(String correo, String ip) {
+        String c = correo.toLowerCase(Locale.ROOT);
+        limitador.reiniciar("plat:ci:" + c + "|" + ip);
+        limitador.reiniciar("plat:c:" + c);
+        limitador.liberar("plat:ip:" + ip);
+    }
+
     /** Misma respuesta para correo inexistente o contrasena incorrecta; se compara siempre un hash (tiempo similar). */
     private Admin verificarPassword(String correo, String password) {
         Optional<Admin> a = repo.adminPorCorreo(correo);
         boolean ok = encoder.matches(password, a.map(Admin::passwordHash).orElse(hashFicticio)) && a.isPresent();
-        if (!ok || "SUSPENDIDO".equals(a.get().estado())) throw credenciales();
+        UUID id = a.map(Admin::id).orElse(null);
+        if (!ok) throw fallo(id, "CREDENCIALES");
+        if ("SUSPENDIDO".equals(a.get().estado())) throw fallo(id, "SUSPENDIDA");
         return a.get();
     }
 
@@ -122,7 +148,7 @@ public class PlataformaService {
     public void confirmar(String correo, String password, String nuevaPassword, String codigo, String ip) {
         limitar(correo, ip);
         Admin a = verificarPassword(correo, password);
-        if (!"PENDIENTE_MFA".equals(a.estado()) || a.totpCifrado() == null) throw credenciales();
+        if (!"PENDIENTE_MFA".equals(a.estado()) || a.totpCifrado() == null) throw fallo(a.id(), "ESTADO");
         exigirAltaVigente(a);
         try {
             PoliticaPassword.validar(nuevaPassword, a.correo());
@@ -133,7 +159,8 @@ public class PlataformaService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "PASSWORD_DEBIL", "La contrasena nueva debe ser distinta de la temporal.");
         }
         long paso = Totp.verificar(cripto.descifrar(Base64.getDecoder().decode(a.totpCifrado()), a.id(), a.id()), codigo, Instant.now(), a.ultimoPaso());
-        if (paso < 0 || !repo.confirmarTotp(a.id(), paso, encoder.encode(nuevaPassword))) throw credenciales();
+        if (paso < 0 || !repo.confirmarTotp(a.id(), paso, encoder.encode(nuevaPassword))) throw fallo(a.id(), "TOTP");
+        liberarTrasExito(correo, ip);
         repo.evento(a.id(), "SUPERADMIN_MFA_ACTIVADO", null, "{}");
     }
 
@@ -141,12 +168,12 @@ public class PlataformaService {
     public String iniciarSesion(String correo, String password, String codigo, String ip) {
         limitar(correo, ip);
         Admin a = verificarPassword(correo, password);
-        if (!"ACTIVO".equals(a.estado()) || a.totpCifrado() == null || codigo == null) throw credenciales();
+        if (!"ACTIVO".equals(a.estado()) || a.totpCifrado() == null || codigo == null) throw fallo(a.id(), "ESTADO");
         long paso = Totp.verificar(cripto.descifrar(Base64.getDecoder().decode(a.totpCifrado()), a.id(), a.id()), codigo, Instant.now(), a.ultimoPaso());
-        if (paso < 0 || !repo.consumirPaso(a.id(), paso)) throw credenciales();
+        if (paso < 0 || !repo.consumirPaso(a.id(), paso)) throw fallo(a.id(), "TOTP");
         String token = Tokens.nuevo();
         repo.crearSesion(a.id(), Tokens.hash(token), Instant.now().plus(vigenciaSesion), ip);
-        limitador.reiniciar("plat:c:" + correo.toLowerCase(Locale.ROOT));
+        liberarTrasExito(correo, ip);
         repo.evento(a.id(), "SUPERADMIN_SESION_INICIADA", null, "{}");
         return token;
     }
