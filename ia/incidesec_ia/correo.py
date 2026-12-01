@@ -38,6 +38,7 @@ from .corpus.comun import redactar_contactos
 from .entrenar import cargar_modelo  # verifica el SHA-256 del manifiesto ANTES de joblib.load (pickle: solo modelos propios)
 from .experimento import RAIZ_IA, entorno
 from .importar import leer_filas, sha256_archivo
+from .preprocesado import PREPROCESADOS
 
 VERSION_CASCADA = "correo-cascada-v1"
 ETIQ_PHISHING, ETIQ_LEGIT_PHISH = "PHISHING_SEGUN_FUENTE", "LEGITIMO_SEGUN_FUENTE"
@@ -184,9 +185,16 @@ class Multiclase:
         self.modelos = [info_modelo(man)]
         self.umbral = float(man["umbral_abstencion"])
         self.version = str(man["version_modelo"])
+        # Solo si el manifiesto lo declara (modelos entrenados con texto normalizado): misma limpieza que el entrenamiento. Sin el campo, texto tal cual.
+        prep = man.get("preprocesado")
+        if prep is not None and prep not in PREPROCESADOS:
+            raise ValueError("preprocesado desconocido en el manifiesto")
+        self.preprocesado = PREPROCESADOS.get(prep)
 
     def clasificar(self, asunto: str, texto: str, urls=None) -> dict:
         unido = unir(asunto, texto)
+        if self.preprocesado:
+            unido = self.preprocesado(unido)
         s = np.asarray(self.pipe.decision_function([unido]), dtype=float)[0]
         clases = [str(c) for c in self.pipe.classes_]
         orden = np.sort(s)
