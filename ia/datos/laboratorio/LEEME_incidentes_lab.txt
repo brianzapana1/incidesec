@@ -1,0 +1,3 @@
+incidentes_lab_plantilla.csv: 40 descripciones SINTETICAS (redactadas por el desarrollador asistido por IA) para el clasificador de incidentes, taxonomia v2 PROPUESTA no aprobada (6 categorias) mas 4 ambiguas.
+La columna categoria_intencion_redactor es solo la intencion de quien redacto: NO es una etiqueta validada. revisor_1 y revisor_2 estan VACIAS a proposito: las deben completar dos personas independientes, sin ver la columna del redactor. No hay juicios inventados.
+No entrenar ni evaluar con este archivo hasta tener los dos juicios y acuerdo medido (kappa). Nunca presentarlo como datos reales. Los textos no contienen datos de personas ni de organizaciones reales.
