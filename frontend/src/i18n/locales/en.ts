@@ -258,6 +258,12 @@ const en: Recursos = {
     states: { VIGENTE: 'Current', RETENIDA: 'Retained', ARCHIVADA: 'Archived' },
     setState: 'Preservation status', apply: 'Apply', retentionDate: 'Retain until', retentionHelp: 'Optional. Must be a future date.',
     stateChanged: 'Status updated.', unknownUser: 'user not available',
+    err: {
+      ARCHIVO_INVALIDO: 'The file is empty or not valid.',
+      TIPO_NO_PERMITIDO: 'Format not allowed. Use PDF, PNG, JPG, WebP, pcap or text (txt, log, csv, json, eml); executables and scripts are not accepted.',
+      ARCHIVO_DEMASIADO_GRANDE: 'The file exceeds 10 MB.',
+      ALMACENAMIENTO_FALLIDO: 'The evidence could not be saved. Try again.',
+    },
   },
   org: {
     title: 'Organization', subtitle: 'Visual identity and default preferences for your organization.',

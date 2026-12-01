@@ -255,6 +255,13 @@ const es = {
     states: { VIGENTE: 'Vigente', RETENIDA: 'Retenida', ARCHIVADA: 'Archivada' },
     setState: 'Estado de conservación', apply: 'Aplicar', retentionDate: 'Retener hasta', retentionHelp: 'Opcional. Debe ser una fecha futura.',
     stateChanged: 'Estado actualizado.', unknownUser: 'usuario no disponible',
+    // H-EVI-02: errores de subida propios de evidencias (los de `errors.*` hablan de logotipos de 512 KB).
+    err: {
+      ARCHIVO_INVALIDO: 'El archivo está vacío o no es válido.',
+      TIPO_NO_PERMITIDO: 'Formato no permitido. Use PDF, PNG, JPG, WebP, pcap o texto (txt, log, csv, json, eml); no se aceptan ejecutables ni scripts.',
+      ARCHIVO_DEMASIADO_GRANDE: 'El archivo supera los 10 MB.',
+      ALMACENAMIENTO_FALLIDO: 'No se pudo guardar la evidencia. Intente de nuevo.',
+    },
   },
   org: {
     title: 'Organización', subtitle: 'Identidad visual y preferencias predeterminadas de su organización.',

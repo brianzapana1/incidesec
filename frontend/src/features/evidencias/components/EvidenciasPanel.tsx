@@ -1,9 +1,11 @@
 import clsx from 'clsx'
+import type { TFunction } from 'i18next'
 import { Archive, Download, FileUp, Lock, ShieldCheck } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/features/auth/state/authContext'
 import { fechaHora } from '@/shared/lib/format'
+import { ApiError } from '@/shared/api/http'
 import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
@@ -14,6 +16,14 @@ import type { EstadoEvidencia, Evidencia } from '../types'
 const MAX_BYTES = 10 * 1024 * 1024
 
 type Aviso = { tipo: 'ok' | 'error' | 'info'; texto: string; referencia?: string }
+
+/** H-EVI-02: estos codigos tambien los usa el logotipo (`errors.*`, 512 KB, solo imagenes); para evidencias hay textos propios. */
+const CODIGOS_SUBIDA = ['ARCHIVO_INVALIDO', 'TIPO_NO_PERMITIDO', 'ARCHIVO_DEMASIADO_GRANDE', 'ALMACENAMIENTO_FALLIDO']
+
+function mensajeSubida(e: unknown, t: TFunction): { texto: string; referencia?: string } {
+  if (e instanceof ApiError && CODIGOS_SUBIDA.includes(e.codigo)) return { texto: t(`evid.err.${e.codigo}`), referencia: e.correlacion }
+  return mensajeDeError(e, t)
+}
 
 function tamano(bytes: number, idioma: string) {
   const nf = (n: number) => new Intl.NumberFormat(idioma, { maximumFractionDigits: 1 }).format(n)
@@ -57,7 +67,7 @@ export function EvidenciasPanel({ incidenteId, cerrado }: { incidenteId: string;
       await subir.mutateAsync(f)
       setAviso({ tipo: 'ok', texto: t('evid.uploaded') })
     } catch (e) {
-      const m = mensajeDeError(e, t)
+      const m = mensajeSubida(e, t)
       setAviso({ tipo: 'error', texto: m.texto, referencia: m.referencia })
     }
   }

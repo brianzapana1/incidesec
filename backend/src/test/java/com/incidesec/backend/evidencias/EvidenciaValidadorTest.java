@@ -42,6 +42,20 @@ class EvidenciaValidadorTest {
         codigo("TIPO_NO_PERMITIDO", new byte[] { 'P', 'K', 3, 4 }, "archivo.zip");
     }
 
+    /** H-EVI-03: una cabecera %PDF- no legitima un nombre ejecutable (se descarga con el nombre original). */
+    @Test
+    void unaCabeceraValidaNoLegitimaUnNombreEjecutable() {
+        byte[] pdf = b("%PDF-1.7\r\necho hola\r\n");
+        for (String n : new String[] { "x.bat", "X.CMD", "informe.pdf.bat", "x.ps1", "x.vbs", "x.js", "x.jar", "x.lnk", "x.hta", "x.bat.", "x.bat ", "x.bat. .", "x.sh" }) {
+            codigo("TIPO_NO_PERMITIDO", pdf, n);
+        }
+        // los nombres legitimos y los sin extension siguen aceptandose
+        assertEquals("application/pdf", EvidenciaValidador.analizar(pdf, "x.pdf").mime());
+        assertEquals("application/pdf", EvidenciaValidador.analizar(pdf, "bat.pdf").mime());
+        assertEquals("application/pdf", EvidenciaValidador.analizar(pdf, "sin_extension").mime());
+        assertEquals("application/pdf", EvidenciaValidador.analizar(pdf, null).mime());
+    }
+
     @Test
     void validaVacioYTamano() {
         codigo("ARCHIVO_INVALIDO", new byte[0], "a.txt");

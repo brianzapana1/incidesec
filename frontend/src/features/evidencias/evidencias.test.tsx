@@ -109,8 +109,10 @@ describe('evidencias en el detalle del incidente', () => {
   })
 
   it.each([
-    [415, 'TIPO_NO_PERMITIDO', 'Formato no permitido. Use PNG, JPG o WebP.'],
-    [413, 'ARCHIVO_DEMASIADO_GRANDE', 'El archivo supera el tamaño máximo (512 KB).'],
+    [415, 'TIPO_NO_PERMITIDO', 'Formato no permitido. Use PDF, PNG, JPG, WebP, pcap o texto (txt, log, csv, json, eml); no se aceptan ejecutables ni scripts.'],
+    [413, 'ARCHIVO_DEMASIADO_GRANDE', 'El archivo supera los 10 MB.'],
+    [400, 'ARCHIVO_INVALIDO', 'El archivo está vacío o no es válido.'],
+    [500, 'ALMACENAMIENTO_FALLIDO', 'No se pudo guardar la evidencia. Intente de nuevo.'],
     [503, 'ALMACENAMIENTO_NO_CONFIGURADO', 'El almacenamiento de archivos no está configurado en el servidor. Contacte al administrador del sistema.'],
     [403, 'ACCESO_DENEGADO', 'No tiene permiso para realizar esta acción.'],
     [404, 'NO_ENCONTRADO', 'No se encontró lo que busca.'],

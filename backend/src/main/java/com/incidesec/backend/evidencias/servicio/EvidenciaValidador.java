@@ -28,6 +28,13 @@ public final class EvidenciaValidador {
     private static final Map<String, String> TEXTO = Map.of(
             "txt", "text/plain", "log", "text/plain", "csv", "text/csv", "json", "application/json", "eml", "message/rfc822");
 
+    /**
+     * H-EVI-03: extensiones que Windows o un shell ejecutan al abrirlas. Una cabecera valida (%PDF-) no basta para aceptar «x.bat»: el archivo se
+     * descarga con el nombre original. Se compara la ultima extension, sin puntos ni espacios finales (Windows los ignora: «x.bat.» es «x.bat»).
+     */
+    private static final java.util.Set<String> EJECUTABLES = java.util.Set.of("bat", "cmd", "com", "exe", "scr", "pif", "ps1", "psm1", "psd1", "vbs", "vbe",
+            "js", "jse", "wsf", "wsh", "hta", "msi", "msp", "jar", "lnk", "reg", "sh", "dll", "cpl", "gadget", "apk", "appx", "msix", "inf", "scf");
+
     private EvidenciaValidador() {
     }
 
@@ -35,6 +42,9 @@ public final class EvidenciaValidador {
         if (b == null || b.length == 0) throw new ApiException(HttpStatus.BAD_REQUEST, "ARCHIVO_INVALIDO", "El archivo esta vacio.");
         if (b.length > MAX_BYTES) throw new ApiException(HttpStatus.CONTENT_TOO_LARGE, "ARCHIVO_DEMASIADO_GRANDE",
                 "La evidencia supera el tamano maximo permitido (" + (MAX_BYTES / (1024 * 1024)) + " MB).");
+        if (EJECUTABLES.contains(extension((nombre == null ? "" : nombre).replaceAll("[. ]+$", "")))) {
+            throw new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "TIPO_NO_PERMITIDO", "La extension del nombre corresponde a un archivo ejecutable.");
+        }
         if (empieza(b, "%PDF-")) return new Tipo("application/pdf");
         if (b.length >= 8 && (b[0] & 0xFF) == 0x89 && empieza(b, 1, "PNG") && b[4] == 0x0D && b[5] == 0x0A && b[6] == 0x1A && b[7] == 0x0A) {
             return new Tipo("image/png");
