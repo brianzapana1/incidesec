@@ -14,6 +14,15 @@
 # Permisos 600/700 limitan QUIEN LEE el archivo en este equipo; NO cifran: root y quien tenga el disco los leen. Cifrado en reposo: ver el servicio systemd.
 set -u
 umask 077
+# Archivos temporales que pueden contener una clave: se registran en TEMPORALES (variable GLOBAL) y un unico trap EXIT los borra al terminar, sea cual sea la
+# salida. NO usar `trap '... $variable_local ...'` dentro de una funcion: el trap EXIT pertenece al proceso, y al salir la `local` ya no existe (con set -u:
+# "variable sin asignar" y el borrado no ocurre). INT/TERM/HUP terminan el guion (exit) para que se ejecute el trap EXIT; antes el manejador seguia el guion.
+TEMPORALES=()
+limpiar_temporales() { local t; for t in ${TEMPORALES[@]+"${TEMPORALES[@]}"}; do rm -f -- "$t"; done; return 0; }
+trap limpiar_temporales EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 DIR="${INCIDESEC_CRED_DIR:-$HOME/.config/incidesec/smtp}"
 URL="${INCIDESEC_F8_URL:-http://127.0.0.1:18080/api/ingesta/correo}"
 SHIM="${INCIDESEC_CURL_SHIM:-$HOME/lab-bin/curl_shim.py}"
@@ -32,6 +41,7 @@ guardar() { # $1 = ambito; lee la clave sin eco; la sustituye de forma atomica c
   [ -z "$c" ] && { echo "  $a omitida" >&2; return 0; }
   [[ "$c" =~ $FORMA ]] || { echo "  forma invalida para $a (isc_<id>.<43 caracteres>): no se guarda nada" >&2; unset c; return 1; }
   tmp=$(mktemp "$DIR/.tmp.XXXXXX") || return 1
+  TEMPORALES+=("$tmp")
   printf '%s' "$c" > "$tmp"; chmod 600 "$tmp"; unset c
   if [ -f "$f" ]; then cp -p "$f" "$f.prev" && chmod 600 "$f.prev" || { echo "  no se pudo conservar la clave anterior (.prev): no se sustituye nada" >&2; rm -f "$tmp"; return 1; }; fi
   mv -f "$tmp" "$f"                       # atomico en el mismo sistema de archivos
@@ -39,6 +49,7 @@ guardar() { # $1 = ambito; lee la clave sin eco; la sustituye de forma atomica c
   printf 'Fecha de vencimiento de %s segun IncideSec (AAAA-MM-DD; vacio = no registrar): ' "$a" >&2
   local fecha; IFS= read -r fecha
   if [[ "$fecha" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+    TEMPORALES+=("$DIR/vigencia.tmp")
     { grep -v "^$a=" "$DIR/vigencia.txt" 2>/dev/null; echo "$a=$fecha"; } > "$DIR/vigencia.tmp" && mv -f "$DIR/vigencia.tmp" "$DIR/vigencia.txt"; chmod 600 "$DIR/vigencia.txt"
   fi
 }
@@ -82,7 +93,9 @@ cmd_probar() {
   local a ruta cab cod r=0
   for par in "POLITICAS /politicas" "ORDENES /ordenes"; do
     a=${par%% *}; ruta=${par#* }
-    cab=$(mktemp "$DIR/.cab.XXXXXX"); trap 'rm -f "$cab"' EXIT INT TERM; printf 'X-Incidesec-Api-Key: %s\n' "$(cat "$(archivo "$a")")" > "$cab"
+    cab=$(mktemp "$DIR/.cab.XXXXXX") || { echo "no se pudo crear un archivo temporal en $DIR"; return 1; }
+    TEMPORALES+=("$cab")
+    printf 'X-Incidesec-Api-Key: %s\n' "$(cat "$(archivo "$a")")" > "$cab"
     cod=$(python3 -I "$SHIM" -sS --max-time 20 --proto '=https,http' --max-redirs 0 -o /dev/null -w '%{http_code}' -H @"$cab" "$URL$ruta"); rm -f "$cab"
     echo "$a GET $ruta -> HTTP $cod$( [ "$cod" = 200 ] && echo ' (vigente y fuente activa)' || echo ' (revisar: 401 = clave invalida, revocada, caducada o fuente inactiva; 000 = sin canal)')"
     [ "$cod" = 200 ] || r=1
