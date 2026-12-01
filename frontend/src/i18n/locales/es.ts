@@ -690,7 +690,11 @@ const es = {
       empty: 'Esta fuente no tiene políticas.', code: 'Código', name: 'Nombre', priority: 'Prioridad', priorityHelp: 'Menor número = se evalúa antes.',
       actionLabel: 'Acción', actions: { ENTREGAR: 'Entregar', ADVERTIR: 'Advertir y entregar', RETENER: 'Retener (cuarentena)', RECHAZAR: 'Rechazar', DIFERIR: 'Diferir (reintento)' },
       domains: 'Dominios destinatarios', senders: 'Remitentes (dirección o @dominio)', symbols: 'Símbolos de Rspamd', minScore: 'Puntuación mínima de Rspamd',
-      listHelp: 'Separe los valores con comas. Deje vacío lo que no quiera usar.', spf: 'Resultado SPF', dkim: 'Resultado DKIM', dmarc: 'Resultado DMARC', any: 'Cualquiera',
+      listHelp: 'Separe los valores con comas. Deje vacío lo que no quiera usar.',
+      // POL-01: el servidor SMTP propio no tiene Rspamd; solo evalúa sus indicadores ISC_*.
+      symbolsHelp: 'Separe con comas. Con el servidor SMTP propio solo se aplican indicadores ISC_* (p. ej. ISC_ADJUNTO_EJECUTABLE, ISC_ADJUNTO_MACROS, ISC_DOBLE_EXTENSION, ISC_URL_IP, ISC_HTML); un símbolo de Rspamd hace fallar el despliegue.',
+      minScoreHelp: 'Escala de Rspamd (gateway histórico). El servidor SMTP propio no la evalúa y el despliegue de esa política fallará: déjelo vacío para ese servidor.',
+      spf: 'Resultado SPF', dkim: 'Resultado DKIM', dmarc: 'Resultado DMARC', any: 'Cualquiera',
       states: { BORRADOR: 'Borrador', PENDIENTE: 'Sincronizando: pendiente de confirmar por el gateway', APLICADA: 'Aplicada (confirmada)', ERROR: 'Error en el gateway', INACTIVA: 'Inactiva' },
       version: 'versión {{version}}', inGateway: 'en el gateway: versión {{version}}', notInGateway: 'no aplicada en el gateway',
       create: 'Crear política', save: 'Guardar cambios', edit: 'Editar', cancelEdit: 'Cancelar edición', publish: 'Publicar', deactivate: 'Desactivar', history: 'Historial', close: 'Cerrar',
