@@ -97,6 +97,8 @@ try {
 
     Paso '3. FastAPI (TF-IDF + LinearSVC, modelo propio-asistido-multiclase-1 BORRADOR)'
     $tokenIa = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+    $archivoTokenIa = Join-Path $dir 'ia-token.txt'   # token de laboratorio de una FastAPI en 127.0.0.1; permite reiniciarla en E12 con el mismo token que conoce el backend
+    $tokenIa | Set-Content -Encoding ASCII $archivoTokenIa; & icacls.exe $archivoTokenIa /inheritance:r /grant:r "$($env:USERNAME):(R,W)" *> $null
     $env:INCIDESEC_IA_TOKEN = $tokenIa; $env:INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR = $modeloDir; $env:INCIDESEC_IA_CORREO_MODO = 'multiclase'
     $outFa = Join-Path $dir 'fastapi.out.log'; $errFa = Join-Path $dir 'fastapi.err.log'
     $fa = Start-Process $py -ArgumentList '-m', 'uvicorn', 'servicio.app:app', '--host', '127.0.0.1', '--port', $PI -WorkingDirectory (Join-Path $repo 'ia') -WindowStyle Hidden -PassThru -RedirectStandardOutput $outFa -RedirectStandardError $errFa
@@ -193,6 +195,9 @@ try {
 
     Paso "7. Servidor SMTP Java real (127.0.0.1:$PS_)"
     $cola = Join-Path $dir 'cola'; $buzones = Join-Path $dir 'buzones'
+    # Una cola o buzones de una instancia anterior pertenecen a OTRA base: se archivan (no se borran) para que no se reenvien mensajes viejos al backend nuevo.
+    $archivo = Join-Path $dir ('anteriores\' + (Get-Date -Format 'yyyyMMdd-HHmmss')); 
+    foreach ($d_ in $cola, $buzones) { if (Test-Path $d_) { New-Item -ItemType Directory -Force $archivo | Out-Null; Move-Item $d_ $archivo } }
     New-Item -ItemType Directory -Force $cola, $buzones | Out-Null
     $env:INCIDESEC_SMTP_CLAVE_INGESTA = $claves.INGESTA; $env:INCIDESEC_SMTP_CLAVE_POLITICAS = $claves.POLITICAS; $env:INCIDESEC_SMTP_CLAVE_ORDENES = $claves.ORDENES
     $outS = Join-Path $dir 'smtp.out.log'; $errS = Join-Path $dir 'smtp.err.log'

@@ -26,14 +26,16 @@ export function VisorCorreoDialog({ retenido, alCerrar }: { retenido: RetenidoCo
   const [intento, setIntento] = useState(0)
   const pedido = useRef(-1)
 
+  // Una sola solicitud por intento (cada consulta queda auditada). Sin funcion de limpieza: en desarrollo React (StrictMode) monta, desmonta y vuelve a montar el efecto,
+  // y una limpieza que invalidara la respuesta dejaria la ventana esperando para siempre porque la segunda ejecucion no vuelve a pedir. Una respuesta de un intento
+  // superado por «Volver a pedir» se descarta comparando el numero de intento vigente.
   useEffect(() => {
     if (pedido.current === intento) return
     pedido.current = intento
-    let vigente = true
+    const mio = intento
     setId(null)
     setErrorPedido(null)
-    correoApi.solicitarContenido(retenido.senalId).then((s) => { if (vigente) setId(s.id) }, (e: unknown) => { if (vigente) setErrorPedido(e) })
-    return () => { vigente = false }
+    correoApi.solicitarContenido(retenido.senalId).then((s) => { if (pedido.current === mio) setId(s.id) }, (e: unknown) => { if (pedido.current === mio) setErrorPedido(e) })
   }, [intento, retenido.senalId])
 
   const consulta = useQuery({
