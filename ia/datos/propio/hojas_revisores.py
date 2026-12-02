@@ -1,7 +1,7 @@
 """Hojas de etiquetado para DOS revisores independientes y su union en la entrada de `unir_etiquetas_humanas.py`.
 
   dividir  corpus.csv  carpeta_salida   -> hoja_revisor1.csv y hoja_revisor2.csv (SIN la etiqueta del otro; mismas filas, orden distinto por revisor)
-  combinar hoja_revisor1.csv hoja_revisor2.csv entrada_union.csv [--arbitraje arbitraje.csv]
+  combinar hoja_revisor1.csv hoja_revisor2.csv corpus.csv entrada_union.csv [--arbitraje arbitraje.csv]
 
 corpus.csv (UTF-8): id_ejemplo, texto, procedencia, tipo_ejemplo (REAL_AUTORIZADO|SINTETICO), idioma[, grupo_escenario]. NO se inventa ninguna etiqueta: las hojas salen
 con `etiqueta` vacia y `combinar` rechaza filas sin etiqueta (el que no etiqueta no vota). Los textos pueden ser correo real autorizado: trabaje FUERA del repositorio
@@ -11,6 +11,7 @@ y no versione nada de lo que produce este script. El orden distinto evita que un
 import argparse
 import csv
 import random
+import re
 import sys
 from pathlib import Path
 
@@ -31,6 +32,19 @@ def _escribir(ruta, campos, filas):
         w.writerows(filas)
 
 
+_NOMBRE = re.compile(r"\b(Hola|Estimad[oa]s?|Dear|Hello|Hi)\s+(?:(?:[A-ZÁÉÍÓÚÑ][\wáéíóúñ'-]+|de|del|la|las|los|y)\s+){1,4}[A-ZÁÉÍÓÚÑ][\wáéíóúñ'-]+(?=\s*[,:\n])")
+_NUMERO = re.compile(r"\+?\(?\d[\d\s().-]{7,}\d")
+_DOMINIO = re.compile(r"(?<![\w@.\[])((?:[a-z0-9-]+\.)+(?:com|net|org|info|biz|xyz|top|site|online|app|edu|gob|gov|mx|bo|es|ru|co|io|au|cl|ar|pe|cc|tk|ly|me|us|uk|br|de|fr|it)(?:\.[a-z]{2})?)\b", re.I)
+
+
+def sanear_texto(texto):
+    """Anonimiza y desactiva enlaces SOLO en la copia que ve el revisor (el corpus no cambia): nombres tras el saludo -> [NOMBRE]; numeros de >= 9 digitos
+    (telefonos, folios) -> [NUMERO]; dominios con los puntos entre corchetes (`ejemplo[.]com`: no clicable, la pista de dominio se conserva)."""
+    t = _NOMBRE.sub(lambda m: m.group(1) + " [NOMBRE]", texto)
+    t = _NUMERO.sub(lambda m: "[NUMERO]" if len(re.sub(r"\D", "", m.group(0))) >= 9 else m.group(0), t)
+    return _DOMINIO.sub(lambda m: m.group(1).replace(".", "[.]"), t)
+
+
 def dividir(corpus, salida):
     filas = _leer(corpus)
     ids = [f["id_ejemplo"] for f in filas]
@@ -44,7 +58,7 @@ def dividir(corpus, salida):
         orden = filas[:]
         random.Random(semilla).shuffle(orden)
         _escribir(Path(salida) / f"hoja_revisor{n}.csv", ["id_ejemplo", "texto", "idioma", "etiqueta", "dudoso", "notas"],
-                  [{"id_ejemplo": f["id_ejemplo"], "texto": f["texto"], "idioma": f.get("idioma", ""), "etiqueta": "", "dudoso": "", "notas": ""} for f in orden])
+                  [{"id_ejemplo": f["id_ejemplo"], "texto": sanear_texto(f["texto"]), "idioma": f.get("idioma", ""), "etiqueta": "", "dudoso": "", "notas": ""} for f in orden])
     print(f"{len(filas)} mensajes; hojas escritas en {salida}. Entregue a cada revisor SOLO su hoja.")
 
 
