@@ -23,4 +23,6 @@ if (fev && crear) fev.item.unshift(JSON.parse(JSON.stringify({ ...crear, name: '
 // (4) 8e y 8g CAMBIAN la contrasena del administrador y cierran sus sesiones, y «Sesion por cookie» inicia otra sesion del mismo usuario: las carpetas posteriores fallarian con 401 por ORDEN, no por defecto. Se mueven al final (antes de Logout).
 const mover = c.item.filter(i => /^8[eg]\./.test(i.name) || i.name.startsWith('Sesion por cookie')); c.item = c.item.filter(i => !mover.includes(i));
 const iLogout = c.item.findIndex(i => i.name.startsWith('9.')); c.item.splice(iLogout < 0 ? c.item.length : iLogout, 0, ...mover);
+// (5) Semilla de precondiciones con PETICIONES REALES (8i, 8j, 8s, 8g): ver newman-semilla.js
+require('./newman-semilla.js')(c, h);
 fs.writeFileSync(destino, JSON.stringify(c));

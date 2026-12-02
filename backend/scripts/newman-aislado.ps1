@@ -14,7 +14,7 @@
 .EXAMPLE
   . .\scripts\entorno-pruebas.ps1 | Out-Null; .\scripts\newman-aislado.ps1 -Carpetas '1. Autenticacion','2. Roles y permisos'
 #>
-param([int]$Puerto = 18083, [string[]]$Carpetas, [switch]$Conservar, [switch]$Reconstruir, [switch]$Totp, [string[]]$Playwright, [switch]$SinNewman, [switch]$SembrarE2E, [switch]$Plataforma)
+param([int]$Puerto = 18083, [string[]]$Carpetas, [switch]$Conservar, [switch]$Reconstruir, [switch]$Totp, [string[]]$Playwright, [switch]$SinNewman, [switch]$SembrarE2E, [switch]$Plataforma, [switch]$IA)
 $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent
 $repo = Split-Path $backend -Parent
@@ -93,6 +93,31 @@ try {
     foreach ($d in $dA, $dB) { & $psql -h localhost -U $env:INCIDESEC_TEST_DB_USER -d $base -X -q -v ON_ERROR_STOP=1 -v dominio=$d -f (Join-Path $repo 'deploy\cloud\neon\cargar_modelo_riesgo_demo.sql') *> $null; if ($LASTEXITCODE -ne 0) { throw "modelo de riesgo no cargado en $d" } }
     $ErrorActionPreference = 'Stop'
     $env:INCIDESEC_BOOTSTRAP_ENABLED = 'false'
+    # Clave maestra AES-256 ALEATORIA solo en memoria de esta prueba (carpeta 8p cifra credenciales de servicio sinteticas en la base desechable; no es la clave del laboratorio)
+    $bk = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bk); $env:INCIDESEC_CREDENCIALES_CLAVE = [Convert]::ToBase64String($bk)
+    # Carpeta 8q: una notificacion IN_APP del administrador A como FIXTURE SQL en ESTA base desechable. La regla SENAL_RELEVANTE necesita senales Wazuh de un agente aprobado (PULL real) y
+    # esta cubierta por NotificacionesIT; aqui solo se comprueban la lectura, el aislamiento y el marcado como leida de una notificacion existente.
+    Sql $base "INSERT INTO notificaciones (organizacion_id, usuario_destino_id, tipo, canal, idempotencia_clave, contenido) SELECT u.organizacion_id, u.id, 'OTRA', 'IN_APP', 'NEWMAN:fixture:' || u.id, jsonb_build_object('subtipo', 'SENAL_RELEVANTE', 'prioridad', 'MEDIA', 'titulo', 'Notificacion de prueba sembrada para Newman (fixture SQL)', 'permiso', 'SENALES_LEER', 'regla', 'fixture-newman') FROM usuarios u WHERE u.correo = '$cA'" | Out-Null
+    # -IA: FastAPI real del proyecto (venv ya existente, sin modelo: resumen y similares funcionan; clasificacion responde 503 MODELO_NO_DISPONIBLE) en 127.0.0.1:18095 con token aleatorio
+    $procesoIA = $null
+    if ($IA) {
+        $py = Join-Path $env:LOCALAPPDATA 'IncideSec\venv-ia\Scripts\python.exe'
+        if (-not (Test-Path $py)) { throw "no existe el venv de IA del proyecto: $py (no se crea otro)" }
+        if (Get-NetTCPConnection -LocalPort 18095 -State Listen -ErrorAction SilentlyContinue) { throw 'el puerto 18095 esta en uso' }
+        $tokenIA = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+        $env:INCIDESEC_IA_TOKEN = $tokenIA; $env:INCIDESEC_IA_HABILITADA = 'true'; $env:INCIDESEC_IA_URL = 'http://127.0.0.1:18095'
+        # Evaluacion preentrega REAL (carpeta 8s): IA1 con el modelo operativo ya existente (propio-asistido-multiclase-1, BORRADOR) en ESTE FastAPI aislado; el planificador del servidor aislado procesa
+        # las evaluaciones (permitir-modelo-no-validado solo vale con el perfil test). No toca el escenario manual ni activa ningun modelo operativo.
+        $modeloCorreo = Join-Path $env:LOCALAPPDATA 'IncideSec\datos-ia\experimentos\propio_humano_v1\dataset_asistido_v1\corrida_1\modelo'
+        if (Test-Path (Join-Path $modeloCorreo 'modelo.joblib')) {
+            $env:INCIDESEC_IA_CORREO_MODO = 'multiclase'; $env:INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR = $modeloCorreo
+            $env:INCIDESEC_CORREO_EVALUACION_HABILITADA = 'true'; $env:INCIDESEC_CORREO_EVALUACION_PERMITIR_MODELO_NO_VALIDADO = 'true'; $env:INCIDESEC_PLANIFICADOR_HABILITADO = 'true'
+        } else { Write-Host '   (sin modelo de correo local: la evaluacion preentrega no se habilita)' }
+        $procesoIA = Start-Process $py -ArgumentList @('-m', 'uvicorn', 'servicio.app:app', '--host', '127.0.0.1', '--port', '18095') -WorkingDirectory (Join-Path $repo 'ia') -RedirectStandardOutput (Join-Path $salida 'ia.out.log') -RedirectStandardError (Join-Path $salida 'ia.err.log') -WindowStyle Hidden -PassThru
+        for ($i = 0; $i -lt 40 -and -not (Get-NetTCPConnection -LocalPort 18095 -State Listen -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+        if (-not (Get-NetTCPConnection -LocalPort 18095 -State Listen -ErrorAction SilentlyContinue)) { throw "FastAPI no arranco (ver $(Join-Path $salida 'ia.err.log'))" }
+        Write-Host '   FastAPI aislado en 127.0.0.1:18095'
+    }
     # asistente.spec.ts con INCIDESEC_E2E_LLM=real: el servidor aislado usa el Ollama LOCAL (127.0.0.1:11434, qwen2.5:7b-instruct) y la IA habilitada con un token aleatorio (sin FastAPI: solo el chat).
     if ($env:INCIDESEC_E2E_LLM -eq 'real') {
         $env:INCIDESEC_IA_HABILITADA = 'true'; $env:INCIDESEC_IA_TOKEN = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
@@ -159,6 +184,10 @@ try {
     }
 } finally {
     Detener-Proceso $proceso
+    if ($procesoIA) { Stop-Process -Id $procesoIA.Id -Force -ErrorAction SilentlyContinue }
+    Remove-Item Env:INCIDESEC_IA_URL -ErrorAction SilentlyContinue
+    Remove-Item Env:INCIDESEC_CREDENCIALES_CLAVE -ErrorAction SilentlyContinue
+    Remove-Item Env:INCIDESEC_IA_CORREO_MODO, Env:INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR, Env:INCIDESEC_CORREO_EVALUACION_HABILITADA, Env:INCIDESEC_CORREO_EVALUACION_PERMITIR_MODELO_NO_VALIDADO, Env:INCIDESEC_PLANIFICADOR_HABILITADO -ErrorAction SilentlyContinue
     if ($Plataforma) { & (Join-Path $PSScriptRoot 'mailpit-lab.ps1') Detener | Out-Null; Remove-Item Env:INCIDESEC_PLATAFORMA_HABILITADA, Env:INCIDESEC_PLATAFORMA_URL_PUBLICA, Env:INCIDESEC_PLATAFORMA_BOOTSTRAP, Env:INCIDESEC_PLATAFORMA_BOOTSTRAP_CORREO, Env:INCIDESEC_PLATAFORMA_BOOTSTRAP_PASSWORD, Env:INCIDESEC_SEGURIDAD_MFA_CORREO_DISPONIBLE, Env:SPRING_MAIL_HOST, Env:SPRING_MAIL_PORT, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_TRUST, Env:INCIDESEC_MFA_CAPTURA_LOCAL, Env:INCIDESEC_E2E_PLATAFORMA, Env:INCIDESEC_E2E_PLAT_CORREO, Env:INCIDESEC_E2E_PLAT_PASSWORD -ErrorAction SilentlyContinue }
     Remove-Item (Join-Path $salida 'cuentas-e2e.json') -ErrorAction SilentlyContinue; Remove-Item Env:INCIDESEC_E2E_CUENTAS, Env:INCIDESEC_IA_HABILITADA, Env:INCIDESEC_IA_TOKEN, Env:INCIDESEC_LLM_HABILITADO, Env:INCIDESEC_LLM_MODELO -ErrorAction SilentlyContinue
     Remove-Item $envNewman, (Join-Path $salida 'coleccion.tmp.json'), (Join-Path $salida 'logo-sintetico.png'), (Join-Path $salida 'evidencia-sintetica.txt') -ErrorAction SilentlyContinue   # contiene las contrasenas aleatorias de esta ejecucion
