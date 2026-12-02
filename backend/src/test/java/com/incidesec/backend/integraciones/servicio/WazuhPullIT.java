@@ -247,6 +247,22 @@ class WazuhPullIT extends IntegracionBase {
         assertEquals(0, contar("SELECT count(*) FROM senales WHERE organizacion_id = ? AND fuente_tipo = 'WAZUH'"));
     }
 
+    /** Hueco de la matriz SSRF 2026-12-02: el destino del MANAGER (configuracion.managerUrl) pasa por el mismo control que el Indexer. */
+    @Test
+    void managerUrlInternaOConEsquemaNoPermitidoSeRechazaSinConectarYSeAudita() throws Exception {
+        WazuhPullService s = servicio(true);
+        String[] malas = { "https://127.0.0.1:55000", "https://169.254.169.254:443", "https://[::1]:55000", "http://wazuh-sim.lab:55000", "https://wazuh-sim.lab:22" };
+        for (String url : malas) {
+            jdbc.update("UPDATE fuentes_integracion SET configuracion_no_secreta = ?::jsonb WHERE id = ?",
+                    "{\"managerUrl\":\"" + url + "\",\"managerReferencia\":\"env:INCIDESEC_WAZUH_CRED_MGR\"}", fuenteId);
+            int antes = contar("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND to_jsonb(eventos_auditoria)::text LIKE '%MANAGER:DESTINO_NO_PERMITIDO%'");
+            s.sondear(actor(admin), fuenteId);
+            int despues = contar("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND to_jsonb(eventos_auditoria)::text LIKE '%MANAGER:DESTINO_NO_PERMITIDO%'");
+            assertEquals(antes + 1, despues, "manager " + url + ": rechazado y auditado");
+        }
+        assertTrue(sim.recibidas.stream().noneMatch(x -> x.ruta().contains("authenticate")), "ninguna autenticacion de Manager llego a conectarse");
+    }
+
     @Test
     void sondeoAutomaticoRespetaIntervaloNoDuplicaYEsperaTrasFallos() throws Exception {
         // El historial es la auditoria (hora real de la BD); el reloj del servicio se adelanta para simular el paso del tiempo.

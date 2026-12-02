@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -197,6 +198,9 @@ class AgentesIT extends IntegracionBase {
         enviar(post(BASE + "/" + id + "/aprobar"), b.token(), Map.of("passwordActual", b.usuario().password(), "wazuhAgentId", "001")).andExpect(status().isNotFound());
         enviar(post(BASE + "/" + id + "/rechazar"), b.token(), Map.of("motivo", "intento")).andExpect(status().isNotFound());
         enviar(post(BASE + "/" + id + "/revocar"), b.token(), Map.of("passwordActual", b.usuario().password(), "motivo", "x")).andExpect(status().isNotFound());
+        // PUT /{id}/activo (hueco de la matriz de cobertura IDOR 2026-12-02): el agente de A no se modifica desde B
+        enviar(put(BASE + "/" + id + "/activo"), b.token(), Map.of("activoId", UUID.randomUUID().toString())).andExpect(status().isNotFound());
+        assertEquals(null, jdbc.queryForObject("SELECT activo_id FROM agentes_wazuh WHERE id = ?", UUID.class, id));
         // la fuente de A no sirve para solicitar desde B, aunque se conozca su UUID
         enviar(post(BASE), b.token(), Map.of("fuenteId", fa.toString(), "nombreEquipo", "pc-b")).andExpect(status().isNotFound());
         assertEquals("SOLICITADO", jdbc.queryForObject("SELECT estado_vinculacion FROM agentes_wazuh WHERE id = ?", String.class, id));
