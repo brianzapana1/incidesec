@@ -1,4 +1,6 @@
 # EJEMPLO (no instalado): servicio permanente del SMTP propio en Ubuntu. Copiar a /etc/systemd/system/incidesec-smtp.service y ajustar rutas y usuario.
+# Usuario: sustituya __USUARIO__ por su usuario de Ubuntu al generar la copia (systemd no expande variables en User=). Esto NO instala ni activa nada:
+#   sed "s/__USUARIO__/$(id -un)/g" smtp/scripts/lab/incidesec-smtp.service.ejemplo > /tmp/incidesec-smtp.service    # revise la copia; copiarla a /etc/systemd/system exige sudo y autorizacion
 # Credenciales: systemd las lee como root desde /etc/incidesec/credenciales/*.key (root:root, directorio 700, archivos 600) y las entrega al servicio
 # en $CREDENTIALS_DIRECTORY (tmpfs privado). Eso es CONTROL DE ACCESO, no cifrado. Cifrado en reposo (opcional, a verificar en este equipo):
 # `systemd-creds encrypt` + LoadCredentialEncrypted= (clave ligada a la maquina/TPM). Nunca poner claves en Environment= ni en ExecStart=.
@@ -8,13 +10,13 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=brianzapana
-Group=brianzapana
+User=__USUARIO__
+Group=__USUARIO__
 EnvironmentFile=/etc/incidesec/smtp.conf
 LoadCredential=ingesta:/etc/incidesec/credenciales/ingesta.key
 LoadCredential=politicas:/etc/incidesec/credenciales/politicas.key
 LoadCredential=ordenes:/etc/incidesec/credenciales/ordenes.key
-ExecStart=/home/brianzapana/incidesec-lab/lanzador/smtp-servicio-lanzador.sh
+ExecStart=/home/__USUARIO__/incidesec-lab/lanzador/smtp-servicio-lanzador.sh
 Restart=on-failure
 RestartSec=10
 NoNewPrivileges=yes
@@ -29,7 +31,7 @@ SuccessExitStatus=143
 WantedBy=multi-user.target
 
 # /etc/incidesec/smtp.conf (NO secreto, 0644):
-#   INCIDESEC_SMTP_JAR=/home/brianzapana/incidesec-lab/incidesec-smtp-0.8.0-F8.jar
+#   INCIDESEC_SMTP_JAR=/home/__USUARIO__/incidesec-lab/incidesec-smtp-0.8.0-F8.jar
 #   INCIDESEC_SMTP_ARGS=--puerto=2530 --directorio-cola=/var/lib/incidesec/cola --buzones=/var/lib/incidesec/buzones --evaluacion-obligatoria=true --incidesec-url=http://127.0.0.1:18080/api/ingesta/correo
 # Alta de credenciales para el servicio (como root, una vez; sin eco):  sudo install -d -m 700 /etc/incidesec/credenciales ; sudo sh -c 'umask 077; read -rs k; printf %s "$k" > /etc/incidesec/credenciales/ingesta.key'
 # Comprobar:  systemctl status incidesec-smtp ; journalctl -u incidesec-smtp -n 30   (el registro no contiene claves)
