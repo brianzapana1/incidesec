@@ -8,12 +8,13 @@
   - La transaccion es de solo lectura (default_transaction_read_only=on) y la base efectiva debe ser Incidesec_test.
   - Los identificadores se validan (^[0-9A-Z]{20}$) y viajan como UNA variable de psql (:'lista'), no concatenados en el SQL.
   - No imprime texto de correos (evaluaciones_correo.entrada no se consulta) ni secretos.
-  Uso (desde backend\, en la misma ventana):  . .\scripts\entorno-pruebas.ps1; .\scripts\verificar-f8.ps1 -Ids <ruta\ids.tsv>
+  Uso desde la RAIZ del repositorio, en la misma ventana:  . .\backend\scripts\entorno-pruebas.ps1; .\backend\scripts\verificar-f8.ps1 -Ids <ruta\ids.tsv>
+  (desde backend\ las rutas son .\scripts\...). El punto inicial (dot sourcing) es obligatorio: sin el, las variables no quedan en esta sesion.
 #>
 param([Parameter(Mandatory)][string]$Ids, [string]$Dominio = 'lab-brian-a.example', [string]$PgBin = 'D:\Program Files\bin')
 if ($Dominio -notmatch '^[a-z0-9.-]{3,253}$') { throw 'dominio no valido' }   # todas las consultas se filtran explicitamente por esta organizacion
 $ErrorActionPreference = 'Stop'
-if (-not $env:INCIDESEC_TEST_DB_URL -or -not $env:INCIDESEC_TEST_DB_PASSWORD) { throw 'cargar antes .\scripts\entorno-pruebas.ps1' }
+if (-not $env:INCIDESEC_TEST_DB_URL -or -not $env:INCIDESEC_TEST_DB_PASSWORD) { throw 'cargar antes, con punto y espacio (dot sourcing) y en ESTA ventana: desde la raiz del repositorio ". .\backend\scripts\entorno-pruebas.ps1"; desde backend\ ". .\scripts\entorno-pruebas.ps1"' }
 $lista = @(Get-Content -LiteralPath $Ids | ForEach-Object { ($_ -split "`t")[2] } | Where-Object { $_ -match '^[0-9A-Z]{20}$' })
 if ($lista.Count -eq 0) { throw 'ids.tsv sin identificadores validos' }
 $u = [uri]($env:INCIDESEC_TEST_DB_URL -replace '^jdbc:', '')
