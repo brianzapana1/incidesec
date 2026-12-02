@@ -40,10 +40,13 @@ class SemillaE2E extends IntegracionBase {
             UsuarioPrueba u = e.getValue();
             cuentas.put(e.getKey(), Map.of("dominio", u.dominio(), "correo", u.correo(), "password", u.password(), "usuarioId", u.id().toString()));
         }
-        Path dir = Path.of(System.getenv("LOCALAPPDATA"), "IncideSec", "e2e");
+        // INCIDESEC_E2E_CUENTAS (opcional): ruta del archivo de salida; newman-aislado.ps1 -SembrarE2E la usa para sembrar la MISMA base desechable que su servidor.
+        String ruta = System.getenv("INCIDESEC_E2E_CUENTAS");
+        Path destino = ruta != null && !ruta.isBlank() ? Path.of(ruta) : Path.of(System.getenv("LOCALAPPDATA"), "IncideSec", "e2e", "cuentas.json");
+        Path dir = destino.toAbsolutePath().getParent();
         Files.createDirectories(dir);
         Path tmp = dir.resolve("cuentas-" + UUID.randomUUID() + ".tmp");
         Files.writeString(tmp, JSON.writeValueAsString(cuentas));
-        Files.move(tmp, dir.resolve("cuentas.json"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        Files.move(tmp, destino, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
     }
 }

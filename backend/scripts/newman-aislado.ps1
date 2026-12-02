@@ -14,7 +14,7 @@
 .EXAMPLE
   . .\scripts\entorno-pruebas.ps1 | Out-Null; .\scripts\newman-aislado.ps1 -Carpetas '1. Autenticacion','2. Roles y permisos'
 #>
-param([int]$Puerto = 18083, [string[]]$Carpetas, [switch]$Conservar, [switch]$Reconstruir, [switch]$Totp, [string[]]$Playwright, [switch]$SinNewman)
+param([int]$Puerto = 18083, [string[]]$Carpetas, [switch]$Conservar, [switch]$Reconstruir, [switch]$Totp, [string[]]$Playwright, [switch]$SinNewman, [switch]$SembrarE2E)
 $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent
 $repo = Split-Path $backend -Parent
@@ -131,6 +131,13 @@ try {
     if ($Playwright) {
         Write-Host "== 5. Playwright contra el servidor aislado ($($Playwright -join ', '))"
         if (Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue) { throw 'el puerto 5173 esta en uso: Vite lo reutilizaria apuntando a otro backend. Detenga ese servidor y reintente.' }
+        if ($SembrarE2E) {   # cuentas de real/asistente/plataforma en ESTA base desechable (la misma del servidor); el archivo con contrasenas se borra al final
+            $env:INCIDESEC_E2E_CUENTAS = Join-Path $salida 'cuentas-e2e.json'
+            Write-Host '   sembrando cuentas E2E (SemillaE2E) en la base desechable'
+            Push-Location $backend
+            try { $ErrorActionPreference = 'Continue'; & mvn -B -ntp verify -Pintegracion '-Dit.test=SemillaE2E' '-DfailIfNoSpecifiedTests=false' '-Dsurefire.failIfNoSpecifiedTests=false' *> (Join-Path $salida 'semilla-e2e.log'); $cs = $LASTEXITCODE; $ErrorActionPreference = 'Stop' } finally { Pop-Location }
+            if ($cs -ne 0 -or -not (Test-Path $env:INCIDESEC_E2E_CUENTAS)) { throw "SemillaE2E fallo (codigo $cs); ver $(Join-Path $salida 'semilla-e2e.log')" }
+        }
         $env:INCIDESEC_E2E_DOMINIO = $dA; $env:INCIDESEC_E2E_CORREO = $cA; $env:INCIDESEC_E2E_PASSWORD = $claveA; $env:INCIDESEC_E2E_URL_BACKEND = "http://localhost:$Puerto"
         Push-Location (Join-Path $repo 'frontend')
         try { $ErrorActionPreference = 'Continue'; & pnpm exec playwright test @Playwright *> (Join-Path $salida 'playwright.txt'); $codigoPw = $LASTEXITCODE; $ErrorActionPreference = 'Stop' } finally { Pop-Location }
@@ -138,6 +145,7 @@ try {
     }
 } finally {
     Detener-Proceso $proceso
+    Remove-Item (Join-Path $salida 'cuentas-e2e.json') -ErrorAction SilentlyContinue; Remove-Item Env:INCIDESEC_E2E_CUENTAS -ErrorAction SilentlyContinue
     Remove-Item $envNewman, (Join-Path $salida 'coleccion.tmp.json'), (Join-Path $salida 'logo-sintetico.png'), (Join-Path $salida 'evidencia-sintetica.txt') -ErrorAction SilentlyContinue   # contiene las contrasenas aleatorias de esta ejecucion
     foreach ($n in $guardadas.Keys) { if ($guardadas[$n]) { [Environment]::SetEnvironmentVariable($n, $guardadas[$n]) } }
     foreach ($n in 'INCIDESEC_E2E_DOMINIO', 'INCIDESEC_E2E_CORREO', 'INCIDESEC_E2E_PASSWORD', 'INCIDESEC_E2E_URL_BACKEND', 'INCIDESEC_MFA_SECRET', 'INCIDESEC_MFA_TOTP_KEY', 'INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE', 'INCIDESEC_SESION_COOKIE_SECURE', 'INCIDESEC_SESION_MODO_LOCAL', 'INCIDESEC_CORS_ORIGINS', 'INCIDESEC_LOGO_DIR', 'INCIDESEC_EVIDENCIAS_DIR', 'INCIDESEC_BOOTSTRAP_ENABLED') { Remove-Item "Env:$n" -ErrorAction SilentlyContinue }
