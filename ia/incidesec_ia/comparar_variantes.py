@@ -10,12 +10,20 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 from pathlib import Path
 
 from .correo import cargar_multiclase, detectar_idioma
 from .evaluar_preprocesado import _cruda
 
 CLASES = ["LEGITIMO", "SPAM", "PHISHING"]
+RE_IDIOMA = re.compile(r"idioma=([a-z]{2})")
+
+
+def idioma_corpus(fila: dict) -> str:
+    """Idioma declarado por la fuente en `procedencia` (el que usan los informes del 3b); si falta, `detectar_idioma` (heuristica propia)."""
+    m = RE_IDIOMA.search(fila.get("procedencia", ""))
+    return m.group(1) if m else detectar_idioma(fila["texto"])
 
 
 def resumen(y: list, dec: list) -> dict:
@@ -37,7 +45,7 @@ def comparar(dataset: Path, particiones: Path, modelos: dict) -> dict:
     y = [r["etiqueta"] for r in filas]
     A = [r["texto"] for r in filas]
     textos = {"A_corpus": A, "B_url_cruda": [_cruda(t, i) for i, t in enumerate(A)]}
-    idiomas = [detectar_idioma(t) for t in A]
+    idiomas = [idioma_corpus(r) for r in filas]
     out, ref, decisiones = {"n": len(filas), "particion": "val", "modelos": {}}, None, {}
     for nombre, d in modelos.items():
         m = cargar_multiclase(d)

@@ -21,7 +21,7 @@ from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.svm import LinearSVC
 
 from . import limpieza
-from .correo import detectar_idioma
+from .comparar_variantes import idioma_corpus
 from .limpieza import agrupar_relacionados
 from .optimizar import _origen, _vec
 
@@ -114,8 +114,8 @@ def main(argv=None) -> int:
     um["umbral_3b_elegido_en_validacion"] = dict.fromkeys(CLASES, a.umbral_3b)
     v, clf = ajustar(Xt, yt)
     pv, mv = puntuar(v, clf, Xv)
-    idiomas = np.array([detectar_idioma(t) for t in Xv])  # heuristica propia: «indeterminado» = no decidible; el idioma esta confundido con la fuente (ver auditoria)
-    IDX = {i: np.flatnonzero(idiomas == i) for i in ("es", "en", "indeterminado")}
+    idiomas = np.array([idioma_corpus(r) for r in val])  # idioma declarado por la fuente (el de los informes del 3b); esta confundido con la fuente (ver auditoria)
+    IDX = {i: np.flatnonzero(idiomas == i) for i in sorted(set(idiomas))}
     fuentes = np.array([_origen(r) for r in val])
     FIDX = {s: np.flatnonzero(fuentes == s) for s in sorted(set(fuentes))}
     out = {"n_train": len(train), "n_val": len(val), "criterios": {"riesgo_max_oof": RIESGO_MAX, "phishing_a_legitimo_max_oof": PHISHING_LEG_MAX},
