@@ -192,6 +192,12 @@ class Multiclase:
         if prep is not None and man.get("preprocesado_sha256") != sha256_preprocesado(prep):
             raise ValueError("la huella del preprocesado no coincide con el manifiesto (la limpieza cambio o falta la huella)")
         self.preprocesado = PREPROCESADOS.get(prep)
+        # Solo si el manifiesto lo declara (variante con guarda): umbral propio para cada clase PREDICHA; las no listadas usan `umbral_abstencion`. Sin el campo, un umbral global.
+        por_clase = man.get("umbrales_por_clase")
+        if por_clase is not None and (not isinstance(por_clase, dict) or not por_clase or not set(por_clase) <= set(CLASES_MULTICLASE)
+                                      or any(not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0 for v in por_clase.values())):
+            raise ValueError("umbrales_por_clase invalido en el manifiesto")
+        self.umbrales_por_clase = {k: float(v) for k, v in (por_clase or {}).items()}
 
     def clasificar(self, asunto: str, texto: str, urls=None) -> dict:
         unido = unir(asunto, texto)
@@ -201,12 +207,13 @@ class Multiclase:
         clases = [str(c) for c in self.pipe.classes_]
         orden = np.sort(s)
         margen = float(orden[-1] - orden[-2])
-        abst = margen < self.umbral
-        cat = None if abst else clases[int(s.argmax())]
+        prevista = clases[int(s.argmax())]
+        abst = margen < self.umbrales_por_clase.get(prevista, self.umbral)
+        cat = None if abst else prevista
         margenes = {"top1_top2": round(margen, 6), **{f"puntaje_{c.lower()}": round(float(v), 6) for c, v in zip(clases, s)}}
         if cat is not None:
             margenes[cat.lower()] = round(margen, 6)  # el backend muestra el margen bajo la clave de la categoria decidida
-        return {"categoria": cat, "abstencion": abst, "margenes": margenes, "umbrales": {"abstencion": self.umbral}, "modelos": list(self.modelos),
+        return {"categoria": cat, "abstencion": abst, "margenes": margenes, "umbrales": {"abstencion": self.umbral, **{f"abstencion_{k.lower()}": v for k, v in self.umbrales_por_clase.items()}}, "modelos": list(self.modelos),
                 "version_cascada": self.version, "idioma": detectar_idioma(unido), "etapa_spam": "NO_APLICA_MULTICLASE", "tipo_clasificador": "multiclase"}
 
 

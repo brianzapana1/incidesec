@@ -33,6 +33,7 @@ from .evaluar import (bootstrap_ic, distribucion, elegir_umbral, errores, margen
 from .importar import leer_filas, sha256_archivo
 from .limpieza import agrupar_relacionados, deduplicar
 from .particion import PARTICIONES, dividir, verificar_fuga
+from .preprocesado import PREPROCESADOS, sha256_preprocesado
 
 RAIZ_IA = Path(__file__).resolve().parents[1]
 SELLOS_POR_DEFECTO = RAIZ_IA / "salidas" / "sellos"
@@ -251,6 +252,12 @@ def ejecutar(ruta_config, salida, permitir_prueba=False, sellos=SELLOS_POR_DEFEC
     ruta_ds = (base / cfg["dataset"]).resolve()
     sha = sha256_archivo(ruta_ds)
     filas = leer_filas(ruta_ds)
+    prep = cfg.get("preprocesado")  # opcional: misma limpieza en ENTRENAMIENTO y, por el manifiesto, en INFERENCIA (D-IA-COR-05); sin el campo, texto tal cual
+    if prep is not None:
+        if prep not in PREPROCESADOS:
+            raise Abortado("preprocesado desconocido en la configuracion")
+        for f in filas:
+            f["texto"] = PREPROCESADOS[prep](f["texto"])
     categorias = tuple(cfg.get("categorias") or CATEGORIAS_V2)  # tarea independiente: etiquetas ORIGINALES declaradas en la configuracion
     tarea = cfg.get("tarea") or VERSION_TAXONOMIA
     exigir_valido_v2(filas, permitir_prueba=permitir_prueba, categorias=categorias)
@@ -309,7 +316,8 @@ def ejecutar(ruta_config, salida, permitir_prueba=False, sellos=SELLOS_POR_DEFEC
                       "criterio_cumplido_en_validacion": elegido["cumple"], "datos_ensayo": ensayo, "sha256_config": sha_cfg,
                       "commit_codigo": env["commit_codigo"], "codigo_con_cambios_sin_confirmar": env["codigo_con_cambios_sin_confirmar"],
                       "sha256_pip_freeze": env["sha256_pip_freeze"], "origen_particion": origen_particion,
-                      "metrica_confianza": "margen top1-top2 de decision_function (no es probabilidad)"})
+                      "metrica_confianza": "margen top1-top2 de decision_function (no es probabilidad)",
+                      **({"preprocesado": prep, "preprocesado_sha256": sha256_preprocesado(prep)} if prep else {})})
     val.pop("_curva", None)
     inf = {**val, "particion": "val", "version_modelo": man["version_modelo"], "version_taxonomia": tarea,
            "sha256_dataset": sha, "sha256_modelo": man["sha256_modelo"], "commit_codigo": env["commit_codigo"],

@@ -116,3 +116,16 @@ def test_plantillas_cubren_las_seis_categorias_y_los_dos_estados_humanos():
     assert {c for e, c, _, _ in PLANTILLAS if c} == {"PHISHING", "MALWARE", "ACCESO_NO_AUTORIZADO", "USO_INDEBIDO_DE_DATOS",
                                                       "VULNERABILIDAD_CONFIGURACION", "EVENTO_BENIGNO"}
     assert {e for e, _, _, _ in PLANTILLAS} == {"CATEGORIA_CONOCIDA", "EVIDENCIA_INSUFICIENTE", "FUERA_DE_ALCANCE"}
+
+
+def test_preprocesado_en_la_configuracion_se_declara_en_el_manifiesto_y_desconocido_aborta(ensayo):
+    d, _ = ensayo
+    ruta = d / "datos" / "config_ensayo.json"
+    cfg = json.loads(ruta.read_text(encoding="utf-8"))
+    ruta.write_text(json.dumps({**cfg, "preprocesado": "no-existe"}), encoding="utf-8")
+    with pytest.raises(Abortado):
+        ejecutar(ruta, d / "mala", permitir_prueba=True, sellos=d / "sellos")
+    ruta.write_text(json.dumps({**cfg, "preprocesado": "ampliado-v3-limpiar"}), encoding="utf-8")
+    ejecutar(ruta, d / "con_prep", permitir_prueba=True, sellos=d / "sellos")
+    man = json.loads((d / "con_prep" / "modelo" / "manifiesto_modelo.json").read_text(encoding="utf-8"))
+    assert man["preprocesado"] == "ampliado-v3-limpiar" and len(man["preprocesado_sha256"]) == 64
