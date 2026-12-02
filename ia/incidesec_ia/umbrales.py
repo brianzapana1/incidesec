@@ -21,6 +21,7 @@ from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.svm import LinearSVC
 
 from . import limpieza
+from .correo import detectar_idioma
 from .limpieza import agrupar_relacionados
 from .optimizar import _vec
 
@@ -109,8 +110,11 @@ def main(argv=None) -> int:
     um["umbral_3b_elegido_en_validacion"] = dict.fromkeys(CLASES, a.umbral_3b)
     v, clf = ajustar(Xt, yt)
     pv, mv = puntuar(v, clf, Xv)
+    idiomas = np.array([detectar_idioma(t) for t in Xv])  # heuristica propia: «indeterminado» = no decidible; el idioma esta confundido con la fuente (ver auditoria)
+    IDX = {i: np.flatnonzero(idiomas == i) for i in ("es", "en", "indeterminado")}
     out = {"n_train": len(train), "n_val": len(val), "criterios": {"riesgo_max_oof": RIESGO_MAX, "phishing_a_legitimo_max_oof": PHISHING_LEG_MAX},
            "umbrales": um, "oof_train": {k: evaluar(yt, po, mo, u) for k, u in um.items()}, "validacion": {k: evaluar(yv, pv, mv, u) for k, u in um.items()},
+           "validacion_por_idioma": {k: {i: evaluar(yv[ix], pv[ix], mv[ix], u) for i, ix in IDX.items() if len(ix) > 0} for k, u in um.items()},
            "aviso": "Umbrales elegidos con predicciones fuera de muestra de train; validacion solo informa. El margen no es una probabilidad."}
     Path(a.salida).parent.mkdir(parents=True, exist_ok=True)
     Path(a.salida).write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
