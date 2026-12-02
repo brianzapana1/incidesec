@@ -24,6 +24,13 @@ a an and are as at be but by for from has have in is it its of on or that the th
 """.split())
 
 
+NEGACIONES = frozenset({"no", "ni", "sin", "not"})
+# Mecanismos versionados. coseno-2 (vigente por defecto) elimina las negaciones: «con» y «sin autorizacion» se parecen en exceso (diagnostico 2026-12-01: ve la negacion 2/12).
+# coseno-3 (CANDIDATO, no activo por defecto) conserva negaciones. Mismas reglas de ponderacion, vocabulario y normalizacion; solo cambia la lista de palabras funcionales.
+MECANISMOS = {"similares-coseno-2": PALABRAS_FUNCIONALES, "similares-coseno-3": PALABRAS_FUNCIONALES - NEGACIONES}
+VERSION_POR_DEFECTO = "similares-coseno-2"
+
+
 def componer(campos: dict, pesos: dict | None = None) -> str:
     """Texto comparable: cada campo permitido se repite 'peso' veces (peso entero >= 0). Campos ajenos se ignoran."""
     pesos = pesos or CAMPOS_POR_DEFECTO
@@ -38,9 +45,12 @@ def componer(campos: dict, pesos: dict | None = None) -> str:
 class Recuperador:
     """corpus: dict id -> texto, ya filtrado y autorizado por el llamador (Spring). Sin estado persistente."""
 
-    def __init__(self, corpus: dict[str, str]):
+    def __init__(self, corpus: dict[str, str], version: str = VERSION_POR_DEFECTO):
         if not corpus:
             raise ValueError("corpus vacio")
+        if version not in MECANISMOS:
+            raise ValueError("version de mecanismo desconocida")
+        self._palabras = MECANISMOS[version]
         self._ids = sorted(corpus)  # orden determinista
         self._textos = [corpus[i] for i in self._ids]
 
@@ -49,7 +59,7 @@ class Recuperador:
         El vocabulario se ajusta con corpus + consulta: si solo se usara el corpus, las palabras de la consulta ausentes del corpus
         desaparecerian de su vector y una sola palabra comun daria una similitud artificialmente alta."""
         excluir = {excluir} if isinstance(excluir, str) else (excluir or set())
-        vec = TfidfVectorizer(strip_accents="unicode", sublinear_tf=True, stop_words=sorted(PALABRAS_FUNCIONALES)).fit([*self._textos, texto])
+        vec = TfidfVectorizer(strip_accents="unicode", sublinear_tf=True, stop_words=sorted(self._palabras)).fit([*self._textos, texto])
         sims = linear_kernel(vec.transform([texto]), vec.transform(self._textos)).ravel()
         par = sorted(((i, float(s)) for i, s in zip(self._ids, sims) if i not in excluir and s > 0 and s >= umbral),
                      key=lambda x: (-x[1], x[0]))  # desempate por id

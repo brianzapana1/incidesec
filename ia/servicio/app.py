@@ -26,7 +26,7 @@ from incidesec_ia.correo import VERSION_CASCADA, cargar_cascada, cargar_multicla
 from incidesec_ia.entrenar import cargar_modelo
 from incidesec_ia.esquema import CATEGORIAS_V2
 from incidesec_ia.evaluar import aportes, margenes
-from incidesec_ia.recuperar import UMBRAL_PROVISIONAL, Recuperador, componer
+from incidesec_ia.recuperar import MECANISMOS, UMBRAL_PROVISIONAL, Recuperador, componer
 from incidesec_ia.resumir import VERSION_RESUMEN, resumir_incidente
 
 VERSION_CONTRATO = "1"
@@ -134,9 +134,13 @@ def _cargar_multiclase(directorio: str | None, permitir_ensayo: bool) -> dict:
 
 def create_app(modelo_dir: str | None = None, token: str | None = None, permitir_ensayo: bool | None = None,
                permitir_sin_token: bool = False, modelo_phishing_dir: str | None = None, modelo_spam_dir: str | None = None,
-               umbrales_correo: str | None = None, correo_modo: str | None = None, modelo_correo_multiclase_dir: str | None = None) -> FastAPI:
+               umbrales_correo: str | None = None, correo_modo: str | None = None, modelo_correo_multiclase_dir: str | None = None, version_similares: str | None = None) -> FastAPI:
     """Sin token configurado el servicio rechaza todo (401 TOKEN_NO_CONFIGURADO), salvo permitir_sin_token (solo pruebas)."""
     app = FastAPI(title="IncideSec IA (auxiliar)", docs_url=None, redoc_url=None, openapi_url=None)
+    # Mecanismo de similitud: coseno-2 por defecto; coseno-3 (candidato que conserva negaciones) solo si se pide expresamente (parametro o INCIDESEC_IA_SIMILARES_VERSION).
+    version_sim = (version_similares or os.environ.get("INCIDESEC_IA_SIMILARES_VERSION") or VERSION_SIMILARES).strip()
+    if version_sim not in MECANISMOS:
+        raise ValueError("INCIDESEC_IA_SIMILARES_VERSION desconocida: " + version_sim)
     modelo_dir = modelo_dir or os.environ.get("INCIDESEC_IA_MODELO_DIR")
     token = token if token is not None else os.environ.get("INCIDESEC_IA_TOKEN") or None
     permitir_ensayo = permitir_ensayo if permitir_ensayo is not None else os.environ.get("INCIDESEC_IA_PERMITIR_MODELO_ENSAYO") == "1"
@@ -187,7 +191,7 @@ def create_app(modelo_dir: str | None = None, token: str | None = None, permitir
         return {"version_contrato": VERSION_CONTRATO, "clasificador": publico,
                 "clasificador_correo": {"disponible": correo["disponible"], "motivo": correo["motivo"], "modo": correo_modo,
                                         **({"version_cascada": correo["cascada"].version, "modelos": correo["cascada"].modelos} if correo["disponible"] else {})},
-                "mecanismos": {"similares": {"version": VERSION_SIMILARES, "umbral_por_defecto": UMBRAL_PROVISIONAL, "umbral_validado": False},
+                "mecanismos": {"similares": {"version": version_sim, "umbral_por_defecto": UMBRAL_PROVISIONAL, "umbral_validado": False},
                                "resumen": {"version": VERSION_RESUMEN, "generativo": False},
                                "asistente": {"version": VERSION_ASISTENTE, "generativo": False}}}
 
@@ -217,8 +221,8 @@ def create_app(modelo_dir: str | None = None, token: str | None = None, permitir
         textos = {d.id: componer(d.campos) for d in e.documentos}
         textos = {i: t for i, t in textos.items() if t and len(t) <= 3 * MAX_TEXTO}
         q = componer(e.consulta)
-        res = Recuperador(textos).consultar(q, e.k, umbral=umbral) if textos and q else []
-        return {"version_contrato": VERSION_CONTRATO, "version_mecanismo": VERSION_SIMILARES, "umbral": umbral, "umbral_validado": False,
+        res = Recuperador(textos, version_sim).consultar(q, e.k, umbral=umbral) if textos and q else []
+        return {"version_contrato": VERSION_CONTRATO, "version_mecanismo": version_sim, "umbral": umbral, "umbral_validado": False,
                 "resultados": [{"id": i, "similitud": round(s, 6)} for i, s in res], "sin_antecedentes": not res}
 
     @app.post("/v1/resumen")
