@@ -1,0 +1,5 @@
+version=4.14
+sha256=562387455e91b7bad06e7cb6fb21fc1cc3666c7e4dce7500c93c5286785ebf35
+origen=https://packages.wazuh.com/4.14/wazuh-install.sh
+calculado_por=propietario, localmente en Ubuntu (SHA-256 del asistente inspeccionado)
+verificado_contra_referencia_independiente=no (no se encontro referencia oficial independiente; solo impide ejecutar un archivo distinto del inspeccionado)
