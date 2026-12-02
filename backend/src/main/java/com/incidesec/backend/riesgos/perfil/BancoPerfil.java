@@ -195,7 +195,7 @@ public final class BancoPerfil {
 
             // Q14: A, B, C y D en ese orden (un dano de integridad se prioriza sobre uno de confidencialidad y sobre una caida).
             new Posicion("Q14", 14, Tipo.UNICA, List.of(op("NINGUN", "Ningún caso conocido"), op("UNO", "1"), op("DOS_TRES", "2–3"), op("CUATRO_ONCE", "4–11"), op("DOCE_MAS", "12 o más"),
-                    op("SIN_REGISTRO_NO_SE", "No llevamos registros/no sé"), op("NO_APLICA", "No aplica")), Set.of(), List.of(
+                    op("SIN_REGISTRO_NO_SE", "No lo sé o no llevamos registros (no equivale a «ninguno»)"), op("NO_APLICA", "No aplica")), Set.of(), List.of(
                     v("Q14A", "En los últimos 12 meses, ¿cuántos incidentes de seguridad informática afectaron su trabajo (por ejemplo, datos o registros cambiados, dañados o incorrectos)?", es("Q12", "PERDIDAS", "GRAVE_IRREV")),
                     v("Q14B", "En los últimos 12 meses, ¿cuántos incidentes de seguridad informática afectaron su trabajo (por ejemplo, sospecha de que alguien obtuvo información sin permiso)?", es("Q11", "PERDIDA_IMPORTANTE", "GRAVE")),
                     v("Q14C", "En los últimos 12 meses, ¿cuántos incidentes de seguridad informática afectaron su trabajo (por ejemplo, dejaron de trabajar por una falla o incidente informático)?", es("Q07", "SE_DETIENE", "PERDIDA_ESENCIAL")),

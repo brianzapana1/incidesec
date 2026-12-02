@@ -1192,7 +1192,7 @@ const en: Recursos = {
         "DOS_TRES": "2–3",
         "CUATRO_ONCE": "4–11",
         "DOCE_MAS": "12 or more",
-        "SIN_REGISTRO_NO_SE": "We keep no records/I don't know",
+        "SIN_REGISTRO_NO_SE": "I don't know or we keep no records (not the same as «none»)",
         "NO_APLICA": "Not applicable"
       },
       "Q15": {

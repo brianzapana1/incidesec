@@ -1191,7 +1191,7 @@ const es = {
         "DOS_TRES": "2–3",
         "CUATRO_ONCE": "4–11",
         "DOCE_MAS": "12 o más",
-        "SIN_REGISTRO_NO_SE": "No llevamos registros/no sé",
+        "SIN_REGISTRO_NO_SE": "No lo sé o no llevamos registros (no equivale a «ninguno»)",
         "NO_APLICA": "No aplica"
       },
       "Q15": {
