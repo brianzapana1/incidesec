@@ -21,3 +21,17 @@ def test_dominio_desactivado_y_correo_marcado_intacto():
     assert sanear_texto("enlace: //cineplanet.net/restablecer") == "enlace: //cineplanet[.]net/restablecer"
     assert sanear_texto("ver posgrados.ibero.mx hoy") == "ver posgrados[.]ibero[.]mx hoy"
     assert sanear_texto("[EMAIL] y [URL]") == "[EMAIL] y [URL]"
+
+
+def test_titulo_firma_y_direccion():
+    assert sanear_texto("Gracias\nDr. Edmundo A. Gutiérrez D.\nDirector") == "Gracias\nDr. [NOMBRE]\nDirector"
+    assert sanear_texto("Saludos,\nJosé Ponce Cárdenas\nCompras") == "Saludos,\n[NOMBRE]\nCompras"
+    assert sanear_texto("Saludos,\nEl equipo de Facebook").startswith("Saludos,\n")
+    assert "[DIRECCION]" in sanear_texto("Av. Ceylán 468, Industrial Vallejo")
+    assert "880" not in sanear_texto("Reforma número 880, Lomas")
+
+
+def test_celda_no_puede_ser_formula():
+    for ini in ("=1+1", "+cmd", "-Acción requerida", "@SUM(A1)"):
+        assert sanear_texto(ini).startswith("'")
+    assert sanear_texto("Hola mundo") == "Hola mundo"

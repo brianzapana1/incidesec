@@ -37,12 +37,25 @@ _NUMERO = re.compile(r"\+?\(?\d[\d\s().-]{7,}\d")
 _DOMINIO = re.compile(r"(?<![\w@.\[])((?:[a-z0-9-]+\.)+(?:com|net|org|info|biz|xyz|top|site|online|app|edu|gob|gov|mx|bo|es|ru|co|io|au|cl|ar|pe|cc|tk|ly|me|us|uk|br|de|fr|it)(?:\.[a-z]{2})?)\b", re.I)
 
 
+_TITULO = re.compile(r"\b(Sr\.|Sra\.|Srta\.|Lic\.|Ing\.|Dr\.|Dra\.|Mtro\.|Mtra\.|Prof\.|Mr\.|Mrs\.|Ms\.)[ \t]+(?:[A-ZÁÉÍÓÚÑ][\wáéíóúñ.'-]*[ \t]*){1,5}")
+_FIRMA = re.compile(r"(?im)^([ \t]*(?:atentamente|saludos(?: cordiales)?|cordialmente|regards|sincerely|best regards|gracias)[,.]?[ \t]*\n+[ \t]*)(?:[A-ZÁÉÍÓÚÑ][\wáéíóúñ.'-]*[ \t]+){1,3}[A-ZÁÉÍÓÚÑ][\wáéíóúñ.'-]*[ \t]*$")
+_DIRECCION = re.compile(r"(?i)\b(?:calle|avenida|av\.|colonia|col\.|c\.p\.|cp)[ \t]+[^\n.|]{0,60}|\b(?:n[uú]mero|n[uú]m\.|no\.)[ \t]*\d+")
+
+
+def _sin_formula(texto):
+    """Una celda que empieza por = + - @ (o tabulador/retorno) la ejecuta como formula Excel/LibreOffice al abrir el CSV: se antepone una comilla simple."""
+    return "'" + texto if texto[:1] in ("=", "+", "-", "@", "\t", "\r") else texto
+
+
 def sanear_texto(texto):
-    """Anonimiza y desactiva enlaces SOLO en la copia que ve el revisor (el corpus no cambia): nombres tras el saludo -> [NOMBRE]; numeros de >= 9 digitos
+    """Anonimiza y desactiva enlaces SOLO en la copia que ve el revisor (el corpus no cambia): nombres tras el saludo, con titulo (Dr., Lic., ...) o en la firma -> [NOMBRE]; direcciones -> [DIRECCION]; celda que empiece por = + - @ -> comilla simple (sin formulas); numeros de >= 9 digitos
     (telefonos, folios) -> [NUMERO]; dominios con los puntos entre corchetes (`ejemplo[.]com`: no clicable, la pista de dominio se conserva)."""
     t = _NOMBRE.sub(lambda m: m.group(1) + " [NOMBRE]", texto)
+    t = _TITULO.sub(lambda m: m.group(1) + " [NOMBRE]", t)
+    t = _FIRMA.sub(lambda m: m.group(1) + "[NOMBRE]", t)
+    t = _DIRECCION.sub("[DIRECCION]", t)
     t = _NUMERO.sub(lambda m: "[NUMERO]" if len(re.sub(r"\D", "", m.group(0))) >= 9 else m.group(0), t)
-    return _DOMINIO.sub(lambda m: m.group(1).replace(".", "[.]"), t)
+    return _sin_formula(_DOMINIO.sub(lambda m: m.group(1).replace(".", "[.]"), t))
 
 
 def dividir(corpus, salida):
