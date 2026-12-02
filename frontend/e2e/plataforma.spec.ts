@@ -12,6 +12,8 @@ import { paso, totp } from './totp'
  * Nada sensible se imprime: valores escritos con teclado, sin trace ni capturas.
  */
 test.use({ trace: 'off', screenshot: 'off', video: 'off', locale: 'es-BO' })
+// Cada login exige un codigo TOTP de un paso DISTINTO (30 s): un solo test espera 2-3 pasos y no cabe en el limite por defecto de 30 s.
+test.setTimeout(240_000)
 
 const ACTIVO = process.env.INCIDESEC_E2E_PLATAFORMA === '1'
 const cfg = { correo: process.env.INCIDESEC_E2E_PLAT_CORREO ?? '', password: process.env.INCIDESEC_E2E_PLAT_PASSWORD ?? '', mailpit: process.env.INCIDESEC_E2E_MAILPIT ?? 'http://127.0.0.1:8025' }
@@ -111,15 +113,15 @@ test.describe.serial('plataforma SUPERADMIN e invitacion (requiere V6 aprobada)'
   })
 
   test('alta de organizacion: invitacion por correo sin contrasena, enlace de un solo uso, activacion y login', async ({ browser }) => {
-    await escribir(page.getByLabel('Organización'), `Empresa E2E ${sufijo}`)
+    await escribir(page.getByLabel('Organización', { exact: true }), `Empresa E2E ${sufijo}`)
     await escribir(page.getByLabel('Dominio'), DOMINIO)
     await escribir(page.getByLabel('Correo del administrador inicial'), CORREO_ADMIN)
     await page.getByRole('button', { name: 'Registrar y enviar invitación' }).click()
-    await expect(page.getByText(/El servidor de correo aceptó la invitación/)).toBeVisible()
+    await expect(page.getByText(/El servidor de correo aceptó la invitación/)).toBeVisible({ timeout: 45_000 }) // el primer envio SMTP (STARTTLS) tarda mas de los 5 s por defecto
     await expect(fila(page)).toContainText('Invitación pendiente')
 
     // Dominio duplicado
-    await escribir(page.getByLabel('Organización'), 'Duplicada')
+    await escribir(page.getByLabel('Organización', { exact: true }), 'Duplicada')
     await escribir(page.getByLabel('Dominio'), DOMINIO)
     await escribir(page.getByLabel('Correo del administrador inicial'), `otro@${DOMINIO}`)
     await page.getByRole('button', { name: 'Registrar y enviar invitación' }).click()
@@ -151,8 +153,12 @@ test.describe.serial('plataforma SUPERADMIN e invitacion (requiere V6 aprobada)'
     await inv.getByRole('button', { name: 'Activar cuenta' }).click()
     await expect(inv.getByText(/quedó activada/)).toBeVisible()
 
-    await inv.goto(enlace) // reutilizar el enlace
-    await expect(inv.getByText(/no es válido, ya se usó o venció/)).toBeVisible()
+    // Reutilizar el enlace en una pestana NUEVA: la SPA quito `#t=` de la barra, asi que un goto en la misma pestana seria navegacion de fragmento (sin recarga) y seguiria mostrando el exito
+    const reuso = await ctx.newPage()
+    const problemasReuso = vigilar(reuso)
+    await reuso.goto(enlace)
+    await expect(reuso.getByText(/no es válido, ya se usó o venció/)).toBeVisible()
+    expect(problemasReuso).toEqual([])
     expect(problemasInv).toEqual([])
     await ctx.close()
 
@@ -179,7 +185,7 @@ test.describe.serial('plataforma SUPERADMIN e invitacion (requiere V6 aprobada)'
 
   test('cerrar sesion de plataforma y sin errores de pagina', async () => {
     await page.getByRole('button', { name: 'Cerrar sesión' }).click()
-    await expect(page.getByRole('heading', { name: 'Ingreso de plataforma' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Ingreso de plataforma' })).toBeVisible({ timeout: 20_000 })
     expect((await page.request.get('/api/plataforma/auth/yo')).status()).toBe(401)
     expect(problemas).toEqual([])
   })

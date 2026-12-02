@@ -95,6 +95,22 @@ describe('plataforma SUPERADMIN (/plataforma)', () => {
     await waitFor(() => expect(api.cuenta('GET /api/plataforma/organizaciones')).toBeGreaterThan(1))
   })
 
+  it('cerrar sesion devuelve al acceso aunque el refetch de /yo falle con 401 (React Query conserva los datos previos)', async () => {
+    let sesion = true
+    const api = simularApi({
+      'GET /api/plataforma/auth/yo': () => (sesion ? respuesta(200, { correo: 'op@incidesec.example', nombre: 'Operador' }) : respuesta(401, { codigo: 'NO_AUTENTICADO', mensaje: 'x' })),
+      'GET /api/plataforma/organizaciones': () => (sesion ? respuesta(200, []) : respuesta(401, { codigo: 'NO_AUTENTICADO', mensaje: 'x' })),
+      'POST /api/plataforma/auth/logout': () => { sesion = false; return new Response(null, { status: 204 }) },
+    })
+    const usuario = userEvent.setup()
+    await montar('/plataforma')
+    expect(await screen.findByText('Sesión de plataforma: Operador')).toBeInTheDocument()
+    await usuario.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+    expect(await screen.findByRole('heading', { name: 'Ingreso de plataforma' })).toBeInTheDocument()
+    expect(screen.queryByText('Sesión de plataforma: Operador')).toBeNull()
+    expect(api.cuenta('POST /api/plataforma/auth/logout')).toBe(1)
+  })
+
   it('sincronizar permisos: POST sin cuerpo con la cabecera de plataforma y solo informa cuantos codigos se agregaron', async () => {
     const api = simularApi({
       'GET /api/plataforma/auth/yo': () => respuesta(200, { correo: 'op@incidesec.example', nombre: 'Operador' }),

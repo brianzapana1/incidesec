@@ -14,7 +14,7 @@
 .EXAMPLE
   . .\scripts\entorno-pruebas.ps1 | Out-Null; .\scripts\newman-aislado.ps1 -Carpetas '1. Autenticacion','2. Roles y permisos'
 #>
-param([int]$Puerto = 18083, [string[]]$Carpetas, [switch]$Conservar, [switch]$Reconstruir, [switch]$Totp, [string[]]$Playwright, [switch]$SinNewman, [switch]$SembrarE2E)
+param([int]$Puerto = 18083, [string[]]$Carpetas, [switch]$Conservar, [switch]$Reconstruir, [switch]$Totp, [string[]]$Playwright, [switch]$SinNewman, [switch]$SembrarE2E, [switch]$Plataforma)
 $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent
 $repo = Split-Path $backend -Parent
@@ -98,6 +98,14 @@ try {
         $env:INCIDESEC_IA_HABILITADA = 'true'; $env:INCIDESEC_IA_TOKEN = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
         $env:INCIDESEC_LLM_HABILITADO = 'true'; $env:INCIDESEC_LLM_MODELO = 'qwen2.5:7b-instruct'
     }
+    if ($Plataforma) {   # e2e/plataforma.spec.ts: plano SUPERADMIN habilitado, SUPERADMIN de arranque en ESTA base desechable (se elimina con ella) y Mailpit LOCAL para las invitaciones
+        & (Join-Path $PSScriptRoot 'mailpit-lab.ps1') Iniciar | Out-Null
+        $platClave = Clave
+        $env:INCIDESEC_PLATAFORMA_HABILITADA = 'true'; $env:INCIDESEC_PLATAFORMA_URL_PUBLICA = 'http://localhost:5173'
+        $env:INCIDESEC_PLATAFORMA_BOOTSTRAP = 'true'; $env:INCIDESEC_PLATAFORMA_BOOTSTRAP_CORREO = 'superadmin-e2e@plataforma.example'; $env:INCIDESEC_PLATAFORMA_BOOTSTRAP_PASSWORD = $platClave
+        $env:INCIDESEC_SEGURIDAD_MFA_CORREO_DISPONIBLE = 'true'; $env:SPRING_MAIL_HOST = 'localhost'; $env:SPRING_MAIL_PORT = '1025'
+        $env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH = 'false'; $env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_TRUST = 'localhost'; $env:INCIDESEC_MFA_CAPTURA_LOCAL = 'true'
+    }
     if ($Totp -or $Playwright) {
         function Clave32 { $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b) }
         $env:INCIDESEC_MFA_SECRET = Clave32; $env:INCIDESEC_MFA_TOTP_KEY = Clave32; $env:INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE = 'true'   # solo en este proceso y su servidor
@@ -143,6 +151,7 @@ try {
             try { $ErrorActionPreference = 'Continue'; & mvn -B -ntp verify -Pintegracion '-Dit.test=SemillaE2E' '-DfailIfNoSpecifiedTests=false' '-Dsurefire.failIfNoSpecifiedTests=false' *> (Join-Path $salida 'semilla-e2e.log'); $cs = $LASTEXITCODE; $ErrorActionPreference = 'Stop' } finally { Pop-Location }
             if ($cs -ne 0 -or -not (Test-Path $env:INCIDESEC_E2E_CUENTAS)) { throw "SemillaE2E fallo (codigo $cs); ver $(Join-Path $salida 'semilla-e2e.log')" }
         }
+        if ($Plataforma) { $env:INCIDESEC_E2E_PLATAFORMA = '1'; $env:INCIDESEC_E2E_PLAT_CORREO = 'superadmin-e2e@plataforma.example'; $env:INCIDESEC_E2E_PLAT_PASSWORD = $platClave }
         $env:INCIDESEC_E2E_DOMINIO = $dA; $env:INCIDESEC_E2E_CORREO = $cA; $env:INCIDESEC_E2E_PASSWORD = $claveA; $env:INCIDESEC_E2E_URL_BACKEND = "http://localhost:$Puerto"
         Push-Location (Join-Path $repo 'frontend')
         try { $ErrorActionPreference = 'Continue'; & pnpm exec playwright test @Playwright *> (Join-Path $salida 'playwright.txt'); $codigoPw = $LASTEXITCODE; $ErrorActionPreference = 'Stop' } finally { Pop-Location }
@@ -150,6 +159,7 @@ try {
     }
 } finally {
     Detener-Proceso $proceso
+    if ($Plataforma) { & (Join-Path $PSScriptRoot 'mailpit-lab.ps1') Detener | Out-Null; Remove-Item Env:INCIDESEC_PLATAFORMA_HABILITADA, Env:INCIDESEC_PLATAFORMA_URL_PUBLICA, Env:INCIDESEC_PLATAFORMA_BOOTSTRAP, Env:INCIDESEC_PLATAFORMA_BOOTSTRAP_CORREO, Env:INCIDESEC_PLATAFORMA_BOOTSTRAP_PASSWORD, Env:INCIDESEC_SEGURIDAD_MFA_CORREO_DISPONIBLE, Env:SPRING_MAIL_HOST, Env:SPRING_MAIL_PORT, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH, Env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_TRUST, Env:INCIDESEC_MFA_CAPTURA_LOCAL, Env:INCIDESEC_E2E_PLATAFORMA, Env:INCIDESEC_E2E_PLAT_CORREO, Env:INCIDESEC_E2E_PLAT_PASSWORD -ErrorAction SilentlyContinue }
     Remove-Item (Join-Path $salida 'cuentas-e2e.json') -ErrorAction SilentlyContinue; Remove-Item Env:INCIDESEC_E2E_CUENTAS, Env:INCIDESEC_IA_HABILITADA, Env:INCIDESEC_IA_TOKEN, Env:INCIDESEC_LLM_HABILITADO, Env:INCIDESEC_LLM_MODELO -ErrorAction SilentlyContinue
     Remove-Item $envNewman, (Join-Path $salida 'coleccion.tmp.json'), (Join-Path $salida 'logo-sintetico.png'), (Join-Path $salida 'evidencia-sintetica.txt') -ErrorAction SilentlyContinue   # contiene las contrasenas aleatorias de esta ejecucion
     foreach ($n in $guardadas.Keys) { if ($guardadas[$n]) { [Environment]::SetEnvironmentVariable($n, $guardadas[$n]) } }

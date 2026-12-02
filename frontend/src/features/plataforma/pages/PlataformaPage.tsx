@@ -29,7 +29,7 @@ export default function PlataformaPage() {
         <p className="mt-1 text-fg-muted">{t('plat.subtitle')}</p>
       </header>
       {deshabilitada ? <Alert>{t('plat.disabled')}</Alert> : yo.isPending ? <p className="text-sm text-fg-muted">{t('plat.checking')}</p>
-        : yo.data ? <Panel nombre={yo.data.nombre} /> : <Acceso />}
+        : yo.data && !yo.isError ? <Panel nombre={yo.data.nombre} /> : <Acceso />}  {/* con un refetch fallido (401 tras cerrar sesion o vencer) React Query conserva `data`: sin !isError la pantalla seguiria mostrando el panel */}
     </main>
   )
 }
