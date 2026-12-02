@@ -19,7 +19,7 @@ import java.util.Set;
  */
 public final class BancoPerfil {
 
-    public static final String VERSION = "perfil-riesgo-banco-v1";
+    public static final String VERSION = "perfil-riesgo-banco-v2";
     public static final int MAX_TEXTO = 500;
 
     public enum Tipo { UNICA, MULTIPLE, TEXTO }
@@ -157,10 +157,10 @@ public final class BancoPerfil {
 
             new Posicion("Q09", 9, Tipo.UNICA, List.of(op("MENOR", "Gasto menor que puede cubrir"), op("REORGANIZAR", "Necesita reorganizar gastos"), op("AFECTA_HABITUAL", "Afecta compras o trabajo habitual"),
                     op("COMPROMETE_PAGOS", "Compromete pagos o salarios"), op("AMENAZA_CONTINUIDAD", "Amenaza la continuidad del negocio"), op("NO_APLICA", "No aplica"), op("NO_SE", "No sé")), Set.of(), List.of(
-                    v("Q09A", "Si la actividad se detuviera y además tuviera que pagar para recuperarla, ¿qué nivel de gasto sería grave para su organización?", es("Q07", "SE_DETIENE", "PERDIDA_ESENCIAL")),
-                    v("Q09B", "Si tuviera que comprar un sustituto y dedicar tiempo a recuperar su trabajo, ¿qué nivel de gasto sería grave?", es("Q07", "ALT_LISTA", "ALT_TRABAJO")),
-                    v("Q09C", "Si una parte del negocio dejara de producir ingresos, ¿qué nivel de pérdida sería grave?", es("Q07", "PARTE")),
-                    v("Q09D", "Si un problema informático le obligara a gastar dinero inesperadamente, ¿qué nivel de gasto sería grave?", siempre()))),
+                    v("Q09A", "Si la actividad se detuviera y además tuviera que pagar para recuperarla, ¿qué nivel de pérdida económica (gasto o ingresos que dejaría de recibir) sería grave para su organización?", es("Q07", "SE_DETIENE", "PERDIDA_ESENCIAL")),
+                    v("Q09B", "Si tuviera que comprar un sustituto y dedicar tiempo a recuperar su trabajo, ¿qué nivel de pérdida económica (gasto o ingresos que dejaría de recibir) sería grave?", es("Q07", "ALT_LISTA", "ALT_TRABAJO")),
+                    v("Q09C", "Si una parte del negocio dejara de producir ingresos, ¿qué nivel de pérdida económica (gasto o ingresos que dejaría de recibir) sería grave?", es("Q07", "PARTE")),
+                    v("Q09D", "Si un problema informático le obligara a gastar dinero inesperadamente, ¿qué nivel de pérdida económica (gasto o ingresos que dejaría de recibir) sería grave?", siempre()))),
 
             new Posicion("Q10", 10, Tipo.MULTIPLE, List.of(op("PUBLICA", "Información pública"), op("INTERNOS", "Documentos internos"), op("CLIENTES", "Datos de clientes/usuarios"),
                     op("TRABAJADORES", "Datos de trabajadores"), op("CUENTAS_PAGOS_CONTRATOS", "Cuentas, pagos o contratos"),
@@ -188,18 +188,18 @@ public final class BancoPerfil {
             // Q13: A, B, C y D se evaluan en ese orden; A y B miran el dano mas alto entre Q11 y Q12.
             new Posicion("Q13", 13, Tipo.UNICA, List.of(op("INTERNA", "Solo una tarea interna"), op("POCAS", "Pocas personas"), op("PARTE_TERCEROS", "Parte de clientes/usuarios/proveedores"),
                     op("MUCHAS_ESENCIAL", "Muchas personas o servicio esencial"), op("GRAVE_TERCEROS", "Consecuencias graves para terceros"), op("NO_APLICA", "No aplica"), op("NO_SE", "No sé")), Set.of(), List.of(
-                    v("Q13A", "Si ocurriera una de esas consecuencias graves, ¿a cuántas personas o servicios afectaría?", o(es("Q11", "GRAVE"), es("Q12", "GRAVE_IRREV"))),
-                    v("Q13B", "Si el problema causara pérdidas o incumplimientos, ¿a quiénes afectaría además de su equipo?", o(es("Q11", "PERDIDA_IMPORTANTE"), es("Q12", "PERDIDAS"))),
-                    v("Q13C", "Si tuviera que detener el trabajo para corregir el problema, ¿a quiénes afectaría?", o(es("Q11", "MOLESTIA", "TIEMPO", "PERJUICIO"), es("Q12", "FACIL", "HORAS", "ERRORES"))),
-                    v("Q13D", "Si su actividad principal se interrumpiera, ¿a quiénes afectaría?", siempre()))),
+                    v("Q13A", "Si ocurriera una de esas consecuencias graves, ¿a quiénes afectaría además de su propio equipo?", o(es("Q11", "GRAVE"), es("Q12", "GRAVE_IRREV"))),
+                    v("Q13B", "Si el problema causara pérdidas o incumplimientos, ¿a quiénes afectaría además de su propio equipo?", o(es("Q11", "PERDIDA_IMPORTANTE"), es("Q12", "PERDIDAS"))),
+                    v("Q13C", "Si tuviera que detener el trabajo para corregir el problema, ¿a quiénes afectaría además de su propio equipo?", o(es("Q11", "MOLESTIA", "TIEMPO", "PERJUICIO"), es("Q12", "FACIL", "HORAS", "ERRORES"))),
+                    v("Q13D", "Si su actividad principal se interrumpiera, ¿a quiénes afectaría además de su propio equipo?", siempre()))),
 
             // Q14: A, B, C y D en ese orden (un dano de integridad se prioriza sobre uno de confidencialidad y sobre una caida).
             new Posicion("Q14", 14, Tipo.UNICA, List.of(op("NINGUN", "Ningún caso conocido"), op("UNO", "1"), op("DOS_TRES", "2–3"), op("CUATRO_ONCE", "4–11"), op("DOCE_MAS", "12 o más"),
                     op("SIN_REGISTRO_NO_SE", "No llevamos registros/no sé"), op("NO_APLICA", "No aplica")), Set.of(), List.of(
-                    v("Q14A", "En los últimos 12 meses, ¿cuántas veces encontraron datos o registros de trabajo cambiados, dañados o incorrectos por un problema de seguridad?", es("Q12", "PERDIDAS", "GRAVE_IRREV")),
-                    v("Q14B", "En los últimos 12 meses, ¿cuántas veces sospecharon que alguien había obtenido información sin permiso?", es("Q11", "PERDIDA_IMPORTANTE", "GRAVE")),
-                    v("Q14C", "En los últimos 12 meses, ¿cuántas veces dejaron de trabajar por una falla o incidente informático?", es("Q07", "SE_DETIENE", "PERDIDA_ESENCIAL")),
-                    v("Q14D", "En los últimos 12 meses, ¿cuántos problemas de seguridad informática similares a los descritos recuerda?", siempre()))),
+                    v("Q14A", "En los últimos 12 meses, ¿cuántos incidentes de seguridad informática afectaron su trabajo (por ejemplo, datos o registros cambiados, dañados o incorrectos)?", es("Q12", "PERDIDAS", "GRAVE_IRREV")),
+                    v("Q14B", "En los últimos 12 meses, ¿cuántos incidentes de seguridad informática afectaron su trabajo (por ejemplo, sospecha de que alguien obtuvo información sin permiso)?", es("Q11", "PERDIDA_IMPORTANTE", "GRAVE")),
+                    v("Q14C", "En los últimos 12 meses, ¿cuántos incidentes de seguridad informática afectaron su trabajo (por ejemplo, dejaron de trabajar por una falla o incidente informático)?", es("Q07", "SE_DETIENE", "PERDIDA_ESENCIAL")),
+                    v("Q14D", "En los últimos 12 meses, ¿cuántos incidentes de seguridad informática afectaron su trabajo?", siempre()))),
 
             // Q15: la condicion «Q14 sin registros» del borrador no cambia nada: el respaldo D ya cubre todo lo que no es A, B ni C.
             new Posicion("Q15", 15, Tipo.UNICA, List.of(op("LOCAL_AUTORIZADO", "Solo personas autorizadas desde el lugar de trabajo"), op("REMOTO_PERSONAL", "Acceso remoto con cuenta personal"),
@@ -213,10 +213,10 @@ public final class BancoPerfil {
             new Posicion("Q16", 16, Tipo.MULTIPLE, List.of(op("MFA", "Además de contraseña se pide código/confirmación en otro dispositivo"), op("CUENTA_PROPIA", "Cada persona usa cuenta propia"),
                     op("MINIMO_PRIVILEGIO", "Cuentas limitadas a lo necesario"), op("ALERTA_BLOQUEO", "Aviso o bloqueo ante accesos extraños"), op("NINGUNO", "Ninguno confirmado"),
                     op("NO_APLICA", "No aplica"), op("NO_SE", "No sé")), Set.of("NINGUNO", "NO_APLICA", "NO_SE"), List.of(
-                    v("Q16A", "Si alguien averiguara la contraseña de una cuenta de trabajo, ¿qué otras protecciones impedirían o limitarían su acceso?", es("Q15", "REMOTO_PERSONAL")),
-                    v("Q16B", "Si alguien conociera la contraseña compartida, ¿qué otras protecciones impedirían o limitarían su acceso?", es("Q15", "REMOTO_COMPARTIDA")),
-                    v("Q16C", "Si alguien ajeno pudiera utilizar un equipo del lugar de trabajo, ¿qué protecciones impedirían o limitarían su acceso?", es("Q15", "LOCAL_AUTORIZADO")),
-                    v("Q16D", "Si alguien intentara acceder a información reservada, ¿qué protecciones adicionales sabe que tiene su organización?", siempre()))),
+                    v("Q16A", "Si alguien averiguara la contraseña de una cuenta de trabajo, ¿qué protecciones adicionales a la contraseña impedirían o limitarían su acceso?", es("Q15", "REMOTO_PERSONAL")),
+                    v("Q16B", "Si alguien conociera la contraseña compartida, ¿qué protecciones adicionales a la contraseña impedirían o limitarían su acceso?", es("Q15", "REMOTO_COMPARTIDA")),
+                    v("Q16C", "Si alguien ajeno tuviera acceso físico a un equipo del lugar de trabajo, ¿qué protecciones adicionales a la contraseña impedirían o limitarían su acceso a la información?", es("Q15", "LOCAL_AUTORIZADO")),
+                    v("Q16D", "Si alguien intentara acceder sin permiso a información reservada, ¿qué protecciones adicionales a la contraseña sabe que tiene su organización?", siempre()))),
 
             new Posicion("Q17", 17, Tipo.UNICA, List.of(op("COMPROBADA", "Hay copia/sustituto reciente y ya se comprobó que funciona"), op("NO_PROBADA", "Hay copia/sustituto pero no se ha probado"),
                     op("ANTIGUA_INCOMPLETA", "Hay copia antigua o incompleta"), op("NO_EXISTE", "No existe alternativa conocida"), op("NO_APLICA", "No aplica"), op("NO_SE", "No sé")), Set.of(), List.of(
@@ -227,10 +227,10 @@ public final class BancoPerfil {
 
             new Posicion("Q18", 18, Tipo.UNICA, List.of(op("H_LT1", "En menos de 1 hora"), op("H1_4", "1–4 horas"), op("DIA", "Durante el día"), op("DIAS", "En días posteriores"),
                     op("SIN_RESPONSABLE", "No hay persona responsable"), op("NO_SE", "No sé")), Set.of(), List.of(
-                    v("Q18A", "Si detectara una pérdida de datos ahora, ¿cuándo podría alguien empezar a recuperar la información?", es("Q17", "COMPROBADA")),
-                    v("Q18B", "Si la copia disponible no funcionara, ¿cuándo podría alguien comenzar a solucionar el problema?", es("Q17", "NO_PROBADA", "ANTIGUA_INCOMPLETA")),
-                    v("Q18C", "Si el recurso principal dejara de funcionar sin una alternativa disponible, ¿cuándo podría alguien empezar a atenderlo?", es("Q17", "NO_EXISTE")),
-                    v("Q18D", "Si apareciera una alerta importante de seguridad, ¿cuándo podría una persona responsable empezar a revisarla?", siempre()))),
+                    v("Q18A", "Si detectara una pérdida de datos ahora, ¿cuándo podría alguien empezar a atender el problema para recuperar la información?", es("Q17", "COMPROBADA")),
+                    v("Q18B", "Si la copia disponible no funcionara, ¿cuándo podría alguien empezar a atender el problema?", es("Q17", "NO_PROBADA", "ANTIGUA_INCOMPLETA")),
+                    v("Q18C", "Si el recurso principal dejara de funcionar sin una alternativa disponible, ¿cuándo podría alguien empezar a atender el problema?", es("Q17", "NO_EXISTE")),
+                    v("Q18D", "Si apareciera una alerta importante de seguridad, ¿cuándo podría una persona responsable empezar a atender el problema?", siempre()))),
 
             new Posicion("Q19", 19, Tipo.TEXTO, List.of(), Set.of(), List.of(
                     v("Q19A", "Pensando en las consecuencias que indicó, ¿qué situación no estaría dispuesto a aceptar aunque ocurriera pocas veces?",
