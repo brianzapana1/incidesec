@@ -80,7 +80,7 @@ test.describe.serial('asistente en navegador real', () => {
     await boton.click()
     const panel = page.getByRole('dialog', { name: 'Nexo' })
     await expect(panel).toBeVisible()
-    await expect(panel.getByText(LLM === 'real' ? 'Asistente de IA de IncideSec' : 'Modelo generativo no activo')).toBeVisible()
+    await expect(panel.getByText(LLM === 'real' ? 'Asistente de IA de IncideSec' : 'Asistente de IA no activo')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(panel).toHaveCount(0)
     await expect(boton).toBeFocused()

@@ -33,6 +33,12 @@ class SemillaE2E extends IntegracionBase {
         OrgPrueba m = crearOrg();
         UsuarioPrueba mfa = crearUsuario(m, crearRol(m, "ADMIN", Permisos.CATALOGO.keySet().toArray(String[]::new)));
         jdbc.update("INSERT INTO politicas_autenticacion (organizacion_id, totp_permitido) VALUES (?, true)", m.id());
+        // Dos incidentes de PRUEBA sin responsable en la organizacion A: asistente.spec.ts pregunta «¿Qué incidentes tengo pendientes?» y espera referencias INC-n; en una organizacion
+        // nueva no existirian y el spec dependeria del orden alfabetico de los archivos (asistente corre antes que real).
+        for (String t : new String[] {"E2E semilla: acceso sospechoso a una cuenta", "E2E semilla: correo con enlace extrano"}) {
+            jdbc.update("INSERT INTO incidentes (organizacion_id, codigo, titulo, descripcion, creado_por) VALUES (?,?,?,?,?)", a.id(),
+                    "INC-" + java.util.concurrent.ThreadLocalRandom.current().nextLong(100_000_000L, 999_999_999L), t, "Dato de PRUEBA sembrado por SemillaE2E.", adminA.id());
+        }
         Map<String, Object> cuentas = new LinkedHashMap<>();
         cuentas.put("generado", java.time.Instant.now().toString());
         cuentas.put("aviso", "Cuentas de PRUEBA en Incidesec_test, organizaciones nuevas it-*.example. No usar en staging ni produccion.");

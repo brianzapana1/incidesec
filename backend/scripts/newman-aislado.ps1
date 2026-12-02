@@ -93,6 +93,11 @@ try {
     foreach ($d in $dA, $dB) { & $psql -h localhost -U $env:INCIDESEC_TEST_DB_USER -d $base -X -q -v ON_ERROR_STOP=1 -v dominio=$d -f (Join-Path $repo 'deploy\cloud\neon\cargar_modelo_riesgo_demo.sql') *> $null; if ($LASTEXITCODE -ne 0) { throw "modelo de riesgo no cargado en $d" } }
     $ErrorActionPreference = 'Stop'
     $env:INCIDESEC_BOOTSTRAP_ENABLED = 'false'
+    # asistente.spec.ts con INCIDESEC_E2E_LLM=real: el servidor aislado usa el Ollama LOCAL (127.0.0.1:11434, qwen2.5:7b-instruct) y la IA habilitada con un token aleatorio (sin FastAPI: solo el chat).
+    if ($env:INCIDESEC_E2E_LLM -eq 'real') {
+        $env:INCIDESEC_IA_HABILITADA = 'true'; $env:INCIDESEC_IA_TOKEN = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+        $env:INCIDESEC_LLM_HABILITADO = 'true'; $env:INCIDESEC_LLM_MODELO = 'qwen2.5:7b-instruct'
+    }
     if ($Totp -or $Playwright) {
         function Clave32 { $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b) }
         $env:INCIDESEC_MFA_SECRET = Clave32; $env:INCIDESEC_MFA_TOTP_KEY = Clave32; $env:INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE = 'true'   # solo en este proceso y su servidor
@@ -145,7 +150,7 @@ try {
     }
 } finally {
     Detener-Proceso $proceso
-    Remove-Item (Join-Path $salida 'cuentas-e2e.json') -ErrorAction SilentlyContinue; Remove-Item Env:INCIDESEC_E2E_CUENTAS -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $salida 'cuentas-e2e.json') -ErrorAction SilentlyContinue; Remove-Item Env:INCIDESEC_E2E_CUENTAS, Env:INCIDESEC_IA_HABILITADA, Env:INCIDESEC_IA_TOKEN, Env:INCIDESEC_LLM_HABILITADO, Env:INCIDESEC_LLM_MODELO -ErrorAction SilentlyContinue
     Remove-Item $envNewman, (Join-Path $salida 'coleccion.tmp.json'), (Join-Path $salida 'logo-sintetico.png'), (Join-Path $salida 'evidencia-sintetica.txt') -ErrorAction SilentlyContinue   # contiene las contrasenas aleatorias de esta ejecucion
     foreach ($n in $guardadas.Keys) { if ($guardadas[$n]) { [Environment]::SetEnvironmentVariable($n, $guardadas[$n]) } }
     foreach ($n in 'INCIDESEC_E2E_DOMINIO', 'INCIDESEC_E2E_CORREO', 'INCIDESEC_E2E_PASSWORD', 'INCIDESEC_E2E_URL_BACKEND', 'INCIDESEC_MFA_SECRET', 'INCIDESEC_MFA_TOTP_KEY', 'INCIDESEC_SEGURIDAD_MFA_TOTP_DISPONIBLE', 'INCIDESEC_SESION_COOKIE_SECURE', 'INCIDESEC_SESION_MODO_LOCAL', 'INCIDESEC_CORS_ORIGINS', 'INCIDESEC_LOGO_DIR', 'INCIDESEC_EVIDENCIAS_DIR', 'INCIDESEC_BOOTSTRAP_ENABLED') { Remove-Item "Env:$n" -ErrorAction SilentlyContinue }
