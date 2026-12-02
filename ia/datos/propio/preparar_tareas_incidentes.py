@@ -148,6 +148,41 @@ def vcdb_v2(raiz: Path):
     return escribir(raiz / "experimentos/vcdb-v2-candidato", "vcdb-v2-candidato", filas, cats, extra, partes)
 
 
+def solo_misconfiguracion(j: dict) -> bool:
+    """Registro VERIS cuya UNICA accion es Error y cuya UNICA variedad es Misconfiguration (criterio estricto de la correspondencia CANDIDATA Error.Misconfiguration ->
+    VULNERABILIDAD_CONFIGURACION; no aprobada). Excluye Misdelivery, Loss, Publishing error, Disposal error y combinaciones, que no son configuracion."""
+    acc = {k.lower(): v for k, v in (j.get("action") or {}).items() if k.lower() != "environmental"}
+    return list(acc) == ["error"] and sorted(acc["error"].get("variety", [])) == ["Misconfiguration"]
+
+
+def vcdb_v3(raiz: Path):
+    """vcdb-v2-candidato + una quinta categoria VULNERABILIDAD_CONFIGURACION (Error con variedad unica Misconfiguration, leida del JSON original de VCDB). Mismos relatos y
+    particiones que `vcdb-accion-veris`. Modelo BORRADOR en ingles; la correspondencia es CANDIDATA (decision 2 pendiente) y sin revision humana."""
+    b = raiz / "vcdb/ampliado"
+    ref = {r["id_ejemplo"]: r["acciones_veris"] for r in csv.DictReader(open(b / "veris_referencia.csv", encoding="utf-8", newline=""))}
+    part = json.loads((b / "particiones_ampliado.json").read_text(encoding="utf-8"))["ids"]
+    usables = set(part["train"]) | set(part["val"]) | set(part["test_nuevo"])
+    carpeta = raiz / "vcdb/repo/data/json/validated"
+    filas, descartes = [], Counter()
+    for r in jsonl(b / "vcdb_piloto.jsonl"):
+        a = ref.get(r["id_ejemplo"], "")
+        if r["id_ejemplo"] not in usables:
+            descartes["test_sellado_del_piloto_o_vinculado"] += 1
+        elif a in VERIS_A_V2:
+            filas.append(fila(r, VERIS_A_V2[a], "A"))
+        elif a == "Error" and solo_misconfiguracion(json.loads((carpeta / r["archivo_json"]).read_text(encoding="utf-8"))):
+            filas.append(fila(r, "VULNERABILIDAD_CONFIGURACION", "A"))
+        else:
+            descartes["accion_sin_correspondencia_(" + ("Error_no_misconfiguracion" if a == "Error" else "varias_o_unknown" if "|" in a or a in ("Unknown", "Environmental", "") else a) + ")"] += 1
+    ids = {f["id_ejemplo"] for f in filas}
+    partes = {"train": [i for i in part["train"] if i in ids], "val": [i for i in part["val"] if i in ids], "test": [i for i in part["test_nuevo"] if i in ids]}
+    cats = ["PHISHING", "MALWARE", "ACCESO_NO_AUTORIZADO", "USO_INDEBIDO_DE_DATOS", "VULNERABILIDAD_CONFIGURACION"]
+    extra = {"descartes": dict(descartes), "correspondencia_candidata": {**VERIS_A_V2, "Error(variedad unica Misconfiguration)": "VULNERABILIDAD_CONFIGURACION"},
+             "fuente": "VCDB f6f98c00 (CC BY-SA 4.0), texto en ingles",
+             "aviso": "Etiquetas v2 por correspondencia CANDIDATA con la accion VERIS (no aprobada, no revisada por personas); VULNERABILIDAD_CONFIGURACION solo por Error.Misconfiguration. Sin EVENTO_BENIGNO."}
+    return escribir(raiz / "experimentos/vcdb-v3-candidato", "vcdb-v3-candidato", filas, cats, extra, partes)
+
+
 def eurepoc(raiz: Path):
     filas, descartes = [], Counter()
     for r in jsonl(raiz / "eurepoc/derivado/eurepoc_1_3_2.jsonl"):
@@ -259,10 +294,10 @@ def main(argv=None):
     p.add_argument("datos")
     p.add_argument("--azar", type=int, default=42)
     p.add_argument("--tope-ait", type=int, default=12000)
-    p.add_argument("--solo", choices=["vcdb", "vcdb-v2", "eurepoc", "ait", "otrf"], help="regenerar una sola tarea")
+    p.add_argument("--solo", choices=["vcdb", "vcdb-v2", "vcdb-v3", "eurepoc", "ait", "otrf"], help="regenerar una sola tarea")
     a = p.parse_args(argv)
     raiz = Path(a.datos)
-    for nombre, f in (("vcdb", lambda: vcdb(raiz)), ("vcdb-v2", lambda: vcdb_v2(raiz)), ("eurepoc", lambda: eurepoc(raiz)), ("ait", lambda: ait(raiz, a.tope_ait, a.azar)), ("otrf", lambda: otrf(raiz, a.azar))):
+    for nombre, f in (("vcdb", lambda: vcdb(raiz)), ("vcdb-v2", lambda: vcdb_v2(raiz)), ("vcdb-v3", lambda: vcdb_v3(raiz)), ("eurepoc", lambda: eurepoc(raiz)), ("ait", lambda: ait(raiz, a.tope_ait, a.azar)), ("otrf", lambda: otrf(raiz, a.azar))):
         if a.solo and a.solo != nombre:
             continue
         m = f()
