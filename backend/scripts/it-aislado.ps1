@@ -35,6 +35,7 @@ try {
     if ($cat -ne '49/37/33') { throw "catalogo inesperado $cat" }
     Write-Host "   tablas/permisos/triggers = $cat"
     $env:INCIDESEC_TEST_DB_URL = "jdbc:postgresql://localhost:5432/$base"
+    $env:INCIDESEC_PLATAFORMA_TMP_URL = $env:INCIDESEC_TEST_DB_URL   # PlataformaBdTemporalIT acepta bases incidesec_recon_*; sin esta variable se omite sola (0 pruebas)
     Write-Host "== mvn verify -Pintegracion -Dit.test=$($Pruebas -join ',')"
     Push-Location $backend
     try {
@@ -46,6 +47,7 @@ try {
     Write-Host "   mvn termino con codigo $codigo; registro en $(Join-Path $salida 'mvn.log')"
 } finally {
     $env:INCIDESEC_TEST_DB_URL = $urlAntes
+    Remove-Item Env:INCIDESEC_PLATAFORMA_TMP_URL -ErrorAction SilentlyContinue
     if ($creada -and -not $Conservar) { Start-Sleep 3; Sql 'postgres' "DROP DATABASE `"$base`"" | Out-Null; Write-Host "   base $base eliminada" }
 }
 exit $codigo
