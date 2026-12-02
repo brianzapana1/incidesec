@@ -30,3 +30,11 @@ def test_guarda_legitimo_nunca_es_menor_que_el_global_y_el_recall_efectivo_cuent
     assert u["guarda_legitimo"]["LEGITIMO"] >= u["global"]["LEGITIMO"]
     e = evaluar(y, pred, marg, dict.fromkeys(CLASES, 10.0))  # umbral enorme: abstiene todo
     assert e["cobertura"] == 0.0 and e["recall_efectivo"]["PHISHING"] == 0.0
+
+
+def test_la_matriz_con_abstencion_suma_el_soporte_de_cada_clase():
+    y, pred, marg = _datos()
+    e = evaluar(y, pred, marg, elegir(y, pred, marg)["guarda_legitimo"])
+    for c, fila in e["matriz_con_abstencion"]["filas"].items():
+        assert sum(fila) == e["soporte"][c]
+    assert e["legitimos_retenidos_o_abstenidos"]["de"] == e["soporte"]["LEGITIMO"]

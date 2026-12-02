@@ -23,7 +23,7 @@ from sklearn.svm import LinearSVC
 from . import limpieza
 from .correo import detectar_idioma
 from .limpieza import agrupar_relacionados
-from .optimizar import _vec
+from .optimizar import _origen, _vec
 
 CLASES = ["LEGITIMO", "SPAM", "PHISHING"]
 REP = {"analyzer": "char", "ngram_range": [3, 5], "min_df": 3, "max_df": 1.0, "sublinear_tf": True, "max_features": 300000}
@@ -84,7 +84,11 @@ def evaluar(y, pred, marg, umbrales: dict) -> dict:
             "phishing_decidido_legitimo": {"n": int(((y == "PHISHING") & (pred == "LEGITIMO") & dec).sum()), "de": phi},
             "spam_decidido_legitimo": {"n": int(((y == "SPAM") & (pred == "LEGITIMO") & dec).sum()), "de": soporte["SPAM"]},
             "legitimo_decidido_phishing": {"n": int(((y == "LEGITIMO") & (pred == "PHISHING") & dec).sum()), "de": soporte["LEGITIMO"]},
-            "abstenciones_por_clase_predicha": {c: int(((pred == c) & ~dec).sum()) for c in CLASES}}
+            "abstenciones_por_clase_predicha": {c: int(((pred == c) & ~dec).sum()) for c in CLASES},
+            # filas = clase real; columnas = decidido como LEG/SPAM/PHI o ABSTIENE (suma de cada fila = soporte; permite reconciliar cualquier total, p. ej. los 842 phishing)
+            "matriz_con_abstencion": {"columnas": CLASES + ["ABSTIENE"], "filas": {c: [int(((y == c) & dec & (pred == k)).sum()) for k in CLASES] + [int(((y == c) & ~dec).sum())] for c in CLASES}},
+            "precision_entre_decididos": {c: (round(float(((y == c) & dec & (pred == c)).sum() / ((pred == c) & dec).sum()), 4) if ((pred == c) & dec).any() else None) for c in CLASES},
+            "legitimos_retenidos_o_abstenidos": {"n": int(((y == "LEGITIMO") & ~dec).sum()), "de": soporte["LEGITIMO"]}}
 
 
 def main(argv=None) -> int:
@@ -112,9 +116,12 @@ def main(argv=None) -> int:
     pv, mv = puntuar(v, clf, Xv)
     idiomas = np.array([detectar_idioma(t) for t in Xv])  # heuristica propia: «indeterminado» = no decidible; el idioma esta confundido con la fuente (ver auditoria)
     IDX = {i: np.flatnonzero(idiomas == i) for i in ("es", "en", "indeterminado")}
+    fuentes = np.array([_origen(r) for r in val])
+    FIDX = {s: np.flatnonzero(fuentes == s) for s in sorted(set(fuentes))}
     out = {"n_train": len(train), "n_val": len(val), "criterios": {"riesgo_max_oof": RIESGO_MAX, "phishing_a_legitimo_max_oof": PHISHING_LEG_MAX},
            "umbrales": um, "oof_train": {k: evaluar(yt, po, mo, u) for k, u in um.items()}, "validacion": {k: evaluar(yv, pv, mv, u) for k, u in um.items()},
            "validacion_por_idioma": {k: {i: evaluar(yv[ix], pv[ix], mv[ix], u) for i, ix in IDX.items() if len(ix) > 0} for k, u in um.items()},
+           "validacion_por_fuente": {k: {s: evaluar(yv[ix], pv[ix], mv[ix], u) for s, ix in FIDX.items()} for k, u in um.items()},
            "aviso": "Umbrales elegidos con predicciones fuera de muestra de train; validacion solo informa. El margen no es una probabilidad."}
     Path(a.salida).parent.mkdir(parents=True, exist_ok=True)
     Path(a.salida).write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
