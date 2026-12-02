@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Diagnostico F9 de SOLO LECTURA (Ubuntu): no instala, no abre puertos, no cambia DNS ni firewall. Imprime una tabla PASS / FALLA / MANUAL y termina con
 # 0 solo si no hay FALLA. «MANUAL» = no se puede comprobar desde aqui (p. ej. alcanzabilidad externa del TCP 25: se prueba desde OTRA red con `nc -vz <IP> 25`).
-#   bash diagnostico-f9.sh [--dominio incidesec.mayecy.com] [--mx mx-incidesec.mayecy.com] [--tls /ruta/almacen.p12] [--jar /ruta/incidesec-smtp.jar]
+#   bash diagnostico-f9.sh [--dominio incidesec.mayecy.com] [--mx mx-incidesec.mayecy.com] [--tls /ruta/almacen.p12] [--jar /ruta/incidesec-smtp.jar] [--wan <IP_WAN_DEL_ROUTER>]
+#   --wan: la IP que el router muestra como WAN/Internet (solo mirar en su panel). Con ella se distingue NAT simple, DOBLE NAT y CGNAT.
 set -u
-DOMINIO=incidesec.mayecy.com; MX=mx-incidesec.mayecy.com; TLS=""; JAR=""
-while [ $# -gt 0 ]; do case "$1" in --dominio) DOMINIO=$2; shift 2;; --mx) MX=$2; shift 2;; --tls) TLS=$2; shift 2;; --jar) JAR=$2; shift 2;; *) echo "opcion desconocida: $1"; exit 2;; esac; done
+DOMINIO=incidesec.mayecy.com; MX=mx-incidesec.mayecy.com; TLS=""; JAR=""; WAN=""
+while [ $# -gt 0 ]; do case "$1" in --dominio) DOMINIO=$2; shift 2;; --mx) MX=$2; shift 2;; --tls) TLS=$2; shift 2;; --jar) JAR=$2; shift 2;; --wan) WAN=$2; shift 2;; *) echo "opcion desconocida: $1"; exit 2;; esac; done
 fallas=0
 fila() { printf '%-9s %-46s %s\n' "$1" "$2" "$3"; [ "$1" = "FALLA" ] && fallas=$((fallas+1)); }
+# clase_ip <ip>: PRIVADA (RFC1918), CGNAT (100.64.0.0/10), PUBLICA
+clase_ip() { case "$1" in 10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) echo PRIVADA;; 100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*) echo CGNAT;; *) echo PUBLICA;; esac; }
 dig_corto() { dig +short +time=3 +tries=1 "$@" 2>/dev/null; }
 
 echo "== Red local"
@@ -19,6 +22,23 @@ publica=""; for ip in $ips; do
     *) fila PASS "IP $ip" "parece publica"; publica=$ip;;
   esac
 done
+echo "== IP publica vista desde Internet y tipo de NAT (solo lectura; sin dig: HTTPS al rastreo de Cloudflare, con respaldo DNS)"
+ext=$(curl -fsS --max-time 6 https://1.1.1.1/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=//p')
+[ -n "$ext" ] || ext=$(dig_corto TXT o-o.myaddr.l.google.com @ns1.google.com | tr -d '"')
+if [ -n "$ext" ]; then fila PASS "IP publica de salida" "$ext (solo informativo: es la de SALIDA, no prueba que se pueda ENTRAR)"; else fila MANUAL "IP publica de salida" "sin respuesta por HTTPS ni DNS (salida filtrada?)"; fi
+if command -v tracepath >/dev/null 2>&1; then
+  saltos=$(tracepath -n -m 6 1.1.1.1 2>/dev/null | awk '{print $2}' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | sort -u)
+  priv=0; cg=0; for h in $saltos; do case $(clase_ip "$h") in PRIVADA) priv=$((priv+1));; CGNAT) cg=$((cg+1));; esac; done
+  [ "$cg" -gt 0 ] && fila FALLA "salto CGNAT en la ruta" "hay un salto en 100.64.0.0/10: indicio fuerte de CGNAT" || fila PASS "saltos 100.64.0.0/10 en la ruta" "ninguno"
+  [ "$priv" -ge 2 ] && fila MANUAL "saltos privados en la ruta" "$priv saltos RFC1918: indicio de DOBLE NAT (router detras de otro router); confirmar con --wan" || fila PASS "saltos privados en la ruta" "$priv"
+else fila MANUAL "ruta (tracepath)" "tracepath no instalado; no se instala nada"; fi
+if [ -n "$WAN" ]; then
+  case $(clase_ip "$WAN") in
+    CGNAT) fila FALLA "WAN del router $WAN" "CGNAT (100.64.0.0/10): el operador comparte la IP; no se puede recibir en el 25";;
+    PRIVADA) fila FALLA "WAN del router $WAN" "privada: DOBLE NAT (otro equipo/operador hace NAT antes de Internet); reenviar el puerto solo en su router no basta";;
+    PUBLICA) if [ -n "$ext" ] && [ "$WAN" != "$ext" ]; then fila FALLA "WAN $WAN != IP de salida $ext" "el operador traduce direcciones aunque la WAN parezca publica: tratar como CGNAT hasta que el ISP lo descarte"; else fila PASS "WAN del router $WAN" "publica e igual a la IP de salida: NAT simple (reenvio de puerto posible)"; fi;;
+  esac
+else fila MANUAL "WAN del router" "no indicada (--wan): mire la IP WAN en el panel del router (sin cambiar nada)"; fi
 echo "== Puertos locales"
 if ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE '[:.]25$'; then fila FALLA "TCP 25 local" "ocupado (otro MTA: Postfix/Exim)"; else fila PASS "TCP 25 local" "libre"; fi
 if ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE '[:.]2525$'; then fila PASS "TCP 2525" "el SMTP ya escucha"; else fila MANUAL "TCP 2525" "el SMTP aun no esta en marcha"; fi
