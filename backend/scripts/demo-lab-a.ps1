@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Demostracion sobre Incidesec_test, SOLO Laboratorio A (lab-brian-a.example): (1) -Gateway conecta el gateway historico Postfix/Rspamd de Azure con IncideSec y (2) -Sembrar
   agrega incidentes DEMO relacionados con senales REALES de Wazuh. Todo por la API existente, con tu sesion; nada de SQL de escritura.
@@ -10,13 +10,13 @@
       .\scripts\demo-lab-a.ps1 -Gateway -Sembrar
   - Pide en consola (ocultos) la contrasena y el codigo TOTP de admin@lab-brian-a.example. No se guardan, no se imprimen y no van en la linea de comandos.
   - Antes de escribir hace un pg_dump -Fc verificado de Incidesec_test (%LOCALAPPDATA%\IncideSec\respaldos). No modifica el esquema ni otras organizaciones.
-  - Los incidentes llevan el prefijo «DEMO -». Los que NO tienen senales reales se declaran ficticios en su descripcion; no se atribuyen a Wazuh ni se crea auditoria a mano.
+  - Los incidentes llevan el prefijo Â«DEMO -Â». Los que NO tienen senales reales se declaran ficticios en su descripcion; no se atribuyen a Wazuh ni se crea auditoria a mano.
   - -Gateway: las claves nuevas se escriben en /etc/incidesec-adaptador.env de la VM leyendolas por stdin (copia previa .bak-<fecha>); no se muestran. La fuente es nueva:
     las claves ACTIVAS del SMTP Java (F8) no se revocan.
   - -Sembrar se niega a repetirse (archivo demo-lab-a.done) salvo -Forzar.
 #>
 param([switch]$Gateway, [switch]$Sembrar, [switch]$Forzar,
-      [string]$Url = 'http://localhost:8080', [string]$Dominio = 'lab-brian-a.example', [string]$Correo = 'admin@lab-brian-a.example',
+      [string]$Url = 'http://localhost:8081', [string]$Dominio = 'lab-brian-a.example', [string]$Correo = 'admin@lab-brian-a.example',
       [string]$VmSsh = 'azureuser@57.156.57.102', [string]$ClaveSsh = (Join-Path $env:USERPROFILE '.ssh\vm-incidesec-smtp_key.pem'))
 $ErrorActionPreference = 'Stop'
 if (-not ($Gateway -or $Sembrar)) { throw 'Indique -Gateway y/o -Sembrar.' }
@@ -144,3 +144,4 @@ if ($Sembrar) {
 }
 try { Api POST '/api/auth/logout' @{} | Out-Null } catch { }
 Write-Host "`nListo. Sesion cerrada."
+
