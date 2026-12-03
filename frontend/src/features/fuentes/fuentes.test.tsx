@@ -212,10 +212,10 @@ describe('fuentes de integración', () => {
 
   it('la guia de preparacion solo enlaza sitios oficiales y abre en una pestana segura', async () => {
     await entrar(['FUENTES_LEER'], { 'GET /api/integraciones/fuentes': () => respuesta(200, []) })
-    const enlaces = await screen.findAllByRole('link', { name: /Wazuh:|Rspamd:|RFC / })
+    const enlaces = await screen.findAllByRole('link', { name: /Wazuh:|RFC / })
     expect(enlaces.length).toBeGreaterThanOrEqual(10)
     for (const a of enlaces) {
-      expect(a.getAttribute('href')).toMatch(/^https:\/\/(documentation\.wazuh\.com|docs\.rspamd\.com|www\.rfc-editor\.org)\//)
+      expect(a.getAttribute('href')).toMatch(/^https:\/\/(documentation\.wazuh\.com|www\.rfc-editor\.org)\//)
       expect(a).toHaveAttribute('rel', 'noopener noreferrer')
     }
   })
@@ -335,7 +335,7 @@ describe('fuentes de integración', () => {
   async function pagina(permisos: string[], extra: Rutas) {
     const e = await entrar(permisos, { 'GET /api/integraciones/fuentes': () => respuesta(200, [correo]), ...extra })
     await e.router.navigate('/correo/politicas')
-    expect(await screen.findByRole('heading', { name: 'Protección del correo' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Políticas del correo' })).toBeInTheDocument()
     return e
   }
 
@@ -446,7 +446,7 @@ describe('fuentes de integración', () => {
     expect(await screen.findByText(/no se pudo aplicar en el gateway/)).toBeInTheDocument()
     expect(await screen.findByText(/Rspamd no cargó exactamente las políticas esperadas/)).toBeInTheDocument() // error REAL informado por el gateway
     expect(screen.getByText('CARGA_DISTINTA')).toBeInTheDocument()
-    expect(screen.getAllByText(/El gateway no pudo aplicarla/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/El servidor de correo no pudo aplicarla/).length).toBeGreaterThan(0)
     await usuario.click(await screen.findByRole('button', { name: 'Reintentar publicación' }))
     await usuario.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Confirmar' }))
     await waitFor(() => expect(api.cuenta(POST_POL + '/p-1/publicar')).toBe(1))
@@ -460,7 +460,7 @@ describe('fuentes de integración', () => {
         tipo: 'SIMULACION', aplicadaEnGateway: false, accionResultante: 'RETENER', codigoGanadora: 'retener-gtube',
         coincidentes: [{ codigo: 'retener-gtube', prioridad: 10, accion: 'RETENER', candidata: false }], evaluadas: 1, advertencias: ['NO_SINCRONIZADA:retener-gtube'] }),
     })
-    expect(await screen.findByText(/Desincronizada: el gateway aplica otra versión/)).toBeInTheDocument()
+    expect(await screen.findByText(/Desincronizada: el servidor de correo aplica otra versión/)).toBeInTheDocument()
     expect(await screen.findByText(/«otra» nunca decide: «Retener GTUBE» se evalúa antes/)).toBeInTheDocument()
     await usuario.click(screen.getByRole('button', { name: 'Probar regla' }))
     const d = await screen.findByRole('dialog', { name: 'Probar regla' })

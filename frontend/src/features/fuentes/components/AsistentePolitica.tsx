@@ -117,8 +117,6 @@ export function AsistentePolitica({ fuente, politicas, editar, duplicar, puedePu
                 </select>
               </div>
               <Field etiqueta={t('sources.policies.symbols')} value={f.simbolos} ayuda={t('sources.policies.symbolsHelp')} disabled={ocupado} onChange={(e) => set('simbolos', e.target.value)} />
-              <Field etiqueta={t('sources.policies.minScore')} type="number" step="0.1" value={f.puntuacion} ayuda={t('sources.policies.minScoreHelp')} disabled={ocupado}
-                onChange={(e) => set('puntuacion', e.target.value)} />
               {AUTENTICACION.map((k) => (
                 <div key={k} className="space-y-1.5">
                   <label htmlFor={`as-${k}`} className="block text-sm font-medium">{t(`sources.policies.${k}`)}</label>

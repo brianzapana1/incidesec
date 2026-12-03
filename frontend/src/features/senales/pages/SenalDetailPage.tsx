@@ -1,3 +1,4 @@
+import { descripcionVisible } from '../lib/descripcionVisible'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -119,13 +120,13 @@ export default function SenalDetailPage() {
           identificadorExterno: s.identificadorExterno, fechaEvento: s.fechaEvento, recibidaAt: s.recibidaAt,
           severidadTecnica: s.severidadTecnica, hashOrigen: s.hashOrigen,
         }} />
-        {s.descripcion && <p className="whitespace-pre-wrap break-words text-sm">{s.descripcion}</p>}
+        {s.descripcion && <p className="whitespace-pre-wrap break-words text-sm">{descripcionVisible(s.descripcion)}</p>}
       </Seccion>
 
       {s.correo && (
         <Seccion titulo={t('senales.detail.emailTitle')}>
           <p className="text-sm text-fg-muted">{t('senales.detail.emailNote')}</p>
-          <DatosTecnicos datos={s.correo} />
+          <DatosTecnicos datos={Object.fromEntries(Object.entries(s.correo).filter(([k, v]) => !(k.endsWith('Rspamd') && (v == null || (Array.isArray(v) && v.length === 0)))))} />
           {s.adjuntos.length > 0 && (
             <div>
               <h3 className="mb-2 text-sm font-medium">{t('senales.detail.attachments')}</h3>

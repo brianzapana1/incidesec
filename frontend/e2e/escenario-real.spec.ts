@@ -91,7 +91,7 @@ test.describe.serial('escenario real desde React: politicas, retencion, liberaci
   test('politica SMTP: crear con el asistente, publicar y ver su confirmacion del gateway', async ({ page }) => {
     await entrar(page, 'admin-a')
     await page.goto('/correo/politicas')
-    await expect(page.getByRole('heading', { name: 'Protección del correo' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Políticas del correo' })).toBeVisible()
     await page.waitForLoadState('networkidle')
     const yaExiste = await page.getByText(`Retener mensajes de ${DOMINIO_POLITICA}`).first().isVisible().catch(() => false)
     if (!yaExiste) {

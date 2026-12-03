@@ -112,7 +112,6 @@ const GUIA_WAZUH = [
   ['certificates', 'https://documentation.wazuh.com/current/user-manual/wazuh-dashboard/certificates.html'],
 ] as const
 const GUIA_GATEWAY = [
-  ['rspamdPostfix', 'https://docs.rspamd.com/tutorials/integration'],
   ['smtpMx', 'https://www.rfc-editor.org/rfc/rfc5321'],
   ['spf', 'https://www.rfc-editor.org/rfc/rfc7208'],
   ['dkim', 'https://www.rfc-editor.org/rfc/rfc6376'],

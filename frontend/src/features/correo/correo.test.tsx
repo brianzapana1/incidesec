@@ -39,28 +39,31 @@ describe('correo retenido', () => {
     expect(screen.queryByRole('button', { name: 'Aprobar' })).not.toBeInTheDocument()
   })
 
-  it('muestra la fuente, la propuesta de Rspamd, la accion real de Postfix y la politica sin mezclarlas ni inventar datos', async () => {
+  it('muestra la fuente, el tratamiento del servidor de correo, los indicadores ISC y la politica; el analisis Rspamd solo si existe', async () => {
     await entrar(['SENALES_LEER', 'SENALES_LEER_CONTENIDO'], {
       'GET /api/correo/retenidos': () => respuesta(200, [retenido({ smtpQueueId: 'F3B74405E5', remitente: 'a@gmail.com', destinatario: 'b@mayecy.com', asunto: 'Prueba',
         accionRspamd: 'quarantine', puntuacionRspamd: 9.5, fuenteNombre: 'Gateway SMTP Mayecy', motivoTecnico: 'milter-hold', politica: 'POLITICA lab-hold:1 ACCION_SOLICITADA' }),
-        retenido({ senalId: 's-2', smtpQueueId: 'AAAAAA1111', accionRspamd: null, puntuacionRspamd: null })]),
+        retenido({ senalId: 's-2', smtpQueueId: 'AAAAAA1111', accionRspamd: null, puntuacionRspamd: null, motivoTecnico: 'motor=incidesec-smtp/0.8.0-F8; procedencia=analisis propio ISC (no Rspamd); puntuacionIsc=2; indicadores=ISC_SIN_DATE,ISC_SIN_MESSAGE_ID' })]),
       'GET /api/correo/ordenes': () => respuesta(200, []),
     })
     expect(await screen.findByText('Gateway SMTP Mayecy')).toBeInTheDocument()
     expect(screen.getByText(/a@gmail.com → b@mayecy.com/)).toBeInTheDocument()
-    expect(screen.getAllByText(/Propuesta de Rspamd:/)[0].parentElement).toHaveTextContent('quarantine · 9.5')
-    expect(screen.getAllByText(/Acción real de Postfix:/)[0].parentElement).toHaveTextContent('retenido (milter-hold)')
+    expect(screen.getAllByText(/Análisis del filtro Rspamd \(conexión anterior\):/)).toHaveLength(1) // solo el mensaje que de verdad trae analisis Rspamd
+    expect(screen.getByText(/Análisis del filtro Rspamd \(conexión anterior\):/).parentElement).toHaveTextContent('quarantine · 9.5')
+    expect(screen.getAllByText(/Tratamiento aplicado por el servidor de correo:/)).toHaveLength(2)
+    expect(screen.getByText(/Indicadores técnicos del mensaje:/).parentElement).toHaveTextContent('Puntuación ISC 2 · ISC_SIN_DATE, ISC_SIN_MESSAGE_ID')
+    expect(screen.queryByText(/Postfix/)).toBeNull()
     expect(screen.getByText('lab-hold:1 ACCION_SOLICITADA')).toBeInTheDocument()
     expect(screen.getAllByText(/Política aplicada:/)).toHaveLength(1) // la segunda fila no trae politica: no se inventa
   })
 
-  it('ejecutada no se presenta como entregada hasta que el gateway lo confirma', async () => {
+  it('ejecutada no se presenta como entregada hasta que el servidor de correo lo confirma', async () => {
     await entrar(['SENALES_LEER'], {
       'GET /api/correo/retenidos': () => respuesta(200, []),
       'GET /api/correo/ordenes': () => respuesta(200, [orden({ estado: 'EJECUTADA', resultadoCodigo: 'LIBERADA' }), orden({ id: 'o-2', estado: 'EJECUTADA', entregaConfirmada: true })]),
     })
     expect(await screen.findByText(/Liberado de HOLD. Entrega al buzón aún no confirmada/)).toBeInTheDocument()
-    expect(screen.getAllByText(/Entregado al buzón \(confirmado por Postfix\)/)).toHaveLength(1)
+    expect(screen.getAllByText(/Entrega confirmada por el servidor de correo/)).toHaveLength(1)
   })
 
   it('solicitar liberacion exige motivo y envia solo el motivo', async () => {
@@ -103,9 +106,9 @@ describe('correo retenido', () => {
     expect(await screen.findByText('Liberando correo…')).toBeInTheDocument()
     expect(screen.getByText('Liberando correo… (el gateway la está ejecutando)')).toBeInTheDocument()
     expect(screen.getByText(/no confirma desde hace más de 30 minutos/)).toBeInTheDocument()
-    expect(screen.getByText('Liberado de HOLD. Entrega diferida: Postfix reintentará')).toBeInTheDocument()
+    expect(screen.getByText('Liberado de HOLD. Entrega diferida: el servidor de correo reintentará')).toBeInTheDocument()
     expect(screen.getByText('Liberado de HOLD, pero la entrega falló o rebotó')).toBeInTheDocument()
-    expect(screen.getAllByText('Entregado al buzón (confirmado por Postfix)')).toHaveLength(1)
+    expect(screen.getAllByText('Entrega confirmada por el servidor de correo')).toHaveLength(1)
     expect(screen.getByText('Fallida en el gateway (NO_EN_HOLD)')).toBeInTheDocument()
     expect(screen.getByText('Vencida sin ejecutarse')).toBeInTheDocument()
   })
@@ -178,7 +181,7 @@ describe('correo retenido', () => {
 
     it('el modo se cambia solo con CORREO_POLITICAS_PUBLICAR y envia modo y tope', async () => {
       await entrar(['SENALES_LEER'], { ...politicaDirecta, 'GET /api/correo/retenidos': () => respuesta(200, []), 'GET /api/correo/ordenes': () => respuesta(200, []) })
-      await screen.findByText(/Sin tope|Por encima de 5/)
+      await screen.findByText(/Sin tope|Con tope de 5/)
       expect(screen.queryByRole('button', { name: 'Cambiar modo' })).not.toBeInTheDocument()
     })
 
@@ -200,7 +203,7 @@ describe('correo retenido', () => {
       await usuario.clear(within(d).getByLabelText(/Puntuación máxima/))
       await usuario.type(within(d).getByLabelText(/Puntuación máxima/), '5,5')
       await usuario.click(within(d).getByRole('button', { name: 'Guardar' }))
-      expect(await screen.findByText(/Por encima de 5.5 puntos de Rspamd/)).toBeInTheDocument()
+      expect(await screen.findByText(/Con tope de 5.5 puntos \(escala Rspamd\)/)).toBeInTheDocument()
       expect(JSON.parse(String(api.llamadas.find((l) => l.clave === 'PUT /api/correo/liberacion/politica')!.init.body))).toEqual({ modo: 'DIRECTA', maxPuntuacion: 5.5 })
     })
 
@@ -265,9 +268,9 @@ describe('correo retenido', () => {
       })
       await usuario.click(await screen.findByRole('button', { name: 'Ver mensaje' }))
       const d = await screen.findByRole('dialog')
-      expect(await within(d).findByText('El mensaje ya no está en la cola de Postfix.')).toBeInTheDocument()
+      expect(await within(d).findByText('El mensaje ya no está en la cola del servidor de correo.')).toBeInTheDocument()
       await usuario.click(within(d).getByRole('button', { name: 'Volver a pedir' }))
-      await within(d).findByText('El mensaje ya no está en la cola de Postfix.')
+      await within(d).findByText('El mensaje ya no está en la cola del servidor de correo.')
       expect(pedidos).toBe(2)
     })
   })

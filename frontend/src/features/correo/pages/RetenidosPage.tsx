@@ -13,6 +13,7 @@ import { PoliticaLiberacionPanel } from '../components/PoliticaLiberacionPanel'
 import { VeredictoBadge } from '../components/VeredictoBadge'
 import { VisorCorreoDialog } from '../components/VisorCorreoDialog'
 import { faseAbierta, faseLiberacion, tonoDeFase } from '../lib/faseLiberacion'
+import { leerMotivoTecnico } from '../lib/motivoTecnico'
 import type { OrdenCorreo, RetenidoCorreo } from '../types'
 
 type Accion = { tipo: 'liberar'; r: RetenidoCorreo } | { tipo: 'aprobar' | 'rechazar' | 'cancelar'; o: OrdenCorreo }
@@ -98,6 +99,7 @@ export default function RetenidosPage() {
           {retenidos.data?.map((r) => {
             const o = ordenDe(r)
             const f = o ? faseLiberacion(o) : null
+            const isc = leerMotivoTecnico(r.motivoTecnico)
             const yaPedida = r.ordenTipo === 'LIBERAR' && ['SOLICITADA', 'APROBADA', 'EN_PROCESO', 'EJECUTADA'].includes(r.ordenEstado ?? '')
             return (
               <li key={r.senalId} className="min-w-0 rounded-xl border border-line bg-surface p-4">
@@ -115,8 +117,10 @@ export default function RetenidosPage() {
                     : <span className="text-fg-muted">{t('mail.hiddenContent')}</span>}
                 </p>
                 <div className="mt-3 grid gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
-                  <span className="block"><span className="text-fg-muted">{t('mail.rspamdProposed')}:</span> {r.accionRspamd ?? '—'}{r.puntuacionRspamd != null ? ` · ${r.puntuacionRspamd}` : ''}</span>
-                  <span className="block"><span className="text-fg-muted">{t('mail.postfixHeld')}:</span> {t('mail.heldYes')}{r.motivoTecnico ? ` (${r.motivoTecnico})` : ''}</span>
+                  <span className="block"><span className="text-fg-muted">{t('mail.postfixHeld')}:</span> {t('mail.heldYes')}</span>
+                  {(isc.puntuacionIsc != null || isc.indicadores.length > 0) && <span className="block break-words"><span className="text-fg-muted">{t('mail.techIndicators')}:</span> {isc.puntuacionIsc != null ? `${t('mail.iscScore')} ${isc.puntuacionIsc}` : ''}{isc.indicadores.length ? ` · ${isc.indicadores.join(', ')}` : ''}</span>}
+                  {(r.accionRspamd != null || r.puntuacionRspamd != null) && <span className="block"><span className="text-fg-muted">{t('mail.rspamdProposed')}:</span> {r.accionRspamd ?? '—'}{r.puntuacionRspamd != null ? ` · ${r.puntuacionRspamd}` : ''}</span>}
+                  {r.motivoTecnico && <details className="sm:col-span-2"><summary className="cursor-pointer text-fg-muted">{t('mail.techDetail')}</summary><span className="block break-all font-mono">{r.motivoTecnico}</span></details>}
                   {r.politica && <span className="block break-all sm:col-span-2"><span className="text-fg-muted">{t('mail.policyApplied')}:</span> {r.politica.replace(/^POLITICA /, '')}</span>}
                 </div>
                 {r.liberable === false && (

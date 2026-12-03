@@ -6,7 +6,9 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -88,7 +90,7 @@ public class EvaluadorCorreoLlm {
 
     // ---------------------------------------------------------------------------------------------- explicacion (motor-correo-v2)
 
-    public static final String VERSION_EXPLICADOR = "explicador-correo-v1";
+    public static final String VERSION_EXPLICADOR = "explicador-correo-v2";
     static final int MAX_EXPLICACION_V2 = 600, MAX_RECOMENDACION = 200, MAX_RECOMENDACIONES = 3;
 
     /** La decision YA TOMADA por el motor determinista (hechos para Nexo; no es una entrada que pueda cambiar). ia1Categoria null = IA 1 se abstuvo o fallo. */
@@ -130,22 +132,76 @@ public class EvaluadorCorreoLlm {
             });
         }
         Explicacion x = validarExplicacion(g.texto());
+        exigirAnclaCausal(x.explicacion(), decision.motivos());
         return new Explicacion(x.explicacion(), x.recomendaciones(), g.modelo());
     }
 
-    /** Hechos de IncideSec (no del correo): estado, categoria, veredicto, motivos, indicadores ISC_* y lo que respondio IA 1. */
+    /** Motivos que registra {@code MotorCorreoV2} y su frase en lenguaje llano. Un codigo desconocido se muestra tal cual (no se inventa su significado). */
+    static final Map<String, String> FRASES_MOTIVO = Map.of(
+            "TECNICO_ADJUNTO_PELIGROSO", "el servidor detecto un adjunto de tipo peligroso (regla tecnica obligatoria)",
+            "POLITICA_RETENER", "la politica de la organizacion pide retener este mensaje",
+            "DMARC_FAIL", "la comprobacion DMARC del remitente fallo",
+            "IA1_PHISHING", "el clasificador estadistico (IA 1) lo clasifico como phishing",
+            "IA1_SPAM", "el clasificador estadistico (IA 1) lo clasifico como spam",
+            "IA1_LEGITIMO", "el clasificador estadistico (IA 1) lo clasifico como legitimo",
+            "ABSTENCION", "el clasificador se abstuvo por falta de certeza",
+            "MODELO_NO_VALIDADO", "el modelo clasificador aun no esta validado",
+            "ENTRADA_INCOMPLETA", "el analisis tecnico quedo incompleto o el mensaje fue truncado",
+            "SALIDA_INVALIDA", "el clasificador no entrego una respuesta valida");
+
+    /** Raices que la explicacion debe nombrar para anclarse en el motivo determinante (comprobacion determinista; minusculas, sin tildes). */
+    private static final Map<String, Pattern> ANCLAS_MOTIVO = Map.of(
+            "TECNICO_ADJUNTO_PELIGROSO", Pattern.compile("adjunt"),
+            "POLITICA_RETENER", Pattern.compile("politic"),
+            "DMARC_FAIL", Pattern.compile("dmarc"),
+            "IA1_PHISHING", Pattern.compile("clasific|phishing"),
+            "IA1_SPAM", Pattern.compile("clasific|spam"),
+            "IA1_LEGITIMO", Pattern.compile("clasific|legitim"),
+            "ABSTENCION", Pattern.compile("certeza|abstu"),
+            "MODELO_NO_VALIDADO", Pattern.compile("validad"),
+            "ENTRADA_INCOMPLETA", Pattern.compile("incomplet|trunc"),
+            "SALIDA_INVALIDA", Pattern.compile("respuesta|valid"));
+
+    /**
+     * Hechos de IncideSec (no del correo), con JERARQUIA CAUSAL explicita: el MOTIVO DETERMINANTE (lo que registra el motor) es la unica causa de la accion;
+     * los indicadores ISC_* y la accion de la politica son OBSERVACIONES que no se presentan como causa (defecto observado el 2026-12-02: Nexo atribuyo la
+     * retencion a ISC_SIN_DATE e ISC_SIN_MESSAGE_ID cuando el motivo determinante era POLITICA_RETENER).
+     */
     static String contextoDecision(JsonNode entrada, Decision d) {
         StringBuilder sb = new StringBuilder("DECISION DE INCIDESEC (hecho; no la discutas ni la cambies):\n");
         sb.append("- Estado: ").append("INCIERTA".equals(d.estado()) ? "SIN DECISION por falta de certeza (el mensaje no se entrega)" : "DECIDIDA").append('\n');
         sb.append("- Categoria asignada: ").append(d.categoria() == null ? "ninguna" : d.categoria()).append('\n');
         sb.append("- Accion operativa: ").append(d.veredicto() == null ? "ninguna (queda en revision humana)" : d.veredicto()).append('\n');
-        sb.append("- Motivos tecnicos: ").append(d.motivos().isEmpty() ? "ninguno" : String.join(", ", d.motivos())).append('\n');
+        sb.append("- MOTIVO DETERMINANTE (es la UNICA causa de la accion operativa; presentalo como la causa):\n");
+        if (d.motivos().isEmpty()) {
+            sb.append("  * no hay motivo registrado\n");
+        }
+        for (String m : d.motivos()) {
+            sb.append("  * ").append(m).append(": ").append(FRASES_MOTIVO.getOrDefault(m, "motivo registrado por IncideSec")).append('\n');
+        }
+        sb.append("- Clasificador estadistico (IA 1): ").append(d.ia1Categoria() == null ? "se abstuvo o no estuvo disponible" : "categoria " + d.ia1Categoria())
+                .append(" (contexto: solo es causa si figura arriba como motivo determinante)\n");
         List<String> isc = new ArrayList<>();
         entrada.path("indicadores").forEach(i -> isc.add(i.asString("")));
-        sb.append("- Indicadores del servidor SMTP: ").append(isc.isEmpty() ? "ninguno" : String.join(", ", isc)).append('\n');
-        sb.append("- Accion de la politica de la organizacion: ").append(entrada.path("accionPolitica").asString("?")).append('\n');
-        sb.append("- Clasificador estadistico (IA 1): ").append(d.ia1Categoria() == null ? "se abstuvo o no estuvo disponible" : "categoria " + d.ia1Categoria()).append('\n');
+        sb.append("- OBSERVACIONES TECNICAS (NO son la causa de la accion operativa; no las presentes como motivo; si las mencionas, di que son datos observados): ")
+                .append("indicadores del servidor SMTP = ").append(isc.isEmpty() ? "ninguno" : String.join(", ", isc))
+                .append("; accion de la politica de la organizacion = ").append(entrada.path("accionPolitica").asString("?")).append('\n');
         return sb.toString();
+    }
+
+    /**
+     * Comprobacion determinista de fundamentacion: la explicacion debe nombrar al menos uno de los motivos determinantes (por su raiz: politica, DMARC,
+     * adjunto, clasificador...). Sin esa ancla se descarta como SALIDA_INVALIDA y se reintenta. No prueba que el texto sea correcto, solo que no ignora la causa.
+     */
+    static void exigirAnclaCausal(String explicacion, List<String> motivos) {
+        List<Pattern> anclas = motivos.stream().map(ANCLAS_MOTIVO::get).filter(java.util.Objects::nonNull).toList();
+        if (anclas.isEmpty()) {
+            return; // motivos desconocidos: no se puede comprobar sin inventar una regla
+        }
+        String t = java.text.Normalizer.normalize(explicacion, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(java.util.Locale.ROOT);
+        if (anclas.stream().noneMatch(p -> p.matcher(t).find())) {
+            throw invalida();
+        }
     }
 
     /** Validacion estricta de la salida del explicador (testeable sin LLM): claves exactas, longitudes y sin caracteres de control. */

@@ -8,6 +8,7 @@ import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { correoApi } from '../api/correoApi'
 import { documentoAislado } from '../lib/htmlSeguro'
+import { leerMotivoTecnico } from '../lib/motivoTecnico'
 import type { RetenidoCorreo } from '../types'
 
 const CODIGOS_CONOCIDOS = new Set(['NO_EN_COLA', 'MENSAJE_DISTINTO', 'ORDEN_INVALIDA', 'POSTQUEUE_NO_DISPONIBLE', 'POSTCAT_NO_EJECUTABLE', 'FALLO_POSTCAT',
@@ -46,6 +47,7 @@ export function VisorCorreoDialog({ retenido, alCerrar }: { retenido: RetenidoCo
     retry: false,
     refetchInterval: (q) => (q.state.data && ['LISTO', 'ERROR'].includes(q.state.data.estado) ? false : 2000),
   })
+  const isc = leerMotivoTecnico(retenido.motivoTecnico)
   const s = consulta.data
   const c = s?.contenido
   const fallo = errorPedido ?? consulta.error
@@ -57,9 +59,11 @@ export function VisorCorreoDialog({ retenido, alCerrar }: { retenido: RetenidoCo
         <dt className="text-fg-muted">{t('mail.queue')}</dt><dd className="font-mono">{retenido.smtpQueueId}</dd>
         <dt className="text-fg-muted">{t('mail.date')}</dt><dd>{fechaHora(retenido.fechaEvento)}</dd>
         {retenido.fuenteNombre && <><dt className="text-fg-muted">{t('mail.viewer.source')}</dt><dd>{retenido.fuenteNombre}</dd></>}
-        <dt className="text-fg-muted">{t('mail.postfixHeld')}</dt><dd>{t('mail.heldYes')}{retenido.motivoTecnico ? ` (${retenido.motivoTecnico})` : ''}</dd>
-        <dt className="text-fg-muted">{t('mail.rspamdProposed')}</dt>
-        <dd>{retenido.accionRspamd ?? '—'}{retenido.puntuacionRspamd != null ? ` · ${retenido.puntuacionRspamd}` : ''}</dd>
+        <dt className="text-fg-muted">{t('mail.postfixHeld')}</dt><dd>{t('mail.heldYes')}</dd>
+        {(isc.puntuacionIsc != null || isc.indicadores.length > 0) && <><dt className="text-fg-muted">{t('mail.techIndicators')}</dt><dd className="break-words">{isc.puntuacionIsc != null ? `${t('mail.iscScore')} ${isc.puntuacionIsc}` : ''}{isc.indicadores.length ? ` · ${isc.indicadores.join(', ')}` : ''}</dd></>}
+        {(retenido.accionRspamd != null || retenido.puntuacionRspamd != null) && <><dt className="text-fg-muted">{t('mail.rspamdProposed')}</dt>
+          <dd>{retenido.accionRspamd ?? '—'}{retenido.puntuacionRspamd != null ? ` · ${retenido.puntuacionRspamd}` : ''}</dd></>}
+        {retenido.motivoTecnico && <><dt className="text-fg-muted">{t('mail.techDetail')}</dt><dd className="break-all font-mono text-xs">{retenido.motivoTecnico}</dd></>}
         {retenido.politica && <><dt className="text-fg-muted">{t('mail.policyApplied')}</dt><dd className="break-all">{retenido.politica.replace(/^POLITICA /, '')}</dd></>}
       </dl>
 

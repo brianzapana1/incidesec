@@ -187,4 +187,73 @@ class EvaluadorCorreoLlmTest {
         assertEquals(null, abst.categoria());
         assertTrue(abst.abstencion());
     }
+    // ---------------------------------------------------------------------------- fundamentacion causal (defecto observado 2026-12-02)
+
+    private static tools.jackson.databind.node.ObjectNode entradaPoliticaRetener() {
+        var e = new tools.jackson.databind.json.JsonMapper().createObjectNode();
+        e.put("asunto", "Cotizacion de sillas").put("texto", "Buenos dias").put("accionPolitica", "RETENER");
+        e.putArray("urls");
+        e.putArray("adjuntos");
+        e.putObject("autenticacion");
+        e.putArray("indicadores").add("ISC_SIN_DATE").add("ISC_SIN_MESSAGE_ID");
+        return e;
+    }
+
+    private static final EvaluadorCorreoLlm.Decision RETENIDA_POR_POLITICA = new EvaluadorCorreoLlm.Decision("DECIDIDA", "LEGITIMO", "RETENER_LIBERABLE",
+            java.util.List.of("POLITICA_RETENER"), "LEGITIMO");
+
+    @Test
+    void elContextoSeparaElMotivoDeterminanteDeLasObservacionesTecnicas() {
+        String ctx = EvaluadorCorreoLlm.contextoDecision(entradaPoliticaRetener(), RETENIDA_POR_POLITICA);
+        int determinante = ctx.indexOf("MOTIVO DETERMINANTE"), observaciones = ctx.indexOf("OBSERVACIONES TECNICAS");
+        assertTrue(determinante >= 0 && observaciones > determinante);
+        String seccionCausa = ctx.substring(determinante, observaciones);
+        assertTrue(seccionCausa.contains("POLITICA_RETENER") && seccionCausa.contains("la politica de la organizacion pide retener"));
+        // los indicadores ISC_* son observaciones: NUNCA aparecen en la seccion de la causa y la seccion que los trae dice que no son la causa
+        assertFalse(seccionCausa.contains("ISC_SIN_DATE") || seccionCausa.contains("ISC_SIN_MESSAGE_ID"));
+        String seccionObs = ctx.substring(observaciones);
+        assertTrue(seccionObs.contains("ISC_SIN_DATE") && seccionObs.contains("ISC_SIN_MESSAGE_ID") && seccionObs.contains("NO son la causa"));
+    }
+
+    @Test
+    void motivoDesconocidoSeMuestraSinInventarSuSignificado() {
+        var d = new EvaluadorCorreoLlm.Decision("DECIDIDA", "LEGITIMO", "ENTREGAR", java.util.List.of("MOTIVO_NUEVO_X"), "LEGITIMO");
+        String ctx = EvaluadorCorreoLlm.contextoDecision(entradaPoliticaRetener(), d);
+        assertTrue(ctx.contains("MOTIVO_NUEVO_X: motivo registrado por IncideSec"));
+    }
+
+    @Test
+    void laExplicacionDebeNombrarElMotivoDeterminante() {
+        // anclada en la politica (con o sin tilde, mayusculas): valida
+        EvaluadorCorreoLlm.exigirAnclaCausal("Se retuvo porque la política de la organización lo pide.", java.util.List.of("POLITICA_RETENER"));
+        EvaluadorCorreoLlm.exigirAnclaCausal("SE RETUVO POR POLITICA.", java.util.List.of("POLITICA_RETENER"));
+        // la que atribuye la retencion solo a los indicadores observados se descarta como salida invalida (se reintenta; no se guarda)
+        ErrorEvaluacionIa e = assertThrows(ErrorEvaluacionIa.class, () -> EvaluadorCorreoLlm.exigirAnclaCausal(
+                "El correo fue retenido porque no incluia fecha ni identificador de mensaje.", java.util.List.of("POLITICA_RETENER")));
+        assertEquals(ErrorEvaluacionIa.SALIDA_INVALIDA, e.motivo());
+        // con varios motivos basta nombrar uno; con un motivo desconocido no se inventa una regla
+        EvaluadorCorreoLlm.exigirAnclaCausal("Fallo la comprobacion DMARC.", java.util.List.of("POLITICA_RETENER", "DMARC_FAIL"));
+        EvaluadorCorreoLlm.exigirAnclaCausal("cualquier texto", java.util.List.of("MOTIVO_NUEVO_X"));
+    }
+
+    @Test
+    void explicarRechazaLaRespuestaQueCulpaALosIndicadoresYAceptaLaAnclada() {
+        var llm = org.mockito.Mockito.mock(ProveedorLlm.class);
+        org.mockito.Mockito.doReturn(new ProveedorLlm.Generacion("{\"explicacion\":\"Fue retenido porque no incluia fecha ni identificador de mensaje.\",\"recomendaciones\":[]}",
+                "qwen2.5:7b-instruct", 10, 10, "stop", 5L)).when(llm).generar(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyDouble());
+        var evaluador = new EvaluadorCorreoLlm(llm, 0.1);
+        ErrorEvaluacionIa e = assertThrows(ErrorEvaluacionIa.class, () -> evaluador.explicar(entradaPoliticaRetener(), RETENIDA_POR_POLITICA));
+        assertEquals(ErrorEvaluacionIa.SALIDA_INVALIDA, e.motivo());
+        org.mockito.Mockito.doReturn(new ProveedorLlm.Generacion("{\"explicacion\":\"La política de su organización pide retener este mensaje.\",\"recomendaciones\":[]}",
+                "qwen2.5:7b-instruct", 10, 10, "stop", 5L)).when(llm).generar(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyDouble());
+        assertTrue(evaluador.explicar(entradaPoliticaRetener(), RETENIDA_POR_POLITICA).explicacion().contains("política"));
+    }
+
+    @Test
+    void lasInstruccionesV2ExigenLaJerarquiaCausal() throws Exception {
+        String t = new String(new org.springframework.core.io.ClassPathResource("ia/" + EvaluadorCorreoLlm.VERSION_EXPLICADOR + ".txt").getContentAsByteArray(),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("explicador-correo-v2", EvaluadorCorreoLlm.VERSION_EXPLICADOR);
+        assertTrue(t.contains("MOTIVO DETERMINANTE") && t.contains("JERARQUIA CAUSAL") && t.contains("OBSERVACIONES TECNICAS"));
+    }
 }
