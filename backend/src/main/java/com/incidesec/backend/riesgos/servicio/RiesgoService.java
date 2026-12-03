@@ -40,10 +40,18 @@ public class RiesgoService {
 
     private final RiesgoRepositorio repo;
     private final AuditoriaService auditoria;
+    /** Precondicion: cuestionario organizacional finalizado. null = sin precondicion (solo pruebas unitarias de la logica de la matriz). */
+    private final PerfilOrganizacionalService perfiles;
 
-    public RiesgoService(RiesgoRepositorio repo, AuditoriaService auditoria) {
+    @org.springframework.beans.factory.annotation.Autowired
+    public RiesgoService(RiesgoRepositorio repo, AuditoriaService auditoria, PerfilOrganizacionalService perfiles) {
         this.repo = repo;
         this.auditoria = auditoria;
+        this.perfiles = perfiles;
+    }
+
+    RiesgoService(RiesgoRepositorio repo, AuditoriaService auditoria) {
+        this(repo, auditoria, null);
     }
 
     @Transactional(readOnly = true)
@@ -66,6 +74,9 @@ public class RiesgoService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDACION_FALLIDA", "La justificacion es obligatoria.");
         }
         if (!repo.bloquearIncidente(org, incidenteId)) throw ApiException.noEncontrado("Incidente");
+        // precondicion en el servidor (no solo en la interfaz): sin cuestionario organizacional finalizado no se registra ninguna evaluacion nueva
+        if (perfiles != null) perfiles.exigirFinalizado(org);
+        Integer versionPerfil = perfiles == null ? null : perfiles.versionVigente(org);
         ModeloFila m = modeloVigenteDe(org);
         int p = req.probabilidad();
         int i = req.impacto();
@@ -75,7 +86,7 @@ public class RiesgoService {
         }
         UUID id = repo.insertar(org, incidenteId, m.id(), actor.usuarioId(), p, i, celda.valor(), celda.nivel(), justificacion);
         auditoria.registrarAtomico(org, actor.usuarioId(), "RIESGO_EVALUADO", "evaluacion_riesgo", id,
-                "NIVEL:" + celda.nivel() + ",P:" + p + ",I:" + i);
+                "NIVEL:" + celda.nivel() + ",P:" + p + ",I:" + i + (versionPerfil == null ? "" : ",PERFIL:" + versionPerfil));
         return repo.porId(org, id).orElseThrow();
     }
 

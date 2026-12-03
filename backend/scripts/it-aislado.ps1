@@ -10,7 +10,7 @@
   NO toca Incidesec_test, incidesec_dev ni el servidor de laboratorio. Las pruebas con Ollama real se omiten solas si el modelo no esta disponible.
   La salida de Maven queda en %LOCALAPPDATA%\IncideSec\it-run\<base>\mvn.log.
 #>
-param([Parameter(Mandatory)][string[]]$Pruebas, [switch]$Conservar)
+param([Parameter(Mandatory)][string[]]$Pruebas, [switch]$Conservar, [string[]]$SqlAdicional = @())
 $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent
 $psql = if (Test-Path 'D:\Program Files\bin\psql.exe') { 'D:\Program Files\bin\psql.exe' } else { (Get-Command psql -ErrorAction Stop).Source }
@@ -34,6 +34,13 @@ try {
     $cat = Sql $base "SELECT (SELECT count(*) FROM pg_tables WHERE schemaname='public')||'/'||(SELECT count(*) FROM permisos)||'/'||(SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal)"
     if ($cat -ne '49/37/33') { throw "catalogo inesperado $cat" }
     Write-Host "   tablas/permisos/triggers = $cat"
+    # -SqlAdicional: SQL aprobado solo para ensayo (p. ej. sql\propuestas\V12__perfiles_riesgo.sql); se aplica UNICAMENTE en esta base desechable, una transaccion cada uno
+    foreach ($extra in $SqlAdicional) {
+        $ruta = if ([IO.Path]::IsPathRooted($extra)) { $extra } else { Join-Path $backend $extra }
+        $ErrorActionPreference = 'Continue'; & $psql -h localhost -U $env:INCIDESEC_TEST_DB_USER -d $base -X -q -v ON_ERROR_STOP=1 -1 -f $ruta *> $null; $ok = $LASTEXITCODE; $ErrorActionPreference = 'Stop'
+        if ($ok -ne 0) { throw "fallo al aplicar $ruta en la base desechable" }
+        Write-Host "   SQL adicional aplicado (solo en $base): $(Split-Path $ruta -Leaf)"
+    }
     $env:INCIDESEC_TEST_DB_URL = "jdbc:postgresql://localhost:5432/$base"
     $env:INCIDESEC_PLATAFORMA_TMP_URL = $env:INCIDESEC_TEST_DB_URL   # PlataformaBdTemporalIT acepta bases incidesec_recon_*; sin esta variable se omite sola (0 pruebas)
     Write-Host "== mvn verify -Pintegracion -Dit.test=$($Pruebas -join ',')"
