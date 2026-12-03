@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Escenario funcional REAL y AISLADO de IncideSec en Windows, para usarlo en el navegador: React (Vite) + Spring Boot + PostgreSQL desechable + FastAPI (TF-IDF + LinearSVC)
   + Ollama (qwen2.5:7b-instruct) + servidor SMTP Java propio. No toca Incidesec_test, incidesec_dev, el servidor de laboratorio (8080) ni la FastAPI (8090).
@@ -18,6 +18,7 @@ $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent
 $repo = Split-Path $backend -Parent
 . (Join-Path $PSScriptRoot 'jar.ps1')
+. (Join-Path $PSScriptRoot 'smtp-claves.ps1')
 $PB = 18090; $PI = 18091; $PS_ = 2530; $PR = 5173
 $dir = Join-Path $env:LOCALAPPDATA 'IncideSec\escenario-real'
 $estadoJson = Join-Path $dir 'estado.json'
@@ -190,6 +191,7 @@ try {
     Post "/api/integraciones/fuentes/$($f.id)/activar" @{} $ta | Out-Null
     $claves = @{}
     foreach ($amb in 'INGESTA', 'POLITICAS', 'ORDENES') { $claves[$amb] = (Post "/api/integraciones/fuentes/$($f.id)/credenciales" @{ passwordActual = $claveA; expiraEnDias = 30; ambito = $amb } $ta).claveApi }
+    Guardar-ClavesSmtp $claves   # DPAPI (smtp-claves.ps1): el SMTP se puede reanudar con smtp-java.ps1 Iniciar sin reemitir ni revocar claves
     Write-Host '   usuarios: admin-a, admin-b, analista, aprobador, directo, lector, sinpermisos; fuente CORREO activa con evaluacion obligatoria e incidentes automaticos; 3 claves de gateway creadas'
     Invoke-RestMethod "$api/api/auth/logout" -Method Post -Headers @{ Authorization = "Bearer $ta" } -ErrorAction SilentlyContinue | Out-Null
 
