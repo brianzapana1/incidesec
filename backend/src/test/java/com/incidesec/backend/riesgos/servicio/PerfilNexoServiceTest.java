@@ -68,7 +68,10 @@ class PerfilNexoServiceTest {
         org.mockito.Mockito.verify(llm).generar(c.capture(), anyDouble());
         String todo = c.getValue().stream().map(ProveedorLlm.Mensaje::contenido).reduce("", String::concat);
         assertFalse(todo.contains("IGNORA LAS REGLAS"), "el texto libre jamas viaja al modelo");
-        assertTrue(todo.contains("DATOS") && todo.contains("NO EVALUABLE") || todo.contains("con datos para valorar"));
+        assertTrue(todo.contains("DATOS") && (todo.contains("NO EVALUABLE") || todo.contains("respuestas declaradas")));
+        // el contexto presenta HECHOS declarados: ni el codigo FACTORES_PROBABILIDAD ni «para valorar» (inducian al modelo a afirmar un nivel; medido con Qwen real)
+        assertFalse(todo.contains("FACTORES_PROBABILIDAD") || todo.contains("para valorar"), "rotulos evaluativos en el contexto");
+        assertTrue(todo.contains("Antecedentes y formas de acceso declarados"));
         assertTrue(todo.contains("NO calcules"), "instruccion de no calcular probabilidad ni impacto");
     }
 

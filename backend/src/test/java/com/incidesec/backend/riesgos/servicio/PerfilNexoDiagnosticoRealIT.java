@@ -165,4 +165,19 @@ class PerfilNexoDiagnosticoRealIT {
         System.out.println("PERFIL-NEXO TRAZA escrita en target/perfil-nexo-traza.md");
         assertTrue(md.length() > 0);
     }
+
+    /** Vuelca el contexto que recibe el modelo para dos perfiles (datos sinteticos; sin llamar al modelo) para poder compararlos. */
+    @Test
+    void volcarContextoDeDosPerfiles() throws Exception {
+        StringBuilder sb = new StringBuilder();
+        for (int opcion : new int[] { 0, 1 }) {
+            var req = recorrido(opcion, "Texto libre sintetico de prueba");
+            var resumen = perfil.resumen(req);
+            Map<String, com.incidesec.backend.riesgos.perfil.RecorridoPerfil.Respuesta> r = PerfilRiesgoService.convertir(req);
+            sb.append("===== opcion ").append(opcion).append(" =====\n").append(PerfilNexoService.contexto(resumen.dimensiones().stream()
+                    .map(d -> new ResumenPerfil.Dimension(d.dimension(), d.evaluable(), d.declarado())).toList(), r, resumen.orientaciones())).append('\n');
+        }
+        Files.writeString(Path.of("target", "perfil-contexto.txt"), sb.toString(), StandardCharsets.UTF_8);
+        assertTrue(sb.length() > 0);
+    }
 }
