@@ -26,6 +26,7 @@ import com.incidesec.backend.riesgos.repositorio.PerfilOrganizacionalRepositorio
 import com.incidesec.backend.riesgos.repositorio.PerfilOrganizacionalRepositorio.Meta;
 import com.incidesec.backend.riesgos.web.PerfilOrganizacionalController;
 import com.incidesec.backend.seguridad.Permisos;
+import com.incidesec.backend.seguridad.repositorio.UsuarioRepository;
 import com.incidesec.backend.seguridad.seguridad.UsuarioAutenticado;
 import com.incidesec.backend.seguridad.servicio.AuditoriaService;
 import com.incidesec.backend.seguridad.web.ApiException;
@@ -35,10 +36,15 @@ class PerfilOrganizacionalServiceTest {
 
     private final PerfilOrganizacionalRepositorio repo = mock(PerfilOrganizacionalRepositorio.class);
     private final AuditoriaService auditoria = mock(AuditoriaService.class);
+    private final UsuarioRepository usuarios = mock(UsuarioRepository.class);
     private final UUID org = UUID.randomUUID();
 
+    {
+        when(usuarios.rolesDe(any(), any())).thenReturn(java.util.List.of("ADMIN"));
+    }
+
     private PerfilOrganizacionalService servicio(boolean exigir, CifradoCredenciales cifrado) {
-        return new PerfilOrganizacionalService(repo, new PerfilRiesgoService(), cifrado, auditoria, exigir);
+        return new PerfilOrganizacionalService(repo, new PerfilRiesgoService(), cifrado, auditoria, usuarios, exigir);
     }
 
     private static Meta vigente(UUID org) {
@@ -97,6 +103,21 @@ class PerfilOrganizacionalServiceTest {
         // el catalogo de permisos de organizacion no contiene ninguna autoridad de plataforma: un SUPERADMIN no puede cumplirlo
         assertFalse(Permisos.CATALOGO.containsKey(PlataformaSesionFilter.AUTORIDAD));
         assertTrue(Permisos.CATALOGO.containsKey(Permisos.ORGANIZACION_CONFIGURAR));
+    }
+
+    @Test
+    void unRolPersonalizadoConElPermisoPeroSinRolAdminNoLlegaALasRespuestas() {
+        when(repo.existeTabla()).thenReturn(true);
+        when(usuarios.rolesDe(any(), any())).thenReturn(java.util.List.of("CONFIGURADOR_x"));
+        var s = servicio(true, new CifradoCredenciales("", ""));
+        for (var llamada : java.util.List.<Runnable>of(() -> s.leerVigente(actor()), () -> s.leerBorrador(actor()), () -> s.historial(actor()),
+                () -> s.iniciar(actor(), true, PerfilOrganizacionalService.VERSION_CONSENTIMIENTO),
+                () -> s.guardarBorrador(actor(), new com.incidesec.backend.riesgos.web.dto.PerfilDtos.PerfilRequest(java.util.Map.of())),
+                () -> s.finalizar(actor(), new com.incidesec.backend.riesgos.web.dto.PerfilDtos.PerfilRequest(java.util.Map.of())))) {
+            assertEquals("SOLO_ADMINISTRADOR", assertThrows(ApiException.class, llamada::run).getCodigo());
+        }
+        verify(repo, never()).contenido(any(), any());
+        verify(repo, never()).crearBorrador(any(), anyInt(), any(), any(), any());
     }
 
     private UsuarioAutenticado actor() {

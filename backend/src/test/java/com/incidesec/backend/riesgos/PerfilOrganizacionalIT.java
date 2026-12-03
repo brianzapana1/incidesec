@@ -79,8 +79,12 @@ class PerfilOrganizacionalIT extends IntegracionBase {
         return new Persona(org, u, token(u));
     }
 
+    private final Map<java.util.UUID, com.incidesec.backend.seguridad.entidad.Rol> rolesAdmin = new HashMap<>();
+
     private Persona admin(OrgPrueba org) throws Exception {
-        return persona(org, Permisos.ORGANIZACION_CONFIGURAR);
+        // el codigo ADMIN es unico por organizacion: varias sesiones/personas administradoras comparten el mismo rol
+        UsuarioPrueba u = crearUsuario(org, rolesAdmin.computeIfAbsent(org.id(), k -> crearRol(org, "ADMIN", Permisos.ORGANIZACION_CONFIGURAR)));
+        return new Persona(org, u, token(u));
     }
 
     private ResultActions llamar(MockHttpServletRequestBuilder req, Persona p, Object cuerpo) throws Exception {
@@ -149,7 +153,8 @@ class PerfilOrganizacionalIT extends IntegracionBase {
     @Test
     void evaluarSinCuestionarioFinalizadoDa409EnElServidor_yUnBorradorNoBasta() throws Exception {
         OrgPrueba org = crearOrg();
-        Persona g = persona(org, Permisos.INCIDENTES_LEER, Permisos.INCIDENTES_CREAR, Permisos.RIESGOS_LEER, Permisos.RIESGOS_EVALUAR, Permisos.ORGANIZACION_CONFIGURAR);
+        UsuarioPrueba ug = crearUsuario(org, crearRol(org, "ADMIN", Permisos.INCIDENTES_LEER, Permisos.INCIDENTES_CREAR, Permisos.RIESGOS_LEER, Permisos.RIESGOS_EVALUAR, Permisos.ORGANIZACION_CONFIGURAR));
+        Persona g = new Persona(org, ug, token(ug));
         modeloVigente(org);
         String inc = incidente(g);
         Map<String, Object> eval = Map.of("probabilidad", 2, "impacto", 2, "justificacion", "j");
@@ -242,6 +247,11 @@ class PerfilOrganizacionalIT extends IntegracionBase {
             llamar(put("/api/riesgos/perfil-organizacional/borrador"), otro, parcial()).andExpect(status().isForbidden());
             llamar(post("/api/riesgos/perfil-organizacional/finalizar"), otro, completo(0)).andExpect(status().isForbidden());
         }
+        // el permiso ORGANIZACION_CONFIGURAR sin el rol ADMIN (rol personalizado) tampoco llega a las respuestas
+        Persona configurador = persona(org, Permisos.ORGANIZACION_CONFIGURAR);
+        llamar(get("/api/riesgos/perfil-organizacional/vigente"), configurador, null).andExpect(status().isForbidden()).andExpect(jsonPath("$.codigo").value("SOLO_ADMINISTRADOR"));
+        llamar(post("/api/riesgos/perfil-organizacional/iniciar"), configurador, consentimiento()).andExpect(status().isForbidden());
+        llamar(get("/api/riesgos/perfil-organizacional/historial"), configurador, null).andExpect(status().isForbidden());
         // quien opera riesgos ve el ESTADO y nada mas
         Persona analista = persona(org, Permisos.RIESGOS_LEER);
         String cuerpo = llamar(get("/api/riesgos/perfil-organizacional/estado"), analista, null).andExpect(status().isOk()).andExpect(jsonPath("$.finalizado").value(true)).andReturn().getResponse().getContentAsString();
@@ -269,7 +279,7 @@ class PerfilOrganizacionalIT extends IntegracionBase {
     void variasSesionesIniciandoALaVezDejanUnSoloBorrador() throws Exception {
         OrgPrueba org = crearOrg();
         Persona a = admin(org);
-        Persona a2 = persona(org, Permisos.ORGANIZACION_CONFIGURAR);
+        Persona a2 = admin(org);
         ExecutorService ex = Executors.newFixedThreadPool(6);
         try {
             List<Callable<Integer>> tareas = new ArrayList<>();

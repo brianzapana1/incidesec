@@ -19,6 +19,7 @@ import com.incidesec.backend.riesgos.web.dto.PerfilOrganizacionalDtos.ContenidoR
 import com.incidesec.backend.riesgos.web.dto.PerfilOrganizacionalDtos.EstadoResponse;
 import com.incidesec.backend.riesgos.web.dto.PerfilOrganizacionalDtos.MetaResponse;
 import com.incidesec.backend.seguridad.seguridad.UsuarioAutenticado;
+import com.incidesec.backend.seguridad.repositorio.UsuarioRepository;
 import com.incidesec.backend.seguridad.servicio.AuditoriaService;
 import com.incidesec.backend.seguridad.web.ApiException;
 
@@ -50,19 +51,31 @@ public class PerfilOrganizacionalService {
     private final PerfilRiesgoService banco;
     private final CifradoCredenciales cifrado;
     private final AuditoriaService auditoria;
+    private final UsuarioRepository usuarios;
     private final boolean exigir;
 
     public PerfilOrganizacionalService(PerfilOrganizacionalRepositorio repo, PerfilRiesgoService banco, CifradoCredenciales cifrado, AuditoriaService auditoria,
-            @Value("${incidesec.riesgos.perfil-organizacional.exigir:true}") boolean exigir) {
+            UsuarioRepository usuarios, @Value("${incidesec.riesgos.perfil-organizacional.exigir:true}") boolean exigir) {
         this.repo = repo;
         this.banco = banco;
         this.cifrado = cifrado;
         this.auditoria = auditoria;
+        this.usuarios = usuarios;
         this.exigir = exigir;
     }
 
     private static ApiException conflicto(String codigo, String mensaje) {
         return new ApiException(HttpStatus.CONFLICT, codigo, mensaje);
+    }
+
+    /**
+     * Las respuestas son del ADMINISTRADOR de la organizacion: ORGANIZACION_CONFIGURAR puede otorgarse a roles personalizados, por eso el servicio exige ademas el rol ADMIN vigente
+     * de la organizacion de la sesion (consultado en BD en cada llamada, no copiado de la sesion).
+     */
+    private void exigirAdministrador(UsuarioAutenticado actor) {
+        if (usuarios.rolesDe(actor.organizacionId(), actor.usuarioId()).stream().noneMatch("ADMIN"::equalsIgnoreCase)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "SOLO_ADMINISTRADOR", "Solo el administrador de la organizacion puede acceder al cuestionario organizacional.");
+        }
     }
 
     private void exigirDisponible() {
@@ -117,6 +130,7 @@ public class PerfilOrganizacionalService {
      */
     @Transactional
     public MetaResponse iniciar(UsuarioAutenticado actor, boolean acepto, String versionConsentimiento) {
+        exigirAdministrador(actor);
         exigirDisponible();
         UUID org = actor.organizacionId();
         Optional<Meta> existente = repo.borrador(org, true);
@@ -140,6 +154,7 @@ public class PerfilOrganizacionalService {
     /** Guarda el borrador. Valida cada respuesta contra el banco (codigos, variantes, textos), sin exigir que este completo. */
     @Transactional
     public MetaResponse guardarBorrador(UsuarioAutenticado actor, PerfilRequest req) {
+        exigirAdministrador(actor);
         exigirDisponible();
         UUID org = actor.organizacionId();
         Meta b = repo.borrador(org, true).orElseThrow(() -> conflicto("SIN_BORRADOR", "No hay un cuestionario en curso: inicielo primero."));
@@ -159,6 +174,7 @@ public class PerfilOrganizacionalService {
      */
     @Transactional
     public MetaResponse finalizar(UsuarioAutenticado actor, PerfilRequest req) {
+        exigirAdministrador(actor);
         exigirDisponible();
         UUID org = actor.organizacionId();
         Meta b = repo.borrador(org, true).orElseThrow(() -> conflicto("SIN_BORRADOR", "No hay un cuestionario en curso: inicielo primero."));
@@ -177,12 +193,14 @@ public class PerfilOrganizacionalService {
 
     @Transactional
     public ContenidoResponse leerBorrador(UsuarioAutenticado actor) {
+        exigirAdministrador(actor);
         exigirDisponible();
         return leer(actor, repo.borrador(actor.organizacionId(), false), "borrador");
     }
 
     @Transactional
     public ContenidoResponse leerVigente(UsuarioAutenticado actor) {
+        exigirAdministrador(actor);
         exigirDisponible();
         return leer(actor, repo.vigente(actor.organizacionId()), "vigente");
     }
@@ -208,6 +226,7 @@ public class PerfilOrganizacionalService {
     /** Historico (vigente, borrador y reemplazados) SOLO con metadatos. */
     @Transactional(readOnly = true)
     public java.util.List<MetaResponse> historial(UsuarioAutenticado actor) {
+        exigirAdministrador(actor);
         if (!repo.existeTabla()) {
             return java.util.List.of();
         }
