@@ -266,6 +266,25 @@ final class PruebasF5 {
                 igual(0, outbox.pendientes(100).size());
             }
         }));
+        prueba("F5-POL-VER HM-10: la version del conjunto cambia con cada politica (suma) y el hash identifica el conjunto exacto", () -> enTemporal(dir -> {
+            PoliticasRemotas r = new PoliticasRemotas(dir, SistemaArchivos.REAL);
+            String idB = "22222222-2222-3333-4444-555555555555";
+            String a = config("RETENER", true, "{\"remitentes\":[\"@a.test\"]}"); // version 2
+            String b = config("RETENER", true, "{\"remitentes\":[\"@b.test\"]}").replace(POL_ID, idB).replace("retener-lab", "retener-b").replace("\"version\":2", "\"version\":3");
+            igual("CONFIRMADO", r.tratar(despliegue(DES_ID, "PUBLICAR", a)).estado());
+            igual(2, r.actual().version());
+            String huellaA = r.actual().huella();
+            igual("CONFIRMADO", r.tratar(Map.of("id", "bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee", "tipo", "PUBLICAR", "politicaId", idB, "config", b, "hash", sha256(b))).estado());
+            igual(5, r.actual().version()); // 2 + 3
+            verdadero(!huellaA.equals(r.actual().huella()), "otro conjunto, otro hash");
+            String a4 = a.replace("\"version\":2", "\"version\":4"); // la politica A se edita y publica de nuevo
+            igual("CONFIRMADO", r.tratar(despliegue("cccccccc-bbbb-cccc-dddd-eeeeeeeeeeee", "PUBLICAR", a4)).estado());
+            igual(7, r.actual().version()); // 4 + 3
+            String bOff = b.replace("\"activa\":true", "\"activa\":false");
+            igual("CONFIRMADO", r.tratar(Map.of("id", "dddddddd-bbbb-cccc-dddd-eeeeeeeeeeee", "tipo", "DESACTIVAR", "politicaId", idB, "config", bOff, "hash", sha256(bOff))).estado());
+            igual(4, r.actual().version()); // solo A (version 4)
+            igual(4, new PoliticasRemotas(dir, SistemaArchivos.REAL).actual().version()); // sobrevive al reinicio
+        }));
         prueba("F5-POL-01 PUBLICAR valido: traduce ISC_* a indicadores, persiste, confirma y sobrevive a un reinicio", () -> enTemporal(dir -> {
             PoliticasRemotas r = new PoliticasRemotas(dir, SistemaArchivos.REAL);
             String cfg = config("RETENER", true, "{\"simbolos\":[\"ISC_URL_IP\"],\"dominiosDestino\":[\"lab.invalid\"]}");

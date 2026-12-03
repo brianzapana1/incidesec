@@ -189,7 +189,7 @@ public final class PoliticasRemotas {
     static Politica construir(Map<String, String> configs, boolean autenticacion) throws Invalido {
         Properties p = new Properties();
         p.setProperty("formato", Politica.FORMATO);
-        p.setProperty("version", "1");
+        p.setProperty("version", Long.toString(versionDelConjunto(configs)));
         p.setProperty("predeterminada", "ENTREGAR"); // semántica del backend: sin política coincidente, se entrega
         p.setProperty("reglas", Integer.toString(configs.size()));
         int i = 0;
@@ -202,6 +202,30 @@ public final class PoliticasRemotas {
         } catch (IllegalArgumentException e) {
             throw new Invalido("POLITICA_INVALIDA");
         }
+    }
+
+    /**
+     * Version del CONJUNTO vigente = suma de la version de cada politica activa (la que asigna el backend al editarla). Antes era la constante 1 (HM-10, 2026-12-03):
+     * el evento decia «version 1» con cualquier conjunto. Cambia al publicar o editar una politica; NO es unica (dos conjuntos distintos pueden sumar lo mismo):
+     * el identificador exacto del conjunto es su SHA-256 ({@code politica.sha256}). Sin politicas, 1.
+     */
+    static long versionDelConjunto(Map<String, String> configs) throws Invalido {
+        long suma = 0;
+        for (String config : configs.values()) {
+            if (!(leerConfig(config).get("version") instanceof BigDecimal v)) {
+                throw new Invalido("CONFIG_INVALIDA");
+            }
+            try {
+                int n = v.intValueExact();
+                if (n < 1) {
+                    throw new Invalido("CONFIG_INVALIDA");
+                }
+                suma += n;
+            } catch (ArithmeticException e) {
+                throw new Invalido("CONFIG_INVALIDA");
+            }
+        }
+        return Math.max(1, Math.min(suma, Integer.MAX_VALUE));
     }
 
     static Map<String, Object> leerConfig(String config) throws Invalido {
