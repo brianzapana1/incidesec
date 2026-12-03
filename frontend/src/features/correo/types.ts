@@ -55,6 +55,9 @@ export interface RetenidoCorreo {
   evaluacionVeredicto?: VeredictoCorreo | null
   /** Calculado por el servidor: false = el mensaje NO se puede liberar (BLOQUEADO, spam o evaluacion sin decidir). Ausente = liberable. */
   liberable?: boolean
+  /** Categoria que asigno el motor de correo (LEGITIMO, SPAM, PHISHING, MALWARE_INDICIO, INCIERTO) y los codigos de motivo que registro; solo lo que consta, nada inferido. */
+  evaluacionCategoria?: string | null
+  evaluacionMotivos?: string[]
 }
 
 /** DOBLE (otra persona aprueba) o DIRECTA; maxPuntuacion: por encima, siempre doble (null = sin tope). */

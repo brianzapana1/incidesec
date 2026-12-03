@@ -49,7 +49,8 @@ public final class OrdenesCorreoDtos {
      * con evaluacionObligatoria) impide liberar el correo; la misma regla que impone el servidor al solicitar, aprobar o liberar de forma directa. */
     public record RetenidoResponse(UUID senalId, UUID fuenteId, String smtpQueueId, Instant fechaEvento, BigDecimal puntuacionRspamd, String accionRspamd,
             String remitente, String destinatario, String asunto, UUID ordenId, String ordenTipo, String ordenEstado, boolean entregaConfirmada,
-            String fuenteNombre, String motivoTecnico, String politica, boolean liberacionDirecta, String evaluacionVeredicto, boolean liberable) {
+            String fuenteNombre, String motivoTecnico, String politica, boolean liberacionDirecta, String evaluacionVeredicto, boolean liberable,
+            String evaluacionCategoria, java.util.List<String> evaluacionMotivos) {
     }
 
     /** modo DOBLE o DIRECTA; maxPuntuacion: por encima de ese puntaje de Rspamd siempre se exige segunda aprobacion (null = sin tope). */

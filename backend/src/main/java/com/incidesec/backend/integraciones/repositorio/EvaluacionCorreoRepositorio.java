@@ -19,7 +19,11 @@ import org.springframework.stereotype.Repository;
 public class EvaluacionCorreoRepositorio {
 
     /** Estado minimo de una evaluacion para decidir si un correo es liberable. */
-    public record Resumen(UUID id, UUID fuenteId, String smtpQueueId, String sha256, String estado, String veredicto) {
+    public record Resumen(UUID id, UUID fuenteId, String smtpQueueId, String sha256, String estado, String veredicto, String categoria, String motivos) {
+        /** Forma anterior (sin categoria ni motivos): los usos que solo deciden si es liberable no los necesitan. */
+        public Resumen(UUID id, UUID fuenteId, String smtpQueueId, String sha256, String estado, String veredicto) {
+            this(id, fuenteId, smtpQueueId, sha256, estado, veredicto, null, null);
+        }
     }
 
     /** Evaluacion reclamada por el proceso programado. entrada trae el texto (jsonb como texto). */
@@ -81,9 +85,10 @@ public class EvaluacionCorreoRepositorio {
     public List<Resumen> porColas(UUID org, List<String> colas) {
         if (colas.isEmpty() || !existeTabla()) return List.of();
         return jdbc.query("""
-                SELECT id, fuente_id, smtp_queue_id, sha256, estado, veredicto FROM evaluaciones_correo
+                SELECT id, fuente_id, smtp_queue_id, sha256, estado, veredicto, categoria, motivos::text FROM evaluaciones_correo
                  WHERE organizacion_id = ? AND smtp_queue_id = ANY (?::text[])
-                """, (rs, n) -> new Resumen(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4).strip(), rs.getString(5), rs.getString(6)),
+                """, (rs, n) -> new Resumen(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4).strip(), rs.getString(5), rs.getString(6),
+                        rs.getString(7), rs.getString(8)),
                 org, colas.toArray(new String[0]));
     }
 

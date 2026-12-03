@@ -269,7 +269,7 @@ public class OrdenCorreoService {
             return new RetenidoResponse(r.senalId(), r.fuenteId(), r.smtpQueueId(),
                     r.fechaEvento(), r.puntuacionRspamd(), r.accionRspamd(), r.remitente(), r.destinatario(), r.asunto(), r.ordenId(), r.ordenTipo(),
                     r.ordenEstado(), r.entregaConfirmada(), r.fuenteNombre(), r.motivoTecnico(), r.politica(), directa(p, permisos, r.puntuacionRspamd()),
-                    e == null ? null : e.veredicto(), e == null || e.liberable());
+                    e == null ? null : e.veredicto(), e == null || e.liberable(), e == null ? null : e.categoria(), e == null ? java.util.List.of() : e.motivos());
         }).toList();
     }
 

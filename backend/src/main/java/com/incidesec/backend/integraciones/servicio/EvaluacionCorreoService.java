@@ -232,11 +232,24 @@ public class EvaluacionCorreoService {
             String clave = f + "|" + colas.get(i);
             Resumen r = porClave.get(clave);
             boolean obl = f != null && obligatorias.computeIfAbsent(f, x -> obligatoria(org, x));
-            salida.put(clave, new Evaluado(r == null ? null : r.veredicto(), bloqueo(obl, r) == null));
+            salida.put(clave, new Evaluado(r == null ? null : r.veredicto(), bloqueo(obl, r) == null, r == null ? null : r.categoria(), motivos(r)));
         }
         return salida;
     }
 
-    public record Evaluado(String veredicto, boolean liberable) {
+    /** Codigos de motivo que registro el motor (lista de textos); cualquier otra forma se ignora en vez de interpretarse. */
+    private static List<String> motivos(Resumen r) {
+        if (r == null || r.motivos() == null) return List.of();
+        try {
+            JsonNode n = JSON.readTree(r.motivos());
+            List<String> l = new java.util.ArrayList<>();
+            if (n.isArray()) n.forEach(x -> { if (x.isString() && l.size() < 10) l.add(x.asString()); });
+            return List.copyOf(l);
+        } catch (JacksonException e) {
+            return List.of();
+        }
+    }
+
+    public record Evaluado(String veredicto, boolean liberable, String categoria, List<String> motivos) {
     }
 }

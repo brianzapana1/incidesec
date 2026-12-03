@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/features/auth/state/authContext'
 import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
+import { PoliticaLiberacionPanel } from '@/features/correo/components/PoliticaLiberacionPanel'
 import { PoliticasCorreoPanel } from '../components/PoliticasCorreoPanel'
 import { useFuentes } from '../hooks/useFuentes'
 
@@ -23,6 +24,7 @@ export default function PoliticasCorreoPage() {
         <h1 className="text-2xl font-semibold">{t('sources.policies.pageTitle')}</h1>
         <p className="mt-1 text-fg-muted">{t('sources.policies.pageSubtitle')}</p>
       </header>
+      <PoliticaLiberacionPanel />
       {isPending && <p className="text-fg-muted" role="status">{t('common.loading')}</p>}
       {isError && <Alert tipo="error" referencia={mensajeDeError(error, t).referencia}>{mensajeDeError(error, t).texto}</Alert>}
       {data && correo.length === 0 && <p className="rounded-xl border border-dashed border-line py-10 text-center text-fg-muted">{t('sources.policies.noMailSource')}</p>}

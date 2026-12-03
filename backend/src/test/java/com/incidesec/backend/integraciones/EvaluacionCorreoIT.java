@@ -267,7 +267,8 @@ class EvaluacionCorreoIT extends IntegracionBase {
 
         // retenidos: veredicto y liberable calculados por el servidor
         web(get("/api/correo/retenidos"), solicita, null).andExpect(status().isOk()).andExpect(jsonPath("$[0].evaluacionVeredicto").value("RETENER_LIBERABLE"))
-                .andExpect(jsonPath("$[0].liberable").value(true));
+                .andExpect(jsonPath("$[0].liberable").value(true)).andExpect(jsonPath("$[0].evaluacionCategoria").value("LEGITIMO"))
+                .andExpect(jsonPath("$[0].evaluacionMotivos[0]").value("POLITICA_RETENER"));
 
         // gateway: toma, reintento de la misma clave, otra clave no lo ve ni lo cierra, resultado idempotente
         JsonNode v = cuerpo(gw(get("/api/ingesta/correo/ordenes/veredictos"), ordenes, null).andExpect(status().isOk()).andExpect(jsonPath("$.veredictos.length()").value(1)));

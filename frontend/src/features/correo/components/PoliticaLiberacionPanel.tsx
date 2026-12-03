@@ -26,9 +26,8 @@ export function PoliticaLiberacionPanel() {
         <div className="min-w-0">
           <span className="font-medium">{t('mail.policy.title')}: </span>
           <span>{t(`mail.policy.${p.modo}`)}</span>
-          {p.modo === 'DIRECTA' && (
-            <span className="block text-xs text-fg-muted">{p.maxPuntuacion == null ? t('mail.policy.noCap') : t('mail.policy.cap', { max: p.maxPuntuacion })}</span>
-          )}
+          <span className="block text-xs text-fg-muted">{t('mail.policy.help')}</span>
+          {p.maxPuntuacion != null && <span className="block text-xs text-warn">{t('mail.policy.historicCap', { max: p.maxPuntuacion })}</span>}
         </div>
         {tienePermiso('CORREO_POLITICAS_PUBLICAR') && <Button variante="secondary" className="h-8 px-2" onClick={() => setAbierto(true)}>{t('mail.policy.change')}</Button>}
       </div>
@@ -42,22 +41,20 @@ function Dialogo({ actual, alCerrar }: { actual: PoliticaLiberacion; alCerrar: (
   const qc = useQueryClient()
   const ref = useRef<HTMLDialogElement>(null)
   const idTitulo = useId()
-  const idTope = useId()
+  const idQuitar = useId()
   const [modo, setModo] = useState<PoliticaLiberacion['modo']>(actual.modo)
-  const [tope, setTope] = useState(actual.maxPuntuacion == null ? '' : String(actual.maxPuntuacion))
+  // el servidor propio no emite puntuacion Rspamd: el campo ya no se ofrece. Un tope historico se CONSERVA salvo que la persona pida quitarlo (nunca se borra en silencio).
+  const [quitarTope, setQuitarTope] = useState(false)
   const [enviando, setEnviando] = useState(false)
   const [fallo, setFallo] = useState<unknown>(null)
-  const [invalido, setInvalido] = useState(false)
   useEffect(() => { const previo = document.activeElement as HTMLElement | null; ref.current?.showModal(); return () => previo?.focus?.() }, [])
 
   const enviar = async (e: FormEvent) => {
     e.preventDefault()
-    const texto = tope.trim().replace(',', '.')
-    const n = texto === '' ? null : Number(texto)
-    if (n != null && (!Number.isFinite(n) || n < 0 || n > 9999.99)) { setInvalido(true); return }
-    setInvalido(false); setFallo(null); setEnviando(true)
+    setFallo(null); setEnviando(true)
     try {
-      await correoApi.fijarPolitica(modo, n)
+      const max = actual.maxPuntuacion != null && !quitarTope ? Number(actual.maxPuntuacion) : null
+      await correoApi.fijarPolitica(modo, max)
       await qc.invalidateQueries({ queryKey: ['correo'] })
       alCerrar()
     } catch (err) {
@@ -84,12 +81,12 @@ function Dialogo({ actual, alCerrar }: { actual: PoliticaLiberacion; alCerrar: (
         {modo === 'DIRECTA' && (
           <>
             <Alert tipo="info">{t('mail.policy.warnDirect')}</Alert>
-            <div className="space-y-1.5">
-              <label htmlFor={idTope} className="block text-sm font-medium">{t('mail.policy.capLabel')}</label>
-              <input id={idTope} inputMode="decimal" value={tope} onChange={(e) => setTope(e.target.value)} disabled={enviando}
-                aria-invalid={invalido ? true : undefined} className="h-11 w-full rounded-lg border border-line-strong bg-surface px-3 text-[15px] focus:border-focus" />
-              {invalido && <p role="alert" className="text-sm text-danger">{t('mail.policy.capInvalid')}</p>}
-            </div>
+            {actual.maxPuntuacion != null && (
+              <label htmlFor={idQuitar} className="flex items-start gap-2 text-sm">
+                <input id={idQuitar} type="checkbox" className="mt-1" checked={quitarTope} disabled={enviando} onChange={(e) => setQuitarTope(e.target.checked)} />
+                <span>{t('mail.policy.removeCap')} <span className="block text-xs text-fg-muted">{t('mail.policy.historicCap', { max: actual.maxPuntuacion })}</span></span>
+              </label>
+            )}
           </>
         )}
         <div className="flex flex-wrap justify-end gap-2">

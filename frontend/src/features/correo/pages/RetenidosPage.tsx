@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/features/auth/state/authContext'
@@ -9,15 +8,15 @@ import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { correoApi } from '../api/correoApi'
-import { PoliticaLiberacionPanel } from '../components/PoliticaLiberacionPanel'
-import { VeredictoBadge } from '../components/VeredictoBadge'
+import { RetenidoCard } from '../components/RetenidoCard'
 import { VisorCorreoDialog } from '../components/VisorCorreoDialog'
 import { faseAbierta, faseLiberacion, tonoDeFase } from '../lib/faseLiberacion'
-import { leerMotivoTecnico } from '../lib/motivoTecnico'
 import type { OrdenCorreo, RetenidoCorreo } from '../types'
 
 type Accion = { tipo: 'liberar'; r: RetenidoCorreo } | { tipo: 'aprobar' | 'rechazar' | 'cancelar'; o: OrdenCorreo }
 
+/** Cinco mensajes por pagina; la lista completa sigue cargada (no se oculta ninguno). */
+const POR_PAGINA = 5
 const COLOR = { ok: 'text-ok', warn: 'text-warn', danger: 'text-danger', neutro: 'text-fg' } as const
 
 /**
@@ -27,11 +26,12 @@ const COLOR = { ok: 'text-ok', warn: 'text-warn', danger: 'text-danger', neutro:
  */
 export default function RetenidosPage() {
   const { t } = useTranslation()
-  const { tienePermiso } = useAuth()
+  const { tienePermiso, perfil } = useAuth()
   const qc = useQueryClient()
   const [accion, setAccion] = useState<Accion | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [ver, setVer] = useState<RetenidoCorreo | null>(null)
+  const [pagina, setPagina] = useState(1)
   const ordenes = useQuery({
     queryKey: ['correo', 'ordenes'], queryFn: () => correoApi.ordenes(),
     // 4 s con algo en curso (aprobar, ejecutar, entregar); 20 s en reposo para ver mensajes nuevos
@@ -48,6 +48,11 @@ export default function RetenidosPage() {
   const puedeCancelar = (o: OrdenCorreo) =>
     ['SOLICITADA', 'APROBADA'].includes(o.estado) && (o.tipo === 'RETENER' ? puedeRetener : puedeSolicitar || puedeAprobar)
   const refrescar = () => void qc.invalidateQueries({ queryKey: ['correo'] })
+  const lista = retenidos.data ?? []
+  const totalPaginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA))
+  const pag = Math.min(pagina, totalPaginas)
+  const desde = (pag - 1) * POR_PAGINA
+  const visibles = lista.slice(desde, desde + POR_PAGINA)
   const fallo = retenidos.error ?? ordenes.error
   // El servidor decide si se puede liberar; la interfaz solo lo refleja y nunca ofrece una via alternativa.
   const noLiberable = (senalId: string) => retenidos.data?.find((r) => r.senalId === senalId)?.liberable === false
@@ -87,7 +92,6 @@ export default function RetenidosPage() {
         </div>
         <Button variante="secondary" onClick={refrescar} cargando={retenidos.isFetching || ordenes.isFetching}>{t('mail.refresh')}</Button>
       </div>
-      <PoliticaLiberacionPanel />
       {aviso && <Alert tipo="ok">{aviso}</Alert>}
       {fallo != null && <Alert tipo="error" referencia={mensajeDeError(fallo, t).referencia}>{mensajeDeError(fallo, t).texto}</Alert>}
 
@@ -96,57 +100,26 @@ export default function RetenidosPage() {
         {retenidos.isPending && <p className="text-fg-muted" role="status">{t('common.loading')}</p>}
         {retenidos.data?.length === 0 && <p className="text-sm text-fg-muted">{t('mail.noHeld')}</p>}
         <ul className="grid gap-3">
-          {retenidos.data?.map((r) => {
+          {visibles.map((r) => {
             const o = ordenDe(r)
-            const f = o ? faseLiberacion(o) : null
-            const isc = leerMotivoTecnico(r.motivoTecnico)
             const yaPedida = r.ordenTipo === 'LIBERAR' && ['SOLICITADA', 'APROBADA', 'EN_PROCESO', 'EJECUTADA'].includes(r.ordenEstado ?? '')
             return (
-              <li key={r.senalId} className="min-w-0 rounded-xl border border-line bg-surface p-4">
-                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-                  <div className="min-w-0">
-                    <span className="font-mono text-sm font-semibold">{r.smtpQueueId}</span>
-                    {r.fuenteNombre && <span className="ml-2 text-sm text-fg-muted">{r.fuenteNombre}</span>}
-                  </div>
-                  <span className="whitespace-nowrap text-sm text-fg-muted">{fechaHora(r.fechaEvento)}</span>
-                </div>
-                <p className="mt-2 break-words text-sm">
-                  {r.remitente || r.destinatario || r.asunto
-                    ? <><span title={`${r.remitente ?? ''} → ${r.destinatario ?? ''}`}>{r.remitente ?? '—'} → {r.destinatario ?? '—'}</span>
-                      <span className="block text-fg-muted">{r.asunto ?? ''}</span></>
-                    : <span className="text-fg-muted">{t('mail.hiddenContent')}</span>}
-                </p>
-                <div className="mt-3 grid gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
-                  <span className="block"><span className="text-fg-muted">{t('mail.postfixHeld')}:</span> {t('mail.heldYes')}</span>
-                  {(isc.puntuacionIsc != null || isc.indicadores.length > 0) && <span className="block break-words"><span className="text-fg-muted">{t('mail.techIndicators')}:</span> {isc.puntuacionIsc != null ? `${t('mail.iscScore')} ${isc.puntuacionIsc}` : ''}{isc.indicadores.length ? ` · ${isc.indicadores.join(', ')}` : ''}</span>}
-                  {(r.accionRspamd != null || r.puntuacionRspamd != null) && <span className="block"><span className="text-fg-muted">{t('mail.rspamdProposed')}:</span> {r.accionRspamd ?? '—'}{r.puntuacionRspamd != null ? ` · ${r.puntuacionRspamd}` : ''}</span>}
-                  {r.motivoTecnico && <details className="sm:col-span-2"><summary className="cursor-pointer text-fg-muted">{t('mail.techDetail')}</summary><span className="block break-all font-mono">{r.motivoTecnico}</span></details>}
-                  {r.politica && <span className="block break-all sm:col-span-2"><span className="text-fg-muted">{t('mail.policyApplied')}:</span> {r.politica.replace(/^POLITICA /, '')}</span>}
-                </div>
-                {r.liberable === false && (
-                  <div className="mt-3 space-y-0.5 text-sm" data-testid="no-liberable">
-                    <VeredictoBadge veredicto={r.evaluacionVeredicto} />
-                    <p className="text-xs text-fg-muted">{t(`mail.eval.cannotRelease.${r.evaluacionVeredicto ?? 'PENDIENTE'}`)}</p>
-                  </div>
-                )}
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
-                  <div className="min-w-0 text-sm" aria-live="polite">
-                    {o ? fase(o) : r.ordenEstado ? t(`mail.states.${r.ordenEstado}`) : <span className="text-fg-muted">{t('mail.noOrder')}</span>}
-                    {!o && r.entregaConfirmada && <span className="block text-xs font-medium text-ok">{t('mail.delivered')}</span>}
-                    {o && faseAbierta(f) && <span className="block text-xs text-fg-muted">{t('mail.autoRefresh')}</span>}
-                  </div>
-                  <div className="flex flex-wrap justify-end gap-2">
-                    <Link className="inline-flex h-8 items-center px-1 text-sm underline" to={`/senales/${r.senalId}`}>{t('mail.signal')}</Link>
-                    {puedeVerContenido && <Button variante="secondary" className="h-8 px-2" onClick={() => setVer(r)}>{t('mail.viewer.open')}</Button>}
-                    {puedeSolicitar && !r.entregaConfirmada && !yaPedida && r.liberable !== false && (
-                      <Button className="h-8 px-2" onClick={() => { setAviso(null); setAccion({ tipo: 'liberar', r }) }}>{t('mail.requestRelease')}</Button>
-                    )}
-                  </div>
-                </div>
-              </li>
+              <RetenidoCard key={r.senalId} r={r} orden={o} yaPedida={yaPedida} miId={perfil?.usuarioId}
+                estadoSolicitud={o ? <>{fase(o)}{faseAbierta(faseLiberacion(o)) && <span className="block text-xs text-fg-muted">{t('mail.autoRefresh')}</span>}</> : null}
+                puedeSolicitar={puedeSolicitar} tieneDirecto={tienePermiso('CORREO_LIBERAR_DIRECTO')} puedeAprobar={puedeAprobar} puedeVerContenido={puedeVerContenido}
+                onLiberar={() => { setAviso(null); setAccion({ tipo: 'liberar', r }) }} onVer={() => setVer(r)} />
             )
           })}
         </ul>
+        {lista.length > POR_PAGINA && (
+          <nav aria-label={t('mail.pager.range', { desde: desde + 1, hasta: Math.min(desde + POR_PAGINA, lista.length), total: lista.length })} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span className="text-fg-muted">{t('mail.pager.range', { desde: desde + 1, hasta: Math.min(desde + POR_PAGINA, lista.length), total: lista.length })} · {t('mail.pager.page', { n: pag, total: totalPaginas })}</span>
+            <span className="flex gap-2">
+              <Button variante="secondary" className="h-8 px-2" disabled={pag <= 1} onClick={() => setPagina(pag - 1)}>{t('mail.pager.prev')}</Button>
+              <Button variante="secondary" className="h-8 px-2" disabled={pag >= totalPaginas} onClick={() => setPagina(pag + 1)}>{t('mail.pager.next')}</Button>
+            </span>
+          </nav>
+        )}
       </section>
 
       <section aria-labelledby="or-titulo" className="space-y-2">
@@ -169,7 +142,7 @@ export default function RetenidosPage() {
                 <Button variante="danger" className="h-8 px-2" aria-label={t('mail.cancelOrderFor', { cola: o.smtpQueueId })}
                   onClick={() => { setAviso(null); setAccion({ tipo: 'cancelar', o }) }}>{t('mail.cancelOrder')}</Button>
               )}
-              {puedeAprobar && o.tipo === 'LIBERAR' && o.estado === 'SOLICITADA' && !noLiberable(o.senalId) && (
+              {puedeAprobar && o.tipo === 'LIBERAR' && o.estado === 'SOLICITADA' && !noLiberable(o.senalId) && o.solicitadaPor !== perfil?.usuarioId && (
                 <span className="flex gap-2">
                   <Button className="h-8 px-2" onClick={() => { setAviso(null); setAccion({ tipo: 'aprobar', o }) }}>{t('mail.approve')}</Button>
                   <Button variante="danger" className="h-8 px-2" onClick={() => { setAviso(null); setAccion({ tipo: 'rechazar', o }) }}>{t('mail.reject')}</Button>
