@@ -84,6 +84,18 @@ INCIDESEC_CONFIRMO_FIREWALL=si bash "$S" firewall --agentes 192.168.18.0/24 --ba
 v "con confirmacion aplica" "$(grep -c '^sudo ufw allow from' "$D/sudo.log")" 5
 v "sin enable" "$(grep -c enable "$D/sudo.log")" 0
 
+echo "== ufw: ufw.service 'active' (oneshot) NO significa firewall activo (defecto 2026-12-03)"
+printf 'ENABLED=no
+' > "$D/ufw-no.conf"; printf 'ENABLED=yes
+' > "$D/ufw-si.conf"; printf '# sin bandera
+' > "$D/ufw-raro.conf"
+ufw_fila() { FAKE_ACTIVOS="$1" UFW_CONF="$2" bash "$S" antes 2>&1 | grep -E "^(MANUAL|PASS|FALLA) +ufw +" | head -1; }
+SAL=$(ufw_fila ufw "$D/ufw-no.conf"); v "servicio activo + ENABLED=no: inactivo" "$(printf '%s' "$SAL" | grep -c 'inactivo o no instalado')" 1
+v "servicio activo + ENABLED=no: no dice ACTIVO" "$(printf '%s' "$SAL" | grep -c 'ACTIVO')" 0
+SAL=$(ufw_fila "" "$D/ufw-si.conf"); v "ENABLED=yes: ACTIVO aunque systemctl no lo vea" "$(printf '%s' "$SAL" | grep -c 'ACTIVO (ENABLED=yes)')" 1
+SAL=$(ufw_fila ufw "$D/ufw-raro.conf"); v "sin bandera: estado no determinado" "$(printf '%s' "$SAL" | grep -c 'no determinado')" 1
+SAL=$(UFW_CONF="$D/ufw-no.conf" bash "$S" firewall --agentes 192.168.18.0/24 --backend 192.168.18.10 2>&1); v "firewall con ENABLED=no avisa inactivo" "$(printf '%s' "$SAL" | grep -c 'ufw esta inactivo o ausente')" 1
+SAL=$(UFW_CONF="$D/ufw-si.conf" bash "$S" firewall --agentes 192.168.18.0/24 --backend 192.168.18.10 2>&1); v "firewall con ENABLED=yes avisa activo" "$(printf '%s' "$SAL" | grep -c 'ufw esta ACTIVO')" 1
 echo "== verificar frente al aprobado"
 instalador falso; SAL=$(bash "$S" verificar 2>&1); v "coincide" "$(printf '%s' "$SAL" | grep -c 'PASS .*frente al aprobado')" 1
 instalador cambiado; SAL=$(bash "$S" verificar 2>&1); v "difiere: FALLA" "$(printf '%s' "$SAL" | grep -c 'FALLA .*frente al aprobado')" 1

@@ -74,6 +74,18 @@ instalador_vs_aprobado() { # descarga a un temporal privado, compara y borra
   rm -rf "$tmp"
 }
 verificar() { echo "== recursos"; recursos; echo "== puertos"; puertos_libres; echo "== asistente oficial"; instalador_vs_aprobado; }
+# ufw.service es de tipo oneshot: puede figurar "active" con el firewall INACTIVO (defecto observado 2026-12-03 en Ubuntu). La fuente de verdad es ENABLED de ufw.conf
+# (legible sin root; ufw enable/disable lo escriben) y no hace falta sudo ni el idioma de `ufw status`. UFW_CONF permite probarlo sin firewall real.
+estado_ufw() {
+  local conf=${UFW_CONF:-/etc/ufw/ufw.conf} v
+  if [ -r "$conf" ]; then
+    v=$(sed -n 's/^ENABLED=//p' "$conf" | head -1 | tr -d ' "' | tr 'A-Z' 'a-z')
+    case "$v" in yes) echo ACTIVO; return ;; no) echo INACTIVO; return ;; esac
+    echo DESCONOCIDO; return
+  fi
+  if command -v ufw >/dev/null 2>&1 || [ -x /usr/sbin/ufw ]; then echo DESCONOCIDO; else echo AUSENTE; fi
+}
+
 instalacion_previa() { # imprime NINGUNA o la lista de rastros
   local r=""
   [ -d /var/ossec ] && r="$r /var/ossec"
@@ -90,7 +102,11 @@ antes() {
   if [ "$(id -u)" -eq 0 ]; then fila MANUAL "usuario" "ejecuta como root: use un usuario normal con sudo"; else fila PASS "usuario" "no es root"; fi
   if command -v sudo >/dev/null 2>&1; then fila PASS "sudo" "disponible (solo se usa en 'instalar' y 'firewall' confirmados)"; else fila FALLA "sudo" "no disponible"; fi
   if ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE '[:.]22$'; then fila PASS "SSH local" "escucha en 22: no se toca"; else fila MANUAL "SSH local" "no escucha en 22 (otro puerto?): antes de activar ufw permita el que use"; fi
-  if systemctl is-active --quiet ufw 2>/dev/null; then fila MANUAL "ufw" "ACTIVO: las reglas del script se aplicarian de inmediato; confirme que SSH esta permitido"; else fila MANUAL "ufw" "inactivo o no instalado: agregar reglas no filtra nada hasta activarlo; activarlo sin permitir SSH lo cortaria"; fi
+  case "$(estado_ufw)" in
+    ACTIVO) fila MANUAL "ufw" "ACTIVO (ENABLED=yes): las reglas del script se aplicarian de inmediato; confirme que SSH esta permitido" ;;
+    DESCONOCIDO) fila MANUAL "ufw" "estado no determinado (no se pudo leer ufw.conf): compruebelo con 'sudo ufw status verbose' antes de aplicar reglas" ;;
+    *) fila MANUAL "ufw" "inactivo o no instalado: agregar reglas no filtra nada hasta activarlo; activarlo sin permitir SSH lo cortaria" ;;
+  esac
   instalador_vs_aprobado
   echo; if [ "$fallas" -eq 0 ]; then echo "Sin FALLA: se puede evaluar 'instalar' (requiere su autorizacion)."; else echo "$fallas FALLA(s): NO instalar todavia."; fi
   if [ "$fallas" -eq 0 ]; then return 0; else return 1; fi
@@ -182,7 +198,11 @@ firewall() {
   reglas+=("allow from $backend to any port 9200 proto tcp" "allow from $backend to any port 55000 proto tcp")
   [ -z "$dash" ] || reglas+=("allow from $dash to any port 443 proto tcp")
   echo "== reglas propuestas (ufw)"; for r in "${reglas[@]}"; do echo "sudo ufw $r"; done
-  if systemctl is-active --quiet ufw 2>/dev/null; then echo "AVISO: ufw esta ACTIVO: estas reglas surten efecto al aplicarlas."; else echo "AVISO: ufw esta inactivo o ausente: agregar reglas no filtra nada. Este script NUNCA ejecuta 'ufw enable'. Antes de activarlo manualmente, permita SSH (--ssh) o se cortara su conexion."; fi
+  case "$(estado_ufw)" in
+    ACTIVO) echo "AVISO: ufw esta ACTIVO: estas reglas surten efecto al aplicarlas." ;;
+    DESCONOCIDO) echo "AVISO: no se pudo determinar si ufw esta activo; compruebelo con 'sudo ufw status verbose'." ;;
+    *) echo "AVISO: ufw esta inactivo o ausente: agregar reglas no filtra nada hasta activarlo (el script nunca lo activa)." ;;
+  esac
   if [ -z "$ssh" ]; then echo "AVISO: no indico --ssh; si va a activar ufw, permita su SSH primero."; fi
   if [ "${INCIDESEC_CONFIRMO_FIREWALL:-}" != "si" ]; then echo "(no aplicado: defina INCIDESEC_CONFIRMO_FIREWALL=si para aplicarlas)"; return 0; fi
   local -a partes
