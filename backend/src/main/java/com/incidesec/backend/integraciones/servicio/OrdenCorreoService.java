@@ -33,7 +33,7 @@ import com.incidesec.backend.seguridad.web.ApiException;
  * LIBERAR: SOLICITADA (CORREO_LIBERAR_SOLICITAR) -> APROBADA por OTRA persona (CORREO_LIBERAR_APROBAR) o RECHAZADA -> EN_PROCESO (la toma
  * el gateway de la fuente con su clave ORDENES) -> EJECUTADA o FALLIDA. RETENER (CORREO_RETENER) nace APROBADA: retener nunca entrega nada.
  * EJECUTADA solo dice que Postfix acepto `postsuper`; la entrega se demuestra con el evento ENTREGA posterior (entregaConfirmada).
- * Liberacion DIRECTA (V9): si la organizacion eligio ese modo y la persona tiene CORREO_LIBERAR_DIRECTO (y el puntaje de Rspamd no supera el tope), la orden nace
+ * Liberacion DIRECTA (V9, D-F8-PERM-04): si la persona tiene CORREO_LIBERAR_DIRECTO y no pidio delegar (y, solo en modo DIRECTA con tope, el puntaje no lo supera), la orden nace
  * APROBADA, decidida por quien la pide y marcada aprobacion = 'DIRECTA'; en cualquier otro caso rige el flujo DOBLE de arriba sin cambios.
  * Doble orden: una orden abierta por mensaje y tipo (indice unico); doble liberacion: una liberacion EJECUTADA no se repite.
  * Organizacion de la sesion o de la clave; una senal u orden ajena es 404. Cada paso queda en la auditoria de la senal (historial).
@@ -141,7 +141,11 @@ public class OrdenCorreoService {
 
     /** Quien tiene el permiso y la politica lo permite libera de inmediato (DIRECTA); en otro caso se pide la aprobacion de otra persona (DOBLE). */
     @Transactional
-    public OrdenResponse solicitarLiberacion(UsuarioAutenticado actor, Set<String> permisos, UUID senalId, String motivo) {
+    public OrdenResponse solicitarLiberacion(UsuarioAutenticado actor, Set<String> permisos, UUID senalId, String motivo, boolean delegar) {
+        // D-F8-PERM-04: delegar = pedir la liberacion a otra persona aunque se pueda liberar directo; exige poder solicitarla.
+        if (delegar && !permisos.contains("PERM_CORREO_LIBERAR_SOLICITAR")) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "ACCESO_DENEGADO", "Para delegar la liberacion se necesita el permiso de solicitarla.");
+        }
         UUID org = actor.organizacionId();
         Mensaje m = mensaje(org, senalId);
         expirar(org, null, senalId, actor.usuarioId());
@@ -151,7 +155,7 @@ public class OrdenCorreoService {
         if (repo.entregado(org, m.fuenteId(), m.smtpQueueId(), m.destinatario(), m.fechaEvento())) throw conflicto("YA_ENTREGADO", "El gateway ya informo la entrega.");
         Politica politica = repo.politica(org);
         java.math.BigDecimal puntuacion = repo.puntuacion(org, senalId);
-        if (directa(politica, permisos, puntuacion)) {
+        if (!delegar && directa(politica, permisos, puntuacion)) {
             return crear(actor, m, "LIBERAR", "APROBADA", motivo, "CORREO_LIBERACION_DIRECTA", true,
                     Map.of("politica", "DIRECTA", "tope", politica.maxPuntuacion() == null ? "sin tope" : politica.maxPuntuacion().toPlainString(),
                             "puntuacion", puntuacion == null ? "desconocida" : puntuacion.toPlainString(), "cola", m.smtpQueueId()));
@@ -160,11 +164,12 @@ public class OrdenCorreoService {
     }
 
     /**
-     * Liberacion directa: politica DIRECTA + permiso CORREO_LIBERAR_DIRECTO + puntaje conocido y no superior al tope (sin puntaje y con tope, NO: falla cerrado).
-     * Sin tope, cualquier puntaje. Es la unica rama que omite la segunda persona.
+     * Liberacion directa (D-F8-PERM-04): basta el permiso CORREO_LIBERAR_DIRECTO, sin cambiar antes el modo global. El tope historico de puntuacion solo rige si la
+     * organizacion conserva el modo DIRECTA (puntaje conocido y no superior al tope; sin puntaje y con tope, NO: falla cerrado). Es la unica rama que omite la segunda persona.
      */
     private static boolean directa(Politica p, Set<String> permisos, java.math.BigDecimal puntuacion) {
-        if (!"DIRECTA".equals(p.modo()) || !permisos.contains("PERM_CORREO_LIBERAR_DIRECTO")) return false;
+        if (!permisos.contains("PERM_CORREO_LIBERAR_DIRECTO")) return false;
+        if (!"DIRECTA".equals(p.modo())) return true;
         return p.maxPuntuacion() == null || (puntuacion != null && puntuacion.compareTo(p.maxPuntuacion()) <= 0);
     }
 

@@ -13,7 +13,7 @@ import { VisorCorreoDialog } from '../components/VisorCorreoDialog'
 import { faseAbierta, faseLiberacion, tonoDeFase } from '../lib/faseLiberacion'
 import type { OrdenCorreo, RetenidoCorreo } from '../types'
 
-type Accion = { tipo: 'liberar'; r: RetenidoCorreo } | { tipo: 'aprobar' | 'rechazar' | 'cancelar'; o: OrdenCorreo }
+type Accion = { tipo: 'liberar'; r: RetenidoCorreo } | { tipo: 'delegar'; r: RetenidoCorreo } | { tipo: 'aprobar' | 'rechazar' | 'cancelar'; o: OrdenCorreo }
 
 /** Cinco mensajes por pagina; la lista completa sigue cargada (no se oculta ninguno). */
 const POR_PAGINA = 5
@@ -61,9 +61,9 @@ export default function RetenidosPage() {
   const confirmar = async (motivo: string) => {
     if (!accion) return
     let hecho: string = accion.tipo
-    if (accion.tipo === 'liberar') {
-      const o = await correoApi.liberar(accion.r.senalId, motivo)
-      if (o.aprobacion === 'DIRECTA') hecho = 'liberarDirecta'
+    if (accion.tipo === 'liberar' || accion.tipo === 'delegar') {
+      const o = await correoApi.liberar(accion.r.senalId, motivo, accion.tipo === 'delegar')
+      hecho = o.aprobacion === 'DIRECTA' ? 'liberarDirecta' : accion.tipo
     } else if (accion.tipo === 'aprobar') await correoApi.aprobar(accion.o.id, motivo)
     else if (accion.tipo === 'cancelar') await correoApi.cancelar(accion.o.id, motivo)
     else await correoApi.rechazar(accion.o.id, motivo)
@@ -106,8 +106,8 @@ export default function RetenidosPage() {
             return (
               <RetenidoCard key={r.senalId} r={r} orden={o} yaPedida={yaPedida} miId={perfil?.usuarioId}
                 estadoSolicitud={o ? <>{fase(o)}{faseAbierta(faseLiberacion(o)) && <span className="block text-xs text-fg-muted">{t('mail.autoRefresh')}</span>}</> : null}
-                puedeSolicitar={puedeSolicitar} tieneDirecto={tienePermiso('CORREO_LIBERAR_DIRECTO')} puedeAprobar={puedeAprobar} puedeVerContenido={puedeVerContenido}
-                onLiberar={() => { setAviso(null); setAccion({ tipo: 'liberar', r }) }} onVer={() => setVer(r)} />
+                puedeSolicitar={puedeSolicitar} puedeDelegar={tienePermiso('CORREO_LIBERAR_SOLICITAR')} tieneDirecto={tienePermiso('CORREO_LIBERAR_DIRECTO')} puedeAprobar={puedeAprobar} puedeVerContenido={puedeVerContenido}
+                onLiberar={() => { setAviso(null); setAccion({ tipo: 'liberar', r }) }} onDelegar={() => { setAviso(null); setAccion({ tipo: 'delegar', r }) }} onVer={() => setVer(r)} />
             )
           })}
         </ul>
@@ -156,6 +156,7 @@ export default function RetenidosPage() {
       {accion && (
         <MotivoDialog titulo={t(`mail.dialog.${accion.tipo}`)} etiqueta={t('mail.reason')} obligatorio={accion.tipo !== 'aprobar'}
           confirmar={t('mail.confirm')} onConfirmar={confirmar} alCerrar={() => setAccion(null)}>
+          {accion.tipo === 'delegar' && <Alert tipo="info">{t('mail.delegateWarning', { cola: accion.r.smtpQueueId })}</Alert>}
           {accion.tipo === 'liberar' && <Alert tipo="info">{t(accion.r.liberacionDirecta ? 'mail.releaseWarningDirect' : 'mail.releaseWarning', { cola: accion.r.smtpQueueId })}</Alert>}
         </MotivoDialog>
       )}

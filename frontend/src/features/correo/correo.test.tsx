@@ -35,7 +35,7 @@ describe('correo retenido', () => {
     })
     expect((await screen.findAllByText('497B4405AE', { selector: 'li dd' })).length).toBeGreaterThan(0)
     expect(screen.getByText(/Contenido oculto/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Liberar correo' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Aprobar y liberar correo' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Aprobar' })).not.toBeInTheDocument()
   })
 
@@ -145,7 +145,7 @@ describe('correo retenido', () => {
         'GET /api/correo/ordenes': () => respuesta(200, []),
         'POST /api/correo/senales/s-1/liberar': () => respuesta(201, orden({ estado: 'APROBADA', aprobacion: 'DIRECTA', decididaPor: 'u-2' })),
       })
-      await usuario.click(await screen.findByRole('button', { name: 'Liberar correo' }))
+      await usuario.click(await screen.findByRole('button', { name: 'Aprobar y liberar correo' }))
       expect(screen.queryByRole('button', { name: 'Solicitar liberación' })).not.toBeInTheDocument()
       expect(screen.queryByText(/Modo de liberación/)).not.toBeInTheDocument() // la configuracion global no se muestra en la operacion diaria
       const d = await screen.findByRole('dialog')
@@ -159,6 +159,32 @@ describe('correo retenido', () => {
       expect(JSON.parse(String(api.llamadas.find((l) => l.clave === 'POST /api/correo/senales/s-1/liberar')!.init.body))).toEqual({ motivo: 'falso positivo' })
     })
 
+    it('con DIRECTO y SOLICITAR se ofrecen «Aprobar y liberar correo» y «Delegar liberación»; delegar manda delegar=true y no libera', async () => {
+      const { api, usuario } = await entrar(['SENALES_LEER', 'CORREO_LIBERAR_DIRECTO', 'CORREO_LIBERAR_SOLICITAR'], {
+        'GET /api/correo/liberacion/politica': () => respuesta(200, { modo: 'DOBLE', maxPuntuacion: null }),
+        'GET /api/correo/retenidos': () => respuesta(200, [retenido({ liberacionDirecta: true })]),
+        'GET /api/correo/ordenes': () => respuesta(200, []),
+        'POST /api/correo/senales/s-1/liberar': () => respuesta(201, orden({ estado: 'SOLICITADA', aprobacion: 'DOBLE' })),
+      })
+      expect(await screen.findByRole('button', { name: 'Aprobar y liberar correo' })).toBeInTheDocument()
+      await usuario.click(await screen.findByRole('button', { name: 'Delegar liberación' }))
+      const d = await screen.findByRole('dialog')
+      expect(within(d).getByText(/bandeja de quienes pueden aprobar/)).toBeInTheDocument()
+      await usuario.type(within(d).getByLabelText('Motivo'), 'que lo revise el encargado')
+      await usuario.click(within(d).getByRole('button', { name: 'Confirmar' }))
+      expect(await screen.findByText(/Liberación delegada/)).toBeInTheDocument()
+      expect(JSON.parse(String(api.llamadas.find((l) => l.clave === 'POST /api/correo/senales/s-1/liberar')!.init.body))).toEqual({ motivo: 'que lo revise el encargado', delegar: true })
+    })
+
+    it('solo con DIRECTO no se ofrece delegar (no puede solicitar)', async () => {
+      await entrar(['SENALES_LEER', 'CORREO_LIBERAR_DIRECTO'], {
+        'GET /api/correo/retenidos': () => respuesta(200, [retenido({ liberacionDirecta: true })]),
+        'GET /api/correo/ordenes': () => respuesta(200, []),
+      })
+      expect(await screen.findByRole('button', { name: 'Aprobar y liberar correo' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Delegar liberación' })).not.toBeInTheDocument()
+    })
+
     it('quien solo tiene CORREO_LIBERAR_DIRECTO con la organizacion en doble aprobacion solo puede solicitar y se le explica por que', async () => {
       const { usuario } = await entrar(['SENALES_LEER', 'CORREO_LIBERAR_DIRECTO'], {
         'GET /api/correo/liberacion/politica': () => respuesta(200, { modo: 'DOBLE', maxPuntuacion: null }),
@@ -166,7 +192,7 @@ describe('correo retenido', () => {
         'GET /api/correo/ordenes': () => respuesta(200, []),
       })
       expect(await screen.findByText(/Su organización exige que otra persona apruebe la liberación/)).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Liberar correo' })).not.toBeInTheDocument() // con DOBLE obligatoria solo puede solicitar
+      expect(screen.queryByRole('button', { name: 'Aprobar y liberar correo' })).not.toBeInTheDocument() // con DOBLE obligatoria solo puede solicitar
       await usuario.click(await screen.findByRole('button', { name: 'Solicitar liberación' }))
       expect(within(await screen.findByRole('dialog')).getByText(/exige la aprobación de otra persona/)).toBeInTheDocument()
     })
@@ -440,7 +466,7 @@ describe('correo retenido', () => {
         'GET /api/correo/ordenes': () => respuesta(200, [orden()]),
       })
       expect((await screen.findAllByText('497B4405AE', { selector: 'li dd' })).length).toBeGreaterThan(0)
-      for (const nombre of ['Liberar correo', 'Solicitar liberación', 'Aprobar', 'Rechazar']) {
+      for (const nombre of ['Aprobar y liberar correo', 'Solicitar liberación', 'Aprobar', 'Rechazar']) {
         expect(screen.queryByRole('button', { name: nombre })).not.toBeInTheDocument()
       }
     })

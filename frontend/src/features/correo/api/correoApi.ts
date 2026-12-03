@@ -9,7 +9,7 @@ export const correoApi = {
   /** 404 si la senal no tiene evaluacion (o es de otra organizacion). */
   evaluacion: (senalId: string) => peticion<EvaluacionCorreo>(`/api/correo/senales/${ruta(senalId)}/evaluacion`),
   ordenes: (senalId?: string) => peticion<OrdenCorreo[]>('/api/correo/ordenes', { query: senalId ? { senalId } : {} }),
-  liberar: (senalId: string, motivo: string) => peticion<OrdenCorreo>(`/api/correo/senales/${ruta(senalId)}/liberar`, { metodo: 'POST', cuerpo: { motivo } }),
+  liberar: (senalId: string, motivo: string, delegar = false) => peticion<OrdenCorreo>(`/api/correo/senales/${ruta(senalId)}/liberar`, { metodo: 'POST', cuerpo: delegar ? { motivo, delegar: true } : { motivo } }),
   retener: (senalId: string, motivo: string) => peticion<OrdenCorreo>(`/api/correo/senales/${ruta(senalId)}/retener`, { metodo: 'POST', cuerpo: { motivo } }),
   aprobar: (id: string, motivo: string) => peticion<OrdenCorreo>(`/api/correo/ordenes/${ruta(id)}/aprobar`, { metodo: 'POST', cuerpo: motivo ? { motivo } : {} }),
   cancelar: (id: string, motivo: string) => peticion<OrdenCorreo>(`/api/correo/ordenes/${ruta(id)}/cancelar`, { metodo: 'POST', cuerpo: { motivo } }),

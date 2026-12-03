@@ -17,6 +17,10 @@ public final class OrdenesCorreoDtos {
     private OrdenesCorreoDtos() {
     }
 
+    /** Liberar: {@code delegar=true} pide la liberacion a otra persona aunque quien la pide pueda liberar directo. */
+    public record LiberarRequest(@NotBlank @Size(max = 1000) @Pattern(regexp = SenalDtos.TEXTO) String motivo, Boolean delegar) {
+    }
+
     public record MotivoOrdenRequest(@NotBlank @Size(max = 1000) @Pattern(regexp = SenalDtos.TEXTO) String motivo) {
     }
 

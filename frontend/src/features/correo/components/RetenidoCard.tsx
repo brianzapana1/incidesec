@@ -15,6 +15,7 @@ interface Props {
   estadoSolicitud: ReactNode
   /** Permisos de la persona: solo para MOSTRAR u ocultar; el servidor vuelve a comprobarlos. */
   puedeSolicitar: boolean
+  puedeDelegar: boolean
   tieneDirecto: boolean
   puedeAprobar: boolean
   puedeVerContenido: boolean
@@ -22,6 +23,7 @@ interface Props {
   miId: string | undefined
   yaPedida: boolean
   onLiberar: () => void
+  onDelegar: () => void
   onVer: () => void
 }
 
@@ -30,7 +32,7 @@ interface Props {
  * retencion y estado de la solicitud) y solo las acciones que sus permisos y el estado permiten. Identificadores, indicadores y demas datos tecnicos quedan en
  * «Detalles avanzados»: no se pierde ningun dato. Quien decide es el servidor (liberable, liberacionDirecta, separacion de funciones).
  */
-export function RetenidoCard({ r, orden, estadoSolicitud, puedeSolicitar, tieneDirecto, puedeAprobar, puedeVerContenido, miId, yaPedida, onLiberar, onVer }: Props) {
+export function RetenidoCard({ r, orden, estadoSolicitud, puedeSolicitar, puedeDelegar, tieneDirecto, puedeAprobar, puedeVerContenido, miId, yaPedida, onLiberar, onDelegar, onVer }: Props) {
   const { t } = useTranslation()
   const isc = leerMotivoTecnico(r.motivoTecnico)
   const motivos = (r.evaluacionMotivos ?? []).map((m) => t(`mail.motives.${m}`, { defaultValue: m }))
@@ -80,6 +82,7 @@ export function RetenidoCard({ r, orden, estadoSolicitud, puedeSolicitar, tieneD
         <div className="flex flex-wrap justify-end gap-2">
           <Link className="inline-flex h-8 items-center px-1 text-sm underline" to={`/senales/${r.senalId}`}>{t('mail.signal')}</Link>
           {puedeVerContenido && <Button variante="secondary" className="h-8 px-2" onClick={onVer}>{t('mail.viewer.open')}</Button>}
+          {puedeOfrecerLiberar && r.liberacionDirecta && puedeDelegar && <Button variante="secondary" className="h-8 px-2" onClick={onDelegar}>{t('mail.delegate')}</Button>}
           {puedeOfrecerLiberar && <Button className="h-8 px-2" onClick={onLiberar}>{r.liberacionDirecta ? t('mail.requestRelease') : t('mail.requestOnly')}</Button>}
         </div>
       </div>

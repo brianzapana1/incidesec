@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.incidesec.backend.integraciones.servicio.OrdenCorreoService;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.DecisionRequest;
+import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.LiberarRequest;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.MotivoOrdenRequest;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.OrdenResponse;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.PoliticaLiberacionRequest;
@@ -61,8 +62,8 @@ public class OrdenCorreoController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAnyAuthority('PERM_CORREO_LIBERAR_SOLICITAR', 'PERM_CORREO_LIBERAR_DIRECTO')")
     public OrdenResponse liberar(@AuthenticationPrincipal UsuarioAutenticado actor, Authentication auth, @PathVariable UUID senalId,
-            @Valid @RequestBody MotivoOrdenRequest req) {
-        return servicio.solicitarLiberacion(actor, permisos(auth), senalId, req.motivo());
+            @Valid @RequestBody LiberarRequest req) {
+        return servicio.solicitarLiberacion(actor, permisos(auth), senalId, req.motivo(), Boolean.TRUE.equals(req.delegar()));
     }
 
     @GetMapping("/liberacion/politica")

@@ -105,20 +105,25 @@ class LiberacionDirectaIT extends IntegracionBase {
     void adminAutorizadoLiberaDirectoSinSegundaAprobacionYElGatewayLaEjecutaUnaSolaVezSoloEseMensaje() throws Exception {
         OrgPrueba org = crearOrg();
         Usuario admin = usuario(org, Permisos.SENALES_LEER, Permisos.CORREO_LIBERAR_DIRECTO, Permisos.CORREO_POLITICAS_PUBLICAR,
-                Permisos.CORREO_LIBERAR_APROBAR, Permisos.FUENTES_GESTIONAR);
+                Permisos.CORREO_LIBERAR_APROBAR, Permisos.CORREO_LIBERAR_SOLICITAR, Permisos.FUENTES_GESTIONAR);
         UUID f = fuente(org);
         String clave = clave(admin, f);
         String colaA = cola(), colaB = cola();
         UUID senalA = mensaje(org, f, colaA, "2.05");
         UUID senalB = mensaje(org, f, colaB, "2.05");
 
-        // sin configuracion la organizacion es DOBLE: tener el permiso NO basta; la orden queda esperando a OTRA persona
+        // D-F8-PERM-04: sin tocar el modo global (DOBLE por defecto), el permiso CORREO_LIBERAR_DIRECTO basta para liberar directo
         web(get("/api/correo/liberacion/politica"), admin, null).andExpect(jsonPath("$.modo").value("DOBLE"));
-        web(get("/api/correo/retenidos"), admin, null).andExpect(jsonPath("$[0].liberacionDirecta").value(false));
-        String doble = cuerpo(web(post("/api/correo/senales/" + senalB + "/liberar"), admin, Map.of("motivo", "prueba en modo doble")).andExpect(status().isCreated())
+        web(get("/api/correo/retenidos"), admin, null).andExpect(jsonPath("$[0].liberacionDirecta").value(true));
+        // delegar: pide la liberacion a OTRA persona aunque pudiera liberar directo (solicitud y orden existentes, sin segunda tabla)
+        String doble = cuerpo(web(post("/api/correo/senales/" + senalB + "/liberar"), admin, Map.of("motivo", "delego la liberacion", "delegar", true)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.estado").value("SOLICITADA")).andExpect(jsonPath("$.aprobacion").value("DOBLE"))).get("id").asString();
+        web(post("/api/correo/ordenes/" + doble + "/aprobar"), admin, null).andExpect(status().isConflict()); // nadie se autoaprueba lo que pidio
         web(post("/api/correo/ordenes/" + doble + "/cancelar"), admin, Map.of("motivo", "solo era la prueba")).andExpect(status().isOk());
         gw(get("/api/ingesta/correo/ordenes"), clave, null).andExpect(jsonPath("$.ordenes.length()").value(0));
+        // quien solo puede liberar directo (sin permiso de solicitar) no puede delegar
+        Usuario soloDirecto = usuario(org, Permisos.SENALES_LEER, Permisos.CORREO_LIBERAR_DIRECTO);
+        web(post("/api/correo/senales/" + senalB + "/liberar"), soloDirecto, Map.of("motivo", "intento delegar", "delegar", true)).andExpect(status().isForbidden());
 
         // la organizacion elige DIRECTA (queda auditado)
         modo(admin, "DIRECTA", null);
@@ -202,7 +207,8 @@ class LiberacionDirectaIT extends IntegracionBase {
         assertEquals("DIRECTA", cuerpo(web(get("/api/correo/liberacion/politica"), admin, null)).get("modo").asString());
         // volver a DOBLE devuelve el control por defecto
         modo(admin, "DOBLE", null);
-        web(get("/api/correo/retenidos"), admin, null).andExpect(jsonPath("$[0].liberacionDirecta").value(false));
+        web(get("/api/correo/retenidos"), admin, null).andExpect(jsonPath("$[0].liberacionDirecta").value(true)); // el permiso basta (D-F8-PERM-04)
+        web(get("/api/correo/retenidos"), solicita, null).andExpect(jsonPath("$[0].liberacionDirecta").value(false)); // quien solo puede pedir, no
     }
 
     @Test
