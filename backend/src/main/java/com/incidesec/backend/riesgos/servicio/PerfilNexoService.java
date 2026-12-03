@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -32,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class PerfilNexoService {
 
-    static final int MAX_EXPLICACION = 900, MAX_CONFIRMAR = 3, MAX_ITEM = 200, MAX_INTENTOS = 3;
+    static final int MAX_EXPLICACION = 900, MAX_CONFIRMAR = 3, MAX_ITEM = 200, MAX_INTENTOS = 5;
     /**
      * Medido con Qwen real (2026-11-30): aun con la regla (2) el modelo escribe «la probabilidad de incidentes es baja» o «impacto significativo», es decir un NIVEL de probabilidad/impacto
      * que solo decide una persona. La salida que lo afirma se rechaza y se reintenta (hasta MAX_INTENTOS); la comprobacion es lexica y NO garantiza ausencia total de juicios de riesgo.
@@ -42,6 +44,7 @@ public class PerfilNexoService {
             + "|\\b(impacto|impact)\\s+(significativ\\w+|considerable|m[ií]nim\\w+|alto|bajo|minimal|significant|high|low)\\b");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final SecureRandom AZAR = new SecureRandom();
+    private static final Logger LOG = LoggerFactory.getLogger(PerfilNexoService.class);
 
     private final ProveedorLlm llm;
     private final PerfilRiesgoService perfil;
@@ -65,17 +68,51 @@ public class PerfilNexoService {
         String inicio = "<<<DATOS_" + nonce + ">>>", fin = "<<<FIN_DATOS_" + nonce + ">>>";
         ProveedorLlm.Generacion g = null;
         Salida s = null;
+        String recordatorio = "";
         for (int intento = 1; s == null; intento++) {
-            String sistema = instrucciones(inicio, fin, en) + (intento == 1 ? "" : (en ? " REMINDER: your previous answer stated a level of likelihood, impact or risk; that is forbidden. Describe only what the data say."
-                    : " RECORDATORIO: tu respuesta anterior afirmo un nivel de probabilidad, impacto o riesgo; esta prohibido. Describe solo lo que dicen los datos."));
+            String sistema = instrucciones(inicio, fin, en) + recordatorio;
             g = llm.generar(List.of(new Mensaje("system", sistema), new Mensaje("user", inicio + "\n" + contexto + "\n" + fin + "\n")), 0.2);
-            try {
+            String causa = causaRechazo(g.texto());
+            if (causa == null) {
                 s = validar(g.texto());
-            } catch (ApiException e) {
-                if (intento >= MAX_INTENTOS) throw e;
+            } else {
+                // solo la causa, el intento y la longitud; nunca el texto del modelo. Sin esto el mensaje generico oculta cual de las comprobaciones fallo.
+                LOG.warn("perfil-nexo: salida descartada (causa={}, intento={} de {}, longitud={})", causa, intento, MAX_INTENTOS, g.texto() == null ? 0 : g.texto().length());
+                if (intento >= MAX_INTENTOS) throw invalida();
+                recordatorio = recordatorio(causa, g.texto(), en);
             }
         }
         return new ExplicacionResponse(s.explicacion(), s.confirmar(), g.modelo(), BancoPerfil.VERSION);
+    }
+
+    /**
+     * Correccion del reintento SEGUN LA CAUSA REAL del rechazo (medido con Qwen real el 2026-12-02: 7 de 8 rechazos fueron el modelo afirmando un nivel, p. ej. «la probabilidad de
+     * incidentes es baja»; el recordatorio unico anterior no decia que frase ni servia para los demas rechazos). Cita la frase que el propio modelo escribio (acotada y sin control).
+     * No relaja ningun validador: la salida corregida vuelve a pasar por {@link #causaRechazo}.
+     */
+    static String recordatorio(String causa, String texto, boolean en) {
+        String frag = "";
+        if ("NIVEL_DE_RIESGO".equals(causa) && texto != null) {
+            var m = NIVEL.matcher(texto);
+            if (m.find()) {
+                frag = m.group().replaceAll("[\\p{Cntrl}«»\"\\\\]", " ").strip();
+                frag = frag.length() > 80 ? frag.substring(0, 80) : frag;
+            }
+        }
+        return switch (causa) {
+            case "NIVEL_DE_RIESGO" -> en
+                    ? " REMINDER: your previous answer stated a level" + (frag.isEmpty() ? "" : " (\"" + frag + "\")") + "; that is forbidden. Rewrite it without saying whether anything is low, high, medium, significant or minimal, "
+                            + "and without an adjective right after \"likelihood\", \"impact\" or \"risk\". Describe only facts from the data."
+                    : " RECORDATORIO: tu respuesta anterior afirmo un nivel" + (frag.isEmpty() ? "" : " («" + frag + "»") + "; esta prohibido. Reescribela sin decir si algo es bajo, alto, medio, significativo o minimo, "
+                            + "y sin un adjetivo justo despues de «probabilidad», «impacto» o «riesgo». Describe solo hechos de los datos.";
+            case "EXPLICACION_LARGA" -> en ? " REMINDER: your explanation exceeded " + MAX_EXPLICACION + " characters; rewrite it in under 700."
+                    : " RECORDATORIO: tu explicacion supero los " + MAX_EXPLICACION + " caracteres; reescribela en menos de 700.";
+            case "CONFIRMAR_DEMASIADAS", "CONFIRMAR_ITEM_LARGO", "CONFIRMAR_ITEM_INVALIDO" -> en
+                    ? " REMINDER: \"confirmar\" allows at most " + MAX_CONFIRMAR + " short questions of under " + MAX_ITEM + " characters each."
+                    : " RECORDATORIO: \"confirmar\" admite como maximo " + MAX_CONFIRMAR + " preguntas cortas de menos de " + MAX_ITEM + " caracteres cada una.";
+            default -> en ? " REMINDER: answer ONLY with a JSON object with exactly the keys \"explicacion\" and \"confirmar\", and no other text."
+                    : " RECORDATORIO: responde SOLO con un objeto JSON con exactamente las claves \"explicacion\" y \"confirmar\", sin texto adicional.";
+        };
     }
 
     static String instrucciones(String inicio, String fin, boolean en) {
@@ -112,27 +149,45 @@ public class PerfilNexoService {
     record Salida(String explicacion, List<String> confirmar) {
     }
 
-    static Salida validar(String salida) {
+    private static JsonNode leer(String salida) {
         String s = salida == null ? "" : salida.strip();
         if (s.startsWith("```")) {
             s = s.replaceFirst("^```[a-zA-Z]*\\s*", "").replaceFirst("\\s*```$", "").strip();
         }
-        JsonNode n;
         try {
-            n = s.isEmpty() || s.length() > 6000 ? null : JSON.readTree(s);
+            return s.isEmpty() || s.length() > 6000 ? null : JSON.readTree(s);
         } catch (JacksonException e) {
-            n = null;
+            return null;
         }
-        if (n == null || !n.isObject() || n.size() != 2 || !n.path("explicacion").isString() || !n.path("confirmar").isArray()) throw invalida();
+    }
+
+    /** null si la salida es valida; si no, el codigo de la PRIMERA comprobacion que falla (diagnostico: al usuario el mensaje sigue siendo generico y no se muestra el texto). */
+    static String causaRechazo(String salida) {
+        JsonNode n = leer(salida);
+        if (n == null) return salida == null || salida.isBlank() ? "SALIDA_VACIA" : "JSON_INVALIDO_O_DEMASIADO_LARGO";
+        if (!n.isObject() || n.size() != 2 || !n.path("explicacion").isString() || !n.path("confirmar").isArray()) return "FORMA_INESPERADA";
         String exp = n.path("explicacion").asString();
-        if (NIVEL.matcher(exp).find()) throw invalida();
-        if (exp.isBlank() || exp.length() > MAX_EXPLICACION || control(exp) || n.path("confirmar").size() > MAX_CONFIRMAR) throw invalida();
+        if (NIVEL.matcher(exp).find()) return "NIVEL_DE_RIESGO";
+        if (exp.isBlank()) return "EXPLICACION_VACIA";
+        if (exp.length() > MAX_EXPLICACION) return "EXPLICACION_LARGA";
+        if (control(exp)) return "CARACTER_DE_CONTROL";
+        if (n.path("confirmar").size() > MAX_CONFIRMAR) return "CONFIRMAR_DEMASIADAS";
+        for (JsonNode x : n.path("confirmar")) {
+            if (!x.isString() || x.asString().isBlank()) return "CONFIRMAR_ITEM_INVALIDO";
+            if (x.asString().length() > MAX_ITEM) return "CONFIRMAR_ITEM_LARGO";
+            if (control(x.asString())) return "CARACTER_DE_CONTROL";
+        }
+        return null;
+    }
+
+    static Salida validar(String salida) {
+        if (causaRechazo(salida) != null) throw invalida();
+        JsonNode n = leer(salida);
         List<String> conf = new ArrayList<>();
         for (JsonNode x : n.path("confirmar")) {
-            if (!x.isString() || x.asString().isBlank() || x.asString().length() > MAX_ITEM || control(x.asString())) throw invalida();
             conf.add(x.asString());
         }
-        return new Salida(exp, List.copyOf(conf));
+        return new Salida(n.path("explicacion").asString(), List.copyOf(conf));
     }
 
     private static boolean control(String t) {

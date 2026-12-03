@@ -133,7 +133,7 @@ const en: Recursos = {
     LLM_OCUPADO: 'The model is busy with other questions. Try again in a few seconds.',
     LLM_TIEMPO_AGOTADO: 'The model took too long to answer. Try a more specific question.',
     LLM_ERROR: 'The model could not answer; no response was saved.',
-    LLM_RESPUESTA_INVALIDA: 'The model returned an empty or invalid response; nothing was saved.',
+    LLM_RESPUESTA_INVALIDA: 'The model did not return an answer that meets IncideSec rules (empty, incomplete or with statements that are not allowed); nothing was saved. Try again.',
     CONVERSACION_CERRADA: 'This conversation is closed. Open a new one to keep asking.',
     LLM_LIMITE_CONSULTAS: 'You reached the assistant question limit. Try again later.',
     CHAT_INTERRUMPIDO: 'Your session or permissions changed while the assistant was answering: the answer stopped and was not saved.',

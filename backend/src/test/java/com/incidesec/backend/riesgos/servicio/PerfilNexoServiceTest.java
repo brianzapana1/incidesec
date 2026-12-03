@@ -107,11 +107,27 @@ class PerfilNexoServiceTest {
     }
 
     @Test
-    void siElModeloSiempreAfirmaUnNivel_fallaTrasTresIntentos_sinDevolverEseTexto() {
+    void siElModeloSiempreAfirmaUnNivel_fallaTrasElMaximoDeIntentos_sinDevolverEseTexto() {
         var llm = llmQueResponde("{\"explicacion\":\"The risk is high.\",\"confirmar\":[]}");
         var e = assertThrows(ApiException.class, () -> new PerfilNexoService(llm, perfil).explicar(new ExplicacionRequest(completo(""), "en", true)));
         assertEquals("LLM_RESPUESTA_INVALIDA", e.getCodigo());
         org.mockito.Mockito.verify(llm, org.mockito.Mockito.times(PerfilNexoService.MAX_INTENTOS)).generar(anyList(), anyDouble());
+    }
+
+    @Test
+    void causaRechazo_distingueCadaComprobacion_yElRecordatorioCitaLaFraseAfirmada() {
+        assertEquals(null, PerfilNexoService.causaRechazo("{\"explicacion\":\"Depende de sus equipos.\",\"confirmar\":[\"¿Quien responde?\"]}"));
+        assertEquals("SALIDA_VACIA", PerfilNexoService.causaRechazo(""));
+        assertEquals("JSON_INVALIDO_O_DEMASIADO_LARGO", PerfilNexoService.causaRechazo("no es json"));
+        assertEquals("FORMA_INESPERADA", PerfilNexoService.causaRechazo("{\"explicacion\":\"x\"}"));
+        assertEquals("NIVEL_DE_RIESGO", PerfilNexoService.causaRechazo("{\"explicacion\":\"La probabilidad de incidentes es baja.\",\"confirmar\":[]}"));
+        assertEquals("EXPLICACION_LARGA", PerfilNexoService.causaRechazo("{\"explicacion\":\"" + "a".repeat(901) + "\",\"confirmar\":[]}"));
+        assertEquals("CONFIRMAR_DEMASIADAS", PerfilNexoService.causaRechazo("{\"explicacion\":\"x\",\"confirmar\":[\"1\",\"2\",\"3\",\"4\"]}"));
+        String r = PerfilNexoService.recordatorio("NIVEL_DE_RIESGO", "{\"explicacion\":\"La probabilidad de incidentes es baja.\",\"confirmar\":[]}", false);
+        assertTrue(r.contains("probabilidad de incidentes es baja") && r.contains("esta prohibido"));
+        assertTrue(PerfilNexoService.recordatorio("EXPLICACION_LARGA", "", true).contains("900"));
+        assertTrue(PerfilNexoService.recordatorio("CONFIRMAR_DEMASIADAS", "", false).contains("3 preguntas"));
+        assertTrue(PerfilNexoService.recordatorio("FORMA_INESPERADA", "", true).contains("JSON"));
     }
 
     @Test

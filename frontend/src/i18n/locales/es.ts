@@ -130,7 +130,7 @@ const es = {
     LLM_OCUPADO: 'El modelo está atendiendo otras consultas. Intente de nuevo en unos segundos.',
     LLM_TIEMPO_AGOTADO: 'El modelo tardó demasiado en responder. Intente con una pregunta más concreta.',
     LLM_ERROR: 'El modelo no pudo responder; no se guardó ninguna respuesta.',
-    LLM_RESPUESTA_INVALIDA: 'El modelo devolvió una respuesta vacía o no válida; no se guardó nada.',
+    LLM_RESPUESTA_INVALIDA: 'El modelo no entregó una respuesta que cumpla las reglas de IncideSec (vacía, incompleta o con afirmaciones no permitidas); no se guardó nada. Intente de nuevo.',
     CONVERSACION_CERRADA: 'La conversación está cerrada. Abra una nueva para seguir preguntando.',
     LLM_LIMITE_CONSULTAS: 'Alcanzó el límite de consultas al asistente. Intente más tarde.',
     CHAT_INTERRUMPIDO: 'Su sesión o sus permisos cambiaron mientras el asistente respondía: la respuesta se detuvo y no se guardó.',
