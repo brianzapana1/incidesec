@@ -46,7 +46,6 @@ export function PermisosPicker({ catalogo, seleccion, alCambiar, otorgables, des
                     <span className="min-w-0">
                       <span className="block font-medium">{etiquetaPermiso(t, p.codigo)}</span>
                       <span className="block text-fg-muted">{descripcionPermiso(t, p.codigo, p.descripcion)}</span>
-                      <span className="block break-all font-mono text-[11px] text-fg-muted/80" title={p.codigo}>{p.codigo}</span>
                       {noDelegable && !deshabilitado && (
                         <span className="mt-0.5 flex items-center gap-1 text-xs text-warn">
                           <Lock className="size-3" aria-hidden />{t(marcado ? 'admin.roles.assignedNotDelegable' : 'admin.roles.notDelegable')}

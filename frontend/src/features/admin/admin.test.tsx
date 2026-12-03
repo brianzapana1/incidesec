@@ -131,7 +131,7 @@ describe('etiquetas de permisos', () => {
   it('cada permiso conocido tiene etiqueta y descripcion en ES y EN', async () => {
     const [{ default: es }, { default: en }] = await Promise.all([import('@/i18n/locales/es'), import('@/i18n/locales/en')])
     for (const mapa of [es.admin.perm, en.admin.perm]) {
-      expect(Object.keys(mapa)).toHaveLength(34) // 29 anteriores + 5 de correo (V8); IA_USAR e IA_DECIDIR siguen sin etiqueta propia
+      expect(Object.keys(mapa)).toHaveLength(37) // los 37 permisos del catalogo tienen etiqueta propia; el codigo tecnico no se muestra
       for (const p of Object.values(mapa)) expect(p.label && p.desc).toBeTruthy()
     }
     expect(en.admin.perm.INCIDENTES_CAMBIAR_ESTADO.label).toBe('Change status')
@@ -338,9 +338,9 @@ describe('roles y permisos', () => {
     }, '/roles')
     await usuario.click(await screen.findByRole('button', { name: 'Editar: Analista' }))
     expect(screen.getAllByText('Leer').length).toBeGreaterThan(0) // titulo amigable; el codigo queda como texto secundario
-    expect(screen.getByLabelText(/INCIDENTES_CREAR/)).toBeDisabled() // el actor no tiene INCIDENTES_CREAR
-    expect(screen.getByLabelText(/USUARIOS_LEER/)).toBeEnabled()
-    await usuario.click(screen.getByLabelText(/USUARIOS_LEER/))
+    expect(within(screen.getByRole('group', { name: 'Incidentes' })).getByLabelText(/^Crear/)).toBeDisabled() // el actor no tiene INCIDENTES_CREAR
+    expect(within(screen.getByRole('group', { name: 'Usuarios' })).getByLabelText(/^Leer/)).toBeEnabled()
+    await usuario.click(within(screen.getByRole('group', { name: 'Usuarios' })).getByLabelText(/^Leer/))
     await usuario.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(cuerpo.permisos).toEqual(['INCIDENTES_LEER', 'USUARIOS_LEER']))
   })

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/features/auth/state/authContext'
+import { etiquetaConModulo } from '@/features/admin/permisosEtiquetas'
 import { Alert } from '@/shared/ui/Alert'
 import { capacidadesApi } from '../api'
 import { BienvenidaPrimerAcceso } from '../components/BienvenidaPrimerAcceso'
@@ -37,7 +38,7 @@ export default function HomePage() {
               <dt className="text-fg-muted">{t('shell.permissions')} ({perfil.permisos.length})</dt>
               <dd className="mt-1.5 flex flex-wrap gap-1.5">
                 {perfil.permisos.map((p) => (
-                  <code key={p} className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs">{p}</code>
+                  <span key={p} className="rounded bg-surface-2 px-1.5 py-0.5 text-xs">{etiquetaConModulo(t, p)}</span>
                 ))}
               </dd>
             </div>

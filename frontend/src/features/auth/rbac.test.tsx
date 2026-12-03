@@ -116,7 +116,7 @@ describe('permisos efectivos durante la sesion', () => {
     }, '/roles')
     expect(await within(await screen.findByRole('navigation', { name: 'Navegación principal' })).findByRole('link', { name: 'Auditoría' })).toBeInTheDocument()
     await usuario.click(await screen.findByRole('button', { name: 'Editar: Analista' }))
-    await usuario.click(screen.getByLabelText(/USUARIOS_LEER/))
+    await usuario.click(within(screen.getByRole('group', { name: 'Usuarios' })).getByLabelText(/^Leer/))
     await usuario.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(enlace('Auditoría')).not.toBeInTheDocument())
     expect(enlace('Usuarios')).not.toBeInTheDocument()
@@ -140,7 +140,7 @@ describe('permisos efectivos durante la sesion', () => {
       'PUT /api/admin/roles/r-2/permisos': () => respuesta(200, roles[0]),
     }, '/roles')
     await usuario.click(await screen.findByRole('button', { name: 'Editar: Analista' }))
-    await usuario.click(screen.getByLabelText(/USUARIOS_LEER/))
+    await usuario.click(within(screen.getByRole('group', { name: 'Usuarios' })).getByLabelText(/^Leer/))
     await usuario.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(n).toBeGreaterThanOrEqual(2))
     expect(enlace('Auditoría')).toBeInTheDocument()
@@ -152,7 +152,7 @@ describe('permisos efectivos durante la sesion', () => {
       'PUT /api/admin/roles/r-2/permisos': () => respuesta(200, roles[0]),
     }, '/roles')
     await usuario.click(await screen.findByRole('button', { name: 'Editar: Analista' }))
-    await usuario.click(screen.getByLabelText(/USUARIOS_LEER/))
+    await usuario.click(within(screen.getByRole('group', { name: 'Usuarios' })).getByLabelText(/^Leer/))
     await usuario.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(n).toBeGreaterThanOrEqual(2))
     expect(enlace('Auditoría')).toBeInTheDocument()

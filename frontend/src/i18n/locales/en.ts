@@ -296,13 +296,16 @@ const en: Recursos = {
   },
   admin: {
     actions: 'Actions',
-    modules: { USUARIOS: 'Users', ROLES: 'Roles', AUDITORIA: 'Audit', INCIDENTES: 'Incidents', RIESGOS: 'Risks', ORGANIZACION: 'Organization', SEGURIDAD: 'Security', EVIDENCIAS: 'Evidence', FUENTES: 'Sources', SENALES: 'Signals', AGENTES: 'Agents', CORREO: 'Mail' },
+    modules: { USUARIOS: 'Users', ROLES: 'Roles', AUDITORIA: 'Audit', INCIDENTES: 'Incidents', RIESGOS: 'Risks', ORGANIZACION: 'Organization', SEGURIDAD: 'Security', EVIDENCIAS: 'Evidence', FUENTES: 'Sources', SENALES: 'Signals', AGENTES: 'Agents', CORREO: 'Mail', IA: 'Artificial intelligence' },
     perm: {
       CORREO_POLITICAS_GESTIONAR: { label: 'Manage policies', desc: 'Create and edit draft policies of the mail gateway.' },
       CORREO_POLITICAS_PUBLICAR: { label: 'Publish policies', desc: 'Publish and deactivate policies in the mail gateway.' },
       CORREO_RETENER: { label: 'Hold', desc: 'Order the gateway to hold a queued message.' },
       CORREO_LIBERAR_SOLICITAR: { label: 'Request release', desc: 'Ask for a held message to be released.' },
       CORREO_LIBERAR_APROBAR: { label: 'Approve release', desc: 'Approve or reject a release requested by someone else.' },
+      CORREO_LIBERAR_DIRECTO: { label: 'Approve and release message', desc: 'Personally release a held, releasable message without waiting for someone else’s approval.' },
+      IA_USAR: { label: 'Use AI assistance', desc: 'Ask for classification suggestions and chat with Nexo about the data you can already see.' },
+      IA_DECIDIR: { label: 'Decide on AI suggestions', desc: 'Accept, modify or reject an AI suggestion. The decision always belongs to a person.' },
       INCIDENTES_LEER: { label: 'Read', desc: 'View the organization’s incidents and their details.' },
       INCIDENTES_CREAR: { label: 'Create', desc: 'Register new incidents.' },
       INCIDENTES_EDITAR: { label: 'Edit', desc: 'Change the data of an existing incident.' },

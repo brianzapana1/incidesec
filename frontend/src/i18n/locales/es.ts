@@ -294,13 +294,16 @@ const es = {
   },
   admin: {
     actions: 'Acciones',
-    modules: { USUARIOS: 'Usuarios', ROLES: 'Roles', AUDITORIA: 'Auditoría', INCIDENTES: 'Incidentes', RIESGOS: 'Riesgos', ORGANIZACION: 'Organización', SEGURIDAD: 'Seguridad', EVIDENCIAS: 'Evidencias', FUENTES: 'Fuentes', SENALES: 'Señales', AGENTES: 'Agentes', CORREO: 'Correo' },
+    modules: { USUARIOS: 'Usuarios', ROLES: 'Roles', AUDITORIA: 'Auditoría', INCIDENTES: 'Incidentes', RIESGOS: 'Riesgos', ORGANIZACION: 'Organización', SEGURIDAD: 'Seguridad', EVIDENCIAS: 'Evidencias', FUENTES: 'Fuentes', SENALES: 'Señales', AGENTES: 'Agentes', CORREO: 'Correo', IA: 'Inteligencia artificial' },
     perm: {
       CORREO_POLITICAS_GESTIONAR: { label: 'Gestionar políticas', desc: 'Crear y modificar borradores de políticas del gateway de correo.' },
       CORREO_POLITICAS_PUBLICAR: { label: 'Publicar políticas', desc: 'Publicar y desactivar políticas en el gateway de correo.' },
       CORREO_RETENER: { label: 'Retener', desc: 'Ordenar al gateway que retenga un correo en cola.' },
       CORREO_LIBERAR_SOLICITAR: { label: 'Solicitar liberación', desc: 'Pedir que se libere un correo retenido.' },
       CORREO_LIBERAR_APROBAR: { label: 'Aprobar liberación', desc: 'Aprobar o rechazar la liberación pedida por otra persona.' },
+      CORREO_LIBERAR_DIRECTO: { label: 'Aprobar y liberar correo', desc: 'Liberar personalmente un correo retenido y liberable, sin esperar la aprobación de otra persona.' },
+      IA_USAR: { label: 'Usar la asistencia de IA', desc: 'Pedir sugerencias de clasificación y conversar con Nexo sobre los datos que ya puede ver.' },
+      IA_DECIDIR: { label: 'Decidir sobre sugerencias de IA', desc: 'Aceptar, modificar o rechazar una sugerencia de la IA. La decisión siempre es de una persona.' },
       INCIDENTES_LEER: { label: 'Leer', desc: 'Ver los incidentes de la organización y su detalle.' },
       INCIDENTES_CREAR: { label: 'Crear', desc: 'Registrar nuevos incidentes.' },
       INCIDENTES_EDITAR: { label: 'Editar', desc: 'Modificar los datos de un incidente existente.' },

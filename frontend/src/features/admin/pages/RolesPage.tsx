@@ -80,7 +80,7 @@ function TarjetaRol({ rol, catalogo, gestiona }: { rol: Rol; catalogo: Permiso[]
         <p className="mt-3 text-sm text-fg-muted">{t('admin.roles.noPermissions')}</p>
       ) : (
         <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={t('admin.roles.permissions')}>
-          {rol.permisos.map((p) => <li key={p} title={p} className="rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs">{etiquetaConModulo(t, p)}</li>)}
+          {rol.permisos.map((p) => <li key={p} className="rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs">{etiquetaConModulo(t, p)}</li>)}
         </ul>
       )}
     </section>
