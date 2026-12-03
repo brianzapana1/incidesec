@@ -230,3 +230,37 @@ describe('riesgo en el detalle del incidente', () => {
     expect(within(p).getByLabelText('Justification')).toHaveValue('borrador')
   })
 })
+
+describe('evaluacion consolidada e informe', () => {
+  // Cuatro incidentes: INC-1 e INC-2 comparten celda (P5 x I4), INC-3 en P3 x I3 y INC-4 en P1 x I2. Mock del contrato real, no Spring Boot.
+  const filas = [
+    { n: 1, p: 5, i: 4 }, { n: 2, p: 5, i: 4 }, { n: 3, p: 3, i: 3 }, { n: 4, p: 1, i: 2 },
+  ].map(({ n, p, i }) => ({ ...resumen(n), codigo: `INC-00000${n}`, probabilidad: p, impacto: i, valor: p * i, nivel: nivelDe(p * i) }))
+  const rutas: Rutas = {
+    'GET /api/riesgos/incidentes': ({ url }) => respuesta(200, pagina(filas.filter((f) => f.nivel === url.searchParams.get('nivel')))),
+    'GET /api/organizacion/configuracion': () => respuesta(200, { nombreVisible: 'Mayecy Demo', colorPrimario: '#000000', colorSecundario: '#000000', modoInterfaz: 'SISTEMA', idioma: 'es-BO', zonaHoraria: 'America/La_Paz', tieneLogo: false, logoVersion: null, personalizada: true }),
+    ...Object.fromEntries(filas.map((f) => [`GET /api/riesgos/incidentes/i-${f.codigo.slice(-1)}/evaluacion-vigente`, () => respuesta(200, evaluacion({ incidenteId: `i-${f.codigo.slice(-1)}`, probabilidad: f.probabilidad, impacto: f.impacto, valor: f.valor, nivel: f.nivel, justificacion: `Motivo ${f.codigo}` }))])),
+  }
+
+  it('lista cada riesgo con su codigo, ubica a los coincidentes en la misma celda sin sumar y deja imprimir', async () => {
+    const { usuario } = await entrar(LEER, rutas, '/riesgos/consolidado', 'Evaluación consolidada e informe')
+    for (const n of [1, 2, 3, 4]) await usuario.click(await screen.findByRole('checkbox', { name: new RegExp(`INC-00000${n}`) }))
+    const informe = await screen.findByRole('article', { name: 'Informe de riesgos de incidentes' })
+    await within(informe).findByText('Motivo INC-000004')
+    expect(within(informe).getByText('Mayecy Demo')).toBeInTheDocument()
+    expect(within(informe).getByText('Modelo de riesgo: MOD-PRUEBA v2.')).toBeInTheDocument()
+    const celda = informe.querySelector('[data-celda="5-4"]') as HTMLElement
+    expect(within(celda).getByText('INC-000001')).toBeInTheDocument()
+    expect(within(celda).getByText('INC-000002')).toBeInTheDocument()
+    expect((informe.querySelector('[data-celda="3-3"]') as HTMLElement).textContent).toContain('INC-000003')
+    expect(informe).toHaveTextContent('Mayor valor entre los seleccionados: 20 (INC-000001, INC-000002).')
+    expect(informe).toHaveTextContent('no se muestran valores inventados')
+  })
+
+  it('el informe no incluye ninguna llamada al cuestionario organizacional', async () => {
+    const { api, usuario } = await entrar(LEER, rutas, '/riesgos/consolidado', 'Evaluación consolidada e informe')
+    await usuario.click(await screen.findByRole('checkbox', { name: /INC-000001/ }))
+    await screen.findByRole('article', { name: 'Informe de riesgos de incidentes' })
+    expect(api.llamadas.some((l) => l.url.pathname.includes('perfil-organizacional'))).toBe(false)
+  })
+})
