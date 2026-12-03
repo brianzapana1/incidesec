@@ -1,17 +1,22 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ClipboardList } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
-import { perfilApi } from './api'
+import { perfilApi, perfilOrgApi } from './api'
 import { ApiError } from '@/shared/api/http'
 import { useAuth } from '@/features/auth/state/authContext'
-import { MAX_TEXTO, type ExplicacionNexo, type ItemRecorrido, type Recorrido, type RespuestasPerfil, type ResumenPerfil } from './types'
+import { fechaHora } from '@/shared/lib/format'
+import { MAX_TEXTO, type EstadoPerfilOrg, type ExplicacionNexo, type MetaPerfilOrg, type ItemRecorrido, type Recorrido, type RespuestasPerfil, type ResumenPerfil } from './types'
 
 /**
  * Asistente temporal del perfil de riesgo. Las respuestas viven SOLO en el estado de este componente: no hay localStorage, sessionStorage, cache de
  * consultas ni borradores. El servidor decide la siguiente pregunta (una sola copia de las reglas) y no conserva nada.
+ *
+ * Cuando la organizacion tiene el cuestionario PERSISTENTE disponible (V12) y quien lo usa es administrador, cada respuesta se guarda cifrada como borrador,
+ * se puede retomar, finalizar, ver y rehacer. Sin V12 o sin ese permiso, el comportamiento es el temporal de siempre.
  */
 export default function PerfilRiesgoPage() {
   const { t, i18n } = useTranslation()
@@ -30,7 +35,18 @@ export default function PerfilRiesgoPage() {
   const [nexo, setNexo] = useState<ExplicacionNexo | null>(null)
   const [nexoCargando, setNexoCargando] = useState(false)
   const [nexoError, setNexoError] = useState<string | null>(null)
-  const enCurso = recorrido !== null && !resumen
+  const [acepto, setAcepto] = useState(false)
+  const [guardado, setGuardado] = useState<'ok' | 'error' | null>(null)
+  // Solo metadatos (sin respuestas): pueden pasar por la cache de consultas. Si falla, el asistente sigue siendo el temporal.
+  const qc = useQueryClient()
+  const estadoQ = useQuery({ queryKey: ['perfil-organizacional', 'estado'], queryFn: perfilOrgApi.estado, retry: false })
+  const estadoOrg: EstadoPerfilOrg | null = estadoQ.data ?? null
+  const persistente = estadoOrg?.disponible === true && tienePermiso('ORGANIZACION_CONFIGURAR')
+  const historialQ = useQuery({ queryKey: ['perfil-organizacional', 'historial'], queryFn: perfilOrgApi.historial, enabled: persistente, retry: false })
+  const historial: MetaPerfilOrg[] = historialQ.data ?? []
+  const refrescarEstado = useCallback(() => qc.invalidateQueries({ queryKey: ['perfil-organizacional'] }), [qc])
+  const enCurso = recorrido !== null && !resumen && !persistente
+
 
   // Aviso del navegador al recargar o cerrar con respuestas en memoria (el texto exacto lo decide el navegador).
   useEffect(() => {
@@ -48,19 +64,33 @@ export default function PerfilRiesgoPage() {
     setRecorrido(r)
   }, [])
 
-  const avanzar = async (nuevas: RespuestasPerfil) => {
+  /** persistir=false al retomar o ver lo ya guardado: no hay nada nuevo que escribir. */
+  const avanzar = async (nuevas: RespuestasPerfil, persistir = persistente) => {
     setCargando(true)
     setError(false)
+    setGuardado(null)
     try {
       const r = await perfilApi.recorrido(nuevas)
       setRespuestas(nuevas)
       setRehacer(r.invalidadas.length > 0)
       if (r.completo) {
+        if (persistir) {
+          await perfilOrgApi.finalizar(nuevas)
+          void refrescarEstado()
+        }
         setResumen(await perfilApi.resumen(nuevas))
         setRecorrido(r)
         setActual(null)
       } else {
         posicionar(r, r.siguiente, nuevas)
+        if (persistir) {
+          try {
+            await perfilOrgApi.guardar(nuevas)
+            setGuardado('ok')
+          } catch {
+            setGuardado('error') // las respuestas siguen en pantalla; el siguiente paso reintenta
+          }
+        }
       }
     } catch {
       setError(true)
@@ -106,6 +136,37 @@ export default function PerfilRiesgoPage() {
     setAutorizoNexo(false)
     setNexo(null)
     setNexoError(null)
+    setGuardado(null)
+    setAcepto(false)
+    void refrescarEstado()
+  }
+
+  /** Crea (o recupera) el borrador con el consentimiento vigente y empieza de cero. */
+  const empezarPersistente = async () => {
+    if (!estadoOrg) return
+    setCargando(true)
+    setError(false)
+    try {
+      await perfilOrgApi.iniciar(estadoOrg.versionConsentimientoActual)
+    } catch {
+      setError(true)
+      setCargando(false)
+      return
+    }
+    setCargando(false)
+    await avanzar({}, false)
+  }
+  const retomar = async (cual: 'borrador' | 'vigente') => {
+    setCargando(true)
+    setError(false)
+    try {
+      const c = cual === 'borrador' ? await perfilOrgApi.borrador() : await perfilOrgApi.vigente()
+      setCargando(false)
+      await avanzar(c.respuestas.respuestas, false)
+    } catch {
+      setError(true)
+      setCargando(false)
+    }
   }
 
   const pedirNexo = async () => {
@@ -150,11 +211,46 @@ export default function PerfilRiesgoPage() {
         <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><ClipboardList className="size-6" aria-hidden />{t('profile.title')}</h1>
         <p className="mt-1 text-fg-muted">{t('profile.subtitle')}</p>
       </div>
-      <Alert tipo="info">{t('profile.notice')} {t('profile.noticeWhy')}</Alert>
+      {persistente ? <Alert tipo="info">{t('profile.persist.notice')}</Alert> : <Alert tipo="info">{t('profile.notice')} {t('profile.noticeWhy')}</Alert>}
+      {estadoOrg?.disponible && !persistente && (
+        <Alert tipo="info">{t('profile.persist.readOnly', { estado: estadoOrg.finalizado ? t('profile.persist.stateDone', { v: estadoOrg.versionVigente }) : t('profile.persist.stateNone') })}</Alert>
+      )}
+      {persistente && estadoOrg?.bancoDesactualizado && <Alert tipo="info">{t('profile.persist.outdated')}</Alert>}
+      {guardado === 'ok' && <p role="status" className="text-sm text-ok">{t('profile.persist.saved')}</p>}
+      {guardado === 'error' && <Alert tipo="error">{t('profile.persist.saveError')}</Alert>}
       {error && <Alert tipo="error">{t('profile.error')}</Alert>}
       {rehacer && <Alert tipo="info">{t('profile.redo')}</Alert>}
 
-      {!recorrido && !resumen && <Button cargando={cargando} onClick={() => void avanzar({})}>{t('profile.start')}</Button>}
+      {!recorrido && !resumen && !persistente && <Button cargando={cargando} onClick={() => void avanzar({})}>{t('profile.start')}</Button>}
+
+      {!recorrido && !resumen && persistente && estadoOrg && (
+        <section aria-labelledby="persistente" className="space-y-4 rounded-xl border border-line p-5">
+          <h2 id="persistente" className="text-lg font-semibold">{estadoOrg.finalizado ? t('profile.persist.finalizedTitle') : t('profile.persist.consentTitle')}</h2>
+          {estadoOrg.finalizado && estadoOrg.finalizadoAt && <p className="text-sm text-fg-muted">{t('profile.persist.finalizedHelp', { v: estadoOrg.versionVigente, fecha: fechaHora(estadoOrg.finalizadoAt) })}</p>}
+          {estadoOrg.hayBorrador ? (
+            <>
+              <p className="text-sm text-fg-muted">{t('profile.persist.resumeHelp')}</p>
+              <Button cargando={cargando} onClick={() => void retomar('borrador')}>{t('profile.persist.resume')}</Button>
+            </>
+          ) : (
+            <>
+              {estadoOrg.finalizado && <p className="text-sm text-fg-muted">{t('profile.persist.redoHelp')}</p>}
+              <p className="text-sm">{t('profile.persist.consentText')}</p>
+              <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} /><span>{t('profile.persist.consentCheck')}</span></label>
+              <Button cargando={cargando} disabled={!acepto} onClick={() => void empezarPersistente()}>{estadoOrg.finalizado ? t('profile.persist.redo') : t('profile.persist.begin')}</Button>
+            </>
+          )}
+          {estadoOrg.finalizado && <div><Button variante="secondary" cargando={cargando} onClick={() => void retomar('vigente')}>{t('profile.persist.view')}</Button></div>}
+          {historial.length > 0 && (
+            <div>
+              <h3 className="font-semibold">{t('profile.persist.historyTitle')}</h3>
+              <ul className="mt-1 list-disc pl-5 text-sm text-fg-muted">
+                {historial.map((m) => <li key={m.versionPerfil}>{t('profile.persist.historyRow', { v: m.versionPerfil, estado: t(`profile.persist.estado.${m.estado}`), fecha: fechaHora(m.finalizadoAt ?? m.actualizadoAt) })}</li>)}
+              </ul>
+            </div>
+          )}
+        </section>
+      )}
 
       {item && !resumen && (
         <section aria-labelledby="pregunta" className="space-y-4 rounded-xl border border-line p-5">

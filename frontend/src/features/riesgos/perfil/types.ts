@@ -45,3 +45,36 @@ export interface ExplicacionNexo {
 }
 
 export const MAX_TEXTO = 500
+
+/** Contratos de riesgos/web/dto/PerfilOrganizacionalDtos.java (cuestionario PERSISTENTE). El estado y el historial no llevan respuestas. */
+export interface EstadoPerfilOrg {
+  disponible: boolean
+  exigido: boolean
+  finalizado: boolean
+  versionVigente: number | null
+  versionBancoVigente: string | null
+  finalizadoAt: string | null
+  hayBorrador: boolean
+  versionBorrador: number | null
+  versionBancoActual: string
+  bancoDesactualizado: boolean
+  versionConsentimientoActual: string
+}
+
+export interface MetaPerfilOrg {
+  versionPerfil: number
+  versionBanco: string
+  estado: 'EN_CURSO' | 'FINALIZADO' | 'REEMPLAZADO'
+  versionConsentimiento: string
+  consentimientoAt: string | null
+  creadoAt: string
+  actualizadoAt: string
+  finalizadoAt: string | null
+  reemplazadoAt: string | null
+  conContenido: boolean
+}
+
+export interface ContenidoPerfilOrg {
+  meta: MetaPerfilOrg
+  respuestas: { respuestas: RespuestasPerfil }
+}

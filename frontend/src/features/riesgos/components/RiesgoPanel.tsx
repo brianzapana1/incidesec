@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { useAuth } from '@/features/auth/state/authContext'
 import { ApiError } from '@/shared/api/http'
 import { fechaHora } from '@/shared/lib/format'
@@ -130,6 +131,7 @@ function FormEvaluar({ incidenteId, onGuardado }: { incidenteId: string; onGuard
     <form onSubmit={enviar} noValidate className="space-y-3 rounded-xl border border-line bg-surface p-5" aria-label={t('risk.form.title')}>
       <h3 className="font-semibold">{t('risk.form.title')}</h3>
       {fallo !== null && <Alert tipo="error" referencia={mensajeRiesgo(fallo, t).referencia}>{mensajeRiesgo(fallo, t).texto}</Alert>}
+      {fallo instanceof ApiError && fallo.codigo === 'PERFIL_ORGANIZACIONAL_REQUERIDO' && <Link to="/riesgos/perfil" className="text-sm font-semibold text-brand hover:underline">{t('profile.title')}</Link>}
       {ok && <Alert tipo="ok">{t('risk.form.saved')}</Alert>}
       <div className="grid gap-3 sm:grid-cols-2">
         {selector('probabilidad', t('risk.form.probability'), cp)}
