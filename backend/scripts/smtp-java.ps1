@@ -8,9 +8,9 @@
     .\scripts\smtp-java.ps1 Estado
     .\scripts\smtp-java.ps1 Iniciar              # usa las claves DPAPI; no arranca un segundo proceso si el puerto ya escucha
     .\scripts\smtp-java.ps1 Detener              # solo el proceso Java del SMTP IncideSec en ese puerto
-    .\scripts\smtp-java.ps1 Emitir -Confirmo     # UNA vez: emite claves nuevas en la fuente CORREO del escenario, las guarda con DPAPI y reinicia el SMTP
+    .\scripts\smtp-java.ps1 Emitir -Confirmo     # UNA vez: ROTA las claves de la fuente CORREO del escenario (solapamiento 0), las guarda con DPAPI y reinicia el SMTP
   Por defecto apunta al escenario real (backend 18090, cola y buzones en %LOCALAPPDATA%\IncideSec\escenario-real). Otro destino: -BackendUrl, -Dir, -Puerto.
-  - Emitir REVOCA las claves anteriores de esa fuente (el SMTP en marcha las usa): por eso exige -Confirmo y reinicia el SMTP en el mismo paso. La cola es durable.
+  - Emitir REVOCA de inmediato las claves anteriores de esa fuente (el SMTP en marcha las usa): por eso exige -Confirmo y reinicia el SMTP en el mismo paso. La cola es durable.
   - Nunca imprime claves. No ejecuta migraciones ni instala nada. No toca la cola ni los buzones.
 #>
 param([Parameter(Position = 0)][ValidateSet('Estado', 'Iniciar', 'Detener', 'Emitir')][string]$Accion = 'Estado', [switch]$Confirmo,
@@ -53,16 +53,21 @@ switch ($Accion) {
         $correo = "$($m.Groups[2].Value)@$($m.Groups[3].Value)"; $pw = $m.Groups[4].Value
         $h = @{ 'X-Incidesec-Token-Mode' = 'body' }
         $t = (Invoke-RestMethod "$BackendUrl/api/auth/login" -Method Post -Headers $h -ContentType 'application/json' -Body (@{ dominio = $m.Groups[3].Value; correo = $correo; password = $pw } | ConvertTo-Json)).accessToken
-        if (-not $t) { throw 'Sin sesion (Â¿MFA activo en admin-a?).' }
+        if (-not $t) { throw 'Sin sesion (¿MFA activo en admin-a?).' }
         $a = @{ Authorization = "Bearer $t" }
         $lista = Invoke-RestMethod "$BackendUrl/api/integraciones/fuentes" -Headers $a; $items = if ($lista.contenido) { $lista.contenido } else { $lista }
         $f = @($items) | Where-Object { $_.tipo -eq 'CORREO' -and $_.activa } | Select-Object -First 1; if (-not $f) { throw 'No hay fuente CORREO activa.' }
+        $vigentes = Invoke-RestMethod "$BackendUrl/api/integraciones/fuentes/$($f.id)/credenciales" -Headers $a
         $claves = @{}
-        foreach ($amb in 'INGESTA', 'POLITICAS', 'ORDENES') { $claves[$amb] = (Invoke-RestMethod "$BackendUrl/api/integraciones/fuentes/$($f.id)/credenciales" -Method Post -Headers $a -ContentType 'application/json' -Body (@{ passwordActual = $pw; expiraEnDias = 30; ambito = $amb } | ConvertTo-Json)).claveApi }
+        foreach ($amb in 'INGESTA', 'POLITICAS', 'ORDENES') {
+            $previa = @($vigentes) | Where-Object { $_.ambito -eq $amb -and $_.vigente } | Select-Object -First 1
+            # Con una vigente se ROTA (solapamiento 0 = la anterior se revoca de inmediato); sin ninguna se crea.
+            if ($previa) { $claves[$amb] = (Invoke-RestMethod "$BackendUrl/api/integraciones/fuentes/$($f.id)/credenciales/$($previa.id)/rotar" -Method Post -Headers $a -ContentType 'application/json' -Body (@{ passwordActual = $pw; solapamientoHoras = 0; expiraEnDias = 30 } | ConvertTo-Json)).claveApi }
+            else { $claves[$amb] = (Invoke-RestMethod "$BackendUrl/api/integraciones/fuentes/$($f.id)/credenciales" -Method Post -Headers $a -ContentType 'application/json' -Body (@{ passwordActual = $pw; expiraEnDias = 30; ambito = $amb } | ConvertTo-Json)).claveApi }
+        }
         Guardar-ClavesSmtp $claves; $claves = $null; $pw = $null
         try { Invoke-RestMethod "$BackendUrl/api/auth/logout" -Method Post -Headers $a | Out-Null } catch { }
-        Write-Host "claves emitidas para la fuente '$($f.nombre)' y guardadas con DPAPI (no se muestran)"
+        Write-Host "claves rotadas para la fuente '$($f.nombre)' y guardadas con DPAPI (no se muestran)"
         Detener; Iniciar
     }
 }
-
