@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/features/auth/state/authContext'
 import { fechaHora } from '@/shared/lib/format'
 import { mensajeDeError } from '@/shared/lib/errores'
+import { Capacidades } from '@/features/shell/components/Capacidades'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { CredencialesDialog } from '../components/CredencialesDialog'
@@ -86,6 +87,11 @@ export default function FuentesPage() {
           <Button onClick={() => setDialogo({})}><Plus className="size-4" aria-hidden />{t('sources.new')}</Button>
         )}
       </div>
+
+      <details className="rounded-xl border border-line bg-surface p-4">
+        <summary className="cursor-pointer text-sm font-medium">{t('capabilities.title')}</summary>
+        <div className="mt-3"><Capacidades /></div>
+      </details>
 
       {aviso && <Alert tipo="ok">{aviso}</Alert>}
       {sondear.isPending && <p className="text-fg-muted" role="status">{t('sources.polling')}</p>}

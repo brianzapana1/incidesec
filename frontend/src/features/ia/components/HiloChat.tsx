@@ -28,6 +28,8 @@ interface Props {
   onCerrar?: () => void
   cerrando?: boolean
   autoFocus?: boolean
+  /** Pregunta que se envia UNA vez al montar un hilo nuevo (sugerencias de Inicio). Nunca se ejecuta sola en conversaciones existentes. */
+  preguntaInicial?: string
 }
 
 /**
@@ -36,7 +38,7 @@ interface Props {
  * modelo se pinta con un Markdown minimo hecho de elementos React (nunca HTML crudo). Nada se guarda en el navegador.
  * Enter envia y Mayus+Enter salta de linea; si el envio falla, el texto escrito se conserva.
  */
-export function HiloChat({ conversacionId, onCreada, cerrada, deshabilitado, pagina, compacto, onCerrar, cerrando, autoFocus }: Props) {
+export function HiloChat({ conversacionId, onCreada, cerrada, deshabilitado, pagina, compacto, onCerrar, cerrando, autoFocus, preguntaInicial }: Props) {
   const { t, i18n } = useTranslation()
   const { tienePermiso } = useAuth()
   const mensajes = useMensajes(conversacionId)
@@ -64,6 +66,13 @@ export function HiloChat({ conversacionId, onCreada, cerrada, deshabilitado, pag
       },
     })
   }
+  // Sugerencia de Inicio: se envia una sola vez. El temporizador evita el doble disparo de StrictMode (montar, desmontar y montar de nuevo) y su cancelacion.
+  useEffect(() => {
+    if (!preguntaInicial || conversacionId !== null || deshabilitado) return undefined
+    const id = setTimeout(() => preguntarTexto(preguntaInicial.slice(0, MAX)), 0)
+    return () => clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al montar
+  }, [])
   const enviar = (e: FormEvent) => {
     e.preventDefault()
     const p = texto.trim()

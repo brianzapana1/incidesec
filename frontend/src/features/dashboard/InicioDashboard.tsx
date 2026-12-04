@@ -1,0 +1,281 @@
+import { useQuery } from '@tanstack/react-query'
+import clsx from 'clsx'
+import { CircleCheck } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useAuth } from '@/features/auth/state/authContext'
+import { NexoIcono } from '@/features/ia/components/NexoIcono'
+import { ApiError } from '@/shared/api/http'
+import { fechaHora } from '@/shared/lib/format'
+import { Alert } from '@/shared/ui/Alert'
+import { Button } from '@/shared/ui/Button'
+import { dashboardApi } from './api'
+import { Distribucion, Indicador, MapaCalor, SerieLineas, Tarjeta } from './graficos'
+import type { CodigoPeriodo, Correo, Incidentes, Pendiente, Riesgos, Seccion, Wazuh } from './types'
+
+const PERIODOS: CodigoPeriodo[] = ['HOY', 'SEMANA', 'MES', 'PERSONALIZADO']
+const PREGUNTAS = ['mail', 'releases', 'incidents', 'attention', 'risks', 'wazuh'] as const
+const COLOR_VEREDICTO: Record<string, string> = { ENTREGAR: 'bg-ok', RETENER_LIBERABLE: 'bg-warn', RETENER_NO_LIBERABLE: 'bg-danger', BLOQUEAR: 'bg-danger' }
+const COLOR_NIVEL: Record<string, string> = { BAJO: 'bg-ok', MEDIO: 'bg-warn', ALTO: 'bg-danger', CRITICO: 'bg-danger', SIN_EVALUAR: 'bg-fg-muted' }
+
+const valido = (p: string | null): p is CodigoPeriodo => PERIODOS.includes(p as CodigoPeriodo)
+const esFecha = (s: string | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s)
+
+/** Inicio: indicadores descriptivos de la organizacion de la sesion. Todo sale de GET /api/dashboard/resumen (agregados de PostgreSQL); las secciones sin permiso no se muestran. */
+export default function InicioDashboard() {
+  const { t } = useTranslation()
+  const { perfil, tienePermiso } = useAuth()
+  const [params, setParams] = useSearchParams()
+  const periodo = valido(params.get('periodo')) ? (params.get('periodo') as CodigoPeriodo) : 'MES'
+  const desde = esFecha(params.get('desde')) ? params.get('desde')! : undefined
+  const hasta = esFecha(params.get('hasta')) ? params.get('hasta')! : undefined
+  const [borrador, setBorrador] = useState({ desde: desde ?? '', hasta: hasta ?? '' })
+  const listo = periodo !== 'PERSONALIZADO' || (!!desde && !!hasta)
+  const q = useQuery({ queryKey: ['dashboard', periodo, desde, hasta], queryFn: () => dashboardApi.resumen(periodo, desde, hasta), enabled: listo, retry: false, refetchInterval: 60_000 })
+  if (!perfil) return null
+  const elegir = (p: CodigoPeriodo) => setParams(p === 'PERSONALIZADO' ? { periodo: p, ...(desde && hasta ? { desde, hasta } : {}) } : { periodo: p })
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">{t('shell.welcome', { name: perfil.nombre })}</h1>
+        <p className="mt-1 text-fg-muted">{t('dash.subtitle', { org: perfil.organizacion })}</p>
+      </div>
+
+      {tienePermiso('IA_USAR') && tienePermiso('INCIDENTES_LEER') && <SaludoNexo />}
+
+      <section aria-labelledby="dash-periodo" className="flex flex-wrap items-end gap-3">
+        <h2 id="dash-periodo" className="sr-only">{t('dash.period.label')}</h2>
+        <div role="radiogroup" aria-label={t('dash.period.label')} className="inline-flex overflow-hidden rounded-lg border border-line-strong">
+          {PERIODOS.map((p) => (
+            <button key={p} type="button" role="radio" aria-checked={periodo === p} onClick={() => elegir(p)}
+              className={clsx('h-9 px-3 text-sm font-medium', periodo === p ? 'bg-brand text-brand-fg' : 'bg-surface hover:bg-surface-2')}>{t(`dash.period.${p}`)}</button>
+          ))}
+        </div>
+        {periodo === 'PERSONALIZADO' && (
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (borrador.desde && borrador.hasta) setParams({ periodo, desde: borrador.desde, hasta: borrador.hasta }) }}>
+            <label className="text-sm">{t('dash.period.from')}<input type="date" value={borrador.desde} max={borrador.hasta || undefined} onChange={(e) => setBorrador((b) => ({ ...b, desde: e.target.value }))} className="mt-1 block h-9 rounded-lg border border-line-strong bg-surface px-2" /></label>
+            <label className="text-sm">{t('dash.period.to')}<input type="date" value={borrador.hasta} min={borrador.desde || undefined} onChange={(e) => setBorrador((b) => ({ ...b, hasta: e.target.value }))} className="mt-1 block h-9 rounded-lg border border-line-strong bg-surface px-2" /></label>
+            <Button type="submit" variante="secondary" disabled={!borrador.desde || !borrador.hasta}>{t('dash.period.apply')}</Button>
+          </form>
+        )}
+        {q.data && <p className="text-xs text-fg-muted">{t('dash.period.zone', { zona: q.data.periodo.zona })} · {t('dash.updated', { fecha: fechaHora(q.data.generadoAt) })}</p>}
+      </section>
+
+      {!listo && <Alert tipo="info">{t('dash.period.pickDates')}</Alert>}
+      {q.isPending && listo && <p className="text-fg-muted" role="status">{t('common.loading')}</p>}
+      {q.isError && (
+        <div className="space-y-3">
+          <Alert tipo="error">{q.error instanceof ApiError && q.error.codigo === 'PERIODO_INVALIDO' ? q.error.message : t('dash.loadError')}</Alert>
+          <Button variante="secondary" onClick={() => void q.refetch()} cargando={q.isFetching}>{t('common.retry')}</Button>
+        </div>
+      )}
+
+      {q.data && (
+        <>
+          <Atencion items={q.data.atencion} />
+          <SeccionCorreo s={q.data.correo} granularidad={q.data.periodo.granularidad} />
+          <SeccionIncidentes s={q.data.incidentes} granularidad={q.data.periodo.granularidad} />
+          <SeccionRiesgos s={q.data.riesgos} />
+          <SeccionWazuh s={q.data.wazuh} granularidad={q.data.periodo.granularidad} />
+          {[q.data.correo, q.data.incidentes, q.data.riesgos, q.data.wazuh].every((s) => s.estado === 'SIN_PERMISO') && <Alert tipo="info">{t('shell.noPermissions')}</Alert>}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Saludo y sugerencias deterministas: NO llama al modelo al cargar. Al elegir una, se abre Nexo y recien entonces se envia la pregunta. */
+function SaludoNexo() {
+  const { t } = useTranslation()
+  return (
+    <section aria-label="Nexo" className="rounded-xl border border-line bg-surface p-5">
+      <div className="flex items-start gap-3">
+        <NexoIcono className="mt-0.5 size-6 shrink-0 text-brand" />
+        <div className="min-w-0 space-y-3">
+          <p className="font-semibold">{t('dash.nexo.greeting')}</p>
+          <ul className="flex flex-wrap gap-2">
+            {PREGUNTAS.map((k) => (
+              <li key={k}>
+                <Link to={`/asistente?nueva=1&q=${encodeURIComponent(t(`dash.nexo.q.${k}`))}`} className="inline-flex rounded-full border border-line-strong px-3 py-1 text-sm hover:bg-surface-2">{t(`dash.nexo.q.${k}`)}</Link>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-fg-muted">{t('dash.nexo.note')} <Link to="/asistente?nueva=1" className="font-medium text-accent hover:underline">{t('dash.nexo.go')}</Link></p>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function Atencion({ items }: { items: Pendiente[] }) {
+  const { t } = useTranslation()
+  const pendientes = items.filter((i) => i.cantidad === null || i.cantidad > 0)
+  const personales = pendientes.filter((i) => i.ambito === 'PERSONAL')
+  const generales = pendientes.filter((i) => i.ambito !== 'PERSONAL')
+  const fila = (i: Pendiente) => (
+    <li key={i.codigo}>
+      <Link to={i.ruta} className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2 text-sm hover:bg-surface-2">
+        <span>{t(`dash.attention.item.${i.codigo}`)}</span>
+        {i.cantidad === null ? <span className="text-xs text-fg-muted">{t('dash.attention.failed')}</span> : <span className="rounded-md bg-warn/15 px-2 py-0.5 font-semibold tabular-nums text-warn">{i.cantidad}</span>}
+      </Link>
+    </li>
+  )
+  return (
+    <Tarjeta id="dash-atencion" titulo={t('dash.attention.title')}>
+      {items.length === 0 ? <p className="text-sm text-fg-muted">{t('dash.attention.noneAvailable')}</p> : pendientes.length === 0 ? (
+        <p className="flex items-center gap-2 text-sm text-ok"><CircleCheck className="size-4" aria-hidden />{t('dash.attention.allClear')}</p>
+      ) : (
+        <div className="grid gap-5 md:grid-cols-2">
+          {personales.length > 0 && <div><h3 className="mb-2 text-sm font-medium">{t('dash.attention.personal')}</h3><ul className="space-y-2">{personales.map(fila)}</ul></div>}
+          {generales.length > 0 && <div><h3 className="mb-2 text-sm font-medium">{t('dash.attention.org')}</h3><ul className="space-y-2">{generales.map(fila)}</ul></div>}
+        </div>
+      )}
+    </Tarjeta>
+  )
+}
+
+function Estado({ s, titulo, id, children }: { s: Seccion<unknown>; titulo: string; id: string; children: React.ReactNode }) {
+  const { t } = useTranslation()
+  if (s.estado === 'SIN_PERMISO') return null
+  if (s.estado === 'ERROR') return <Tarjeta id={id} titulo={titulo}><Alert tipo="error">{t('dash.sectionError')}</Alert></Tarjeta>
+  return <>{children}</>
+}
+
+function SeccionCorreo({ s, granularidad }: { s: Seccion<Correo>; granularidad: string }) {
+  const { t } = useTranslation()
+  const c = s.datos
+  return (
+    <Estado s={s} titulo={t('dash.mail.title')} id="dash-correo">
+      {c && (
+        <Tarjeta id="dash-correo" titulo={t('dash.mail.title')} pie={t('dash.mail.overlap')}>
+          <div>
+            <h3 className="mb-2 text-sm font-medium">{t('dash.mail.periodTitle')}</h3>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+              <Indicador titulo={t('dash.mail.k.received')} valor={c.recibidos} ayuda={t('dash.mail.h.received')} />
+              <Indicador titulo={t('dash.mail.k.direct')} valor={c.entregadosDirectos} tono="ok" ayuda={t('dash.mail.h.direct')} />
+              <Indicador titulo={t('dash.mail.k.warned')} valor={c.advertencias} ayuda={t('dash.mail.h.warned')} />
+              <Indicador titulo={t('dash.mail.k.held')} valor={c.retenciones} tono="warn" ayuda={t('dash.mail.h.held')} />
+              <Indicador titulo={t('dash.mail.k.released')} valor={c.liberados} tono="accent" ayuda={t('dash.mail.h.released')} />
+              <Indicador titulo={t('dash.mail.k.deliveredAfter')} valor={c.entregadosTrasLiberacion} tono="accent" ayuda={t('dash.mail.h.deliveredAfter')} />
+              <Indicador titulo={t('dash.mail.k.blocked')} valor={c.bloqueados} tono="danger" ayuda={t('dash.mail.h.blocked')} />
+              <Indicador titulo={t('dash.mail.k.notReleasable')} valor={c.noLiberables} tono="danger" ayuda={t('dash.mail.h.notReleasable')} />
+              <Indicador titulo={t('dash.mail.k.uncertain')} valor={c.inciertos} tono="violet" ayuda={t('dash.mail.h.uncertain')} />
+              <Indicador titulo={t('dash.mail.k.errors')} valor={c.errores} ayuda={t('dash.mail.h.errors')} />
+            </div>
+          </div>
+          <div>
+            <h3 className="mb-2 text-sm font-medium">{t('dash.mail.nowTitle')}</h3>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+              <Indicador titulo={t('dash.mail.k.heldNow')} valor={c.retenidosAhora} tono="warn" ayuda={t('dash.mail.h.heldNow')} />
+              <Indicador titulo={t('dash.mail.k.pendingEval')} valor={c.pendientesEvaluacionAhora} tono="violet" ayuda={t('dash.mail.h.pendingEval')} />
+            </div>
+          </div>
+          <SerieLineas titulo={t('dash.mail.series')} puntos={c.serie} unidad={t(granularidad === 'HORA' ? 'dash.perHour' : 'dash.perDay')}
+            series={[
+              { clave: 'a', nombre: t('dash.mail.k.received'), trazo: 'stroke-fg-muted', punto: 'bg-fg-muted' },
+              { clave: 'b', nombre: t('dash.mail.k.held'), trazo: 'stroke-warn', punto: 'bg-warn' },
+              { clave: 'c', nombre: t('dash.mail.k.released'), trazo: 'stroke-accent', punto: 'bg-accent' },
+              { clave: 'd', nombre: t('dash.mail.k.blocked'), trazo: 'stroke-danger', punto: 'bg-danger' },
+            ]} />
+          <div className="grid gap-6 md:grid-cols-2">
+            <Distribucion titulo={t('dash.mail.treatments')} datos={c.tratamientos} etiqueta={(k) => t(`mail.eval.verdicts.${k}`, { defaultValue: k })} colores={COLOR_VEREDICTO} />
+            <Distribucion titulo={t('dash.mail.categories')} datos={c.categorias} etiqueta={(k) => t(`mail.eval.categories.${k}`, { defaultValue: k })} />
+          </div>
+        </Tarjeta>
+      )}
+    </Estado>
+  )
+}
+
+function SeccionIncidentes({ s, granularidad }: { s: Seccion<Incidentes>; granularidad: string }) {
+  const { t } = useTranslation()
+  const i = s.datos
+  return (
+    <Estado s={s} titulo={t('dash.inc.title')} id="dash-incidentes">
+      {i && (
+        <Tarjeta id="dash-incidentes" titulo={t('dash.inc.title')} pie={t('dash.inc.snapshot')}>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+            <Indicador titulo={t('dash.inc.k.open')} valor={i.abiertos} />
+            <Indicador titulo={t('dash.inc.k.openedPeriod')} valor={i.abiertosPeriodo} />
+            <Indicador titulo={t('dash.inc.k.closedPeriod')} valor={i.cerradosPeriodo} tono="ok" />
+            <Indicador titulo={t('dash.inc.k.critical')} valor={i.criticosAbiertos} tono="danger" />
+            <Indicador titulo={t('dash.inc.k.unassigned')} valor={i.sinResponsable} tono="warn" />
+            <Indicador titulo={t('dash.inc.k.mine')} valor={i.mios} tono="accent" />
+          </div>
+          <SerieLineas titulo={t('dash.inc.series')} puntos={i.serie} unidad={t(granularidad === 'HORA' ? 'dash.perHour' : 'dash.perDay')}
+            series={[{ clave: 'a', nombre: t('dash.inc.k.openedPeriod'), trazo: 'stroke-warn', punto: 'bg-warn' }, { clave: 'b', nombre: t('dash.inc.k.closedPeriod'), trazo: 'stroke-ok', punto: 'bg-ok' }]} />
+          <div className="grid gap-6 md:grid-cols-2">
+            <Distribucion titulo={t('dash.inc.byState')} datos={i.porEstado} etiqueta={(k) => t(`incidents.states.${k}`, { defaultValue: k })} />
+            <Distribucion titulo={t('dash.inc.byCriticality')} datos={i.porCriticidad} etiqueta={(k) => (k === 'SIN_EVALUAR' ? t('dash.inc.notRated') : t(`risk.levels.${k}`, { defaultValue: k }))} colores={COLOR_NIVEL} />
+            <Distribucion titulo={t('dash.inc.byCategory')} datos={i.porCategoria} etiqueta={(k) => (k === 'SIN_CATEGORIA' ? t('dash.inc.noCategory') : k)} />
+            <Distribucion titulo={t('dash.inc.byOrigin')} datos={i.porProcedencia} etiqueta={(k) => t(`dash.origin.${k}`, { defaultValue: k })} />
+          </div>
+          <div>
+            <h3 className="mb-2 text-sm font-medium">{t('dash.inc.serious')}</h3>
+            {i.graves.length === 0 ? <p className="text-sm text-fg-muted">{t('dash.inc.noSerious')}</p> : (
+              <ul className="space-y-2">
+                {i.graves.map((g) => (
+                  <li key={g.id}>
+                    <Link to={`/incidentes/${g.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line px-3 py-2 text-sm hover:bg-surface-2">
+                      <span className="min-w-0 truncate"><span className="font-mono text-xs">{g.codigo}</span> {g.titulo}</span>
+                      <span className="text-xs text-fg-muted">{t(`risk.levels.${g.nivel}`, { defaultValue: g.nivel })} · {t(`incidents.states.${g.estado}`, { defaultValue: g.estado })}{g.sinResponsable ? ` · ${t('dash.inc.k.unassigned')}` : ''}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Tarjeta>
+      )}
+    </Estado>
+  )
+}
+
+function SeccionRiesgos({ s }: { s: Seccion<Riesgos> }) {
+  const { t } = useTranslation()
+  const r = s.datos
+  return (
+    <Estado s={s} titulo={t('dash.risk.title')} id="dash-riesgos">
+      {r && (
+        <Tarjeta id="dash-riesgos" titulo={t('dash.risk.title')} pie={t('dash.risk.notRecorded')}>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+            <Indicador titulo={t('dash.risk.k.unrated')} valor={r.sinEvaluar} tono="warn" ayuda={t('dash.risk.h.unrated')} />
+            <Indicador titulo={t('dash.risk.k.ratedPeriod')} valor={r.evaluadosPeriodo} />
+            <Indicador titulo={t('dash.risk.k.model')} valor={r.modelo ?? t('common.none')} />
+          </div>
+          <div className="grid gap-6 md:grid-cols-2">
+            <Distribucion titulo={t('dash.risk.byLevel')} datos={r.porNivel} etiqueta={(k) => t(`risk.levels.${k}`, { defaultValue: k })} colores={COLOR_NIVEL} />
+            <MapaCalor celdas={r.celdas} etiquetaNivel={(n) => t(`risk.levels.${n}`, { defaultValue: n })} />
+          </div>
+        </Tarjeta>
+      )}
+    </Estado>
+  )
+}
+
+function SeccionWazuh({ s, granularidad }: { s: Seccion<Wazuh>; granularidad: string }) {
+  const { t } = useTranslation()
+  const w = s.datos
+  return (
+    <Estado s={s} titulo={t('dash.wazuh.title')} id="dash-wazuh">
+      {w && (
+        <Tarjeta id="dash-wazuh" titulo={t('dash.wazuh.title')} pie={t('dash.wazuh.note')}>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Indicador titulo={t('dash.wazuh.k.alerts')} valor={w.alertasPeriodo} />
+            <Indicador titulo={t('dash.wazuh.k.pending')} valor={w.pendientesRevision} tono="warn" ayuda={t('dash.wazuh.h.pending')} />
+            <Indicador titulo={t('dash.wazuh.k.agents')} valor={w.agentesTotal} />
+            <Indicador titulo={t('dash.wazuh.k.lastSync')} valor={w.ultimaSincronizacion ? fechaHora(w.ultimaSincronizacion) : t('dash.wazuh.never')} />
+          </div>
+          <SerieLineas titulo={t('dash.wazuh.series')} puntos={w.serie} unidad={t(granularidad === 'HORA' ? 'dash.perHour' : 'dash.perDay')}
+            series={[{ clave: 'a', nombre: t('dash.wazuh.k.alerts'), trazo: 'stroke-accent', punto: 'bg-accent' }]} />
+          <div className="grid gap-6 md:grid-cols-2">
+            <Distribucion titulo={t('dash.wazuh.bySeverity')} datos={w.porSeveridad} etiqueta={(k) => (k === 'SIN_DATO' ? t('dash.noSeverity') : t('dash.wazuh.severityRange', { rango: k }))} />
+            <Distribucion titulo={t('dash.wazuh.agentsTitle')} datos={w.agentes} etiqueta={(k) => k} />
+          </div>
+        </Tarjeta>
+      )}
+    </Estado>
+  )
+}

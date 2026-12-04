@@ -13,6 +13,9 @@ export const perfilDe = (permisos: string[], extra: Partial<Perfil> = {}): Perfi
   roles: ['ADMIN'], permisos, cambioPasswordRequerido: false, passwordVenceEn: null, mfaInscripcionRequerida: false, primerAcceso: false, ...extra,
 })
 
+const resumenVacio: Manejador = () => respuesta(200, { periodo: { codigo: 'MES', desde: '2026-12-01T04:00:00Z', hasta: '2027-01-01T04:00:00Z', zona: 'America/La_Paz', granularidad: 'DIA' },
+  correo: { estado: 'SIN_PERMISO', datos: null }, incidentes: { estado: 'SIN_PERMISO', datos: null }, riesgos: { estado: 'SIN_PERMISO', datos: null }, wazuh: { estado: 'SIN_PERMISO', datos: null }, atencion: [], generadoAt: '2026-12-03T00:00:00Z' })
+
 type Manejador = (req: { url: URL; init: RequestInit }) => Response | Promise<Response>
 export type Rutas = Record<string, Manejador>
 
@@ -25,7 +28,8 @@ export function simularApi(rutasApi: Rutas, opciones: { conSesion?: boolean } = 
     const url = new URL(entrada.toString(), 'http://localhost')
     const clave = `${init.method ?? 'GET'} ${url.pathname}`
     llamadas.push({ clave, url, init })
-    const h = rutasApi[clave]
+    // Inicio (dashboard): resumen sin permisos de seccion por defecto, para que pruebas ajenas al dashboard no vean un error de Inicio.
+    const h = rutasApi[clave] ?? (clave === 'GET /api/dashboard/resumen' ? resumenVacio : undefined)
     if (!h) return respuesta(404, { codigo: 'NO_ENCONTRADO', mensaje: 'x' })
     if (clave === 'GET /api/auth/me' && !sesion) return respuesta(401, { codigo: 'NO_AUTENTICADO', mensaje: 'x' })
     const r = await h({ url, init })

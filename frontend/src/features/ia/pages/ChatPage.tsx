@@ -96,7 +96,7 @@ export default function ChatPage() {
           {actual || nueva ? (
             // key: al cambiar de conversacion se reinicia el estado del hilo (texto, ultima respuesta, error) y se aborta lo que estuviera en curso
             <HiloChat key={clave} conversacionId={actual} onCreada={alCrear} cerrada={cerrada} deshabilitado={deshabilitado} pagina={PAGINA}
-              onCerrar={actual ? () => cerrar.mutate() : undefined} cerrando={cerrar.isPending} />
+              onCerrar={actual ? () => cerrar.mutate() : undefined} cerrando={cerrar.isPending} preguntaInicial={!actual ? params.get('q') ?? undefined : undefined} />
           ) : (
             <div className="space-y-3 overflow-y-auto p-4 text-sm text-fg-muted">
               <p>{t('chat.selectOrCreate')}</p>
