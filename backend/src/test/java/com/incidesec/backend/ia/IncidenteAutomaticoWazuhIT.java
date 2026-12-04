@@ -179,4 +179,15 @@ class IncidenteAutomaticoWazuhIT extends IntegracionBase {
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM incidentes WHERE estado IN ('CERRADO', 'FALSO_POSITIVO') AND organizacion_id = ?", Long.class, e.org().id()));
         assertEquals("PENDIENTE", estadoSenal(s));
     }
+
+    @Test
+    void lasComprobacionesDeCumplimientoScaNuncaSeAutomatizanAunqueLaSeveridadSeaAlta() throws Exception {
+        Entorno e = entorno(true);
+        UUID cis = senal(e, "Wazuh regla 19007: CIS Microsoft Windows 11 Enterprise Benchmark", 95, "19007", "001");
+        var r = deLaOrg(servicio.procesarLote(), cis);
+        assertEquals("EVENTO_DE_CUMPLIMIENTO", r.get(0).motivo());
+        assertEquals("PENDIENTE", estadoSenal(cis));
+        assertEquals(0, incidentes(e.org()));
+        assertEquals(0, StubIa.recibidos("/v1/clasificar").size(), "ni siquiera se consulta a la IA");
+    }
 }

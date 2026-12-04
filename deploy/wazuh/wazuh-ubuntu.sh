@@ -86,12 +86,13 @@ estado_ufw() {
   if command -v ufw >/dev/null 2>&1 || [ -x /usr/sbin/ufw ]; then echo DESCONOCIDO; else echo AUSENTE; fi
 }
 
+# WAZUH_RAIZ (solo pruebas) antepone un prefijo a las rutas inspeccionadas y WAZUH_OMITIR_DPKG=si ignora los paquetes: la regresion no depende de que el equipo tenga Wazuh instalado.
 instalacion_previa() { # imprime NINGUNA o la lista de rastros
-  local r=""
-  [ -d /var/ossec ] && r="$r /var/ossec"
-  [ -d /var/lib/wazuh-indexer ] && r="$r /var/lib/wazuh-indexer"
-  [ -d /usr/share/wazuh-dashboard ] && r="$r /usr/share/wazuh-dashboard"
-  if command -v dpkg >/dev/null 2>&1 && dpkg -l 'wazuh-*' 2>/dev/null | grep -q '^ii'; then r="$r paquetes-wazuh"; fi
+  local r="" raiz="${WAZUH_RAIZ:-}"
+  [ -d "$raiz/var/ossec" ] && r="$r /var/ossec"
+  [ -d "$raiz/var/lib/wazuh-indexer" ] && r="$r /var/lib/wazuh-indexer"
+  [ -d "$raiz/usr/share/wazuh-dashboard" ] && r="$r /usr/share/wazuh-dashboard"
+  if [ "${WAZUH_OMITIR_DPKG:-no}" != si ] && command -v dpkg >/dev/null 2>&1 && dpkg -l 'wazuh-*' 2>/dev/null | grep -q '^ii'; then r="$r paquetes-wazuh"; fi
   printf '%s' "${r:-NINGUNA}"
 }
 antes() {

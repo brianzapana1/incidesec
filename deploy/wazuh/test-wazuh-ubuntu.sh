@@ -31,6 +31,8 @@ exit 3
 X
 chmod +x "$D/bin/"*
 export PATH="$D/bin:$PATH"
+# La deteccion de instalacion previa mira rutas reales y paquetes: se aisla para que el resultado no dependa de si este equipo YA tiene Wazuh (fallo 47/1 en Ubuntu tras instalar).
+mkdir -p "$D/raiz-vacia"; export WAZUH_RAIZ="$D/raiz-vacia" WAZUH_OMITIR_DPKG=si
 instalador() { printf '#!/bin/sh\necho %s\n' "$1" > "$D/instalador.sh"; }
 instalador falso; SHA=$(sha256sum "$D/instalador.sh" | cut -d' ' -f1)
 printf 'version=4.14\nsha256=%s\n' "$SHA" > "$D/aprobado.txt"; export WAZUH_APROBADO_ARCHIVO="$D/aprobado.txt"
@@ -96,6 +98,9 @@ SAL=$(ufw_fila "" "$D/ufw-si.conf"); v "ENABLED=yes: ACTIVO aunque systemctl no 
 SAL=$(ufw_fila ufw "$D/ufw-raro.conf"); v "sin bandera: estado no determinado" "$(printf '%s' "$SAL" | grep -c 'no determinado')" 1
 SAL=$(UFW_CONF="$D/ufw-no.conf" bash "$S" firewall --agentes 192.168.18.0/24 --backend 192.168.18.10 2>&1); v "firewall con ENABLED=no avisa inactivo" "$(printf '%s' "$SAL" | grep -c 'ufw esta inactivo o ausente')" 1
 SAL=$(UFW_CONF="$D/ufw-si.conf" bash "$S" firewall --agentes 192.168.18.0/24 --backend 192.168.18.10 2>&1); v "firewall con ENABLED=yes avisa activo" "$(printf '%s' "$SAL" | grep -c 'ufw esta ACTIVO')" 1
+echo "== instalacion previa: se detecta con rastros y no con una raiz vacia (aislamiento)"
+SAL=$(bash "$S" antes 2>&1); v "raiz vacia: sin rastros" "$(printf '%s' "$SAL" | grep -c 'PASS .*instalacion previa')" 1
+mkdir -p "$D/raiz-con/var/ossec"; SAL=$(WAZUH_RAIZ="$D/raiz-con" bash "$S" antes 2>&1); v "con /var/ossec: FALLA" "$(printf '%s' "$SAL" | grep -c 'FALLA .*instalacion previa')" 1
 echo "== verificar frente al aprobado"
 instalador falso; SAL=$(bash "$S" verificar 2>&1); v "coincide" "$(printf '%s' "$SAL" | grep -c 'PASS .*frente al aprobado')" 1
 instalador cambiado; SAL=$(bash "$S" verificar 2>&1); v "difiere: FALLA" "$(printf '%s' "$SAL" | grep -c 'FALLA .*frente al aprobado')" 1

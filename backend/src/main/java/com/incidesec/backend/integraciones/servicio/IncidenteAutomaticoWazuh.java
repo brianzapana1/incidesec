@@ -119,9 +119,22 @@ public class IncidenteAutomaticoWazuh {
         return r;
     }
 
+    /** Reglas del modulo SCA de Wazuh (CIS benchmarks): ids 19000 a 19999. */
+    static boolean esReglaDeCumplimiento(String reglaId) {
+        try {
+            int id = Integer.parseInt(reglaId == null ? "" : reglaId.trim());
+            return id >= 19000 && id <= 19999;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
     private Optional<Resultado> procesar(Candidata c) {
         JsonNode cfg = leer(c.cfg());
         int minima = entero(cfg.path("incidentesSeveridadMinima"), SEVERIDAD_MINIMA_POR_DEFECTO);
+        // Reglas SCA/CIS de Wazuh (ids 19000-19999) son comprobaciones de CUMPLIMIENTO, no incidentes: nunca se automatizan, ni aunque la severidad fuera alta ni aunque el modelo
+        // opine otra cosa (medido: el clasificador VCDB las etiqueta con confianza como USO_INDEBIDO_DE_DATOS, que es una categoria equivocada).
+        if (esReglaDeCumplimiento(c.reglaId())) return Optional.of(omitir(c, "EVENTO_DE_CUMPLIMIENTO"));
         if (c.severidad() == null || c.severidad() < minima) return Optional.of(omitir(c, "SEVERIDAD_INSUFICIENTE"));
         UUID responsable = uuid(cfg.path("incidentesCreadoPor"));
         if (responsable == null || !usuarioActivo(c.org(), responsable)) return Optional.of(omitir(c, "SIN_RESPONSABLE_AUTOMATICO"));
