@@ -463,7 +463,6 @@ const es = {
     origin: { CORREO: 'Correo', WAZUH: 'Wazuh', MANUAL: 'Registro manual' },
     risk: { title: 'Riesgos', notRecorded: 'El sistema aún no registra riesgo residual, riesgo objetivo, controles ni planes por incidente; por eso no se muestran.',
       k: { unrated: 'Abiertos sin evaluar', ratedPeriod: 'Evaluaciones del periodo', model: 'Modelo vigente' }, h: { unrated: 'Incidentes abiertos que todavía no tienen evaluación de riesgo.' }, byLevel: 'Riesgos por nivel (evaluación vigente)' },
-    heat: { title: 'Mapa de calor (incidentes por probabilidad e impacto)' },
     wazuh: { title: 'Wazuh', note: 'Solo cuenta las señales de Wazuh ya importadas. La severidad se muestra por tramos de la escala técnica 0–100 tal como llega.', k: { alerts: 'Alertas importadas', pending: 'Pendientes de revisión', agents: 'Agentes registrados', lastSync: 'Última recepción' },
       h: { pending: 'Señales de Wazuh que nadie ha revisado todavía.' }, never: 'Sin datos', series: 'Evolución de alertas', bySeverity: 'Alertas por severidad', severityRange: 'Severidad {{rango}}', agentsTitle: 'Agentes (vinculación / conexión)' },
   },

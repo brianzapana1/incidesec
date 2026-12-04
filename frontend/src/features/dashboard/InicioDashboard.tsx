@@ -11,7 +11,7 @@ import { fechaHora } from '@/shared/lib/format'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { dashboardApi } from './api'
-import { Distribucion, Indicador, MapaCalor, SerieLineas, Tarjeta } from './graficos'
+import { Distribucion, Indicador, SerieLineas, Tarjeta } from './graficos'
 import type { CodigoPeriodo, Correo, Incidentes, Pendiente, Riesgos, Seccion, Wazuh } from './types'
 
 const PERIODOS: CodigoPeriodo[] = ['HOY', 'SEMANA', 'MES', 'PERSONALIZADO']
@@ -245,10 +245,8 @@ function SeccionRiesgos({ s }: { s: Seccion<Riesgos> }) {
             <Indicador titulo={t('dash.risk.k.ratedPeriod')} valor={r.evaluadosPeriodo} />
             <Indicador titulo={t('dash.risk.k.model')} valor={r.modelo ?? t('common.none')} />
           </div>
-          <div className="grid gap-6 md:grid-cols-2">
-            <Distribucion titulo={t('dash.risk.byLevel')} datos={r.porNivel} etiqueta={(k) => t(`risk.levels.${k}`, { defaultValue: k })} colores={COLOR_NIVEL} />
-            <MapaCalor celdas={r.celdas} etiquetaNivel={(n) => t(`risk.levels.${n}`, { defaultValue: n })} />
-          </div>
+          {/* La matriz 5x5 vive solo en el modulo Riesgos (decision 2026-12-04); Inicio muestra indicadores y distribucion por nivel. */}
+          <Distribucion titulo={t('dash.risk.byLevel')} datos={r.porNivel} etiqueta={(k) => t(`risk.levels.${k}`, { defaultValue: k })} colores={COLOR_NIVEL} />
         </Tarjeta>
       )}
     </Estado>

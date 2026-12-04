@@ -57,6 +57,7 @@ describe('Inicio: dashboard con datos reales del servidor', () => {
     expect(within(i).getByRole('link', { name: /INC-000009/ })).toHaveAttribute('href', '/incidentes/i-9')
     const r = screen.getByRole('region', { name: 'Riesgos' })
     expect(within(r).getByText('RIESGO_5X5 v1')).toBeInTheDocument()
+    expect(within(r).queryByRole('table')).toBeNull() // la matriz 5x5 solo vive en el modulo Riesgos
     expect(within(r).getByText(/aún no registra riesgo residual/)).toBeInTheDocument()
     const w = screen.getByRole('region', { name: 'Wazuh' })
     expect(kpi(w, 'Alertas importadas')).toHaveTextContent('40')

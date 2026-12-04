@@ -465,7 +465,6 @@ const en: Recursos = {
     origin: { CORREO: 'Mail', WAZUH: 'Wazuh', MANUAL: 'Manual entry' },
     risk: { title: 'Risks', notRecorded: 'The system does not yet record residual risk, target risk, controls or plans per incident, so they are not shown.',
       k: { unrated: 'Open and unrated', ratedPeriod: 'Assessments in the period', model: 'Current model' }, h: { unrated: 'Open incidents that do not have a risk assessment yet.' }, byLevel: 'Risks by level (current assessment)' },
-    heat: { title: 'Heat map (incidents by probability and impact)' },
     wazuh: { title: 'Wazuh', note: 'Counts only the Wazuh signals already imported. Severity is shown in ranges of the technical 0–100 scale as received.', k: { alerts: 'Imported alerts', pending: 'Pending review', agents: 'Registered agents', lastSync: 'Last received' },
       h: { pending: 'Wazuh signals nobody has reviewed yet.' }, never: 'No data', series: 'Alerts over time', bySeverity: 'Alerts by severity', severityRange: 'Severity {{rango}}', agentsTitle: 'Agents (binding / connection)' },
   },

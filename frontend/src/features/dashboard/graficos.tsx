@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Celda, Punto } from './types'
+import type { Punto } from './types'
 
 /** Graficos propios en HTML/SVG (sin bibliotecas): el color nunca es la unica senal, cada grafico tiene titulo, valores visibles y una tabla equivalente para lectores de pantalla. */
 
@@ -84,39 +84,6 @@ export function SerieLineas({ titulo, puntos, series, unidad }: { titulo: string
         <tbody>{puntos.map((p) => <tr key={p.etiqueta}><td>{p.etiqueta}</td>{series.map((s) => <td key={s.clave}>{p[s.clave]}</td>)}</tr>)}</tbody>
       </table>
     </figure>
-  )
-}
-
-/** Mapa de calor 5x5 con la cantidad de incidentes en cada (probabilidad, impacto); la celda dice el numero y el nivel con texto. */
-export function MapaCalor({ celdas, etiquetaNivel }: { celdas: Celda[]; etiquetaNivel: (n: string) => string }) {
-  const { t } = useTranslation()
-  const E = [1, 2, 3, 4, 5]
-  const fondo: Record<string, string> = { BAJO: 'bg-ok/15', MEDIO: 'bg-warn/15', ALTO: 'bg-danger/15', CRITICO: 'bg-danger/35' }
-  const celda = (p: number, i: number) => celdas.find((c) => c.probabilidad === p && c.impacto === i)
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[22rem] border-collapse text-center text-xs">
-        <caption className="pb-1 text-left text-sm font-medium">{t('dash.heat.title')}</caption>
-        <thead>
-          <tr><th scope="col" className="p-1 text-left font-medium text-fg-muted">{t('risk.matrix.corner')}</th>{E.map((i) => <th key={i} scope="col" className="p-1 font-medium">{i}</th>)}</tr>
-        </thead>
-        <tbody>
-          {[...E].reverse().map((p) => (
-            <tr key={p}>
-              <th scope="row" className="p-1 text-left font-medium">{p}</th>
-              {E.map((i) => {
-                const c = celda(p, i)
-                return (
-                  <td key={i} className={clsx('h-10 border border-line p-1', c ? fondo[c.nivel] ?? 'bg-surface-2' : 'bg-surface')} title={c ? `${etiquetaNivel(c.nivel)}: ${c.cantidad}` : undefined}>
-                    {c ? <><span className="font-semibold tabular-nums">{c.cantidad}</span><span className="block text-[10px] text-fg-muted">{etiquetaNivel(c.nivel)}</span></> : ''}
-                  </td>
-                )
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   )
 }
 
