@@ -148,8 +148,14 @@ class FuenteValidadorTest {
                 "{\"evaluacionObligatoria\":\"si\"}", "{\"incidentesAutomaticos\":\"true\"}", "{\"incidentesAutomaticos\":{\"habilitado\":true}}")) {
             assertThrows(ApiException.class, () -> cfg("CORREO", malo), malo);
         }
-        // las claves son solo de CORREO
+        // la evaluacion preentrega es solo de CORREO
         assertThrows(ApiException.class, () -> cfg("API", "{\"evaluacionObligatoria\":true}"));
-        assertThrows(ApiException.class, () -> cfg("WAZUH", "{\"incidentesCreadoPor\":\"" + u + "\"}"));
+        assertThrows(ApiException.class, () -> cfg("WAZUH", "{\"evaluacionObligatoria\":true}"));
+        assertThrows(ApiException.class, () -> cfg("WAZUH", "{\"incidentesCategoriaPhishing\":\"" + u + "\"}"));
+        // WAZUH admite SOLO la configuracion de la creacion automatica de incidentes (revision humana obligatoria), con UUID valido y severidad escalar
+        cfg("WAZUH", "{\"incidentesAutomaticos\":true,\"incidentesCreadoPor\":\"" + u + "\",\"incidentesSeveridadMinima\":\"70\"}");
+        for (String malo : List.of("{\"incidentesCreadoPor\":\"no-es-uuid\"}", "{\"incidentesAutomaticos\":\"true\"}", "{\"incidentesSeveridadMinima\":{\"n\":70}}")) {
+            assertThrows(ApiException.class, () -> cfg("WAZUH", malo), malo);
+        }
     }
 }

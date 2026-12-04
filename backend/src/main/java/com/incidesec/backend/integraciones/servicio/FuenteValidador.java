@@ -163,9 +163,11 @@ public final class FuenteValidador {
         String indice = tipo.equals("WAZUH") ? n.path("indice").asString(null) : null;
         if (indice != null && !indice.matches(OperacionesWazuh.INDICE)) throw invalido("El indice debe ser de alertas de Wazuh (wazuh-alerts-...).");
         for (String k : List.of("incidentesCreadoPor", "incidentesCategoriaPhishing", "incidentesCategoriaMalware")) {
-            String v = tipo.equals("CORREO") ? n.path(k).asString(null) : null;
+            String v = tipo.equals("CORREO") || (tipo.equals("WAZUH") && k.equals("incidentesCreadoPor")) ? n.path(k).asString(null) : null;
             if (v != null && !UUID_TEXTO.matcher(v).matches()) throw invalido("El campo " + k + " debe ser un UUID.");
         }
+        String minima = tipo.equals("WAZUH") ? n.path("incidentesSeveridadMinima").asString(null) : null;
+        if (minima != null && !minima.matches("[0-9]{1,3}")) throw invalido("incidentesSeveridadMinima debe ser un entero de 0 a 100.");
         for (String k : List.of("dominio", "gatewayHost")) {
             String v = tipo.equals("CORREO") ? n.path(k).asString(null) : null;
             if (v != null && (v.length() > 253 || !DOMINIO.matcher(v).matches())) throw invalido("El campo " + k + " debe ser un nombre DNS en minusculas.");
