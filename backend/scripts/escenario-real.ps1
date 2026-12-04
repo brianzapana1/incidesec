@@ -13,7 +13,7 @@
   Las tres claves del gateway SMTP solo viven en el entorno del proceso SMTP; no se escriben en ningun archivo.
   Modelos de IA en BORRADOR: permitir-modelo-no-validado=true SOLO en este laboratorio. Mensajes de prueba: inocuos (dominios .test/.invalid); no se abre ningun enlace.
 #>
-param([ValidateSet('Iniciar', 'Estado', 'Detener')][string]$Accion = 'Iniciar', [switch]$EliminarBase, [switch]$SinReact)
+param([ValidateSet('Iniciar', 'Estado', 'Detener', 'Reanudar')][string]$Accion = 'Iniciar', [switch]$EliminarBase, [switch]$SinReact)
 $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent
 $repo = Split-Path $backend -Parent
@@ -50,15 +50,81 @@ if ($Accion -eq 'Detener') {
     $e = Leer-Estado
     if (-not $e) { Write-Host 'No hay escenario registrado.'; return }
     foreach ($n in 'react', 'smtp', 'backend', 'fastapi') { $p = $e.pids.$n; if (Vivo $p) { Matar-Arbol $p; Write-Host "detenido $n (pid $p)" } }
+    # El SMTP puede haberse reiniciado con smtp-java.ps1 (pid distinto del registrado): se comprueba por puerto y solo si el proceso es el SMTP de IncideSec.
+    $po = (Get-NetTCPConnection -State Listen -LocalPort $PS_ -ErrorAction SilentlyContinue).OwningProcess | Select-Object -First 1
+    if ($po -and (Get-CimInstance Win32_Process -Filter "ProcessId=$po").CommandLine -match 'incidesec-smtp') { Matar-Arbol $po; Write-Host "detenido smtp (pid $po, por puerto)" }
     if ($EliminarBase) {
         . (Join-Path $PSScriptRoot 'entorno-pruebas.ps1') | Out-Null
         $env:PGPASSWORD = $env:INCIDESEC_TEST_DB_PASSWORD
         if ($e.base -cmatch '^incidesec_recon_[a-z0-9]{8}$') { Sql 'postgres' "DROP DATABASE IF EXISTS $($e.base)" | Out-Null; Write-Host "base $($e.base) eliminada" }
     } else { Write-Host "La base $($e.base) se conserva (use -EliminarBase para borrarla)." }
-    Remove-Item $estadoJson -ErrorAction SilentlyContinue
+    # Se conserva el registro (sin pids vivos) para poder Reanudar sin recrear la base; con -EliminarBase la base ya no existe y el registro se descarta.
+    $det = Join-Path $dir 'estado-detenido.json'
+    if ($EliminarBase) { Remove-Item $estadoJson, $det -ErrorAction SilentlyContinue } else { Move-Item $estadoJson $det -Force -ErrorAction SilentlyContinue }
     return
 }
 
+# ------------------------------------------------------------------------------------------------------------------------------ Reanudar
+if ($Accion -eq 'Reanudar') {
+    # Vuelve a levantar los procesos de un escenario ya creado (tras Detener o un reinicio del equipo) SIN recrear la base, SIN emitir ni revocar claves y sin migraciones.
+    $e = Leer-Estado
+    $detenido = Join-Path $dir 'estado-detenido.json'
+    if (-not $e -and (Test-Path $detenido)) { $e = Get-Content $detenido -Raw | ConvertFrom-Json }
+    if (-not $e) { throw 'No hay escenario registrado: ejecute Iniciar (crea una base nueva) o restaure estado.json.' }
+    $base = $e.base
+    if ($base -cnotmatch '^incidesec_recon_[a-z0-9]{8}$') { throw "La base registrada '$base' no es una base desechable: no se reanuda." }
+    . (Join-Path $PSScriptRoot 'entorno-pruebas.ps1') | Out-Null
+    foreach ($n in 'INCIDESEC_TEST_DB_USER', 'INCIDESEC_TEST_DB_PASSWORD') { if (-not [Environment]::GetEnvironmentVariable($n)) { throw "Falta $n." } }
+    $env:PGPASSWORD = $env:INCIDESEC_TEST_DB_PASSWORD
+    if ((Sql 'postgres' "SELECT count(*) FROM pg_database WHERE datname = '$base'").Trim() -ne '1') { throw "La base $base no existe (no se recrea). Use Iniciar para un escenario nuevo." }
+    $pids = [ordered]@{ backend = 0; fastapi = 0; smtp = 0; react = 0 }
+    function Guardar { [ordered]@{ base = $base; pids = $pids; puertos = @{ backend = $PB; fastapi = $PI; smtp = $PS_; react = $PR }; sinReact = [bool]$SinReact; carpeta = $dir; iniciado = (Get-Date).ToString('s') } | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 $estadoJson }
+    foreach ($n in 'backend', 'fastapi', 'smtp', 'react') { $pids[$n] = [int]$e.pids.$n }
+    $sinReact = [bool]$e.sinReact
+    $py = Join-Path $env:LOCALAPPDATA 'IncideSec\venv-ia\Scripts\python.exe'
+    $modeloDir = Join-Path $env:LOCALAPPDATA 'IncideSec\datos-ia\experimentos\propio_humano_v1\dataset_asistido_v1\corrida_1\modelo'
+    $tokenIa = (Get-Content (Join-Path $dir 'ia-token.txt') -Raw).Trim()
+    Write-Host "Reanudando el escenario sobre $base (sin tocar datos ni claves)"
+    if (-not (Ocupado $PI)) {
+        $env:INCIDESEC_IA_TOKEN = $tokenIa; $env:INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR = $modeloDir; $env:INCIDESEC_IA_CORREO_MODO = 'multiclase'
+        $fa = Start-Process $py -ArgumentList '-m', 'uvicorn', 'servicio.app:app', '--host', '127.0.0.1', '--port', $PI -WorkingDirectory (Join-Path $repo 'ia') -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $dir 'fastapi.out.log') -RedirectStandardError (Join-Path $dir 'fastapi.err.log')
+        Remove-Item Env:INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR, Env:INCIDESEC_IA_CORREO_MODO -ErrorAction SilentlyContinue
+        $pids.fastapi = $fa.Id; Guardar; Write-Host "   FastAPI iniciado (pid $($fa.Id))"
+    } else { Write-Host "   FastAPI ya escucha en ${PI}" }
+    if (-not (Ocupado $PB)) {
+        $jarB = Join-Path $env:LOCALAPPDATA 'IncideSec\build-aislado\backend-0.0.1-SNAPSHOT.jar'
+        $motivo = Test-JarEjecutable $jarB; if ($motivo) { throw "JAR del backend no utilizable ($motivo): ejecute .\scripts\escenario-actualizar.ps1 o construya el JAR." }
+        $ejecucion = Copiar-JarDeEjecucion $jarB
+        $kf = Join-Path $dir 'clave-cifrado.txt'
+        $v = @{ INCIDESEC_TEST_DB_URL = "jdbc:postgresql://localhost:5432/$base"; INCIDESEC_SESION_COOKIE_SECURE = 'false'; INCIDESEC_SESION_MODO_LOCAL = 'true'; INCIDESEC_CORS_ORIGINS = "http://localhost:$PR"
+                INCIDESEC_LOGO_DIR = (Join-Path $dir 'logos'); INCIDESEC_EVIDENCIAS_DIR = (Join-Path $dir 'evidencias'); INCIDESEC_BOOTSTRAP_ENABLED = 'false'; INCIDESEC_IA_HABILITADA = 'true'; INCIDESEC_IA_URL = "http://127.0.0.1:$PI"
+                INCIDESEC_IA_TOKEN = $tokenIa; INCIDESEC_CORREO_EVALUACION_HABILITADA = 'true'; INCIDESEC_CORREO_EVALUACION_PERMITIR_NO_VALIDADO = 'true'; INCIDESEC_PLANIFICADOR_HABILITADO = 'true'
+                INCIDESEC_LLM_HABILITADO = 'true'; INCIDESEC_LLM_MODELO = 'qwen2.5:7b-instruct'; INCIDESEC_LLM_URL = 'http://127.0.0.1:11434'; INCIDESEC_LLM_PROTOCOLO = 'ollama'; INCIDESEC_LLM_PERMITIR_REMOTO = 'false'
+                INCIDESEC_IA_PERMITIR_NO_VALIDADO = 'true' }
+        if (Test-Path $kf) { $v.INCIDESEC_CREDENCIALES_CLAVE_ARCHIVO = $kf }
+        foreach ($k in $v.Keys) { Set-Item "Env:$k" $v[$k] }
+        $outB = Join-Path $dir 'backend.out.log'; $errB = Join-Path $dir 'backend.err.log'
+        try {
+            $pb_ = Start-Process (Obtener-Java) -ArgumentList @('-jar', "`"$ejecucion`"", '--spring.profiles.active=test', "--server.port=$PB") -RedirectStandardOutput $outB -RedirectStandardError $errB -WindowStyle Hidden -PassThru
+            $pids.backend = $pb_.Id; Guardar; Esperar-Servidor $pb_ $PB $outB $errB 120
+        } finally { foreach ($k in $v.Keys) { Remove-Item "Env:$k" -ErrorAction SilentlyContinue } }
+        Write-Host "   backend iniciado (pid $($pb_.Id))"
+    } else { Write-Host "   backend ya escucha en ${PB}" }
+    Remove-Item Env:INCIDESEC_IA_TOKEN -ErrorAction SilentlyContinue
+    if (-not (Ocupado $PS_)) { & (Join-Path $PSScriptRoot 'smtp-java.ps1') Iniciar; $sp = (Get-NetTCPConnection -State Listen -LocalPort $PS_ -ErrorAction SilentlyContinue).OwningProcess | Select-Object -First 1; if ($sp) { $pids.smtp = $sp; Guardar } }
+    else { Write-Host "   SMTP ya escucha en ${PS_}" }
+    if (-not $sinReact) {
+        if (-not (Ocupado $PR)) {
+            $env:VITE_API_PROXY = "http://localhost:$PB"
+            $pnpm = (Get-Command pnpm.cmd -ErrorAction SilentlyContinue).Source; if (-not $pnpm) { $pnpm = (Get-Command pnpm).Source }
+            $rc = Start-Process $pnpm -ArgumentList 'exec', 'vite' -WorkingDirectory (Join-Path $repo 'frontend') -RedirectStandardOutput (Join-Path $dir 'react.out.log') -RedirectStandardError (Join-Path $dir 'react.err.log') -WindowStyle Hidden -PassThru
+            Remove-Item Env:VITE_API_PROXY -ErrorAction SilentlyContinue
+            $pids.react = $rc.Id; Guardar; Write-Host "   React iniciado (pid $($rc.Id))"
+        } else { Write-Host "   React ya escucha en ${PR}" }
+    }
+    Write-Host "Escenario reanudado: http://localhost:$PR  (API $PB, base $base). Estado: .\scripts\escenario-real.cmd Estado"
+    return
+}
 # ------------------------------------------------------------------------------------------------------------------------------ Iniciar
 Paso '1. Precondiciones'
 . (Join-Path $PSScriptRoot 'entorno-pruebas.ps1') | Out-Null
