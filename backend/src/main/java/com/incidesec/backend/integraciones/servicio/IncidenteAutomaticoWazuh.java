@@ -1,0 +1,242 @@
+package com.incidesec.backend.integraciones.servicio;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.incidesec.backend.ia.servicio.ClienteIa;
+import com.incidesec.backend.incidentes.servicio.IncidenteService;
+import com.incidesec.backend.incidentes.web.dto.IncidenteDtos.CrearIncidenteRequest;
+import com.incidesec.backend.senales.repositorio.SenalRepositorio;
+import com.incidesec.backend.seguridad.seguridad.UsuarioAutenticado;
+import com.incidesec.backend.seguridad.servicio.AuditoriaService;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Creacion AUTOMATICA de incidentes desde senales de Wazuh: senal normalizada y deduplicada -> criterio determinista de severidad -> clasificacion de IA1 (TF-IDF + LinearSVC)
+ * -> incidente en estado NUEVO, SIN responsable y pendiente de revision humana. La IA propone; una persona confirma, descarta como falso positivo, asigna, evalua el riesgo y cierra.
+ * <ul>
+ *   <li>Solo actua con la fuente WAZUH de la organizacion configurada con {@code incidentesAutomaticos=true} y un {@code incidentesCreadoPor} (usuario ACTIVO); apagado por defecto.</li>
+ *   <li>Una senal que no cumple (severidad baja, abstencion, sin categoria util) NO se toca: sigue PENDIENTE para revision humana y queda anotada (auditoria) para no reevaluarla.</li>
+ *   <li>Sin IA, sin modelo o con fallo transitorio no se crea nada ni se anota: se reintenta en el siguiente ciclo.</li>
+ *   <li>Un modelo no validado (BORRADOR) solo se admite en laboratorio (perfil «test») y con permitir-no-validado=true; el incidente lo declara.</li>
+ *   <li>Deduplicacion: una senal ya asociada o ya evaluada no se vuelve a procesar; una alerta del mismo agente y regla con un incidente abierto de las ultimas 24 h se AGRUPA en ese incidente.</li>
+ *   <li>Trazabilidad en la descripcion y la auditoria: fuente, agente, regla, nivel, id de alerta, senal, modelo y version, categoria, margen y umbral. Nunca cierra, descarta, contiene ni evalua riesgo.</li>
+ *   <li>Tres autenticaciones fallidas NO prueban un acceso exitoso: el texto del incidente lo dice y no afirma compromiso.</li>
+ * </ul>
+ */
+@Service
+public class IncidenteAutomaticoWazuh {
+
+    private static final Logger LOG = LoggerFactory.getLogger(IncidenteAutomaticoWazuh.class);
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    static final String CRITERIO = "wazuh-incidente-automatico-1";
+    static final int SEVERIDAD_MINIMA_POR_DEFECTO = 70;
+    private static final Set<String> CATEGORIAS = Set.of("PHISHING", "MALWARE", "ACCESO_NO_AUTORIZADO", "USO_INDEBIDO_DE_DATOS", "VULNERABILIDAD_CONFIGURACION");
+    private static final int MAX_TEXTO = 4000;
+
+    public record Resultado(UUID senalId, String estado, String motivo, UUID incidenteId) {
+    }
+
+    record Candidata(UUID org, UUID senal, String titulo, String descripcion, Integer severidad, String alertaId, String reglaId, Integer nivel, String agenteId, String agente,
+            String cfg) {
+    }
+
+    private final JdbcTemplate jdbc;
+    private final ClienteIa ia;
+    private final IncidenteService incidentes;
+    private final SenalRepositorio senales;
+    private final AuditoriaService auditoria;
+    private final TransactionTemplate tx;
+    private final boolean habilitado;
+    private final boolean permitirNoValidado;
+    private final int lote;
+
+    public IncidenteAutomaticoWazuh(JdbcTemplate jdbc, ClienteIa ia, IncidenteService incidentes, SenalRepositorio senales, AuditoriaService auditoria, PlatformTransactionManager tm,
+            Environment env, @Value("${incidesec.wazuh.incidentes-automaticos.habilitado:false}") boolean habilitado,
+            @Value("${incidesec.wazuh.incidentes-automaticos.permitir-no-validado:false}") boolean permitirNoValidado,
+            @Value("${incidesec.wazuh.incidentes-automaticos.lote:20}") int lote) {
+        if (permitirNoValidado && !env.acceptsProfiles(Profiles.of("test"))) {
+            throw new IllegalStateException("incidesec.wazuh.incidentes-automaticos.permitir-no-validado solo se admite en laboratorio (perfil 'test').");
+        }
+        this.jdbc = jdbc;
+        this.ia = ia;
+        this.incidentes = incidentes;
+        this.senales = senales;
+        this.auditoria = auditoria;
+        this.tx = new TransactionTemplate(tm);
+        this.habilitado = habilitado;
+        this.permitirNoValidado = permitirNoValidado;
+        this.lote = Math.max(1, Math.min(lote, 200));
+    }
+
+    @Scheduled(fixedDelayString = "${incidesec.wazuh.incidentes-automaticos.intervalo-ms:60000}", initialDelayString = "${incidesec.wazuh.incidentes-automaticos.intervalo-ms:60000}")
+    void ciclo() {
+        if (!habilitado || !ia.habilitada()) return;
+        try {
+            procesarLote().forEach(r -> LOG.info("incidente automatico wazuh: senal {} -> {} {}", r.senalId(), r.estado(), r.motivo() == null ? "" : r.motivo()));
+        } catch (RuntimeException e) {
+            LOG.warn("incidente automatico wazuh: el ciclo fallo ({})", e.getClass().getSimpleName());
+        }
+    }
+
+    /** Evalua hasta {@code lote} senales PENDIENTES de las fuentes con la automatizacion encendida, las mas antiguas primero. Visible para pruebas. */
+    public List<Resultado> procesarLote() {
+        List<Candidata> c = jdbc.query("""
+                SELECT * FROM (SELECT DISTINCT ON (s.id) s.organizacion_id, s.id, s.titulo, s.descripcion, s.severidad_tecnica, w.wazuh_alert_id, w.wazuh_rule_id, w.wazuh_rule_level,
+                       w.wazuh_agent_id, w.wazuh_agent_name, f.configuracion_no_secreta::text, s.recibida_at
+                  FROM senales s
+                  JOIN senales_wazuh w ON w.organizacion_id = s.organizacion_id AND w.senal_id = s.id
+                  JOIN fuentes_integracion f ON f.organizacion_id = s.organizacion_id AND f.tipo = 'WAZUH' AND f.activa AND f.deleted_at IS NULL AND (w.fuente_id IS NULL OR f.id = w.fuente_id)
+                 WHERE s.fuente_tipo = 'WAZUH' AND s.deleted_at IS NULL AND s.estado = 'PENDIENTE' AND s.recibida_at > now() - interval '7 days'
+                   AND f.configuracion_no_secreta ->> 'incidentesAutomaticos' = 'true'
+                   AND NOT EXISTS (SELECT 1 FROM incidente_senal x WHERE x.organizacion_id = s.organizacion_id AND x.senal_id = s.id)
+                   AND NOT EXISTS (SELECT 1 FROM eventos_auditoria a WHERE a.organizacion_id = s.organizacion_id AND a.entidad = 'senal' AND a.entidad_id = s.id
+                                      AND a.accion = 'WAZUH_AUTOMATIZACION_EVALUADA')
+                 ORDER BY s.id, f.creada_at) q ORDER BY q.recibida_at LIMIT ?
+                """, (rs, n) -> new Candidata(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4), (Integer) rs.getObject(5), rs.getString(6), rs.getString(7),
+                        (Integer) rs.getObject(8), rs.getString(9), rs.getString(10), rs.getString(11)), lote);
+        List<Resultado> r = new ArrayList<>();
+        for (Candidata x : c) {
+            procesar(x).ifPresent(r::add);
+        }
+        return r;
+    }
+
+    private Optional<Resultado> procesar(Candidata c) {
+        JsonNode cfg = leer(c.cfg());
+        int minima = entero(cfg.path("incidentesSeveridadMinima"), SEVERIDAD_MINIMA_POR_DEFECTO);
+        if (c.severidad() == null || c.severidad() < minima) return Optional.of(omitir(c, "SEVERIDAD_INSUFICIENTE"));
+        UUID responsable = uuid(cfg.path("incidentesCreadoPor"));
+        if (responsable == null || !usuarioActivo(c.org(), responsable)) return Optional.of(omitir(c, "SIN_RESPONSABLE_AUTOMATICO"));
+
+        JsonNode b;
+        try {
+            var r = ia.post("/v1/clasificar", JSON.createObjectNode().put("texto", recortar(textoEvidencia(c), MAX_TEXTO)));
+            if (r.estado() != 200) return Optional.empty(); // sin modelo, sin servicio o error transitorio: no se anota, se reintenta
+            b = r.cuerpo();
+        } catch (RuntimeException e) {
+            return Optional.empty();
+        }
+        JsonNode m = b.path("modelo");
+        String categoria = b.path("categoria").isString() ? b.path("categoria").asString() : null;
+        boolean abstencion = b.path("abstencion").asBoolean(true);
+        String version = m.path("version_modelo").asString(null);
+        String sha = m.path("sha256_modelo").asString(null);
+        if (!b.path("margen").isNumber() || version == null || sha == null || !sha.matches("[0-9a-f]{64}") || version.length() > 50) return Optional.empty(); // respuesta malformada: no se usa
+        boolean validado = "VALIDADO".equals(m.path("estado").asString(""));
+        if (!validado && !permitirNoValidado) return Optional.empty(); // un modelo no validado nunca crea incidentes fuera del laboratorio autorizado
+        if (abstencion || categoria == null || !CATEGORIAS.contains(categoria)) return Optional.of(omitir(c, "ABSTENCION_O_SIN_CATEGORIA"));
+
+        double margen = b.path("margen").asDouble();
+        double umbral = b.path("umbral").asDouble();
+        String clave = "wazuh|" + nz(c.agenteId()) + "|" + nz(c.reglaId());
+        try {
+            return Optional.of(tx.execute(s -> crearOAgrupar(c, responsable, categoria, margen, umbral, version, sha, validado, clave)));
+        } catch (RuntimeException e) {
+            LOG.error("incidente automatico wazuh: senal {} no procesada ({})", c.senal(), e.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+    private Resultado crearOAgrupar(Candidata c, UUID responsable, String categoria, double margen, double umbral, String version, String sha, boolean validado, String clave) {
+        UUID org = c.org();
+        String marca = "Clave de agrupacion: " + clave;
+        List<UUID> abierto = jdbc.queryForList("SELECT id FROM incidentes WHERE organizacion_id = ? AND deleted_at IS NULL AND estado NOT IN ('CERRADO', 'FALSO_POSITIVO')"
+                + " AND abierto_at > now() - interval '24 hours' AND position(? in descripcion) > 0 ORDER BY abierto_at LIMIT 1", UUID.class, org, marca);
+        String motivoAsociacion = "asociacion automatica " + CRITERIO;
+        UUID id;
+        String estado;
+        if (!abierto.isEmpty()) {
+            id = abierto.get(0);
+            estado = "AGRUPADO";
+        } else {
+            UUID cat = jdbc.queryForList("SELECT id FROM categorias_incidente WHERE organizacion_id = ? AND codigo = ? AND deleted_at IS NULL", UUID.class, org, categoria).stream().findFirst().orElse(null);
+            String titulo = "Alerta Wazuh: " + recortar(c.titulo() == null ? "regla " + nz(c.reglaId()) : c.titulo(), 200);
+            id = incidentes.crear(new UsuarioAutenticado(responsable, org, null, null, null), new CrearIncidenteRequest(titulo, descripcion(c, categoria, margen, umbral, version, sha, validado, marca), cat, null)).id();
+            estado = "CREADO";
+        }
+        senales.asociar(org, id, c.senal(), responsable, motivoAsociacion);
+        senales.cambiarEstado(org, c.senal(), "ASOCIADA");
+        auditoria.registrarDetalle(org, responsable, "SENAL_ASOCIADA", "senal", c.senal(), Map.of("incidenteId", id.toString(), "motivo", motivoAsociacion));
+        auditoria.registrarDetalle(org, responsable, "SENAL_ASOCIADA", "incidente", id, Map.of("senalId", c.senal().toString(), "motivo", motivoAsociacion));
+        auditoria.registrarDetalle(org, null, "WAZUH_INCIDENTE_AUTOMATICO", "senal", c.senal(), Map.of("incidenteId", id.toString(), "resultado", estado, "regla", nz(c.reglaId()), "agente", nz(c.agenteId()),
+                "categoriaIa", categoria, "modelo", version, "margen", Double.toString(margen), "modeloValidado", Boolean.toString(validado)));
+        auditoria.registrarDetalle(org, null, "WAZUH_AUTOMATIZACION_EVALUADA", "senal", c.senal(), Map.of("resultado", estado, "incidenteId", id.toString()));
+        return new Resultado(c.senal(), estado, null, id);
+    }
+
+    private Resultado omitir(Candidata c, String motivo) {
+        auditoria.registrarDetalle(c.org(), null, "WAZUH_AUTOMATIZACION_EVALUADA", "senal", c.senal(), Map.of("resultado", "OMITIDA", "motivo", motivo));
+        return new Resultado(c.senal(), "OMITIDA", motivo, null);
+    }
+
+    static String textoEvidencia(Candidata c) {
+        StringBuilder t = new StringBuilder();
+        if (c.titulo() != null) t.append(c.titulo()).append("\n\n");
+        if (c.descripcion() != null) t.append(c.descripcion());
+        return t.toString();
+    }
+
+    static String descripcion(Candidata c, String categoria, double margen, double umbral, String version, String sha, boolean validado, String marca) {
+        return "Incidente creado AUTOMATICAMENTE (" + CRITERIO + ") a partir de una alerta de Wazuh. Esta PENDIENTE DE REVISION HUMANA: no esta confirmado.\n"
+                + "La IA no lo cierra, no lo descarta como falso positivo, no ejecuta contencion ni evalua el riesgo; eso lo decide una persona.\n\n"
+                + "Evidencia (no se copian datos personales):\n- Regla Wazuh: " + nz(c.reglaId()) + " (nivel " + (c.nivel() == null ? "-" : c.nivel()) + "), severidad tecnica " + c.severidad() + "\n"
+                + "- Agente: " + nz(c.agente()) + " (id " + nz(c.agenteId()) + ")\n- Alerta: " + nz(c.alertaId()) + "\n- Senal: " + c.senal() + "\n\n"
+                + "Clasificacion de IA1 (TF-IDF + LinearSVC): categoria sugerida " + categoria + ", margen " + String.format(java.util.Locale.ROOT, "%.3f", margen) + " (umbral " + String.format(java.util.Locale.ROOT, "%.3f", umbral)
+                + ", no es una probabilidad). Modelo " + version + " (sha256 " + sha.substring(0, 12) + "), estado " + (validado ? "VALIDADO" : "BORRADOR: experimental, solo laboratorio") + ".\n"
+                + "Una alerta de intentos fallidos de autenticacion no demuestra un acceso exitoso: revise la evidencia antes de confirmar.\n\n" + marca;
+    }
+
+    private boolean usuarioActivo(UUID org, UUID usuario) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM usuarios WHERE organizacion_id = ? AND id = ? AND activo AND deleted_at IS NULL)", Boolean.class, org, usuario));
+    }
+
+    private static String recortar(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, max);
+    }
+
+    private static String nz(String s) {
+        return s == null ? "-" : s;
+    }
+
+    private static JsonNode leer(String json) {
+        try {
+            return json == null ? JSON.createObjectNode() : JSON.readTree(json);
+        } catch (RuntimeException e) {
+            return JSON.createObjectNode();
+        }
+    }
+
+    private static UUID uuid(JsonNode n) {
+        try {
+            return n.isString() ? UUID.fromString(n.asString()) : null;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private static int entero(JsonNode n, int defecto) {
+        try {
+            return n.isString() ? Math.max(0, Math.min(100, Integer.parseInt(n.asString().trim()))) : defecto;
+        } catch (NumberFormatException e) {
+            return defecto;
+        }
+    }
+}

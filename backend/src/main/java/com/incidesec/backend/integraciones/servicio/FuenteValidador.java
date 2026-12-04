@@ -108,7 +108,7 @@ public final class FuenteValidador {
             // managerUrl/managerReferencia: Wazuh Manager API (estado de agentes); el destino se valida como el endpoint.
             // modalidad: DEDICADA (instalacion propia, verificable) o COMPARTIDA (operador confiable; por defecto). Ver VinculacionWazuh.
             "WAZUH", Map.of("indice", Tipo.TEXTO, "verificarTls", Tipo.BOOLEANO, "managerUrl", Tipo.TEXTO, "managerReferencia", Tipo.TEXTO,
-                    "modalidad", Tipo.TEXTO),
+                    "modalidad", Tipo.TEXTO, "incidentesAutomaticos", Tipo.BOOLEANO, "incidentesCreadoPor", Tipo.TEXTO, "incidentesSeveridadMinima", Tipo.TEXTO),
             // dominio: dominio corporativo que recibe el correo; gatewayHost: nombre del gateway que debe figurar en sus registros MX.
             // F8 (doc 22): evaluacionObligatoria exige veredicto para liberar; incidentesAutomaticos + incidentesCreadoPor (usuario ACTIVO de la organizacion, UUID)
             // + incidentesCategoriaPhishing/Malware (UUID de categorias_incidente de la organizacion). Que el usuario y las categorias existan se comprueba al usarlos.

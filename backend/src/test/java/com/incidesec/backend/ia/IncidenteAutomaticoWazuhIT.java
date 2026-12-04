@@ -1,0 +1,182 @@
+package com.incidesec.backend.ia;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import com.incidesec.backend.integraciones.repositorio.FuenteRepositorio;
+import com.incidesec.backend.integraciones.servicio.IncidenteAutomaticoWazuh;
+import com.incidesec.backend.integraciones.servicio.IncidenteAutomaticoWazuh.Resultado;
+import com.incidesec.backend.seguridad.IntegracionBase;
+import com.incidesec.backend.seguridad.Permisos;
+
+/**
+ * Creacion automatica de incidentes desde senales de Wazuh contra PostgreSQL real (base desechable) y un DOBLE del servicio de IA (StubIa; el servicio Python real se prueba aparte).
+ * Cubre: criterio de severidad, clasificacion de IA1, incidente NUEVO sin responsable y pendiente de revision humana, trazabilidad, agrupacion/deduplicacion, abstencion, fuente sin
+ * automatizacion, aislamiento entre organizaciones y que NUNCA se cierra, descarta ni contiene. Datos SINTETICOS; el modelo del doble es BORRADOR (solo laboratorio).
+ */
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+class IncidenteAutomaticoWazuhIT extends IntegracionBase {
+
+    @DynamicPropertySource
+    static void propiedades(DynamicPropertyRegistry r) {
+        int puerto = StubIa.iniciar();
+        r.add("incidesec.ia.habilitada", () -> "true");
+        r.add("incidesec.ia.url", () -> "http://127.0.0.1:" + puerto);
+        r.add("incidesec.ia.timeout-ms", () -> "1000");
+        r.add("incidesec.ia.token", () -> "token-de-prueba-it");
+        r.add("incidesec.wazuh.incidentes-automaticos.permitir-no-validado", () -> "true");
+        r.add("incidesec.wazuh.incidentes-automaticos.intervalo-ms", () -> "3600000"); // el ciclo programado no interfiere: la prueba llama a procesarLote
+        r.add("spring.datasource.hikari.maximum-pool-size", () -> "4");
+    }
+
+    @Autowired IncidenteAutomaticoWazuh servicio;
+    @Autowired FuenteRepositorio fuentes;
+
+    @BeforeEach
+    void limpiar() {
+        StubIa.reiniciar();
+        StubIa.versionModelo = "stub-wz-" + aleatorio();
+    }
+
+    /** Organizacion con usuario activo, categorias y una fuente WAZUH con la automatizacion encendida (o no). */
+    private record Entorno(OrgPrueba org, UUID fuente, UUID responsable) {
+    }
+
+    private Entorno entorno(boolean automatizar) throws Exception {
+        OrgPrueba org = crearOrg();
+        UsuarioPrueba u = crearUsuario(org, crearRol(org, "AUTO", Permisos.INCIDENTES_LEER));
+        jdbc.update("INSERT INTO categorias_incidente (organizacion_id, codigo, nombre) VALUES (?, 'PHISHING', 'Phishing')", org.id());
+        String cfg = automatizar ? "{\"incidentesAutomaticos\":true,\"incidentesCreadoPor\":\"" + u.id() + "\",\"incidentesSeveridadMinima\":\"70\"}" : "{}";
+        UUID f = tx(() -> {
+            UUID id = fuentes.insertar(org.id(), "WAZUH", "wz-" + aleatorio(), "Wazuh IT", "PULL", "https://wazuh.it.example:9443", cfg, "vault:it/wz", 3600);
+            fuentes.fijarActiva(org.id(), id, true);
+            return id;
+        });
+        return new Entorno(org, f, u.id());
+    }
+
+    private UUID senal(Entorno e, String titulo, int severidad, String regla, String agente) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO senales (id, organizacion_id, fuente_tipo, identificador_externo, titulo, descripcion, fecha_evento, severidad_tecnica, estado) VALUES (?, ?, 'WAZUH', ?, ?, ?, now(), ?, 'PENDIENTE')",
+                id, e.org().id(), "ext-" + id, titulo, "Intentos de autenticacion fallidos observados por Wazuh en el equipo", severidad);
+        jdbc.update("INSERT INTO senales_wazuh (organizacion_id, senal_id, fuente_id, wazuh_alert_id, wazuh_rule_id, wazuh_rule_level, wazuh_agent_id, wazuh_agent_name) VALUES (?, ?, ?, ?, ?, 10, ?, 'windows-escritorio')",
+                e.org().id(), id, e.fuente(), "al-" + id, regla, agente);
+        return id;
+    }
+
+    private String estadoSenal(UUID s) {
+        return jdbc.queryForObject("SELECT estado FROM senales WHERE id = ?", String.class, s);
+    }
+
+    private long incidentes(OrgPrueba o) {
+        return jdbc.queryForObject("SELECT count(*) FROM incidentes WHERE organizacion_id = ?", Long.class, o.id());
+    }
+
+    private List<Resultado> deLaOrg(List<Resultado> r, UUID... senales) {
+        List<UUID> ids = List.of(senales);
+        return r.stream().filter(x -> ids.contains(x.senalId())).toList();
+    }
+
+    @Test
+    void unaAlertaGraveClasificadaCreaUnIncidenteNuevoPendienteDeRevisionHumanaConTrazabilidad() throws Exception {
+        Entorno e = entorno(true);
+        UUID s = senal(e, "Multiple Windows logon failures", 85, "60204", "001");
+        var r = deLaOrg(servicio.procesarLote(), s);
+        assertEquals(1, r.size());
+        assertEquals("CREADO", r.get(0).estado());
+        UUID inc = r.get(0).incidenteId();
+        assertEquals("NUEVO", jdbc.queryForObject("SELECT estado FROM incidentes WHERE id = ?", String.class, inc)); // no confirmado: la IA no avanza el estado
+        assertEquals(null, jdbc.queryForObject("SELECT responsable_id FROM incidentes WHERE id = ?", UUID.class, inc)); // sin responsable: lo asigna una persona
+        assertEquals("ASOCIADA", estadoSenal(s));
+        String d = jdbc.queryForObject("SELECT descripcion FROM incidentes WHERE id = ?", String.class, inc);
+        assertTrue(d.contains("PENDIENTE DE REVISION HUMANA") && d.contains("no demuestra un acceso exitoso") && d.contains("60204") && d.contains("001") && d.contains("BORRADOR"), d);
+        assertTrue(d.contains("Clave de agrupacion: wazuh|001|60204"));
+        assertEquals(inc, jdbc.queryForObject("SELECT incidente_id FROM incidente_senal WHERE organizacion_id = ? AND senal_id = ?", UUID.class, e.org().id(), s));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'WAZUH_INCIDENTE_AUTOMATICO' AND entidad_id = ?", Long.class, e.org().id(), s));
+        assertEquals(inc, jdbc.queryForObject("SELECT id FROM incidentes WHERE organizacion_id = ? AND categoria_id IS NOT NULL", UUID.class, e.org().id())); // categoria de la organizacion segun IA1
+        assertEquals(1, incidentes(e.org()));
+    }
+
+    @Test
+    void repetirLaConsultaNoDuplicaYLaMismaAlertaDelMismoAgenteSeAgrupa() throws Exception {
+        Entorno e = entorno(true);
+        UUID a = senal(e, "Multiple Windows logon failures", 85, "60204", "001");
+        deLaOrg(servicio.procesarLote(), a);
+        assertTrue(deLaOrg(servicio.procesarLote(), a).isEmpty(), "una senal ya procesada no se vuelve a evaluar");
+        UUID b = senal(e, "Multiple Windows logon failures", 90, "60204", "001"); // mismo agente y regla, dentro de 24 h
+        var r = deLaOrg(servicio.procesarLote(), b);
+        assertEquals("AGRUPADO", r.get(0).estado());
+        assertEquals(1, incidentes(e.org()), "no se crea un segundo incidente");
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM incidente_senal WHERE organizacion_id = ?", Long.class, e.org().id()));
+        UUID otroAgente = senal(e, "Multiple Windows logon failures", 90, "60204", "002"); // otro agente: incidente distinto
+        assertEquals("CREADO", deLaOrg(servicio.procesarLote(), otroAgente).get(0).estado());
+        assertEquals(2, incidentes(e.org()));
+    }
+
+    @Test
+    void severidadBajaOAbstencionNoCreanNadaYLaSenalSigueParaRevisionHumana() throws Exception {
+        Entorno e = entorno(true);
+        UUID baja = senal(e, "Evento de bajo nivel", 30, "5501", "001");
+        assertEquals("SEVERIDAD_INSUFICIENTE", deLaOrg(servicio.procesarLote(), baja).get(0).motivo());
+        assertEquals("PENDIENTE", estadoSenal(baja));
+        StubIa.MODOS.put("/v1/clasificar", StubIa.Modo.ABSTENCION);
+        UUID dudosa = senal(e, "Evento ambiguo", 90, "60109", "001");
+        var r = deLaOrg(servicio.procesarLote(), dudosa);
+        assertEquals("ABSTENCION_O_SIN_CATEGORIA", r.get(0).motivo());
+        assertEquals("PENDIENTE", estadoSenal(dudosa));
+        assertEquals(0, incidentes(e.org()));
+        assertTrue(servicio.procesarLote().stream().noneMatch(x -> x.senalId().equals(baja) || x.senalId().equals(dudosa)), "lo evaluado y omitido no se reevalua");
+    }
+
+    @Test
+    void sinModeloOConFalloDeIaNoSeCreaNiSeAnotaYSeReintenta() throws Exception {
+        Entorno e = entorno(true);
+        UUID s = senal(e, "Multiple Windows logon failures", 85, "60204", "001");
+        for (StubIa.Modo m : new StubIa.Modo[] { StubIa.Modo.SIN_MODELO, StubIa.Modo.ERROR_500, StubIa.Modo.MALFORMADO, StubIa.Modo.CAIDO }) {
+            StubIa.MODOS.put("/v1/clasificar", m);
+            assertTrue(deLaOrg(servicio.procesarLote(), s).isEmpty(), m.name());
+            assertEquals("PENDIENTE", estadoSenal(s), m.name());
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'WAZUH_AUTOMATIZACION_EVALUADA'", Long.class, e.org().id()), m.name());
+        }
+        StubIa.MODOS.remove("/v1/clasificar");
+        assertEquals("CREADO", deLaOrg(servicio.procesarLote(), s).get(0).estado()); // cuando IA vuelve, se procesa
+    }
+
+    @Test
+    void unaFuenteSinAutomatizacionYOtraOrganizacionNoSeMezclan() throws Exception {
+        Entorno apagada = entorno(false);
+        UUID s = senal(apagada, "Multiple Windows logon failures", 95, "60204", "001");
+        Entorno activa = entorno(true);
+        UUID t = senal(activa, "Multiple Windows logon failures", 95, "60204", "001");
+        var r = servicio.procesarLote();
+        assertTrue(deLaOrg(r, s).isEmpty(), "la fuente sin incidentesAutomaticos no se automatiza");
+        assertEquals("PENDIENTE", estadoSenal(s));
+        assertEquals(0, incidentes(apagada.org()));
+        assertEquals("CREADO", deLaOrg(r, t).get(0).estado());
+        UUID inc = deLaOrg(r, t).get(0).incidenteId();
+        assertEquals(activa.org().id(), jdbc.queryForObject("SELECT organizacion_id FROM incidentes WHERE id = ?", UUID.class, inc));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM incidente_senal WHERE organizacion_id = ?", Long.class, apagada.org().id()));
+    }
+
+    @Test
+    void sinResponsableAutomaticoValidoNoSeCreaYLaIaNuncaCierraNiDescarta() throws Exception {
+        Entorno e = entorno(true);
+        jdbc.update("UPDATE fuentes_integracion SET configuracion_no_secreta = jsonb_set(configuracion_no_secreta, '{incidentesCreadoPor}', to_jsonb(?::text)) WHERE id = ?", UUID.randomUUID().toString(), e.fuente());
+        UUID s = senal(e, "Multiple Windows logon failures", 85, "60204", "001");
+        assertEquals("SIN_RESPONSABLE_AUTOMATICO", deLaOrg(servicio.procesarLote(), s).get(0).motivo());
+        assertEquals(0, incidentes(e.org()));
+        // y lo creado en otros casos nunca queda cerrado ni como falso positivo
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM incidentes WHERE estado IN ('CERRADO', 'FALSO_POSITIVO') AND organizacion_id = ?", Long.class, e.org().id()));
+        assertEquals("PENDIENTE", estadoSenal(s));
+    }
+}
