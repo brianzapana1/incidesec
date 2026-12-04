@@ -30,6 +30,6 @@ test('las tarjetas de correo retenido muestran el estado con icono, texto y colo
   expect(estados).toContain('RETENIDO')
   const color = await page.locator('[data-estado="RETENIDO"]').first().evaluate((e) => getComputedStyle(e).color)
   expect(color).not.toBe('rgb(0, 0, 0)')
-  await page.screenshot({ path: join(DIR, 'e2e-perfil', 'estados-correo.png'), fullPage: false })
+  await page.screenshot({ path: join(DIR, 'e2e-perfil', 'estados-correo.png'), fullPage: true })
   console.log('estados vistos:', [...new Set(estados)].join(', '))
 })

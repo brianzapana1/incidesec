@@ -1,3 +1,4 @@
+import clsx from 'clsx'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -5,7 +6,7 @@ import { fechaHora } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/Button'
 import { leerMotivoTecnico } from '../lib/motivoTecnico'
 import type { OrdenCorreo, RetenidoCorreo } from '../types'
-import { estadoDeRetenido } from '../lib/estadoCorreo'
+import { claseTarjeta, estadoDeRetenido } from '../lib/estadoCorreo'
 import { faseLiberacion } from '../lib/faseLiberacion'
 import { EstadoCorreoBadge } from './EstadoCorreoBadge'
 import { VeredictoBadge } from './VeredictoBadge'
@@ -43,8 +44,9 @@ export function RetenidoCard({ r, orden, estadoSolicitud, puedeSolicitar, puedeD
   const esPropia = orden?.solicitadaPor != null && orden.solicitadaPor === miId
   const esperaAprobacion = orden?.tipo === 'LIBERAR' && orden.estado === 'SOLICITADA'
   const visible = estadoDeRetenido(r, orden ? faseLiberacion(orden) : null)
+  const detalleEstado = t(`mail.state.detail.${visible.estado}${visible.estado === 'LIBERADO' ? (visible.entregado ? '_ENTREGADO' : '_PENDIENTE') : ''}`, { defaultValue: '' })
   return (
-    <li className="min-w-0 rounded-xl border border-line bg-surface p-4">
+    <li className={clsx('min-w-0 rounded-xl border p-4', claseTarjeta(visible))} data-estado-tarjeta={visible.estado}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
           <p className="break-words font-medium">
@@ -55,8 +57,8 @@ export function RetenidoCard({ r, orden, estadoSolicitud, puedeSolicitar, puedeD
           )}
         </div>
         <div className="flex flex-col items-end gap-1">
-          <EstadoCorreoBadge estado={visible.estado} detalle={visible.estado === 'LIBERADO' ? t(visible.entregado ? 'mail.state.LIBERADO_ENTREGADO' : 'mail.state.LIBERADO_PENDIENTE') : visible.estado === 'ERROR' ? t('mail.state.ERROR_LIBERACION') : undefined} />
-          {visible.estado === 'LIBERADO' && <span className="text-xs text-fg-muted">{t(visible.entregado ? 'mail.state.LIBERADO_ENTREGADO' : 'mail.state.LIBERADO_PENDIENTE')}</span>}
+          <EstadoCorreoBadge estado={visible.estado} entregado={visible.entregado} detalle={detalleEstado || undefined} />
+          {detalleEstado && <span className="max-w-[16rem] text-right text-xs text-fg-muted">{detalleEstado}</span>}
           <span className="whitespace-nowrap text-sm text-fg-muted">{fechaHora(r.fechaEvento)}</span>
         </div>
       </div>

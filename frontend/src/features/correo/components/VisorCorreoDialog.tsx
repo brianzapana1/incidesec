@@ -1,3 +1,5 @@
+import { estadoDeRetenido, faseDeRetenido } from '../lib/estadoCorreo'
+import { EstadoCorreoBadge } from './EstadoCorreoBadge'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -48,6 +50,7 @@ export function VisorCorreoDialog({ retenido, alCerrar }: { retenido: RetenidoCo
     refetchInterval: (q) => (q.state.data && ['LISTO', 'ERROR'].includes(q.state.data.estado) ? false : 2000),
   })
   const isc = leerMotivoTecnico(retenido.motivoTecnico)
+  const estadoVisible = estadoDeRetenido(retenido, faseDeRetenido(retenido))
   const s = consulta.data
   const c = s?.contenido
   const fallo = errorPedido ?? consulta.error
@@ -55,6 +58,7 @@ export function VisorCorreoDialog({ retenido, alCerrar }: { retenido: RetenidoCo
 
   return (
     <Modal titulo={t('mail.viewer.title')} ancho="56rem" alCerrar={alCerrar}>
+      <div className="mb-3"><EstadoCorreoBadge estado={estadoVisible.estado} entregado={estadoVisible.entregado} /></div>
       <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[10rem_1fr]">
         <dt className="text-fg-muted">{t('mail.queue')}</dt><dd className="font-mono">{retenido.smtpQueueId}</dd>
         <dt className="text-fg-muted">{t('mail.date')}</dt><dd>{fechaHora(retenido.fechaEvento)}</dd>
