@@ -57,3 +57,13 @@ def test_construir_reproducible_y_sin_etiquetas(tmp_path):
     filas = [json.loads(l) for l in (tmp_path / "s1" / "vcdb_piloto.jsonl").read_text(encoding="utf-8").splitlines()]
     assert all(f["etiqueta"] == "" and f["tipo_ejemplo"] == "PUBLICO" and f["texto_traducido"] == "NO" for f in filas)
     assert particionar(tmp_path / "s1")["fuga_detectada"] is False
+
+
+def test_acuerdo_v2_acepta_etiquetas_de_revision_wazuh(tmp_path):
+    from incidesec_ia.acuerdo import ETIQUETAS_V2_REVISION, comparar
+    filas = [{"id": i, "evaluador": ev, "etiqueta": et, "confianza": "ALTA", "comentario": "", "fecha": "2026-12-04"}
+             for i, a, b in (("WZ-1", "EVENTO_BENIGNO", "EVENTO_BENIGNO"), ("WZ-2", "EVIDENCIA_INSUFICIENTE", "VULNERABILIDAD_CONFIGURACION"))
+             for ev, et in (("R01", a), ("R02", b))]
+    r = comparar(filas, etiquetas=ETIQUETAS_V2_REVISION)
+    assert r["n_comunes"] == 2 and not r["etiquetas_invalidas"] and r["acuerdo_observado"] == 0.5
+    assert comparar(filas)["etiquetas_invalidas"]  # con la taxonomia v1 esas etiquetas no valen

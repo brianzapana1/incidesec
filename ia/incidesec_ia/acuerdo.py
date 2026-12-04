@@ -9,7 +9,9 @@ import csv
 from collections import Counter
 from pathlib import Path
 
-from .esquema import ETIQUETAS_PROPUESTAS
+from .esquema import CATEGORIAS_V2, ETIQUETAS_PROPUESTAS, EVIDENCIA_INSUFICIENTE, FUERA_DE_ALCANCE
+
+ETIQUETAS_V2_REVISION = CATEGORIAS_V2 + (EVIDENCIA_INSUFICIENTE, FUERA_DE_ALCANCE)  # una columna: eje A + eje B (hojas de revision humana)
 
 COLUMNAS_ANOTACION = ("id", "evaluador", "etiqueta", "confianza", "comentario", "fecha")
 
@@ -76,8 +78,9 @@ def main(argv=None):
     p.add_argument("--a")
     p.add_argument("--b")
     p.add_argument("--desacuerdos", help="CSV de salida con id, etiqueta_A, etiqueta_B")
+    p.add_argument("--v2", action="store_true", help="etiquetas de las hojas de revision (6 categorias v2 + EVIDENCIA_INSUFICIENTE + FUERA_DE_ALCANCE)")
     a = p.parse_args(argv)
-    r = comparar(leer_anotaciones(a.anotaciones), a.a, a.b)
+    r = comparar(leer_anotaciones(a.anotaciones), a.a, a.b, ETIQUETAS_V2_REVISION if a.v2 else ETIQUETAS_PROPUESTAS)
     k = "indefinido" if r["kappa"] is None else f"{r['kappa']:.3f}"
     print(f"n={r['n_comunes']} acuerdo={r['acuerdo_observado']:.3f} kappa={k} desacuerdos={len(r['desacuerdos'])} "
           f"sin_par={len(r['solo_uno'])} invalidas={len(r['etiquetas_invalidas'])}")

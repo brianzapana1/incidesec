@@ -50,7 +50,7 @@ def test_descarga_rechaza_hash_o_tamano_distinto(tmp_path):
 
 
 def test_fuentes_solo_desde_repositorios_oficiales():
-    assert set(FUENTES_OFICIALES) == {"spaphish", "meajor", "eurepoc", "ait_ads"}
+    assert set(FUENTES_OFICIALES) == {"spaphish", "meajor", "eurepoc", "ait_ads", "windows_apt"}  # windows_apt: Mendeley b8fmtzvpy8 v4, CC BY 4.0
     for f in FUENTES_OFICIALES.values():
         assert f["licencia"] and f["doi"]
         assert all(a["url"].startswith(("https://zenodo.org/records/", "https://data.mendeley.com/")) for a in f["archivos"])

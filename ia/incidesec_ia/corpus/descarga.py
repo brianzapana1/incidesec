@@ -17,6 +17,7 @@ from pathlib import Path
 RAIZ_POR_DEFECTO = Path(os.environ.get("LOCALAPPDATA", ".")) / "IncideSec" / "datos-ia"
 _Z = "https://zenodo.org/records/{rec}/files/{f}?download=1"
 _M = "https://data.mendeley.com/public-files/datasets/hz2d6gz7pc/files/{fid}/file_downloaded"
+_W = "https://data.mendeley.com/public-files/datasets/b8fmtzvpy8/files/{fid}/file_downloaded"
 
 FUENTES = {
     "spaphish": {
@@ -58,6 +59,25 @@ FUENTES = {
             ("version_changelog.txt", "ff882d16cca03dd283ef985f8e59651c"))],
         "no_descargado": {"receiver/attribution/dyadic": "un registro por victima/atribucion/diada: NO son incidentes adicionales"},
     },
+    "windows_apt": {
+        "titulo": "Windows-APT 2025: A Dataset for APT-Inspired Attack Scenarios on Windows Systems", "version": "4",
+        "doi": "10.17632/b8fmtzvpy8.4", "url": "https://data.mendeley.com/datasets/b8fmtzvpy8/4", "licencia": "CC BY 4.0",
+        "autores": "Mozaffari, M.; Yazdinejad, A.; Dehghantanha, A.", "fecha_publicacion": "2026-07-03",
+        "articulo": "https://doi.org/10.1016/j.dib.2026.112569",
+        "archivos": [
+            {"nombre": "combined.csv", "url": _W.format(fid="66e190d1-1aff-48a4-9f15-ced362e1a4b9"), "tamano": 247934817,
+             "sha256": "0f7eaa4027482c81cae56a5b759e7058e9e9df225ae060933c7015f6f16e8465"},
+            {"nombre": "README.md", "url": _W.format(fid="0108e52b-651e-4af8-8090-488656e20ea6"), "tamano": 9214,
+             "sha256": "02d192e575851bcf342a7abfb617b5bc219d8bb0f825e47a7ee4a0e97835822b"},
+            {"nombre": "scenario_manifest.csv", "url": _W.format(fid="502347ac-7dd9-456d-8bf4-c9d137953cc4"), "tamano": 28317,
+             "sha256": "77b881e662b2b912fa466a2510fb65597342b3869d0113118f49558dbb1fa81f"},
+            {"nombre": "validation_summary.csv", "url": _W.format(fid="95d7719e-d007-4b7f-84f9-4b7f27545484"), "tamano": 7318,
+             "sha256": "61afe9da2c7ea32f6ab58a700163c0bbb23c0b8b70e5142580d4a3113d731781"},
+            {"nombre": "checksums.sha256", "url": _W.format(fid="e8037ed9-cf86-462d-9534-ff2174b264b8"), "tamano": 1762,
+             "sha256": "d9401239cc2c1b692edf480fb66dc561ac17be69e157e2789af13338be86aa17"},
+        ],
+        "no_descargado": {"16 CSV por periodo": "combined.csv los contiene (se comprueba contra checksums.sha256/README); evita duplicar 230 MB"},
+    },
     "ait_ads": {
         "titulo": "AIT Alert Data Set", "version": "1", "doi": "10.5281/zenodo.8263181", "url": "https://zenodo.org/records/8263181",
         "licencia": "CC BY 4.0", "fecha_publicacion": "2023-08-18", "autores": "Landauer, M.; Skopik, F.; Wurzenberger, M.",
@@ -65,7 +85,7 @@ FUENTES = {
             ("ait_ads.zip", "43db6b1f0996e0024befd617706c50e9"), ("labels.csv", "60ff33796c77fd2136c4d1a4bc841bd9"))],
     },
 }
-MAX_BYTES = 500 * 1024 * 1024  # ningun archivo esperado supera ~200 MB
+MAX_BYTES = 500 * 1024 * 1024  # ningun archivo esperado supera ~250 MB (combined.csv de windows_apt)
 
 
 def _hashes(ruta: Path) -> tuple[str, str]:
