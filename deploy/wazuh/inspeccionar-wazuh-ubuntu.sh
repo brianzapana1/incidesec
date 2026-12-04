@@ -13,8 +13,8 @@ for p in 9200 55000; do
   echo "-- puerto $p"
   echo | openssl s_client -connect 127.0.0.1:$p -servername localhost 2>/dev/null | openssl x509 -noout -subject -issuer -dates -fingerprint -sha256 -ext subjectAltName 2>/dev/null || echo "no se pudo leer"
 done
-echo "== CA raiz del Indexer (huella SHA-256 para verificar por OTRO canal antes de crear un truststore)"
-for f in /etc/wazuh-indexer/certs/root-ca.pem /var/ossec/etc/rootca.pem; do [ -r "$f" ] && { echo "$f"; openssl x509 -in "$f" -noout -subject -dates -fingerprint -sha256; }; done
+echo "== CA del Indexer y certificado de la API (la API suele usar OTRA CA/autofirmado): huella SHA-256 para verificar por OTRO canal antes de crear el truststore"
+for f in /etc/wazuh-indexer/certs/root-ca.pem /var/ossec/etc/rootca.pem /var/ossec/api/configuration/ssl/server.crt; do [ -r "$f" ] && { echo "$f"; openssl x509 -in "$f" -noout -subject -dates -fingerprint -sha256; }; done
 echo "== alerts.json (lectura tolerante; agente $AGENTE)"
 if [ -r "$ALERTAS" ]; then
   ls -l "$ALERTAS"

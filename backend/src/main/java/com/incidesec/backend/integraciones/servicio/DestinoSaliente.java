@@ -89,10 +89,36 @@ public final class DestinoSaliente {
     private final java.util.Map<String, Confiable> confiables = new java.util.HashMap<>();
     private final Function<String, List<InetAddress>> resolutor;
 
+    /** Destinos internos del OPERADOR que viven en el loopback de ESTE equipo (p. ej. un tunel SSH hacia el Indexer): claves "nombre:puerto". */
+    private final Set<String> loopbackAdministrado;
+    private static final InetAddress LOOPBACK_V4 = literal("127.0.0.1");
+
     public DestinoSaliente(Set<Integer> puertosPermitidos, Set<Confiable> confiables, Function<String, List<InetAddress>> resolutor) {
+        this(puertosPermitidos, confiables, resolutor, Set.of());
+    }
+
+    /**
+     * {@code loopbackAdministrado}: unica forma de admitir 127.0.0.1, y solo para pares EXACTOS "nombre:puerto" declarados por el operador. El nombre debe ser un
+     * nombre DNS con al menos una letra (nunca una IP, "localhost" ni "*.localhost"): es la identidad con la que se verifica el certificado TLS (SAN). La direccion
+     * es siempre 127.0.0.1 (no se resuelve el nombre) y no relaja nada mas: "127.0.0.1" escrito en una URL, ::1 y cualquier otro nombre siguen rechazados.
+     */
+    public DestinoSaliente(Set<Integer> puertosPermitidos, Set<Confiable> confiables, Function<String, List<InetAddress>> resolutor, Set<String> loopbackAdministrado) {
         this.puertosPermitidos = Set.copyOf(puertosPermitidos);
+        java.util.Set<String> lb = new java.util.HashSet<>();
+        for (String par : loopbackAdministrado) {
+            String t = par.trim().toLowerCase(Locale.ROOT);
+            int i = t.lastIndexOf(':');
+            String h = i > 0 ? t.substring(0, i) : "";
+            if (i <= 0 || !h.matches("[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?") || !h.matches(".*[a-z].*") || h.equals("localhost") || h.endsWith(".localhost")
+                    || !t.substring(i + 1).matches("[0-9]{1,5}") || !this.puertosPermitidos.contains(Integer.parseInt(t.substring(i + 1)))) {
+                throw new IllegalStateException("incidesec.integraciones.salientes.loopback-administrado espera nombre:puerto (nombre DNS, no IP ni localhost; puerto permitido)");
+            }
+            if (!lb.add(t)) throw new IllegalStateException("Loopback administrado duplicado: " + t);
+        }
+        this.loopbackAdministrado = Set.copyOf(lb);
         for (Confiable c : confiables) {
             if (this.confiables.put(c.clave(), c) != null) throw new IllegalStateException("Recurso confiable duplicado: " + c.clave());
+            if (this.loopbackAdministrado.contains(c.clave())) throw new IllegalStateException("Un par no puede ser confiable y loopback administrado a la vez: " + c.clave());
         }
         this.resolutor = resolutor;
     }
@@ -136,12 +162,13 @@ public final class DestinoSaliente {
         if (host.endsWith(".")) host = host.substring(0, host.length() - 1); // "host." es el mismo destino
         if (numericoNoCanonico(host)) throw new Rechazado("DESTINO_INVALIDO"); // 0177.0.0.1, 0x7f.1, 2130706433, 127.1: cada pila los lee distinto
         Confiable c = confiables.get(host + ":" + puerto);
-        boolean confiable = c != null;
-        InetAddress fija = c == null ? null : c.fijada() != null ? c.fijada() : literal(host);
+        boolean loopback = loopbackAdministrado.contains(host + ":" + puerto);
+        boolean confiable = c != null || loopback;
+        InetAddress fija = loopback ? LOOPBACK_V4 : c == null ? null : c.fijada() != null ? c.fijada() : literal(host);
         List<InetAddress> direcciones = fija != null ? List.of(fija) : resolutor.apply(host);
         if (direcciones == null || direcciones.isEmpty()) throw new Rechazado("DESTINO_NO_RESUELVE");
         for (InetAddress a : direcciones) { // basta UNA direccion no admitida (DNS con respuestas mixtas)
-            boolean ok = confiable ? admitidaParaConfiable(a) || (fija != null && cgnat(a)) : publica(a);
+            boolean ok = loopback ? a.equals(LOOPBACK_V4) : confiable ? admitidaParaConfiable(a) || (fija != null && cgnat(a)) : publica(a);
             if (!ok) throw new Rechazado("DESTINO_INTERNO");
         }
         return new Validado(u, direcciones.get(0), puerto, confiable);

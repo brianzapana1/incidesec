@@ -42,12 +42,17 @@ public class WazuhPullConfig {
 
     @Bean
     DestinoSaliente destinoSaliente(@Value("${incidesec.integraciones.salientes.puertos:443,9200,55000}") List<Integer> puertos,
-            @Value("${incidesec.integraciones.salientes.confiables:}") List<String> confiables) {
+            @Value("${incidesec.integraciones.salientes.confiables:}") List<String> confiables,
+            @Value("${incidesec.integraciones.salientes.loopback-administrado:}") List<String> loopbackAdministrado) {
         Set<DestinoSaliente.Confiable> c = new HashSet<>();
         for (String hp : confiables) {
             if (!hp.isBlank()) c.add(DestinoSaliente.Confiable.de(hp));
         }
-        return new DestinoSaliente(Set.copyOf(puertos), c, DestinoSaliente::resolutorSistema);
+        Set<String> lb = new HashSet<>();
+        for (String par : loopbackAdministrado) {
+            if (!par.isBlank()) lb.add(par);
+        }
+        return new DestinoSaliente(Set.copyOf(puertos), c, DestinoSaliente::resolutorSistema, lb);
     }
 
     /** Asignacion de agentes del operador; una contradiccion (un agente en dos organizaciones) aborta el arranque. */

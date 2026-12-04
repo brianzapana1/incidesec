@@ -225,4 +225,31 @@ class DestinoSalienteTest {
         assertThrows(IllegalStateException.class, () -> new DestinoSaliente(Set.of(9200),
                 Set.of(Confiable.de("w.lab:9200=10.0.0.1"), Confiable.de("w.lab:9200=10.0.0.2")), SIN_DNS), "par duplicado ambiguo");
     }
+
+    // --- Loopback administrado (D-WZ-15): unica via para 127.0.0.1, solo pares exactos nombre:puerto del operador ---
+    private final DestinoSaliente conTunel = new DestinoSaliente(Set.of(443, 9200, 55000), Set.of(), h -> DNS.getOrDefault(h, List.of()), Set.of("wazuh-indexer:9200"));
+
+    @Test
+    void elLoopbackAdministradoAdmiteSoloElParExactoYSiempreEn127001() {
+        Validado v = conTunel.validar("https://wazuh-indexer:9200/_search");
+        assertEquals("127.0.0.1", v.direccion().getHostAddress());
+        assertTrue(v.confiableAdministrado());
+        assertEquals("127.0.0.1", conTunel.validar("https://WAZUH-INDEXER.:9200").direccion().getHostAddress(), "mayusculas y punto final son el mismo destino");
+        assertEquals("PUERTO_NO_PERMITIDO", codigo(conTunel, "https://wazuh-indexer:22"));
+        // mismo nombre en otro puerto permitido, otro nombre, o una IP/localhost escritos en la URL: siguen rechazados
+        for (String u : new String[] {"https://wazuh-indexer:55000", "https://otro-nombre:9200", "https://127.0.0.1:9200", "https://localhost:9200", "https://[::1]:9200", "https://loop.example:9200"}) {
+            String c = assertThrows(Rechazado.class, () -> conTunel.validar(u), u).codigo();
+            assertTrue(c.equals("DESTINO_INTERNO") || c.equals("DESTINO_NO_RESUELVE") || c.equals("DESTINO_INVALIDO"), u + " -> " + c);
+        }
+        assertEquals("DESTINO_NO_RESUELVE", codigo(seguro, "https://wazuh-indexer:9200"), "sin configuracion del operador no hay excepcion (ni resuelve ni admite loopback)");
+    }
+
+    @Test
+    void laConfiguracionDelLoopbackAdministradoEsEstricta() {
+        for (String malo : new String[] {"127.0.0.1:9200", "localhost:9200", "indexer.localhost:9200", "10.0.0.1:9200", "[::1]:9200", "wazuh-indexer", "wazuh-indexer:abc", "wazuh-indexer:22", "-x:9200", "wazuh indexer:9200", "1.2.3.4:9200"}) {
+            assertThrows(IllegalStateException.class, () -> new DestinoSaliente(Set.of(9200), Set.of(), SIN_DNS, Set.of(malo)), malo);
+        }
+        assertThrows(IllegalStateException.class, () -> new DestinoSaliente(Set.of(9200), Set.of(new Confiable("wazuh-indexer", 9200)), SIN_DNS, Set.of("wazuh-indexer:9200")), "no puede ser confiable y loopback");
+        assertThrows(IllegalStateException.class, () -> new DestinoSaliente(Set.of(9200), Set.of(), SIN_DNS, Set.of("a-b:9200", "A-B:9200")), "duplicado");
+    }
 }
