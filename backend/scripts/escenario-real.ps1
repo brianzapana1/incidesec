@@ -85,6 +85,8 @@ if ($Accion -eq 'Reanudar') {
     $modeloDir = Join-Path $env:LOCALAPPDATA 'IncideSec\datos-ia\experimentos\propio_humano_v1\dataset_asistido_v1\corrida_1\modelo'
     $tokenIa = (Get-Content (Join-Path $dir 'ia-token.txt') -Raw).Trim()
     Write-Host "Reanudando el escenario sobre $base (sin tocar datos ni claves)"
+    if (-not (Ocupado 11434)) { Write-Host '   Ollama: iniciando (ollama serve)'; Start-Process ollama -ArgumentList 'serve' -WindowStyle Hidden; foreach ($i in 1..20) { if (Ocupado 11434) { break }; Start-Sleep 1 } }
+    if (-not (Ocupado 11434)) { Write-Host '   AVISO: Ollama no responde; Nexo quedara sin LLM.' -ForegroundColor Yellow }
     if (-not (Ocupado $PI)) {
         $env:INCIDESEC_IA_TOKEN = $tokenIa; $env:INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR = $modeloDir; $env:INCIDESEC_IA_CORREO_MODO = 'multiclase'
         $fa = Start-Process $py -ArgumentList '-m', 'uvicorn', 'servicio.app:app', '--host', '127.0.0.1', '--port', $PI -WorkingDirectory (Join-Path $repo 'ia') -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $dir 'fastapi.out.log') -RedirectStandardError (Join-Path $dir 'fastapi.err.log')
