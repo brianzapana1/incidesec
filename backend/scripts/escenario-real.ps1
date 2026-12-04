@@ -89,8 +89,11 @@ if ($Accion -eq 'Reanudar') {
     if (-not (Ocupado 11434)) { Write-Host '   AVISO: Ollama no responde; Nexo quedara sin LLM.' -ForegroundColor Yellow }
     if (-not (Ocupado $PI)) {
         $env:INCIDESEC_IA_TOKEN = $tokenIa; $env:INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR = $modeloDir; $env:INCIDESEC_IA_CORREO_MODO = 'multiclase'
+        # Clasificador de incidentes (laboratorio): candidato VCDB v3 en BORRADOR (ingles, 5 categorias; NO validado y NO entrenado con alertas Wazuh). Sin el artefacto, la API sigue diciendo SIN_MODELO.
+        $modInc = Join-Path $env:LOCALAPPDATA 'IncideSec\datos-ia\experimentos\vcdb-v3-candidato\corrida_1\modelo'
+        if (Test-Path $modInc) { $env:INCIDESEC_IA_MODELO_DIR = $modInc }
         $fa = Start-Process $py -ArgumentList '-m', 'uvicorn', 'servicio.app:app', '--host', '127.0.0.1', '--port', $PI -WorkingDirectory (Join-Path $repo 'ia') -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $dir 'fastapi.out.log') -RedirectStandardError (Join-Path $dir 'fastapi.err.log')
-        Remove-Item Env:INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR, Env:INCIDESEC_IA_CORREO_MODO -ErrorAction SilentlyContinue
+        Remove-Item Env:INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR, Env:INCIDESEC_IA_CORREO_MODO, Env:INCIDESEC_IA_MODELO_DIR -ErrorAction SilentlyContinue
         $pids.fastapi = $fa.Id; Guardar; Write-Host "   FastAPI iniciado (pid $($fa.Id))"
     } else { Write-Host "   FastAPI ya escucha en ${PI}" }
     if (-not (Ocupado $PB)) {

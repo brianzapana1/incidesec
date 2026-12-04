@@ -46,8 +46,11 @@ if (-not (Escucha 8090)) {
     if (-not (Test-Path (Join-Path $demo 'ia-token.key'))) { $t = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'); ConvertTo-SecureString $t -AsPlainText -Force | ConvertFrom-SecureString | Set-Content (Join-Path $demo 'ia-token.key') }
     $e = Join-Path $app 'datos-ia\experimentos'
     $env:INCIDESEC_IA_TOKEN = Token; $env:INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR = "$e\propio_humano_v1\dataset_asistido_v1\corrida_1\modelo"; $env:INCIDESEC_IA_CORREO_MODO = 'multiclase'
+    # Clasificador de incidentes (laboratorio): candidato VCDB v3 en BORRADOR (ingles, 5 categorias; NO validado y NO entrenado con alertas Wazuh). Sin el artefacto, la API sigue diciendo SIN_MODELO.
+    $modInc = Join-Path $env:LOCALAPPDATA 'IncideSec\datos-ia\experimentos\vcdb-v3-candidato\corrida_1\modelo'
+    if (Test-Path $modInc) { $env:INCIDESEC_IA_MODELO_DIR = $modInc }
     [void](Start-Process (Join-Path $app 'venv-ia\Scripts\python.exe') -ArgumentList '-m', 'uvicorn', 'servicio.app:app', '--host', '127.0.0.1', '--port', '8090' -WorkingDirectory (Join-Path $repo 'ia') -WindowStyle Hidden -RedirectStandardOutput (Join-Path $log 'fastapi-demo.out.log') -RedirectStandardError (Join-Path $log 'fastapi-demo.err.log'))
-    Remove-Item Env:INCIDESEC_IA_TOKEN, Env:INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR, Env:INCIDESEC_IA_CORREO_MODO; [void](Esperar 8090 40)
+    Remove-Item Env:INCIDESEC_IA_TOKEN, Env:INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR, Env:INCIDESEC_IA_CORREO_MODO, Env:INCIDESEC_IA_MODELO_DIR -ErrorAction SilentlyContinue; [void](Esperar 8090 40)
 }
 if (-not (Escucha 8080)) { Write-Host 'MAYECY: iniciando backend staging en 8080'; [void](Segundo-Plano @('-File', (Join-Path $repo 'deploy\demo-windows\iniciar-demo.ps1'), '-Dominio', 'app.mayecy.com') 'demo-lanzador' $repo) }
 if (-not (Escucha 8081)) {
