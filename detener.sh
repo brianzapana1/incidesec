@@ -4,5 +4,5 @@
 set -u
 source "$(cd "$(dirname "$0")" && pwd)/deploy/ubuntu/comun.sh"
 if existe_unidad "$UNIDAD_SMTP" && activo "$UNIDAD_SMTP"; then echo "deteniendo: $UNIDAD_SMTP"; sudo systemctl stop "$UNIDAD_SMTP";
-elif pgrep -f 'incidesec-smtp.*\.jar' >/dev/null 2>&1; then echo "deteniendo el SMTP Java (SIGTERM, apagado ordenado)"; pkill -TERM -f 'incidesec-smtp.*\.jar'; else echo "el SMTP ya estaba parado"; fi
+elif pgrep -f 'incidesec-smtp.*\.jar' >/dev/null 2>&1; then bash "$REPO/smtp/scripts/lab/operar-smtp.sh" detener || { echo "no era el SMTP lanzado por operar-smtp.sh: SIGTERM al proceso incidesec-smtp"; pkill -TERM -f 'incidesec-smtp.*\.jar'; }; else echo "el SMTP ya estaba parado"; fi
 if [ "${1:-}" = "--wazuh" ]; then for s in filebeat wazuh-dashboard wazuh-manager wazuh-indexer; do activo "$s" && { echo "deteniendo: $s"; sudo systemctl stop "$s"; }; done; else echo "Wazuh se conserva (use --wazuh para detenerlo)"; fi

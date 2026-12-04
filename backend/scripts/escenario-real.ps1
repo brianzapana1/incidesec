@@ -6,6 +6,7 @@
 .DESCRIPTION
   Acciones (desde backend\):
     .\scripts\escenario-real.ps1 Iniciar     crea la base desechable, las dos organizaciones, los usuarios, la fuente CORREO con sus tres claves de gateway y arranca los 5 procesos propios.
+    .\scripts\escenario-real.ps1 Reanudar [-SinSmtp]   vuelve a levantar el escenario; -SinSmtp = modalidad DISTRIBUIDA (no arranca el SMTP de Windows).
     .\scripts\escenario-real.ps1 Estado      muestra si cada proceso vive y responde.
     .\scripts\escenario-real.ps1 Detener     detiene SOLO los procesos que arranco este script (por PID comprobado). Con -EliminarBase borra tambien la base desechable.
   Puertos propios: backend 18090, FastAPI 18091, SMTP 2530 (solo loopback), React 5173. Se niega a arrancar si alguno esta ocupado (no mata procesos ajenos).
@@ -13,7 +14,7 @@
   Las tres claves del gateway SMTP solo viven en el entorno del proceso SMTP; no se escriben en ningun archivo.
   Modelos de IA en BORRADOR: permitir-modelo-no-validado=true SOLO en este laboratorio. Mensajes de prueba: inocuos (dominios .test/.invalid); no se abre ningun enlace.
 #>
-param([ValidateSet('Iniciar', 'Estado', 'Detener', 'Reanudar')][string]$Accion = 'Iniciar', [switch]$EliminarBase, [switch]$SinReact)
+param([ValidateSet('Iniciar', 'Estado', 'Detener', 'Reanudar')][string]$Accion = 'Iniciar', [switch]$EliminarBase, [switch]$SinReact, [switch]$SinSmtp)
 $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent
 $repo = Split-Path $backend -Parent
@@ -107,6 +108,17 @@ if ($Accion -eq 'Reanudar') {
                 INCIDESEC_LLM_HABILITADO = 'true'; INCIDESEC_LLM_MODELO = 'qwen2.5:7b-instruct'; INCIDESEC_LLM_URL = 'http://127.0.0.1:11434'; INCIDESEC_LLM_PROTOCOLO = 'ollama'; INCIDESEC_LLM_PERMITIR_REMOTO = 'false'
                 INCIDESEC_IA_PERMITIR_NO_VALIDADO = 'true' }
         if (Test-Path $kf) { $v.INCIDESEC_CREDENCIALES_CLAVE_ARCHIVO = $kf }
+        # Integracion Wazuh local (wazuh-local.ps1 Configurar): destino administrado + truststore con CA de huella verificada. Sin config.json no se activa nada.
+        $wzc = Join-Path $env:LOCALAPPDATA 'IncideSec\wazuh-local\config.json'
+        if (Test-Path $wzc) {
+            $wc = Get-Content $wzc -Raw | ConvertFrom-Json
+            $sec = (Get-Content (Join-Path (Split-Path $wzc) 'truststore.dpapi') -Raw).Trim() | ConvertTo-SecureString
+            $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
+            try { $v.INCIDESEC_WAZUH_TRUSTSTORE_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+            $v.INCIDESEC_WAZUH_PULL_HABILITADO = 'true'; $v.INCIDESEC_WAZUH_TRUSTSTORE = [string]$wc.truststore
+            $v.INCIDESEC_SALIENTES_LOOPBACK = "$($wc.nombreTls):9200,$($wc.nombreTls):55000"
+            Write-Host "   Wazuh local: destino administrado $($wc.nombreTls) (9200/55000) con truststore verificado"
+        }
         foreach ($k in $v.Keys) { Set-Item "Env:$k" $v[$k] }
         $outB = Join-Path $dir 'backend.out.log'; $errB = Join-Path $dir 'backend.err.log'
         try {
@@ -116,7 +128,11 @@ if ($Accion -eq 'Reanudar') {
         Write-Host "   backend iniciado (pid $($pb_.Id))"
     } else { Write-Host "   backend ya escucha en ${PB}" }
     Remove-Item Env:INCIDESEC_IA_TOKEN -ErrorAction SilentlyContinue
-    if (-not (Ocupado $PS_)) { & (Join-Path $PSScriptRoot 'smtp-java.ps1') Iniciar; $sp = (Get-NetTCPConnection -State Listen -LocalPort $PS_ -ErrorAction SilentlyContinue).OwningProcess | Select-Object -First 1; if ($sp) { $pids.smtp = $sp; Guardar } }
+    if ($SinSmtp) {
+        # MODALIDAD DISTRIBUIDA: el SMTP corre en Ubuntu y consume las mismas ordenes/claves; uno en Windows competiria con el de Ubuntu.
+        if (Ocupado $PS_) { Write-Host "   AVISO: el SMTP de Windows (${PS_}) esta corriendo y compite con el de Ubuntu: detengalo con .\scripts\smtp-java.ps1 Detener" -ForegroundColor Yellow } else { Write-Host '   SMTP de Windows NO iniciado (modalidad distribuida: el SMTP corre en Ubuntu)' }
+    }
+    elseif (-not (Ocupado $PS_)) { & (Join-Path $PSScriptRoot 'smtp-java.ps1') Iniciar; $sp = (Get-NetTCPConnection -State Listen -LocalPort $PS_ -ErrorAction SilentlyContinue).OwningProcess | Select-Object -First 1; if ($sp) { $pids.smtp = $sp; Guardar } }
     else { Write-Host "   SMTP ya escucha en ${PS_}" }
     if (-not $sinReact) {
         if (-not (Ocupado $PR)) {

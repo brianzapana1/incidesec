@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Servidor SMTP Java de IncideSec (definitivo) en Windows: Estado | Iniciar | Detener | Emitir. Las claves INGESTA/POLITICAS/ORDENES viven cifradas con DPAPI (smtp-claves.ps1),
+  Servidor SMTP Java de IncideSec (definitivo) en Windows: Estado | Iniciar | Detener | Emitir | Tunel | PararTunel | EnviarClaves. Las claves INGESTA/POLITICAS/ORDENES viven cifradas con DPAPI (smtp-claves.ps1),
   asi el proceso se puede reanudar sin reemitirlas ni revocarlas.
 
 .DESCRIPTION
@@ -9,11 +9,17 @@
     .\scripts\smtp-java.ps1 Iniciar              # usa las claves DPAPI; no arranca un segundo proceso si el puerto ya escucha
     .\scripts\smtp-java.ps1 Detener              # solo el proceso Java del SMTP IncideSec en ese puerto
     .\scripts\smtp-java.ps1 Emitir -Confirmo     # UNA vez: ROTA las claves de la fuente CORREO del escenario (solapamiento 0), las guarda con DPAPI y reinicia el SMTP
+  MODALIDAD DISTRIBUIDA (SMTP en Ubuntu, backend en Windows). NO arranque el SMTP de Windows a la vez: competiria por las mismas ordenes y claves.
+    .\scripts\smtp-java.ps1 Tunel              # tunel SSH INVERSO: Ubuntu 127.0.0.1:18080 -> este Windows 127.0.0.1:18090 (backend del escenario). Ventana visible: ahi se teclea la clave de ssh
+    .\scripts\smtp-java.ps1 PararTunel
+    .\scripts\smtp-java.ps1 EnviarClaves -Confirmo   # pasa las 3 claves DPAPI al Ubuntu POR STDIN de ssh hacia credenciales-smtp.sh (no se imprimen ni quedan en argumentos ni en disco de Windows)
+  Destino: -UbuntuHost y -UbuntuUsuario (o INCIDESEC_UBUNTU_HOST / INCIDESEC_UBUNTU_USUARIO); -RepoUbuntu (o INCIDESEC_UBUNTU_REPO) = ruta del clon en Ubuntu. Sin valores por defecto: dependen de cada red.
   Por defecto apunta al escenario real (backend 18090, cola y buzones en %LOCALAPPDATA%\IncideSec\escenario-real). Otro destino: -BackendUrl, -Dir, -Puerto.
   - Emitir REVOCA de inmediato las claves anteriores de esa fuente (el SMTP en marcha las usa): por eso exige -Confirmo y reinicia el SMTP en el mismo paso. La cola es durable.
   - Nunca imprime claves. No ejecuta migraciones ni instala nada. No toca la cola ni los buzones.
 #>
-param([Parameter(Position = 0)][ValidateSet('Estado', 'Iniciar', 'Detener', 'Emitir')][string]$Accion = 'Estado', [switch]$Confirmo,
+param([Parameter(Position = 0)][ValidateSet('Estado', 'Iniciar', 'Detener', 'Emitir', 'Tunel', 'PararTunel', 'EnviarClaves')][string]$Accion = 'Estado', [switch]$Confirmo,
+      [string]$UbuntuHost = $env:INCIDESEC_UBUNTU_HOST, [string]$UbuntuUsuario = $env:INCIDESEC_UBUNTU_USUARIO, [string]$RepoUbuntu = $(if ($env:INCIDESEC_UBUNTU_REPO) { $env:INCIDESEC_UBUNTU_REPO } else { '~/incidesec' }),
       [int]$Puerto = 2530, [string]$BackendUrl = 'http://127.0.0.1:18090', [string]$Dir = (Join-Path $env:LOCALAPPDATA 'IncideSec\escenario-real'))
 $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent; $repo = Split-Path $backend -Parent
@@ -43,6 +49,30 @@ switch ($Accion) {
         Write-Host ("SMTP IncideSec puerto {0}: {1}{2}" -f $Puerto, $(if ($p) { 'ESCUCHA' } elseif (Escucha) { 'ocupado por otro proceso' } else { 'PARADO' }), $(if ($p) { " (pid $($p.ProcessId))" } else { '' }))
         Write-Host ("claves DPAPI: {0}" -f $(if (Existen-ClavesSmtp) { 'guardadas (' + (Ruta-ClavesSmtp) + ')' } else { 'NO guardadas: .\scripts\smtp-java.ps1 Emitir -Confirmo' }))
         Write-Host ("jar: {0}" -f $(if (Jar-Smtp) { (Jar-Smtp).Name } else { 'no construido' }))
+    }
+    'Tunel' {
+        if (-not $UbuntuHost -or -not $UbuntuUsuario) { throw 'Indique -UbuntuHost y -UbuntuUsuario (o INCIDESEC_UBUNTU_HOST / INCIDESEC_UBUNTU_USUARIO).' }
+        $pf = Join-Path $Dir 'tunel-smtp.pid'
+        if ((Test-Path $pf) -and (Get-Process -Id ([int](Get-Content $pf)) -ErrorAction SilentlyContinue)) { Write-Host 'El tunel ya esta abierto.'; return }
+        if (-not (Get-NetTCPConnection -State Listen -LocalPort 18090 -ErrorAction SilentlyContinue)) { Write-Host 'AVISO: el backend del escenario (18090) no escucha todavia; el tunel se abre igual.' }
+        # -R 127.0.0.1:18080:127.0.0.1:18090 -> en Ubuntu solo el propio Ubuntu (loopback) alcanza el backend. ExitOnForwardFailure: si 18080 ya esta ocupado en Ubuntu, falla en vez de callar.
+        $p = Start-Process ssh.exe -ArgumentList @('-N', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30', '-R', '127.0.0.1:18080:127.0.0.1:18090', "$UbuntuUsuario@$UbuntuHost") -PassThru
+        New-Item -ItemType Directory -Force $Dir | Out-Null; $p.Id | Set-Content $pf
+        Write-Host "Tunel inverso abierto (pid $($p.Id)) en la ventana de ssh; si pide contrasena, escribala alli. En Ubuntu compruebe:  curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/api/auth/me   (esperado 401)"
+    }
+    'PararTunel' {
+        $pf = Join-Path $Dir 'tunel-smtp.pid'
+        if (Test-Path $pf) { $i = [int](Get-Content $pf); $q = Get-Process -Id $i -ErrorAction SilentlyContinue; if ($q -and $q.ProcessName -eq 'ssh') { Stop-Process -Id $i; Write-Host "Tunel cerrado (pid $i)" } else { Write-Host 'El proceso del tunel ya no existe.' }; Remove-Item $pf } else { Write-Host 'No hay tunel registrado.' }
+    }
+    'EnviarClaves' {
+        if (-not $Confirmo) { throw 'EnviarClaves copia las 3 claves de la fuente CORREO al Ubuntu (~/.config/incidesec/smtp, 600) y SUSTITUYE las que haya alli (la anterior queda como .prev). Repita con -Confirmo.' }
+        if (-not $UbuntuHost -or -not $UbuntuUsuario) { throw 'Indique -UbuntuHost y -UbuntuUsuario.' }
+        $k = Leer-ClavesSmtp
+        # credenciales-smtp.sh configurar pregunta, por cada ambito, la clave (sin eco) y la fecha de vencimiento (vacia = no registrar). Todo viaja cifrado por el stdin de ssh.
+        $entrada = ($k.INGESTA, '', $k.POLITICAS, '', $k.ORDENES, '') -join "`n"
+        $entrada | & ssh.exe "$UbuntuUsuario@$UbuntuHost" "bash $RepoUbuntu/smtp/scripts/lab/credenciales-smtp.sh configurar"
+        $k = $null; $entrada = $null
+        Write-Host 'Compruebe en Ubuntu:  bash smtp/scripts/lab/credenciales-smtp.sh estado   y, con el tunel abierto,   bash smtp/scripts/lab/credenciales-smtp.sh probar   (200 en POLITICAS y ORDENES = claves de ESTA fuente)'
     }
     'Detener' { Detener }
     'Iniciar' { Iniciar }
