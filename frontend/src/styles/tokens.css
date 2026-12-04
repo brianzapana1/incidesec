@@ -16,6 +16,7 @@
   --danger-bg: #fdecea;
   --ok: #0b7a42;
   --warn: #8a5300;
+  --violet: #6d3fc4;             /* pendiente de evaluacion: 6,3:1 sobre blanco */
   --focus: #3b5bdb;
   --scrim: rgb(8 14 26 / 0.55);  /* fondo del menu movil modal */
   /* Panel de marca (siempre sobre --navy, en ambos temas) */
@@ -40,6 +41,7 @@ html.dark {
   --danger-bg: #2d1416;
   --ok: #5fd39a;
   --warn: #f0b45a;
+  --violet: #c9b0ff;
   --focus: #8ea2ff;
   --scrim: rgb(0 0 0 / 0.7);
 }

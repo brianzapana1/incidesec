@@ -5,6 +5,9 @@ import { fechaHora } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/Button'
 import { leerMotivoTecnico } from '../lib/motivoTecnico'
 import type { OrdenCorreo, RetenidoCorreo } from '../types'
+import { estadoDeRetenido } from '../lib/estadoCorreo'
+import { faseLiberacion } from '../lib/faseLiberacion'
+import { EstadoCorreoBadge } from './EstadoCorreoBadge'
 import { VeredictoBadge } from './VeredictoBadge'
 
 interface Props {
@@ -39,6 +42,7 @@ export function RetenidoCard({ r, orden, estadoSolicitud, puedeSolicitar, puedeD
   const puedeOfrecerLiberar = puedeSolicitar && !r.entregaConfirmada && !yaPedida && r.liberable !== false
   const esPropia = orden?.solicitadaPor != null && orden.solicitadaPor === miId
   const esperaAprobacion = orden?.tipo === 'LIBERAR' && orden.estado === 'SOLICITADA'
+  const visible = estadoDeRetenido(r, orden ? faseLiberacion(orden) : null)
   return (
     <li className="min-w-0 rounded-xl border border-line bg-surface p-4">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
@@ -50,7 +54,11 @@ export function RetenidoCard({ r, orden, estadoSolicitud, puedeSolicitar, puedeD
             <p className="break-words text-sm text-fg-muted" title={`${r.remitente ?? ''} → ${r.destinatario ?? ''}`}>{r.remitente ?? '—'} → {r.destinatario ?? '—'}</p>
           )}
         </div>
-        <span className="whitespace-nowrap text-sm text-fg-muted">{fechaHora(r.fechaEvento)}</span>
+        <div className="flex flex-col items-end gap-1">
+          <EstadoCorreoBadge estado={visible.estado} detalle={visible.estado === 'LIBERADO' ? t(visible.entregado ? 'mail.state.LIBERADO_ENTREGADO' : 'mail.state.LIBERADO_PENDIENTE') : visible.estado === 'ERROR' ? t('mail.state.ERROR_LIBERACION') : undefined} />
+          {visible.estado === 'LIBERADO' && <span className="text-xs text-fg-muted">{t(visible.entregado ? 'mail.state.LIBERADO_ENTREGADO' : 'mail.state.LIBERADO_PENDIENTE')}</span>}
+          <span className="whitespace-nowrap text-sm text-fg-muted">{fechaHora(r.fechaEvento)}</span>
+        </div>
       </div>
 
       <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[11rem_1fr]">
