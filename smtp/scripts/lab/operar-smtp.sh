@@ -8,7 +8,9 @@
 #   detener     SIGTERM al SMTP de este script (apagado ordenado; la cola y el Maildir se conservan)
 #   estado      proceso, puerto y direccion de escucha, cola por estado, Maildir, claves, backend de Windows. Codigo 0 = SMTP vivo y escuchando
 #   logs [N]    ultimas N lineas (40) del registro; `logs -f` sigue en vivo (Ctrl+C sale)
-#   enviar [destino] [legitimo|phishing|spam]   envia UN correo SINTETICO e inocuo (sin enlaces ni adjuntos) al SMTP local (python3 smtplib). 250 = aceptado y en cola durable, NO entregado.
+#   enviar [--de X] [--para Y[,Z]] [--asunto T] [--texto T] [--tipo legitimo|phishing|spam]   envia UN correo al SMTP local (python3 smtplib); todo es elegible. Sin opciones: legitimo
+#               a buzon@lab.invalid. Antes del DATA va un sobre real (MAIL FROM/RCPT TO): el remitente es SIMULADO (no hay DNS/Internet), todo lo demas es real. Use contenido inocuo.
+#               250 = aceptado y en cola durable, NO entregado. Un destinatario fuera de INCIDESEC_SMTP_DESTINATARIOS da 550 (antirelay).
 #               El tipo solo cambia el TEXTO; lo que IncideSec decida (entregar/retener/bloquear) depende de las politicas y del modelo (BORRADOR).
 #   buzon       lista el Maildir con el visor del propio JAR (VisorBuzon)
 #   descubrir   SOLO LECTURA: busca colas y buzones anteriores (F8, /var/lib/incidesec, ~/incidesec-lab) y cuenta mensajes
@@ -59,6 +61,10 @@ cmd_iniciar() {
   [ -n "$j" ] && [ -f "$j" ] || { echo "No hay JAR del SMTP. Compile (no descarga nada nuevo si Maven ya tiene sus dependencias):  mvn -B -ntp -f smtp/pom.xml clean verify" >&2; exit 2; }
   command -v java >/dev/null || { echo "No hay java en el PATH (se necesita Java 21)." >&2; exit 2; }
   if p=$(pid_vivo); then echo "SMTP ya activo (pid $p): no se duplica."; return 0; fi
+  # Un solo consumidor por fuente: otro SMTP de IncideSec vivo (aunque sea en otro puerto o lanzado a mano, p. ej. una corrida F8) usaria las MISMAS claves y ordenes.
+  local otros; otros=$(pgrep -f 'incidesec-smtp.*\.jar' | grep -vx "$(cat "$PIDF" 2>/dev/null || echo 0)" | tr '
+' ' ')
+  [ -z "$otros" ] || { echo "Ya hay OTRO proceso SMTP de IncideSec (pid $otros): no se arranca un segundo consumidor. Revise: pgrep -af 'incidesec-smtp'; si es una corrida anterior, detengala usted." >&2; exit 2; }
   if escucha >/dev/null; then echo "El puerto $PUERTO ya esta en uso por OTRO proceso: no se arranca (no se termina nada ajeno). Vea: ss -ltnp 'sport = :$PUERTO'" >&2; exit 2; fi
   bash "$AQUI/credenciales-smtp.sh" estado >/dev/null 2>&1 || { echo "Las claves SMTP faltan o tienen permisos/forma incorrectos: bash smtp/scripts/lab/credenciales-smtp.sh estado  (y  configurar  la primera vez)" >&2; exit 78; }
   mkdir -p "$COLA" "$BUZ" "$LOGS" && chmod 700 "$LAB" "$COLA" "$BUZ" "$LOGS" 2>/dev/null
@@ -96,24 +102,31 @@ cmd_logs() { [ -f "$LOG" ] || { echo "no hay registro todavia: $LOG"; return 1; 
 cmd_enviar() {
   command -v python3 >/dev/null || { echo "falta python3" >&2; exit 2; }
   escucha >/dev/null || { echo "El SMTP no escucha en $PUERTO: bash $0 iniciar" >&2; exit 1; }
-  python3 -I - "$PUERTO" "${1:-buzon@lab.invalid}" "${2:-legitimo}" <<'PY'
-import smtplib, sys, time, email.message
-puerto, destino, tipo = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+  local de="prueba@remitente.example" para="buzon@lab.invalid" asunto="" texto="" tipo="legitimo"
+  [ $# -gt 0 ] && [ "${1#--}" = "$1" ] && { para="$1"; shift; [ $# -gt 0 ] && [ "${1#--}" = "$1" ] && { tipo="$1"; shift; }; }   # compatibilidad: enviar [destino] [tipo]
+  while [ $# -gt 0 ]; do case "$1" in --de) de="${2:?falta valor}"; shift 2;; --para) para="${2:?falta valor}"; shift 2;; --asunto) asunto="${2:?falta valor}"; shift 2;; --texto) texto="${2:?falta valor}"; shift 2;; --tipo) tipo="${2:?falta valor}"; shift 2;; *) echo "opcion desconocida: $1 (vea: bash $0)" >&2; exit 2;; esac; done
+  python3 -I - "$PUERTO" "$de" "$para" "$asunto" "$texto" "$tipo" <<'PY'
+import smtplib, sys, time, email.message, email.utils
+puerto, de, para, asunto, texto, tipo = int(sys.argv[1]), *sys.argv[2:6], sys.argv[6]
 TEXTOS = {
     "legitimo": ("Reunion de seguimiento", "Hola, te confirmo la reunion de seguimiento del jueves a las 10:00 en la sala 2. Saludos."),
     "phishing": ("URGENTE: verifique su cuenta", "Estimado usuario, su cuenta sera suspendida en 24 horas. Para evitarlo responda a este mensaje con su usuario y contrasena para verificar su identidad. (Texto sintetico de prueba; no hay enlaces.)"),
     "spam": ("Oferta unica solo hoy", "GANE DINERO RAPIDO!!! Oferta increible, compre ahora y reciba un 90% de descuento. Responda YA. (Texto sintetico de prueba; no hay enlaces.)"),
 }
 if tipo not in TEXTOS: sys.exit("tipo no valido: legitimo | phishing | spam")
-asunto, cuerpo = TEXTOS[tipo]
+a0, c0 = TEXTOS[tipo]
+destinos = [x.strip() for x in para.split(",") if x.strip()]
 m = email.message.EmailMessage()
-m["From"] = "prueba@remitente.example"; m["To"] = destino; m["Subject"] = asunto + " [" + time.strftime("%H:%M:%S") + "]"
-m.set_content(cuerpo)
+m["From"] = de; m["To"] = ", ".join(destinos); m["Subject"] = asunto or (a0 + " [" + time.strftime("%H:%M:%S") + "]"); m["Message-ID"] = email.utils.make_msgid(domain="cliente.lab.invalid")
+m.set_content(texto or c0)
 with smtplib.SMTP("127.0.0.1", puerto, timeout=20) as s:
     s.ehlo("cliente.lab.invalid")
-    r = s.send_message(m)
-    print("Aceptado por el SMTP (el codigo 250 llega antes de la decision de IncideSec).")
-    print("Fallos por destinatario:", r or "ninguno")
+    try:
+        r = s.send_message(m, from_addr=de, to_addrs=destinos)
+    except smtplib.SMTPRecipientsRefused as e:
+        print("RECHAZADO por el SMTP (antirelay: el destinatario no esta en INCIDESEC_SMTP_DESTINATARIOS):", {k: v[0] for k, v in e.recipients.items()}); sys.exit(1)
+    print("De:", de, "| Para:", ", ".join(destinos), "| Asunto:", m["Subject"], "| Message-ID:", m["Message-ID"])
+    print("Aceptado por el SMTP (250 llega ANTES de la decision de IncideSec). Rechazados por destinatario:", r or "ninguno")
 PY
   echo "250 = el mensaje esta en la COLA DURABLE. Entrega efectiva: solo cuando IncideSec decide ENTREGAR y aparece en $BUZ/<buzon>/new/."
 }

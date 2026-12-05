@@ -116,8 +116,8 @@ if ($Accion -eq 'Reanudar') {
             $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
             try { $v.INCIDESEC_WAZUH_TRUSTSTORE_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
             $v.INCIDESEC_WAZUH_PULL_HABILITADO = 'true'; $v.INCIDESEC_WAZUH_TRUSTSTORE = [string]$wc.truststore
-            $v.INCIDESEC_SALIENTES_LOOPBACK = "$($wc.nombreTls):9200,$($wc.nombreTls):55000"
-            Write-Host "   Wazuh local: destino administrado $($wc.nombreTls) (9200/55000) con truststore verificado"
+            $v.INCIDESEC_SALIENTES_LOOPBACK = "$($wc.nombreIndexer):9200,$($wc.nombreApi):55000"
+            Write-Host "   Wazuh local: destino administrado $($wc.nombreIndexer):9200 y $($wc.nombreApi):55000 con truststore verificado"
         }
         foreach ($k in $v.Keys) { Set-Item "Env:$k" $v[$k] }
         $outB = Join-Path $dir 'backend.out.log'; $errB = Join-Path $dir 'backend.err.log'

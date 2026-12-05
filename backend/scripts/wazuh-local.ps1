@@ -3,14 +3,14 @@
   Laboratorio local Windows-Ubuntu: tunel SSH hacia Wazuh (Indexer 9200 y API 55000 de Ubuntu), identidad TLS verificada y configuracion para el backend. NO escribe nada en Ubuntu ni en bases.
 .DESCRIPTION
   Topologia PREFERIDA (D-WZ-15): el tunel escucha SOLO en 127.0.0.1 de este Windows (ningun puerto en la LAN) y el backend lo admite por un destino de LOOPBACK ADMINISTRADO:
-  pares exactos "nombre:puerto" que declara el operador (INCIDESEC_SALIENTES_LOOPBACK). El nombre es la identidad TLS: debe estar en el SAN del certificado y la CA debe estar en un
-  truststore creado con una CA cuya HUELLA se verifico por otro canal. SSRF sigue intacto para cualquier otra URL (127.0.0.1, localhost, otros nombres...). Sin trust-all.
+  pares exactos "host:puerto" que declara el operador (INCIDESEC_SALIENTES_LOOPBACK). El host es la identidad TLS y debe estar en el SAN REAL del certificado: el Indexer de este
+  laboratorio trae SAN IP 127.0.0.1 (par 127.0.0.1:9200) y la API trae SAN DNS localhost (par localhost:55000). La CA debe estar en un truststore creado con una CA cuya HUELLA se verifico por otro canal. SSRF sigue intacto para cualquier otra URL (127.0.0.1, localhost, otros nombres...). Sin trust-all.
   Alternativa -Lan (no recomendada): el tunel escucha en la IP LAN de Windows y se declara con INCIDESEC_SALIENTES_CONFIABLES (nombre:puerto=ip). Expone 9200/55000 a la LAN mientras dure.
   Acciones (desde backend\scripts):
     Sondear                  TCP a Ubuntu (22, 1514, 9200, 55000) y a los puertos locales del tunel. Solo lectura.
     Tunel                    abre `ssh -N -L ...` en una ventana (pide clave alli). Guarda el pid. Se niega si el puerto local ya esta ocupado.
     Certificados             lee el certificado que presenta cada puerto del tunel (sujeto, emisor, SAN, vigencia, SHA-256) SIN confiar en el: evidencia para elegir el nombre TLS.
-    Configurar -NombreTls <n> -CaPem <ruta> -CaSha256 <huella>   comprueba que el PEM de la CA tiene ESA huella (la dio Ubuntu por otro canal: inspeccionar-wazuh-ubuntu.sh), crea el
+    Configurar -CaPem <ruta>[,<ruta>] -CaSha256 <huella>[,<huella>] [-NombreIndexer 127.0.0.1] [-NombreApi localhost]   comprueba que el PEM de la CA tiene ESA huella (la dio Ubuntu por otro canal: inspeccionar-wazuh-ubuntu.sh), crea el
                              truststore PKCS12 con keytool (del JDK), guarda la clave del truststore con DPAPI y escribe config.json. escenario-real.ps1 Reanudar la usa al arrancar el backend.
     Entorno                  muestra la configuracion vigente (sin secretos).
     Parar                    cierra el tunel guardado.
@@ -22,7 +22,7 @@ param(
   [string]$Manager = $env:INCIDESEC_WAZUH_MANAGER,   # IP/nombre del Ubuntu con Wazuh (sin valor por defecto: depende de cada red)
   [string]$Usuario = $env:INCIDESEC_WAZUH_SSH_USUARIO,
   [switch]$Lan,
-  [string]$NombreTls, [string[]]$CaPem, [string[]]$CaSha256   # una CA por huella (el Indexer y la API de Wazuh suelen usar CA distintas)
+  [string]$NombreIndexer = '127.0.0.1', [string]$NombreApi = 'localhost', [string[]]$CaPem, [string[]]$CaSha256   # una CA por huella (el Indexer y la API de Wazuh suelen usar CA distintas)
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'jar.ps1')
@@ -72,11 +72,11 @@ switch ($Accion) {
   'Certificados' {
     $ip = Get-IpLocal
     foreach ($p in 9200, 55000) { try { Get-Certificado $ip $p | Format-List } catch { "Puerto ${p}: no se pudo leer ($($_.Exception.Message)). Abra el tunel primero." } }
-    'Esto es SOLO evidencia sin autenticar. El nombre para Configurar -NombreTls debe estar en el SAN (DNS). Si el SAN solo trae IP/localhost, NO sirve como identidad: hay que reemitir el certificado (propuesta D-WZ-05) o no integrar.'
+    'Esto es SOLO evidencia sin autenticar. La identidad (127.0.0.1 para el Indexer, localhost para la API) debe estar en el SAN que muestra cada certificado; si no coincide, NO se integra (reemitir el certificado, propuesta D-WZ-05).'
   }
   'Configurar' {
-    if (-not $NombreTls -or -not $CaPem -or -not $CaSha256) { throw 'Indique -NombreTls, -CaPem (archivo PEM de la CA) y -CaSha256 (huella SHA-256 de esa CA obtenida por OTRO canal, p. ej. inspeccionar-wazuh-ubuntu.sh).' }
-    if ($NombreTls -notmatch '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$' -or $NombreTls -notmatch '[a-z]' -or $NombreTls -match 'localhost') { throw 'NombreTls debe ser un nombre DNS (no una IP ni localhost).' }
+    if (-not $CaPem -or -not $CaSha256) { throw 'Indique -CaPem (archivo PEM de la CA o del certificado) y -CaSha256 (huella SHA-256 obtenida por OTRO canal: inspeccionar-wazuh-ubuntu.sh).' }
+    foreach ($n in $NombreIndexer, $NombreApi) { if ($n -notmatch '^(127\.0\.0\.1|localhost|[a-z0-9]([a-z0-9.-]*[a-z0-9])?)$' -or ($n -notin '127.0.0.1', 'localhost' -and ($n -notmatch '[a-z]' -or $n -match 'localhost'))) { throw "Nombre TLS no admitido: $n (use 127.0.0.1, localhost o un nombre DNS que este en el SAN)." } }
     if ($CaPem.Count -ne $CaSha256.Count) { throw 'Indique una -CaSha256 por cada -CaPem (mismo orden).' }
     $p12 = Join-Path $estado 'wazuh-ca.p12'
     if (Test-Path $p12) { throw "Ya existe $p12 (no se sobrescribe). Muevalo o borrelo a mano si quiere reconstruirlo." }
@@ -101,15 +101,15 @@ switch ($Accion) {
       }
     } finally { Remove-Item Env:INCIDESEC_TMP_TS -ErrorAction SilentlyContinue }
     ConvertTo-SecureString $clave -AsPlainText -Force | ConvertFrom-SecureString | Set-Content (Join-Path $estado 'truststore.dpapi') -Encoding ASCII
-    @{ nombreTls = $NombreTls; truststore = $p12; caSha256 = $huellas; lan = [bool]$Lan; manager = $Manager } | ConvertTo-Json | Set-Content $cfgArchivo -Encoding UTF8
+    @{ nombreIndexer = $NombreIndexer; nombreApi = $NombreApi; truststore = $p12; caSha256 = $huellas; lan = [bool]$Lan; manager = $Manager } | ConvertTo-Json | Set-Content $cfgArchivo -Encoding UTF8
     "Truststore creado ($p12) con $($huellas.Count) CA verificada(s) por huella; clave guardada con DPAPI. Configuracion: $cfgArchivo"
-    "Siguiente: reinicie el backend del escenario (escenario-real.cmd Detener + iniciar-local.bat) para que lo use; luego cree la fuente WAZUH en la interfaz con host = $NombreTls (credenciales de MINIMO privilegio)."
+    "Siguiente: reinicie el backend del escenario para que lo use; luego cree la fuente WAZUH con URL del Indexer https://${NombreIndexer}:9200 y managerUrl https://${NombreApi}:55000 (credenciales de MINIMO privilegio)."
   }
   'Entorno' {
     if (-not (Test-Path $cfgArchivo)) { 'Sin configurar: ejecute Configurar.'; return }
     $c = Get-Content $cfgArchivo -Raw | ConvertFrom-Json
-    "nombreTls : $($c.nombreTls)"; "truststore: $($c.truststore) (clave DPAPI en truststore.dpapi)"; "modo      : $(if ($c.lan) { 'LAN (CONFIABLES con IP fijada)' } else { 'loopback administrado (INCIDESEC_SALIENTES_LOOPBACK)' })"
-    "el backend recibira: INCIDESEC_WAZUH_PULL_HABILITADO=true, INCIDESEC_WAZUH_TRUSTSTORE, INCIDESEC_WAZUH_TRUSTSTORE_PASSWORD, y el destino administrado para $($c.nombreTls):9200 y :55000"
+    "indexer   : https://$($c.nombreIndexer):9200"; "api       : https://$($c.nombreApi):55000"; "truststore: $($c.truststore) (clave DPAPI en truststore.dpapi)"; "modo      : $(if ($c.lan) { 'LAN (CONFIABLES con IP fijada)' } else { 'loopback administrado (INCIDESEC_SALIENTES_LOOPBACK)' })"
+    "el backend recibira: INCIDESEC_WAZUH_PULL_HABILITADO=true, INCIDESEC_WAZUH_TRUSTSTORE, INCIDESEC_WAZUH_TRUSTSTORE_PASSWORD, y el destino administrado $($c.nombreIndexer):9200,$($c.nombreApi):55000"
   }
   'Parar' {
     if (Test-Path $pidArchivo) {
