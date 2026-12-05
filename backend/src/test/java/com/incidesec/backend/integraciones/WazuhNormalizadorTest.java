@@ -270,4 +270,27 @@ class WazuhNormalizadorTest {
             assertEquals(esperado, norm(windows("62107", 3, "x", "1000", "\"windows\"", "").replace("2026-11-10T14:30:01.512+0000", f)).fechaEvento(), f);
         }
     }
+
+    @Test
+    void conservaElResultadoScaYElEventoFimDelRegistroSinRutasDeArchivo() {
+        String sca = """
+                {"timestamp":"2026-11-10T14:22:05.123+0000","id":"1731248525.1","rule":{"level":7,"description":"CIS Windows 11: Ensure 'X' is set to 'Enabled'.","id":"19007"},
+                 "agent":{"id":"001","name":"A"},"data":{"sca":{"check":{"result":"Failed"}}}}""";
+        Alerta a = norm(sca);
+        assertTrue(a.descripcion().contains("Resultado SCA: failed"), a.descripcion());
+        assertTrue(a.detalleJson().contains("\"scaResultado\":\"failed\""));
+        String reg = """
+                {"timestamp":"2026-11-10T14:22:05.123+0000","id":"1731248525.2","rule":{"level":5,"description":"Registry Value Integrity Checksum Changed","id":"750"},
+                 "agent":{"id":"001","name":"A"},"syscheck":{"event":"modified","path":"HKEY_LOCAL_MACHINE/Software/X"}}""";
+        Alerta r = norm(reg);
+        assertTrue(r.descripcion().contains("FIM: modified HKEY_LOCAL_MACHINE"), r.descripcion());
+        String archivo = """
+                {"timestamp":"2026-11-10T14:22:05.123+0000","id":"1731248525.3","rule":{"level":5,"description":"File changed","id":"550"},
+                 "agent":{"id":"001","name":"A"},"syscheck":{"event":"modified","path":"C:/Users/persona/doc.txt"}}""";
+        Alerta f = norm(archivo);
+        assertTrue(f.descripcion().contains("FIM: modified") && !f.descripcion().contains("persona"), f.descripcion());
+        // valores fuera del vocabulario cerrado no se guardan
+        Alerta x = norm(sca.replace("\"Failed\"", "\"<script>raro</script>\""));
+        assertFalse(x.descripcion().contains("Resultado SCA") || x.descripcion().contains("script"));
+    }
 }

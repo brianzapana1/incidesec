@@ -80,6 +80,13 @@ public final class WazuhNormalizador {
             amenaza = texto(win.path("eventdata").get("threatName"), 255, "CAMPO_INVALIDO");
             severidadDefender = texto(win.path("eventdata").get("severityName"), 80, "CAMPO_INVALIDO");
         }
+        // Campos de decision que antes se perdian (piloto de revision humana 2026-12-05): resultado de una comprobacion SCA/CIS y evento FIM sobre el REGISTRO de Windows.
+        // Solo valores de un vocabulario cerrado o claves HKEY_* acotadas; nunca full_log ni rutas de archivos (pueden llevar nombres de usuario).
+        String scaResultado = vocabulario(a.path("data").path("sca").path("check").get("result"), "passed", "failed", "not applicable");
+        String fimEvento = vocabulario(a.path("syscheck").get("event"), "added", "modified", "deleted");
+        String fimClave = null;
+        String fimPath = texto(a.path("syscheck").get("path"), 250, "CAMPO_INVALIDO");
+        if (fimPath != null && fimPath.toUpperCase(Locale.ROOT).contains("HKEY_")) fimClave = fimPath;
         String ip = ip(a.path("data").get("srcip"));
         Instant fecha = fecha(a.get("timestamp"), reloj);
         String docId = indexerDocumentoId == null || indexerDocumentoId.isBlank() ? null : indexerDocumentoId.strip();
@@ -91,15 +98,17 @@ public final class WazuhNormalizador {
         d.append("Regla Wazuh: ").append(reglaId).append(nivel == null ? "" : " (nivel " + nivel + ")").append('\n');
         d.append("Agente: ").append(agenteId).append(agenteNombre == null ? "" : " (" + agenteNombre + ")");
         if (amenaza != null) d.append('\n').append("Amenaza Windows Defender: ").append(amenaza);
+        if (scaResultado != null) d.append('\n').append("Resultado SCA: ").append(scaResultado);
+        if (fimEvento != null) d.append('\n').append("FIM: ").append(fimEvento).append(fimClave == null ? "" : " " + fimClave);
         if (eventoWin != null) d.append('\n').append("Evento Windows: ").append(eventoWin).append(canal == null ? "" : " / " + canal);
-        String detalle = detalle(a, severidadDefender);
+        String detalle = detalle(a, severidadDefender, scaResultado, fimEvento);
         String hash = NormalizadorSenal.hash(alertaId, titulo, fecha, detalle + "\n" + d);
         return new Alerta(alertaId, reglaId, nivel, agenteId, agenteNombre, eventoWin, canal, amenaza, ip, docId, fecha, titulo, d.toString(),
                 severidad, detalle, hash);
     }
 
     /** Subconjunto tecnico acotado. Nunca full_log ni data completa; los textos pasan por las mismas reglas de caracteres. */
-    private static String detalle(JsonNode a, String severidadDefender) {
+    private static String detalle(JsonNode a, String severidadDefender, String scaResultado, String fimEvento) {
         ObjectNode o = JSON.createObjectNode();
         ArrayNode grupos = o.putArray("grupos");
         JsonNode g = a.path("rule").get("groups");
@@ -119,7 +128,17 @@ public final class WazuhNormalizador {
         if (location != null) o.put("location", location);
         if (manager != null) o.put("manager", manager);
         if (severidadDefender != null) o.put("defenderSeveridad", severidadDefender);
+        if (scaResultado != null) o.put("scaResultado", scaResultado);
+        if (fimEvento != null) o.put("fimEvento", fimEvento);
         return o.toString();
+    }
+
+    /** Valor de un vocabulario CERRADO (sin distinguir mayusculas): cualquier otro texto se ignora y no se guarda. */
+    private static String vocabulario(JsonNode n, String... permitidos) {
+        if (n == null || !n.isString()) return null;
+        String v = n.asString().strip().toLowerCase(Locale.ROOT);
+        for (String p : permitidos) if (p.equals(v)) return p;
+        return null;
     }
 
     /** Recorta por puntos de codigo (no parte un par sustituto) para respetar VARCHAR(max). */
