@@ -17,6 +17,15 @@ Se conectan por **SSH**. Esta guía usa dos túneles; ninguno abre puertos nuevo
 
 > Se probó en **Windows (Git Bash)**, con el JAR real, un puerto temporal, claves ficticias y sin backend: el JAR acepta exactamente los argumentos de esta guía, escucha, responde `250` y guarda en cola durable, rechaza un destinatario ajeno con `550 5.7.1 Relaying denied` (antirelay), y tras detenerlo y volver a iniciarlo **recupera la cola** (`recuperacion validos=1`). Los scripts de Windows se probaron solo en sintaxis y en sus validaciones de parámetros. **Nada de esto se ha ejecutado todavía en el Ubuntu real.**
 
+## Accesos directos por escenario (reutilizan los scripts de abajo; sin logica propia)
+| | Windows | Ubuntu |
+|---|---|---|
+| **Escenario 1 – local Windows+Ubuntu** | `escenarios\01-local\windows\Iniciar.bat` · `Estado.bat` · `Detener.bat` | `bash escenarios/01-local/ubuntu/iniciar.sh` · `estado.sh` · `detener.sh` · `smtp.sh <orden>` |
+| Escenario 2 – Azure (EN PAUSA) | `escenarios\02-azure\windows\*.bat` | `escenarios/02-azure/servidor/*.sh` |
+| Escenario 3 – demo académica | `escenarios/03-demo-academica/` (solo documentación) | – |
+
+`Iniciar.bat` crea la primera vez `%LOCALAPPDATA%\IncideSec\ubuntu.cmd` (host, usuario y ruta de su Ubuntu; **fuera de Git**). Los `.sh` funcionan desde cualquier directorio. Los accesos históricos (`iniciar-local.bat`, `estado.bat`, `detener.bat`, `iniciar-azure.bat`, `iniciar-local.sh`...) siguen existiendo.
+
 ---
 ## 0. Dos modalidades (no se mezclan)
 | | **Todo en Windows** | **Distribuida (Windows + Ubuntu)** |
@@ -33,22 +42,24 @@ Hoy el SMTP de Windows **está encendido** (pid visto el 2026-12-04). Para pasar
 ```powershell
 $env:INCIDESEC_UBUNTU_HOST     = '192.168.18.6'     # IP de su Ubuntu (cámbiela si su red cambia)
 $env:INCIDESEC_UBUNTU_USUARIO  = 'brianzapana'      # su usuario de Ubuntu
-$env:INCIDESEC_UBUNTU_REPO     = '~/incidesec'      # carpeta del clon en Ubuntu (donde está iniciar-local.sh)
+$env:INCIDESEC_UBUNTU_REPO     = '~/proyectos/incidesec'      # carpeta del clon en Ubuntu (donde está iniciar-local.sh)
 ```
 **En Ubuntu** necesita: Java 21 y Maven (`java -version`, `mvn -v`), el clon del repositorio y su usuario normal (**no root**).
 
 ## 2. Arrancar todo (modalidad distribuida)
 ### En Windows (PowerShell, carpeta del repositorio) — PENDIENTE FÍSICO
 1. Abrir **PowerShell** y `cd` a la carpeta del repositorio.
-2. **Detener el SMTP de Windows** si está encendido: `backend\scripts\smtp-java.ps1 Detener` (cierra solo el proceso Java del SMTP de IncideSec en el puerto 2530; conserva cola y buzones de Windows).
+2. **Detener el SMTP de Windows** si está encendido: `backend\scripts\smtp-java.ps1 Detener` (cierra el proceso Java del SMTP de IncideSec que escucha en 2530 y su árbol —en Windows hay un `java.exe` de acceso directo y el JVM real—, **a la fuerza**, no con apagado ordenado; la cola durable lo tolera). Hecho el 2026-12-05: el puerto 2530 dejó de escuchar, 0 procesos `incidesec-smtp`, cola de Windows 389 archivos y Maildir 39 mensajes conservados, y siguieron vivos 18090, 18091, 5173, 11434, 5432, 8080 y 8081.
 3. **Arrancar el producto sin SMTP**: doble clic en `iniciar-local.bat distribuido` o `.\iniciar-local.bat distribuido`. Reanuda (sin recrear la base ni tocar claves): Ollama, FastAPI 18091, backend 18090, React 5173. Muestra `SMTP de Windows NO iniciado` y avisa si el SMTP de Windows sigue vivo.
 4. **Abrir el túnel inverso** (ventana de `ssh` visible; escriba allí su clave de Ubuntu): `backend\scripts\smtp-java.ps1 Tunel` (usa las tres variables del §1).
-5. **Primera vez, o si Ubuntu no tiene las claves de ESTA fuente**: `backend\scripts\smtp-java.ps1 EnviarClaves -Confirmo`. Pasa las tres claves (INGESTA, POLITICAS, ORDENES) que ya están en Windows (DPAPI) a Ubuntu por el canal cifrado de `ssh` hacia `credenciales-smtp.sh configurar`; no se imprimen, no quedan en argumentos ni en archivos de Windows. **No rota nada.** Si Ubuntu ya tenía claves, la anterior queda como `.prev`.
-   - Las claves guardadas en Ubuntu por pruebas F8 antiguas pertenecen a **otra** fuente/base: no sirven con el escenario actual.
+5. **Claves (decidir con evidencia, no por costumbre).** Ejecutado el 2026-12-05 en Windows (solo lectura): el backend 18090 usa la base `incidesec_recon_43r5oi3t`, organización **Laboratorio A** (`laboratorio-a.test`), fuente CORREO «Correo de laboratorio (SMTP Java)». Sus credenciales ACTIVAS son INGESTA `VKTkAY…` (expira 2027-01-02), POLITICAS `CLXwDS…` y ORDENES `61DXjz…` (el identificador público es la parte tras `isc_`; no es secreto). Las claves DPAPI de Windows coinciden con ellas y `smtp-java.ps1 VerificarClaves` dio **HTTP 200** en POLITICAS y ORDENES. Las claves de Ubuntu declaran vigencia hasta 2027-02-25, fecha que **no** coincide con ninguna credencial de esta base (la más lejana expira 2027-01-02): casi seguro pertenecen a otro backend. Compruébelo sin sustituir nada:
+   - Ubuntu: `for a in ingesta politicas ordenes; do echo "$a: $(cut -c5-10 ~/.config/incidesec/smtp/$a.key)…"; done` → compare con los tres identificadores de arriba.
+   - Con el túnel abierto: `bash smtp/scripts/lab/credenciales-smtp.sh probar` → 200/200 = ya sirven (no hace falta nada más); 401 = son de otra fuente.
+   - **Solo si no sirven:** `backend\scripts\smtp-java.ps1 EnviarClaves -Confirmo`. Antes del cambio hace en Ubuntu un respaldo con fecha de `~/.config/incidesec/smtp` (`smtp-respaldo-AAAAMMDD-HHMMSS`, permisos conservados) y **aborta sin tocar nada si no puede respaldar**; cada clave se sustituye de forma atómica y la anterior queda como `.prev`; si falla a medias se vuelve con `cp -a ~/.config/incidesec/smtp-respaldo-<fecha>/. ~/.config/incidesec/smtp/`. Termina mostrando `estado` (permisos 600/700). No imprime valores, no rota, no emite. No mezcle claves de Mayecy ni de Laboratorio A (8081).
 
 ### En Ubuntu (terminal) — PENDIENTE FÍSICO
 ```bash
-cd ~/incidesec                  # su clon
+cd ~/proyectos/incidesec        # su clon (ruta real: /home/brianzapana/proyectos/incidesec)
 git pull --ff-only origin main  # solo si hay cambios nuevos (§8)
 bash smtp/scripts/lab/credenciales-smtp.sh estado   # 3 claves presentes, permisos 600/700
 bash smtp/scripts/lab/credenciales-smtp.sh probar   # con el túnel abierto: POLITICAS y ORDENES deben dar HTTP 200
@@ -101,13 +112,16 @@ ss -ltnp 'sport = :2530'                # -l escuchando, -t TCP, -n sin resolver
 ```
 Esperado: `127.0.0.1:2530` (no `0.0.0.0`). Si ve `0.0.0.0` algo está mal configurado.
 
-## 5. Enviar un correo de prueba y verlo en IncideSec — PENDIENTE FÍSICO
+## 5. Enviar un correo de prueba y verlo en IncideSec — PENDIENTE FÍSICO (las opciones se probaron en Windows contra el JAR real: 250 y 550)
 ```bash
-bash smtp/scripts/lab/operar-smtp.sh enviar                      # legítimo a buzon@lab.invalid
-bash smtp/scripts/lab/operar-smtp.sh enviar buzon@lab.invalid phishing
-bash smtp/scripts/lab/operar-smtp.sh enviar buzon@lab.invalid spam
-bash smtp/scripts/lab/operar-smtp.sh enviar victima@gmail.com    # DEBE fallar con 550 (antirelay)
+bash smtp/scripts/lab/operar-smtp.sh enviar                                  # legítimo a buzon@lab.invalid
+bash smtp/scripts/lab/operar-smtp.sh enviar --de zapanabrian2017@gmail.com --para buzon@lab.invalid --asunto "Mi prueba" --texto "Contenido que yo elijo"
+bash smtp/scripts/lab/operar-smtp.sh enviar --tipo phishing                  # texto sintético de phishing (sin enlaces)
+bash smtp/scripts/lab/operar-smtp.sh enviar --para victima@gmail.com         # DEBE fallar: RECHAZADO por antirelay (550)
 ```
+- Opciones: `--de` (remitente del sobre y de la cabecera `From`: **simulado**, el correo no sale a Internet), `--para` (uno o varios separados por coma), `--asunto`, `--texto`, `--tipo`. Remitente, destinatario, asunto y contenido son elegibles; no hace falta instalar nada más.
+- Un destinatario solo se acepta si está en `INCIDESEC_SMTP_DESTINATARIOS` (por defecto `buzon@lab.invalid,postmaster@lab.invalid`). Para probar otro, p. ej. `brian@laboratorio-a.test` (dominio reservado `.test`): `export INCIDESEC_SMTP_DESTINATARIOS=buzon@lab.invalid,brian@laboratorio-a.test`, y `bash smtp/scripts/lab/operar-smtp.sh detener && bash smtp/scripts/lab/operar-smtp.sh iniciar`.
+- **Política por remitente:** en IncideSec, **Políticas del correo**, cree una regla RETENER para el remitente exacto (p. ej. `zapanabrian2017@gmail.com`) y envíe con `--de` ese remitente: se retiene aunque el contenido sea legítimo. Simular el remitente no es «enviar desde Gmail»: con él se prueban SMTP, cola, backend, IA, políticas, órdenes, entrega y auditoría **reales**; lo único simulado es el origen externo.
 - **`250` ≠ entregado.** Solo significa «aceptado y escrito en la cola durable». La entrega ocurre después, cuando IncideSec decide.
 - En Windows abra **http://localhost:5173**, entre con su cuenta de laboratorio y vaya a **Correo retenido** (menú). Ahí aparecen los correos con su estado: entregado, retenido, bloqueado, pendiente de evaluación. **Inicio** muestra los indicadores (recibidos, retenciones, liberados…).
 - El resultado (entregar/retener/bloquear) depende de las **políticas del correo** y del modelo en **BORRADOR**: las tres plantillas solo cambian el texto, no garantizan un resultado.
@@ -141,15 +155,19 @@ sudo bash deploy/wazuh/inspeccionar-wazuh-ubuntu.sh 001     # puertos, certifica
 ```
 **Evidencia ya comunicada por usted (no ejecutada por Claude):** agente 001 `windows-escritorio` Active; en `alerts.json` 301 registros examinados (11 con Latin-1, 0 JSON inválidos), 143 del agente 001: Security 12 (4624×4, 4634×4, 4738×2, 4672×2), Defender 10 (1150×7, 1000, 1002, 5007). Esto prueba la **recolección y generación de alertas en el Manager**. **No** prueba aún que estén en el Indexer ni que IncideSec las recupere; y no son incidentes maliciosos (son eventos de sesión y estado de Defender).
 
-**Integración con IncideSec** (topología preferida, D-WZ-15; PENDIENTE FÍSICO). El SSRF de IncideSec rechaza siempre `127.0.0.1`, por eso el túnel directo usa un **destino administrado exacto**, con identidad TLS verificada:
-1. Ubuntu: `sudo bash deploy/wazuh/inspeccionar-wazuh-ubuntu.sh 001` → anote del certificado del Indexer el **SAN (nombre DNS)**, y las **huellas SHA-256** de la CA del Indexer (`root-ca.pem`) y del certificado de la API (`server.crt`). Si el SAN solo tiene IP/localhost, **no hay identidad válida**: no se integra hasta reemitir el certificado (propuesta D-WZ-05).
-2. Copie la CA a Windows por un canal distinto a la red del túnel (`scp` desde Ubuntu autenticado) y compare la huella.
-3. Windows: `backend\scripts\wazuh-local.ps1 Tunel -Manager <ip> -Usuario <usuario>` (escucha solo `127.0.0.1:9200` y `:55000`).
-4. Windows: `backend\scripts\wazuh-local.ps1 Certificados` (solo lee, no confía).
-5. Windows: `backend\scripts\wazuh-local.ps1 Configurar -NombreTls <nombre-del-SAN> -CaPem <ca-indexer.pem>,<api.pem> -CaSha256 <huella1>,<huella2>` → verifica las huellas y crea el truststore.
-6. Reinicie el backend (`backend\scripts\escenario-real.cmd Detener` y `iniciar-local.bat distribuido`): lo arrancará con el destino administrado y el truststore.
-7. En IncideSec cree la fuente **Wazuh** con host `https://<nombre-del-SAN>:9200` y credenciales de **mínimo privilegio** (solo lectura de alertas y estado de agentes). No use el usuario administrador.
-Alternativa `-Lan` (no recomendada): el túnel escucharía en la IP LAN de Windows; exige reglas de firewall explícitas y su autorización antes de activarla.
+**Integración con IncideSec — topología preferida (D-WZ-15), PENDIENTE FÍSICO.** Evidencia física que usted comunicó (Ubuntu): el **Indexer** escucha en 9200 solo en loopback, CN `wazuh-indexer`, **SAN IP 127.0.0.1**; la **API** escucha en 55000, **SAN DNS `localhost`**, certificado aparentemente autofirmado. Huellas SHA-256 que usted obtuvo:
+- CA raíz del Indexer (`/etc/wazuh-indexer/certs/root-ca.pem`): `D8:02:65:46:30:6A:FA:84:93:2F:2F:E8:B7:97:0A:4C:48:6B:20:17:31:15:35:BD:47:EA:F5:5B:F3:E7:DF:3E`
+- Certificado de la API: `C7:F0:3A:09:E3:DC:1E:0D:AE:24:3E:6F:A2:A4:CA:2F:04:6F:52:C9:69:D0:DE:F7:AA:4A:F7:FA:2C:03:CA:7D`
+
+El SSRF de IncideSec rechaza siempre `127.0.0.1`; por eso el backend solo lo admite en **dos pares exactos** que declara el operador (`INCIDESEC_SALIENTES_LOOPBACK=127.0.0.1:9200,localhost:55000`): cada par solo con su puerto, y ninguna otra URL (otro puerto, `127.0.0.2`, `::1`, otro nombre, una redirección) se admite. La identidad TLS que se verifica es la del SAN real: `127.0.0.1` para el Indexer y `localhost` para la API.
+1. **Repita la huella antes de importar nada** (no se confía en lo que llegue por el túnel). Ubuntu: `openssl x509 -in /etc/wazuh-indexer/certs/root-ca.pem -noout -fingerprint -sha256` y `openssl x509 -in /var/ossec/api/configuration/ssl/server.crt -noout -fingerprint -sha256` (o `sudo bash deploy/wazuh/inspeccionar-wazuh-ubuntu.sh 001`). Deben ser **idénticas, carácter por carácter**, a las de arriba; si difieren, deténgase y avise.
+2. **Copie solo certificados PÚBLICOS** (nunca `*.key`): en Ubuntu `mkdir -p ~/wazuh-certs && sudo install -m 0644 /etc/wazuh-indexer/certs/root-ca.pem ~/wazuh-certs/ && sudo install -m 0644 /var/ossec/api/configuration/ssl/server.crt ~/wazuh-certs/api-server.crt`; en Windows `scp usuario@ip:~/wazuh-certs/* $HOME\wazuh-certs\`.
+3. Windows: `backend\scripts\wazuh-local.ps1 Tunel -Manager <ip> -Usuario <usuario>` (escucha solo `127.0.0.1:9200` y `:55000`; se niega si esos puertos ya están ocupados) y `backend\scripts\wazuh-local.ps1 Certificados` (solo lee y muestra SAN/huella de lo que presenta cada puerto; compárelas con las de arriba: es una comprobación adicional, no la que da la confianza).
+4. Windows: `backend\scripts\wazuh-local.ps1 Configurar -CaPem $HOME\wazuh-certs\root-ca.pem,$HOME\wazuh-certs\api-server.crt -CaSha256 D8:02:65:46:30:6A:FA:84:93:2F:2F:E8:B7:97:0A:4C:48:6B:20:17:31:15:35:BD:47:EA:F5:5B:F3:E7:DF:3E,C7:F0:3A:09:E3:DC:1E:0D:AE:24:3E:6F:A2:A4:CA:2F:04:6F:52:C9:69:D0:DE:F7:AA:4A:F7:FA:2C:03:CA:7D` — **rechaza** cualquier PEM cuya huella no coincida y solo entonces crea el truststore PKCS12 (clave aleatoria guardada con DPAPI). Predeterminados `-NombreIndexer 127.0.0.1 -NombreApi localhost`.
+5. Reinicie el backend (`escenarios\01-local\windows\Detener.bat` e `Iniciar.bat`): lo arranca con el destino administrado y el truststore.
+6. En IncideSec cree la fuente **Wazuh**: URL del Indexer `https://127.0.0.1:9200`, `managerUrl` `https://localhost:55000`, verificación TLS activada y credenciales de **mínimo privilegio** (solo lectura de alertas y estado de agentes; no el administrador). Pruebe con el diagnóstico de la fuente.
+Alternativa `-Lan` (no se usa mientras loopback sea viable): el túnel escucharía en la IP LAN de Windows y exigiría reglas de firewall explícitas y su autorización.
+**Pruebas automáticas del SSRF** (`DestinoSalienteTest`, 14 pruebas, sin red): puertos no autorizados, nombres no autorizados, formas alternativas del loopback (`127.0.0.2`, `127.1`, entero decimal, `::1`, IPv4 mapeada, `0.0.0.0`), nombres que resuelven a loopback, credenciales/consulta en la URL, redirecciones a pares no declarados y configuraciones malformadas: todo rechazado. **No** probado aún: el handshake TLS real contra el Wazuh con SAN IP (pendiente físico).
 
 ## 9. Logs
 | Qué | Dónde |
@@ -166,7 +184,7 @@ Los registros no contienen claves.
 **Reanudar**: el mismo §2 (`iniciar-local.bat distribuido`, `smtp-java.ps1 Tunel`, `bash iniciar-local.sh smtp`). No hace falta reenviar claves. Al iniciar, el SMTP **recupera la cola** (en el log: `cola: recuperacion validos=N`); lo ya entregado no se repite (PROBADO en Windows con el JAR; pendiente en Ubuntu).
 
 ## 11. Actualizar el código y el JAR
-- **Ubuntu**: `cd ~/incidesec && bash detener.sh && git pull --ff-only origin main && mvn -B -ntp -f smtp/pom.xml clean verify && bash iniciar-local.sh smtp`. (`--ff-only`: si hay divergencia, se detiene y no mezcla.)
+- **Ubuntu**: `cd ~/proyectos/incidesec && bash detener.sh && git pull --ff-only origin main && mvn -B -ntp -f smtp/pom.xml clean verify && bash iniciar-local.sh smtp`. (`--ff-only`: si hay divergencia, se detiene y no mezcla.)
 - **Windows**: `git pull --ff-only origin main`; para reconstruir backend y JAR del escenario use `backend\scripts\escenario-actualizar.ps1` y reinicie con `iniciar-local.bat distribuido`.
 - **Nunca** reconstruya mientras hay una corrida de validación larga.
 
@@ -198,6 +216,14 @@ El laboratorio local usa **2530** y **no** necesita el puerto 25 público. Esto 
 | 9 | Azure | NSG de la VM: regla de **entrada** TCP 25 · `nc` externo | **El bloqueo de Azure es del 25 SALIENTE** (enviar). La recepción entrante depende del NSG y del firewall de la VM |
 | 10 | DNS/MX y TLS | `dig MX <dominio>` · `openssl s_client -starttls smtp -connect <host>:25` | MX apuntando al host, certificado válido; **no se modifica el MX raíz** |
 No toque reglas ajenas a IncideSec, DNS, MX, router ni NSG sin autorización expresa. Documento F9: `smtp/scripts/f9/README.md` (NO-GO vigente).
+
+### 13.1 Hallazgos reales (consultas DNS de solo lectura desde Windows, 2026-12-05)
+- `mayecy.com`: **MX `mx1.mayecy.com`** (prioridad 10, TTL 300); NS de Cloudflare. **No se modifica.**
+- `mx1.mayecy.com`: **A `57.156.57.102`** (TTL 300), **sin AAAA**. Es el gateway de Azure histórico (hoy apagado): mientras siga apagado, un correo a `@mayecy.com` no tiene dónde ser aceptado.
+- `incidesec.mayecy.com`: **no existe** (NXDOMAIN). Habría que crearlo (A del host MX + MX del subdominio) con su autorización.
+- IP pública de salida de esta red: `166.114.138.241` (no está en 100.64/10, pero **la IP de salida no prueba que el router tenga IP pública**: para distinguir NAT simple, doble NAT y CGNAT use `bash smtp/scripts/f9/diagnostico-f9.sh --wan <IP-WAN-que-muestra-el-router>`). Este Windows tiene IPv6 global (`2800:cd0:…`); Ubuntu: `ip -6 addr show scope global`. Sin AAAA en el MX, Gmail solo entregaría por IPv4.
+- **El ejemplo `brian.zapana@mayecy.com` exigiría cambiar el MX raíz** (prohibido por ahora). Con el subdominio sería `brian.zapana@incidesec.mayecy.com`, y solo si se aprueba el MX de ese subdominio y el perfil público (TLS, cola durable, evaluación obligatoria, `--dominios-piloto=incidesec.mayecy.com`; F9, NO-GO vigente).
+- Condición previa: **validar primero el 2530 local de extremo a extremo** (este documento). Recepción pública de Gmail: no viable de comprobar hasta tener, como mínimo, IPv4 pública alcanzable en 25 desde otra red, reenvío en el router y TLS; UFW (deny entrantes) necesitará una regla específica de IncideSec **con su autorización**.
 
 ## 14. Qué NO está resuelto (honestidad)
 - Ningún comando de Ubuntu de esta guía se ha ejecutado aún en el Ubuntu real: **PENDIENTE FÍSICO**.
