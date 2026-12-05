@@ -98,9 +98,10 @@ public final class DestinoSaliente {
     }
 
     /**
-     * {@code loopbackAdministrado}: unica forma de admitir 127.0.0.1, y solo para pares EXACTOS "nombre:puerto" declarados por el operador. El nombre debe ser un
-     * nombre DNS con al menos una letra (nunca una IP, "localhost" ni "*.localhost"): es la identidad con la que se verifica el certificado TLS (SAN). La direccion
-     * es siempre 127.0.0.1 (no se resuelve el nombre) y no relaja nada mas: "127.0.0.1" escrito en una URL, ::1 y cualquier otro nombre siguen rechazados.
+     * {@code loopbackAdministrado}: unica forma de admitir 127.0.0.1, y solo para pares EXACTOS "host:puerto" declarados por el operador. El host es la identidad con la que se
+     * verifica el certificado TLS (SAN): la IPv4 canonica 127.0.0.1 (certificados con SAN IP), "localhost" o un nombre DNS con al menos una letra (nunca "*.localhost", otra IP
+     * ni IPv6). La direccion de conexion es siempre 127.0.0.1 (no se resuelve el nombre) y no relaja nada mas: cada par se admite SOLO con su puerto, y cualquier otro host,
+     * puerto o forma del loopback (127.0.0.2, 127.1, ::1, 0.0.0.0) sigue rechazado, igual que cualquier URL escrita por una organizacion.
      */
     public DestinoSaliente(Set<Integer> puertosPermitidos, Set<Confiable> confiables, Function<String, List<InetAddress>> resolutor, Set<String> loopbackAdministrado) {
         this.puertosPermitidos = Set.copyOf(puertosPermitidos);
@@ -109,9 +110,10 @@ public final class DestinoSaliente {
             String t = par.trim().toLowerCase(Locale.ROOT);
             int i = t.lastIndexOf(':');
             String h = i > 0 ? t.substring(0, i) : "";
-            if (i <= 0 || !h.matches("[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?") || !h.matches(".*[a-z].*") || h.equals("localhost") || h.endsWith(".localhost")
-                    || !t.substring(i + 1).matches("[0-9]{1,5}") || !this.puertosPermitidos.contains(Integer.parseInt(t.substring(i + 1)))) {
-                throw new IllegalStateException("incidesec.integraciones.salientes.loopback-administrado espera nombre:puerto (nombre DNS, no IP ni localhost; puerto permitido)");
+            boolean hostValido = h.equals("127.0.0.1") || h.equals("localhost")
+                    || (h.matches("[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?") && h.matches(".*[a-z].*") && !h.endsWith(".localhost"));
+            if (i <= 0 || !hostValido || !t.substring(i + 1).matches("[0-9]{1,5}") || !this.puertosPermitidos.contains(Integer.parseInt(t.substring(i + 1)))) {
+                throw new IllegalStateException("incidesec.integraciones.salientes.loopback-administrado espera host:puerto (127.0.0.1, localhost o un nombre DNS; puerto permitido)");
             }
             if (!lb.add(t)) throw new IllegalStateException("Loopback administrado duplicado: " + t);
         }

@@ -226,30 +226,44 @@ class DestinoSalienteTest {
                 Set.of(Confiable.de("w.lab:9200=10.0.0.1"), Confiable.de("w.lab:9200=10.0.0.2")), SIN_DNS), "par duplicado ambiguo");
     }
 
-    // --- Loopback administrado (D-WZ-15): unica via para 127.0.0.1, solo pares exactos nombre:puerto del operador ---
-    private final DestinoSaliente conTunel = new DestinoSaliente(Set.of(443, 9200, 55000), Set.of(), h -> DNS.getOrDefault(h, List.of()), Set.of("wazuh-indexer:9200"));
+    // --- Loopback administrado (D-WZ-15): unica via para 127.0.0.1, solo pares exactos host:puerto del operador (Indexer: 127.0.0.1:9200 por su SAN IP; API: localhost:55000 por su SAN DNS) ---
+    private final DestinoSaliente conTunel = new DestinoSaliente(Set.of(443, 9200, 55000), Set.of(), h -> DNS.getOrDefault(h, List.of()), Set.of("127.0.0.1:9200", "localhost:55000"));
 
     @Test
-    void elLoopbackAdministradoAdmiteSoloElParExactoYSiempreEn127001() {
-        Validado v = conTunel.validar("https://wazuh-indexer:9200/_search");
-        assertEquals("127.0.0.1", v.direccion().getHostAddress());
-        assertTrue(v.confiableAdministrado());
-        assertEquals("127.0.0.1", conTunel.validar("https://WAZUH-INDEXER.:9200").direccion().getHostAddress(), "mayusculas y punto final son el mismo destino");
-        assertEquals("PUERTO_NO_PERMITIDO", codigo(conTunel, "https://wazuh-indexer:22"));
-        // mismo nombre en otro puerto permitido, otro nombre, o una IP/localhost escritos en la URL: siguen rechazados
-        for (String u : new String[] {"https://wazuh-indexer:55000", "https://otro-nombre:9200", "https://127.0.0.1:9200", "https://localhost:9200", "https://[::1]:9200", "https://loop.example:9200"}) {
-            String c = assertThrows(Rechazado.class, () -> conTunel.validar(u), u).codigo();
-            assertTrue(c.equals("DESTINO_INTERNO") || c.equals("DESTINO_NO_RESUELVE") || c.equals("DESTINO_INVALIDO"), u + " -> " + c);
+    void elLoopbackAdministradoAdmiteSoloLosParesExactosYSiempreEn127001() {
+        for (String u : new String[] {"https://127.0.0.1:9200/_search", "https://localhost:55000/security/user/authenticate", "https://LOCALHOST.:55000"}) {
+            Validado v = conTunel.validar(u);
+            assertEquals("127.0.0.1", v.direccion().getHostAddress(), u);
+            assertTrue(v.confiableAdministrado(), u);
         }
-        assertEquals("DESTINO_NO_RESUELVE", codigo(seguro, "https://wazuh-indexer:9200"), "sin configuracion del operador no hay excepcion (ni resuelve ni admite loopback)");
+        assertEquals("127.0.0.1", conTunel.validarRedireccion("https://127.0.0.1:9200/otra").direccion().getHostAddress(), "una redireccion al par declarado es valida");
+        assertEquals("PUERTO_NO_PERMITIDO", codigo(conTunel, "https://127.0.0.1:22"));
+        // cada par vale SOLO con su puerto; otros hosts/formas del loopback; destinos que resuelven a loopback; redirecciones a destinos no declarados
+        String[][] malos = {{"https://127.0.0.1:55000", "DESTINO_INTERNO"}, {"https://localhost:9200", "DESTINO_NO_RESUELVE"}, {"https://127.0.0.1:443", "DESTINO_INTERNO"},
+                {"https://127.0.0.2:9200", "DESTINO_INTERNO"}, {"https://127.1:9200", "DESTINO_INVALIDO"}, {"https://2130706433:9200", "DESTINO_INVALIDO"}, {"https://0.0.0.0:9200", "DESTINO_INTERNO"},
+                {"https://[::1]:9200", "DESTINO_NO_RESUELVE"}, {"https://[::ffff:127.0.0.1]:9200", "DESTINO_NO_RESUELVE"}, {"https://loop.example:9200", "DESTINO_INTERNO"},
+                {"https://loop6.example:55000", "DESTINO_INTERNO"}, {"https://mapeada.example:9200", "DESTINO_INTERNO"}, {"https://wazuh-indexer:9200", "DESTINO_NO_RESUELVE"},
+                {"https://127.0.0.1:9200@evil.example", "DESTINO_INVALIDO"}, {"https://user@127.0.0.1:9200", "DESTINO_INVALIDO"}, {"https://127.0.0.1:9200/?x=1", "DESTINO_INVALIDO"}, {"http://127.0.0.1:9200", "DESTINO_INVALIDO"}};
+        // El codigo exacto depende de si el resolutor (simulado aqui, real en produccion) conoce el nombre; lo que importa es que SIEMPRE se rechaza, nunca se admite.
+        java.util.Set<String> rechazos = java.util.Set.of("DESTINO_INTERNO", "DESTINO_NO_RESUELVE", "DESTINO_INVALIDO");
+        for (String[] m : malos) assertTrue(rechazos.contains(codigo(conTunel, m[0])), m[0]);
+        assertTrue(rechazos.contains(codigo(conTunel, "https://127.0.0.1:55000/redirigido")), "redireccion a un puerto no declarado");
+        assertThrows(Rechazado.class, () -> conTunel.validarRedireccion("https://localhost:9200/x"), "redireccion a otro par no declarado");
+        // sin configuracion del operador no hay excepcion alguna
+        assertTrue(rechazos.contains(codigo(seguro, "https://127.0.0.1:9200")));
+        assertTrue(rechazos.contains(codigo(seguro, "https://localhost:55000")));
     }
 
     @Test
     void laConfiguracionDelLoopbackAdministradoEsEstricta() {
-        for (String malo : new String[] {"127.0.0.1:9200", "localhost:9200", "indexer.localhost:9200", "10.0.0.1:9200", "[::1]:9200", "wazuh-indexer", "wazuh-indexer:abc", "wazuh-indexer:22", "-x:9200", "wazuh indexer:9200", "1.2.3.4:9200"}) {
+        for (String bueno : new String[] {"127.0.0.1:9200", "localhost:9200", "wazuh-indexer:9200", "LOCALHOST:9200"}) {
+            new DestinoSaliente(Set.of(9200), Set.of(), SIN_DNS, Set.of(bueno));
+        }
+        for (String malo : new String[] {"10.0.0.1:9200", "[::1]:9200", "127.0.0.2:9200", "127.1:9200", "0.0.0.0:9200", "wazuh-indexer", "indexer.localhost:9200", "localhost:22", "-x:9200", "a b:9200",
+                "1.2.3.4:9200", "localhost:abc", "*:9200", ":9200", "localhost:"}) {
             assertThrows(IllegalStateException.class, () -> new DestinoSaliente(Set.of(9200), Set.of(), SIN_DNS, Set.of(malo)), malo);
         }
-        assertThrows(IllegalStateException.class, () -> new DestinoSaliente(Set.of(9200), Set.of(new Confiable("wazuh-indexer", 9200)), SIN_DNS, Set.of("wazuh-indexer:9200")), "no puede ser confiable y loopback");
+        assertThrows(IllegalStateException.class, () -> new DestinoSaliente(Set.of(9200), Set.of(new Confiable("localhost", 9200)), SIN_DNS, Set.of("localhost:9200")), "no puede ser confiable y loopback");
         assertThrows(IllegalStateException.class, () -> new DestinoSaliente(Set.of(9200), Set.of(), SIN_DNS, Set.of("a-b:9200", "A-B:9200")), "duplicado");
     }
 }
