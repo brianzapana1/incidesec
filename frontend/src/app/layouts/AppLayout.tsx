@@ -79,6 +79,8 @@ export default function AppLayout() {
     }
   }
 
+  // Causa real del doble scroll: los elementos `sr-only` (position:absolute) de una pantalla larga no eran descendientes posicionados del contenedor con scroll,
+  // asi que su contenedor era el documento y lo alargaban (scrollHeight del html = alto del contenido). `relative` en la raiz y en la columna los contiene.
   const visibles = NAVEGACION.filter((i) => !i.permiso || tienePermiso(i.permiso))
   const salir = async () => {
     setSaliendo(true)
@@ -105,7 +107,7 @@ export default function AppLayout() {
   )
 
   return (
-    <div className={clsx('min-h-dvh lg:grid lg:h-dvh lg:overflow-hidden print:block print:h-auto print:overflow-visible', contraida ? 'lg:grid-cols-[4.5rem_1fr]' : 'lg:grid-cols-[16rem_1fr]')}>
+    <div className={clsx('relative min-h-dvh overflow-x-clip lg:grid lg:h-dvh lg:overflow-hidden print:block print:h-auto print:overflow-visible', contraida ? 'lg:grid-cols-[4.5rem_1fr]' : 'lg:grid-cols-[16rem_1fr]')}>
       <a href="#contenido" className="sr-only-focusable left-3 top-3 z-50 rounded bg-surface px-3 py-2 shadow">{t('nav.skip')}</a>
 
       <aside className="hidden print:!hidden border-r border-line bg-surface lg:flex lg:h-dvh lg:min-h-0 lg:flex-col">
@@ -147,8 +149,8 @@ export default function AppLayout() {
         </dialog>
       )}
 
-      <div className="flex min-w-0 flex-col lg:h-dvh lg:overflow-y-auto print:h-auto print:overflow-visible">
-        <header className="print:hidden sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-bg/90 px-4 backdrop-blur sm:px-6">
+      <div className="relative flex min-w-0 flex-col lg:h-dvh lg:overflow-y-auto print:h-auto print:overflow-visible">
+        <header className="print:hidden sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-line bg-bg/90 px-4 backdrop-blur sm:px-6">
           <button ref={abrirRef} type="button" onClick={() => setAbierto(true)} aria-label={t('nav.open')} aria-expanded={abierto} className="grid size-9 place-items-center rounded-md text-fg-muted hover:bg-surface-2 lg:hidden">
             <Menu className="size-5" aria-hidden />
           </button>
@@ -165,16 +167,16 @@ export default function AppLayout() {
           <Link to="/cuenta/seguridad" aria-label={t('account.link')} title={t('account.link')} className="grid size-9 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg">
             <UserCog className="size-5" aria-hidden />
           </Link>
-          <Button variante="secondary" onClick={salir} cargando={saliendo} aria-label={t('shell.logout')} className="size-9! shrink-0 px-0 sm:w-[9.5rem]!">
+          <Button variante="secondary" onClick={salir} cargando={saliendo} aria-label={t('shell.logout')} className="size-9! shrink-0 px-0! sm:w-[9.5rem]! sm:px-4!">
             <LogOut className="size-4" aria-hidden />
             <span className="hidden sm:inline">{saliendo ? t('shell.loggingOut') : t('shell.logout')}</span>
           </Button>
         </header>
-        <div className="flex items-center justify-end gap-2 border-b border-line px-4 py-2 md:hidden print:hidden">
+        <div className="flex shrink-0 items-center justify-end gap-2 border-b border-line px-4 py-2 md:hidden print:hidden">
           <LanguageSwitcher />
           <ThemeSwitcher />
         </div>
-        <main id="contenido" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-8 sm:px-6">
+        <main id="contenido" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-[100rem] flex-1 px-4 py-8 sm:px-6">
           <Outlet />
         </main>
       </div>
