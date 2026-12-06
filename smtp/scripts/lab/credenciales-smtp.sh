@@ -10,7 +10,7 @@
 #       bash credenciales-smtp.sh rotar AMBITO              sustituye una clave conservando la anterior como .prev (recuperable)
 #       bash credenciales-smtp.sh recuperar AMBITO          vuelve a la clave anterior (.prev)
 #       bash credenciales-smtp.sh descartar-prev AMBITO     borra la .prev cuando la nueva ya funciona (probar -> 200)
-# Variables opcionales: INCIDESEC_CRED_DIR (por defecto ~/.config/incidesec/smtp), INCIDESEC_F8_URL, INCIDESEC_CURL_SHIM (~/lab-bin/curl_shim.py).
+# Variables opcionales: INCIDESEC_CRED_DIR (por defecto ~/.config/incidesec/smtp), INCIDESEC_F8_URL, INCIDESEC_CURL_SHIM (por defecto el curl_shim.py del repositorio).
 # Permisos 600/700 limitan QUIEN LEE el archivo en este equipo; NO cifran: root y quien tenga el disco los leen. Cifrado en reposo: ver el servicio systemd.
 set -u
 umask 077
@@ -25,7 +25,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 DIR="${INCIDESEC_CRED_DIR:-$HOME/.config/incidesec/smtp}"
 URL="${INCIDESEC_F8_URL:-http://127.0.0.1:18080/api/ingesta/correo}"
-SHIM="${INCIDESEC_CURL_SHIM:-$HOME/lab-bin/curl_shim.py}"
+SHIM="${INCIDESEC_CURL_SHIM:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../curl_shim.py}"   # el repositorio ya lo trae (smtp/scripts/curl_shim.py): no hace falta copiarlo a ~/lab-bin
 TODOS=(INGESTA POLITICAS ORDENES)
 FORMA='^isc_[A-Za-z0-9]{16,32}\.[A-Za-z0-9_-]{43}$'
 
