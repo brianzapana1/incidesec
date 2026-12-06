@@ -19,6 +19,7 @@ import getpass
 import hashlib
 import json
 import os
+import pathlib
 import re
 import ssl
 import subprocess
@@ -43,7 +44,7 @@ POLITICA_MANAGER = "incidesec_agentes_lectura_pol"
 
 def resolver_ca(argumento, variable, copia, original, huella, nombre):
     """Ruta de la CA elegida, legible y (si se pidio) con la huella esperada. Diferencia 'no existe', 'sin permiso' y 'huella distinta'."""
-    candidatas = [c for c in (argumento, os.environ.get(variable), os.path.join(os.path.expanduser("~"), "wazuh-certs", copia), original) if c]
+    candidatas = [c for c in (argumento, os.environ.get(variable), str(pathlib.Path.home() / "wazuh-certs" / copia), original) if c]
     for ruta in candidatas:
         if not os.path.exists(ruta):
             continue
