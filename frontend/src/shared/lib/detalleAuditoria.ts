@@ -9,7 +9,7 @@ export interface CampoAuditoria {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** i18next usa ":" y "." como separadores: un codigo como ESTADO:X se consulta con "__". */
-const clave = (c: string) => c.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 80)
+const clave = (c: string) => c.replace(/:/g, '__').replace(/[^A-Za-z0-9_]/g, '_').slice(0, 80)
 const humanizar = (c: string) => {
   const t = c.toLowerCase().replace(/[_:]/g, ' ').trim()
   return t.charAt(0).toUpperCase() + t.slice(1)
