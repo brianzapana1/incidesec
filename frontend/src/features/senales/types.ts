@@ -17,6 +17,8 @@ export interface SenalResumen {
   severidadTecnica: number | null
   estado: EstadoSenal
   asociaciones: number
+  /** Criterio relevancia-senales-v1 del servidor: false = trafico rutinario (solo visible con SENALES_LEER_CONTENIDO). */
+  relevante: boolean
 }
 
 export interface Asociacion {
@@ -62,6 +64,8 @@ export interface FiltroSenales {
   hasta?: string
   severidadMin?: number
   severidadMax?: number
+  /** TODAS solo con SENALES_LEER_CONTENIDO; por defecto el servidor devuelve RELEVANTES. */
+  relevancia?: 'RELEVANTES' | 'TODAS'
   pagina: number
   tamano: number
 }

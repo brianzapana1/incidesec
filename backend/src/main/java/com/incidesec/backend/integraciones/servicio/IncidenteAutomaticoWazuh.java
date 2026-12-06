@@ -21,6 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.incidesec.backend.ia.servicio.ClienteIa;
 import com.incidesec.backend.incidentes.servicio.IncidenteService;
 import com.incidesec.backend.incidentes.web.dto.IncidenteDtos.CrearIncidenteRequest;
+import com.incidesec.backend.senales.repositorio.RelevanciaSql;
 import com.incidesec.backend.senales.repositorio.SenalRepositorio;
 import com.incidesec.backend.seguridad.seguridad.UsuarioAutenticado;
 import com.incidesec.backend.seguridad.servicio.AuditoriaService;
@@ -55,7 +56,33 @@ public class IncidenteAutomaticoWazuh {
     }
 
     record Candidata(UUID org, UUID senal, String titulo, String descripcion, Integer severidad, String alertaId, String reglaId, Integer nivel, String agenteId, String agente,
-            String cfg) {
+            String cfg, String eventoWindows, String amenazaDefender, java.time.Instant fechaEvento) {
+    }
+
+    /** Evidencia tecnica solida que no depende de IA 1 (criterio {@value #CRITERIO_TECNICO}). categoria: de las 5 de la taxonomia; codigo: motivo explicable. */
+    record Evidencia(String categoria, String codigo, String texto) {
+    }
+
+    static final String CRITERIO_TECNICO = "wazuh-evidencia-tecnica-1";
+    /** Fallos de inicio de sesion (4625) del mismo agente en la ventana: umbral de INCIDENTE (el de senal relevante es menor: RelevanciaSql.FALLOS_RELEVANTES). */
+    static final int FALLOS_INCIDENTE = 5;
+
+    /**
+     * Determinista y sin red: Defender con nombre de amenaza, o {@value #FALLOS_INCIDENTE}+ fallos de autenticacion del mismo agente en la ventana. Un inicio de sesion
+     * exitoso, un escaneo de Defender o un cambio de registro NO son evidencia; la severidad alta por si sola tampoco (la interpreta IA 1 como antes).
+     */
+    static Optional<Evidencia> evidenciaTecnica(String reglaId, String eventoWindows, String amenazaDefender, int fallosEnVentana, String agente) {
+        if (esReglaDeCumplimiento(reglaId)) return Optional.empty();
+        if (amenazaDefender != null && !amenazaDefender.isBlank()) {
+            return Optional.of(new Evidencia("MALWARE", "DEFENDER_DETECCION", "Windows Defender informo la amenaza \"" + amenazaDefender + "\" en el agente " + nz(agente)
+                    + ". Una deteccion no prueba por si sola que la amenaza se ejecutara ni que siga activa: revise la accion tomada por el antivirus."));
+        }
+        boolean fallo = "4625".equals(eventoWindows) || "60122".equals(reglaId);
+        if (fallo && fallosEnVentana >= FALLOS_INCIDENTE) {
+            return Optional.of(new Evidencia("ACCESO_NO_AUTORIZADO", "FALLOS_AUTENTICACION_REPETIDOS", fallosEnVentana + " fallos de inicio de sesion (evento 4625) del agente " + nz(agente)
+                    + " en " + RelevanciaSql.VENTANA_MIN + " minutos. Los fallos repetidos no prueban un acceso exitoso ni un ataque: pueden ser contrasenas olvidadas o un servicio mal configurado; revise cuenta, origen y si hubo un inicio exitoso posterior."));
+        }
+        return Optional.empty();
     }
 
     private final JdbcTemplate jdbc;
@@ -88,7 +115,7 @@ public class IncidenteAutomaticoWazuh {
 
     @Scheduled(fixedDelayString = "${incidesec.wazuh.incidentes-automaticos.intervalo-ms:60000}", initialDelayString = "${incidesec.wazuh.incidentes-automaticos.intervalo-ms:60000}")
     void ciclo() {
-        if (!habilitado || !ia.habilitada()) return;
+        if (!habilitado) return; // sin IA solo se evalua la via de evidencia tecnica (determinista)
         try {
             procesarLote().forEach(r -> LOG.info("incidente automatico wazuh: senal {} -> {} {}", r.senalId(), r.estado(), r.motivo() == null ? "" : r.motivo()));
         } catch (RuntimeException e) {
@@ -100,7 +127,7 @@ public class IncidenteAutomaticoWazuh {
     public List<Resultado> procesarLote() {
         List<Candidata> c = jdbc.query("""
                 SELECT * FROM (SELECT DISTINCT ON (s.id) s.organizacion_id, s.id, s.titulo, s.descripcion, s.severidad_tecnica, w.wazuh_alert_id, w.wazuh_rule_id, w.wazuh_rule_level,
-                       w.wazuh_agent_id, w.wazuh_agent_name, f.configuracion_no_secreta::text, s.recibida_at
+                       w.wazuh_agent_id, w.wazuh_agent_name, f.configuracion_no_secreta::text, s.recibida_at, w.windows_event_id, w.defender_amenaza, s.fecha_evento
                   FROM senales s
                   JOIN senales_wazuh w ON w.organizacion_id = s.organizacion_id AND w.senal_id = s.id
                   JOIN fuentes_integracion f ON f.organizacion_id = s.organizacion_id AND f.tipo = 'WAZUH' AND f.activa AND f.deleted_at IS NULL AND (w.fuente_id IS NULL OR f.id = w.fuente_id)
@@ -111,7 +138,8 @@ public class IncidenteAutomaticoWazuh {
                                       AND a.accion = 'WAZUH_AUTOMATIZACION_EVALUADA')
                  ORDER BY s.id, f.creada_at) q ORDER BY q.recibida_at LIMIT ?
                 """, (rs, n) -> new Candidata(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4), (Integer) rs.getObject(5), rs.getString(6), rs.getString(7),
-                        (Integer) rs.getObject(8), rs.getString(9), rs.getString(10), rs.getString(11)), lote);
+                        (Integer) rs.getObject(8), rs.getString(9), rs.getString(10), rs.getString(11), rs.getString(13), rs.getString(14),
+                        rs.getObject(15, java.time.OffsetDateTime.class).toInstant()), lote);
         List<Resultado> r = new ArrayList<>();
         for (Candidata x : c) {
             procesar(x).ifPresent(r::add);
@@ -135,9 +163,26 @@ public class IncidenteAutomaticoWazuh {
         // Reglas SCA/CIS de Wazuh (ids 19000-19999) son comprobaciones de CUMPLIMIENTO, no incidentes: nunca se automatizan, ni aunque la severidad fuera alta ni aunque el modelo
         // opine otra cosa (medido: el clasificador VCDB las etiqueta con confianza como USO_INDEBIDO_DE_DATOS, que es una categoria equivocada).
         if (esReglaDeCumplimiento(c.reglaId())) return Optional.of(omitir(c, "EVENTO_DE_CUMPLIMIENTO"));
-        if (c.severidad() == null || c.severidad() < minima) return Optional.of(omitir(c, "SEVERIDAD_INSUFICIENTE"));
         UUID responsable = uuid(cfg.path("incidentesCreadoPor"));
-        if (responsable == null || !usuarioActivo(c.org(), responsable)) return Optional.of(omitir(c, "SIN_RESPONSABLE_AUTOMATICO"));
+        boolean responsableValido = responsable != null && usuarioActivo(c.org(), responsable);
+        // via 1 (evidencia tecnica solida, sin depender de IA 1): una abstencion NO la anula; la severidad por si sola no la sustituye
+        boolean posibleFallo = "4625".equals(c.eventoWindows()) || "60122".equals(c.reglaId());
+        var tecnica = evidenciaTecnica(c.reglaId(), c.eventoWindows(), c.amenazaDefender(), posibleFallo ? fallosAutenticacion(c) : 0, c.agente());
+        if (tecnica.isPresent()) {
+            if (!responsableValido) return Optional.of(omitir(c, "SIN_RESPONSABLE_AUTOMATICO"));
+            Evidencia ev = tecnica.get();
+            String claveT = "wazuh|" + nz(c.agenteId()) + "|" + ev.codigo() + ("DEFENDER_DETECCION".equals(ev.codigo()) ? "|" + nz(c.amenazaDefender()) : "");
+            try {
+                return Optional.of(tx.execute(s -> crearOAgrupar(c, responsable, ev.categoria(), claveT, descripcionTecnica(c, ev, "Clave de agrupacion: " + claveT),
+                        Map.of("criterio", CRITERIO_TECNICO, "codigo", ev.codigo(), "relevancia", RelevanciaSql.VERSION), "FALLOS_AUTENTICACION_REPETIDOS".equals(ev.codigo()))));
+            } catch (RuntimeException e) {
+                LOG.error("incidente automatico wazuh: senal {} no procesada ({})", c.senal(), e.getClass().getSimpleName());
+                return Optional.empty();
+            }
+        }
+        if (!ia.habilitada()) return Optional.empty(); // la via por IA 1 espera al servicio; no se anota
+        if (c.severidad() == null || c.severidad() < minima) return Optional.of(omitir(c, "SEVERIDAD_INSUFICIENTE"));
+        if (!responsableValido) return Optional.of(omitir(c, "SIN_RESPONSABLE_AUTOMATICO"));
 
         JsonNode b;
         try {
@@ -161,14 +206,39 @@ public class IncidenteAutomaticoWazuh {
         double umbral = b.path("umbral").asDouble();
         String clave = "wazuh|" + nz(c.agenteId()) + "|" + nz(c.reglaId());
         try {
-            return Optional.of(tx.execute(s -> crearOAgrupar(c, responsable, categoria, margen, umbral, version, sha, validado, clave)));
+            return Optional.of(tx.execute(s -> crearOAgrupar(c, responsable, categoria, clave, descripcion(c, categoria, margen, umbral, version, sha, validado, "Clave de agrupacion: " + clave),
+                    Map.of("categoriaIa", categoria, "modelo", version, "margen", Double.toString(margen), "modeloValidado", Boolean.toString(validado)), false)));
         } catch (RuntimeException e) {
             LOG.error("incidente automatico wazuh: senal {} no procesada ({})", c.senal(), e.getClass().getSimpleName());
             return Optional.empty();
         }
     }
 
-    private Resultado crearOAgrupar(Candidata c, UUID responsable, String categoria, double margen, double umbral, String version, String sha, boolean validado, String clave) {
+    private int fallosAutenticacion(Candidata c) {
+        Integer n = jdbc.queryForObject("SELECT count(*) FROM senales_wazuh w JOIN senales s ON s.organizacion_id = w.organizacion_id AND s.id = w.senal_id WHERE w.organizacion_id = ?"
+                + " AND w.wazuh_agent_id IS NOT DISTINCT FROM ? AND " + RelevanciaSql.FALLO_AUTH.formatted("w", "w") + " AND s.deleted_at IS NULL AND s.fecha_evento BETWEEN ? AND ?",
+                Integer.class, c.org(), c.agenteId(), java.sql.Timestamp.from(c.fechaEvento().minusSeconds(RelevanciaSql.VENTANA_MIN * 60L)), java.sql.Timestamp.from(c.fechaEvento()));
+        return n == null ? 0 : n;
+    }
+
+    /** Senales de fallo de autenticacion PENDIENTES del mismo agente en la ventana que aun no estan en ningun incidente (se agrupan en el incidente de la correlacion). */
+    private List<UUID> fallosPendientes(Candidata c) {
+        return jdbc.queryForList("SELECT s.id FROM senales_wazuh w JOIN senales s ON s.organizacion_id = w.organizacion_id AND s.id = w.senal_id WHERE w.organizacion_id = ?"
+                + " AND w.wazuh_agent_id IS NOT DISTINCT FROM ? AND " + RelevanciaSql.FALLO_AUTH.formatted("w", "w") + " AND s.deleted_at IS NULL AND s.estado = 'PENDIENTE' AND s.id <> ?"
+                + " AND s.fecha_evento BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM incidente_senal x WHERE x.organizacion_id = s.organizacion_id AND x.senal_id = s.id) ORDER BY s.fecha_evento LIMIT 20",
+                UUID.class, c.org(), c.agenteId(), c.senal(), java.sql.Timestamp.from(c.fechaEvento().minusSeconds(RelevanciaSql.VENTANA_MIN * 60L)), java.sql.Timestamp.from(c.fechaEvento()));
+    }
+
+    static String descripcionTecnica(Candidata c, Evidencia ev, String marca) {
+        return "Incidente creado AUTOMATICAMENTE (" + CRITERIO_TECNICO + ") a partir de evidencia tecnica de Wazuh. Esta PENDIENTE DE REVISION HUMANA: no esta confirmado.\n"
+                + "No se cierra, no se descarta como falso positivo, no se ejecuta contencion ni se evalua el riesgo automaticamente; eso lo decide una persona.\n\n"
+                + "Criterio: " + ev.codigo() + ". " + ev.texto() + "\n\n"
+                + "Evidencia (no se copian datos personales):\n- Regla Wazuh: " + nz(c.reglaId()) + " (nivel " + (c.nivel() == null ? "-" : c.nivel()) + "), severidad tecnica " + c.severidad() + "\n"
+                + "- Evento Windows: " + nz(c.eventoWindows()) + "\n- Agente: " + nz(c.agente()) + " (id " + nz(c.agenteId()) + ")\n- Alerta: " + nz(c.alertaId()) + "\n- Senal: " + c.senal() + "\n"
+                + "- Criterio de relevancia: " + RelevanciaSql.VERSION + ". La puntuacion de sospecha no es una probabilidad de ataque ni el riesgo de la organizacion.\n\n" + marca;
+    }
+
+    private Resultado crearOAgrupar(Candidata c, UUID responsable, String categoria, String clave, String texto, Map<String, String> extraAuditoria, boolean agruparFallos) {
         UUID org = c.org();
         String marca = "Clave de agrupacion: " + clave;
         List<UUID> abierto = jdbc.queryForList("SELECT id FROM incidentes WHERE organizacion_id = ? AND deleted_at IS NULL AND estado NOT IN ('CERRADO', 'FALSO_POSITIVO')"
@@ -182,15 +252,23 @@ public class IncidenteAutomaticoWazuh {
         } else {
             UUID cat = jdbc.queryForList("SELECT id FROM categorias_incidente WHERE organizacion_id = ? AND codigo = ? AND deleted_at IS NULL", UUID.class, org, categoria).stream().findFirst().orElse(null);
             String titulo = "Alerta Wazuh: " + recortar(c.titulo() == null ? "regla " + nz(c.reglaId()) : c.titulo(), 200);
-            id = incidentes.crear(new UsuarioAutenticado(responsable, org, null, null, null), new CrearIncidenteRequest(titulo, descripcion(c, categoria, margen, umbral, version, sha, validado, marca), cat, null)).id();
+            id = incidentes.crear(new UsuarioAutenticado(responsable, org, null, null, null), new CrearIncidenteRequest(titulo, texto, cat, null)).id();
             estado = "CREADO";
         }
         senales.asociar(org, id, c.senal(), responsable, motivoAsociacion);
         senales.cambiarEstado(org, c.senal(), "ASOCIADA");
+        if (agruparFallos) {
+            for (UUID otra : fallosPendientes(c)) { // los fallos previos de la misma correlacion entran al mismo incidente (no uno por alerta)
+                senales.asociar(org, id, otra, responsable, motivoAsociacion);
+                senales.cambiarEstado(org, otra, "ASOCIADA");
+                auditoria.registrarDetalle(org, responsable, "SENAL_ASOCIADA", "senal", otra, Map.of("incidenteId", id.toString(), "motivo", motivoAsociacion));
+            }
+        }
         auditoria.registrarDetalle(org, responsable, "SENAL_ASOCIADA", "senal", c.senal(), Map.of("incidenteId", id.toString(), "motivo", motivoAsociacion));
         auditoria.registrarDetalle(org, responsable, "SENAL_ASOCIADA", "incidente", id, Map.of("senalId", c.senal().toString(), "motivo", motivoAsociacion));
-        auditoria.registrarDetalle(org, null, "WAZUH_INCIDENTE_AUTOMATICO", "senal", c.senal(), Map.of("incidenteId", id.toString(), "resultado", estado, "regla", nz(c.reglaId()), "agente", nz(c.agenteId()),
-                "categoriaIa", categoria, "modelo", version, "margen", Double.toString(margen), "modeloValidado", Boolean.toString(validado)));
+        Map<String, String> det = new java.util.LinkedHashMap<>(Map.of("incidenteId", id.toString(), "resultado", estado, "regla", nz(c.reglaId()), "agente", nz(c.agenteId()), "categoria", categoria));
+        det.putAll(extraAuditoria);
+        auditoria.registrarDetalle(org, null, "WAZUH_INCIDENTE_AUTOMATICO", "senal", c.senal(), det);
         auditoria.registrarDetalle(org, null, "WAZUH_AUTOMATIZACION_EVALUADA", "senal", c.senal(), Map.of("resultado", estado, "incidenteId", id.toString()));
         return new Resultado(c.senal(), estado, null, id);
     }

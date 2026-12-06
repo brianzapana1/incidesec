@@ -75,6 +75,7 @@ if ($Accion -eq 'Reanudar') {
     $base = $e.base
     if ($base -cnotmatch '^incidesec_recon_[a-z0-9]{8}$') { throw "La base registrada '$base' no es una base desechable: no se reanuda." }
     . (Join-Path $PSScriptRoot 'entorno-pruebas.ps1') | Out-Null
+    . (Join-Path $PSScriptRoot 'escenario-entorno.ps1')
     foreach ($n in 'INCIDESEC_TEST_DB_USER', 'INCIDESEC_TEST_DB_PASSWORD') { if (-not [Environment]::GetEnvironmentVariable($n)) { throw "Falta $n." } }
     $env:PGPASSWORD = $env:INCIDESEC_TEST_DB_PASSWORD
     if ((Sql 'postgres' "SELECT count(*) FROM pg_database WHERE datname = '$base'").Trim() -ne '1') { throw "La base $base no existe (no se recrea). Use Iniciar para un escenario nuevo." }
@@ -101,24 +102,7 @@ if ($Accion -eq 'Reanudar') {
         $jarB = Join-Path $env:LOCALAPPDATA 'IncideSec\build-aislado\backend-0.0.1-SNAPSHOT.jar'
         $motivo = Test-JarEjecutable $jarB; if ($motivo) { throw "JAR del backend no utilizable ($motivo): ejecute .\scripts\escenario-actualizar.ps1 o construya el JAR." }
         $ejecucion = Copiar-JarDeEjecucion $jarB
-        $kf = Join-Path $dir 'clave-cifrado.txt'
-        $v = @{ INCIDESEC_TEST_DB_URL = "jdbc:postgresql://localhost:5432/$base"; INCIDESEC_SESION_COOKIE_SECURE = 'false'; INCIDESEC_SESION_MODO_LOCAL = 'true'; INCIDESEC_CORS_ORIGINS = "http://localhost:$PR"
-                INCIDESEC_LOGO_DIR = (Join-Path $dir 'logos'); INCIDESEC_EVIDENCIAS_DIR = (Join-Path $dir 'evidencias'); INCIDESEC_BOOTSTRAP_ENABLED = 'false'; INCIDESEC_IA_HABILITADA = 'true'; INCIDESEC_IA_URL = "http://127.0.0.1:$PI"
-                INCIDESEC_IA_TOKEN = $tokenIa; INCIDESEC_CORREO_EVALUACION_HABILITADA = 'true'; INCIDESEC_CORREO_EVALUACION_PERMITIR_NO_VALIDADO = 'true'; INCIDESEC_PLANIFICADOR_HABILITADO = 'true'
-                INCIDESEC_LLM_HABILITADO = 'true'; INCIDESEC_LLM_MODELO = 'qwen2.5:7b-instruct'; INCIDESEC_LLM_URL = 'http://127.0.0.1:11434'; INCIDESEC_LLM_PROTOCOLO = 'ollama'; INCIDESEC_LLM_PERMITIR_REMOTO = 'false'
-                INCIDESEC_IA_PERMITIR_NO_VALIDADO = 'true' }
-        if (Test-Path $kf) { $v.INCIDESEC_CREDENCIALES_CLAVE_ARCHIVO = $kf }
-        # Integracion Wazuh local (wazuh-local.ps1 Configurar): destino administrado + truststore con CA de huella verificada. Sin config.json no se activa nada.
-        $wzc = Join-Path $env:LOCALAPPDATA 'IncideSec\wazuh-local\config.json'
-        if (Test-Path $wzc) {
-            $wc = Get-Content $wzc -Raw | ConvertFrom-Json
-            $sec = (Get-Content (Join-Path (Split-Path $wzc) 'truststore.dpapi') -Raw).Trim() | ConvertTo-SecureString
-            $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
-            try { $v.INCIDESEC_WAZUH_TRUSTSTORE_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
-            $v.INCIDESEC_WAZUH_PULL_HABILITADO = 'true'; $v.INCIDESEC_WAZUH_TRUSTSTORE = [string]$wc.truststore
-            $v.INCIDESEC_SALIENTES_LOOPBACK = "$($wc.nombreIndexer):9200,$($wc.nombreApi):55000"
-            Write-Host "   Wazuh local: destino administrado $($wc.nombreIndexer):9200 y $($wc.nombreApi):55000 con truststore verificado"
-        }
+        $v = Obtener-EntornoBackendEscenario -Dir $dir -Base $base -PuertoIa $PI -PuertoReact $PR   # unico entorno del backend (escenario-entorno.ps1)
         foreach ($k in $v.Keys) { Set-Item "Env:$k" $v[$k] }
         $outB = Join-Path $dir 'backend.out.log'; $errB = Join-Path $dir 'backend.err.log'
         try {

@@ -266,6 +266,7 @@ public class DashboardRepositorio {
     }
 
     public long senalesPendientes(UUID org) {
-        return n("SELECT count(*) FROM senales WHERE organizacion_id = ? AND deleted_at IS NULL AND estado = 'PENDIENTE'", org);
+        // solo las relevantes (relevancia-senales-v1): son las que la bandeja muestra; el trafico rutinario no es una tarea pendiente (sigue contado en los agregados por origen y estado)
+        return n("SELECT count(*) FROM senales s WHERE s.organizacion_id = ? AND s.deleted_at IS NULL AND s.estado = 'PENDIENTE' AND " + com.incidesec.backend.senales.repositorio.RelevanciaSql.expresion("s"), org);
     }
 }

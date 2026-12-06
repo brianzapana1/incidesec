@@ -69,7 +69,7 @@ public class SenalService {
 
     @Transactional(readOnly = true)
     public PaginaResponse<SenalResumen> listar(UsuarioAutenticado actor, String fuenteTipo, String fuenteClave, String estado, Instant desde,
-            Instant hasta, Integer severidadMin, Integer severidadMax, String q, Integer pagina, Integer tamano, boolean verContenido) {
+            Instant hasta, Integer severidadMin, Integer severidadMax, String q, Integer pagina, Integer tamano, boolean verContenido, String relevancia) {
         String tipo = fuenteTipo == null || fuenteTipo.isBlank() ? null : fuenteTipo.trim().toUpperCase(java.util.Locale.ROOT);
         if (tipo != null && !TIPOS.contains(tipo)) throw filtroInvalido("Tipo de fuente no valido.");
         String est = estado == null || estado.isBlank() ? null : estado.trim().toUpperCase(java.util.Locale.ROOT);
@@ -84,7 +84,11 @@ public class SenalService {
         String texto = q == null || q.isBlank() ? null : q.strip();
         if (texto != null && (texto.length() > 100 || texto.chars().anyMatch(Character::isISOControl))) throw filtroInvalido("Texto de busqueda invalido (maximo 100 caracteres).");
         int[] pt = pagina(pagina, tamano);
-        Filtro f = new Filtro(tipo, clave, est, desde, hasta, severidadMin, severidadMax, texto == null ? null : escaparLike(texto), !verContenido);
+        String rel = relevancia == null || relevancia.isBlank() ? "RELEVANTES" : relevancia.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!Set.of("RELEVANTES", "TODAS").contains(rel)) throw filtroInvalido("Relevancia no valida (RELEVANTES o TODAS).");
+        // el trafico rutinario es trazabilidad tecnica restringida: solo con SENALES_LEER_CONTENIDO (minimizacion de datos, backend; no es un filtro de la interfaz)
+        if (rel.equals("TODAS") && !verContenido) throw new ApiException(HttpStatus.FORBIDDEN, "ACCESO_DENEGADO", "Ver las senales rutinarias exige el permiso de lectura de contenido.");
+        Filtro f = new Filtro(tipo, clave, est, desde, hasta, severidadMin, severidadMax, texto == null ? null : escaparLike(texto), !verContenido, rel.equals("RELEVANTES"));
         UUID org = actor.organizacionId();
         return new PaginaResponse<>(repo.buscar(org, f, pt[0], pt[1]), pt[0], pt[1], repo.contar(org, f));
     }
@@ -93,6 +97,7 @@ public class SenalService {
     public SenalDetalle detalle(UsuarioAutenticado actor, UUID id, boolean verIncidentes, boolean verContenido) {
         UUID org = actor.organizacionId();
         Cabecera c = repo.cabecera(org, id).orElseThrow(() -> ApiException.noEncontrado("Senal"));
+        if (!verContenido && !repo.esRelevante(org, id)) throw ApiException.noEncontrado("Senal"); // rutinaria: mismo 404 que una inexistente
         return new SenalDetalle(c.id(), c.fuenteTipo(), c.fuenteClave(), verContenido ? c.identificadorExterno() : null, c.titulo(), verContenido ? c.descripcion() : null, c.fechaEvento(), c.recibidaAt(),
                 c.severidadTecnica(), c.estado(), c.hashOrigen(), verContenido ? json(c.payload()) : null, json(repo.extensionCorreo(org, id, verContenido)), json(repo.extensionWazuh(org, id, verContenido)),
                 repo.adjuntos(org, id, verContenido), limitar(repo.asociaciones(org, id), verIncidentes), repo.historial(org, id));

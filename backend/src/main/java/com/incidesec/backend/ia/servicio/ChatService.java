@@ -991,7 +991,7 @@ public class ChatService {
         // con SENALES_LEER_CONTENIDO la busqueda de texto tambien mira la descripcion: el resultado depende de ese permiso
         boolean contenido = permisos.contains(Permisos.SENALES_LEER_CONTENIDO);
         if (q != null && contenido) usados.add(Permisos.SENALES_LEER_CONTENIDO);
-        var r = senales.listar(actor, origen, null, estado, desde, hasta, min, max, q, num, TAMANO_PAGINA, contenido);
+        var r = senales.listar(actor, origen, null, estado, desde, hasta, min, max, q, num, TAMANO_PAGINA, contenido, "RELEVANTES");
         List<String> activos = new ArrayList<>();
         if (origen != null) activos.add("origen " + origen);
         if (estado != null) activos.add("estado " + estado);

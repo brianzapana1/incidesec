@@ -382,8 +382,8 @@ class EvaluacionCorreoIT extends IntegracionBase {
         assertNull(jdbc.queryForObject("SELECT veredicto FROM evaluaciones_correo WHERE id = ?", String.class, id));
         assertEquals("[\"IA_NO_DISPONIBLE\"]", jdbc.queryForObject("SELECT motivos::text FROM evaluaciones_correo WHERE id = ?", String.class, id).replace(" ", ""));
         web(get("/api/correo/senales/" + senal + "/evaluacion"), solicita, null).andExpect(jsonPath("$.estado").value("INCIERTA")).andExpect(jsonPath("$.veredicto").doesNotExist());
-        // INCIERTA nunca se libera (existe una evaluacion para esa cola)
-        web(post("/api/correo/senales/" + senal + "/liberar"), solicita, Map.of("motivo", "x")).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("NO_LIBERABLE"));
+        // INCIERTA solo por falta de IA: no hay veredicto ni entrega automatica, pero una persona puede pedir la liberacion (la aprueba otra: no queda indefinidamente pendiente)
+        web(post("/api/correo/senales/" + senal + "/liberar"), solicita, Map.of("motivo", "x")).andExpect(status().isCreated()).andExpect(jsonPath("$.estado").value("SOLICITADA"));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM evaluaciones_correo WHERE id = ? AND entrada::text LIKE '%texto sintetico%'", Integer.class, id));
     }
 

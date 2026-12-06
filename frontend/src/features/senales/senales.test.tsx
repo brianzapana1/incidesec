@@ -8,7 +8,7 @@ const BASE = ['SENALES_LEER', 'INCIDENTES_LEER']
 
 const resumen = (extra = {}) => ({
   id: 's-1', fuenteTipo: 'CORREO', fuenteClave: 'gw-lab', titulo: 'Correo SINTETICO rechazado', fechaEvento: '2026-11-08T15:00:00Z',
-  recibidaAt: '2026-11-08T15:01:00Z', severidadTecnica: 70, estado: 'PENDIENTE', asociaciones: 0, ...extra,
+  recibidaAt: '2026-11-08T15:01:00Z', severidadTecnica: 70, estado: 'PENDIENTE', asociaciones: 0, relevante: true, ...extra,
 })
 const detalle = (extra = {}) => ({
   ...resumen(), identificadorExterno: 'q:SINT1|abc|FILTRADO|1', descripcion: 'descripcion SINTETICA', hashOrigen: 'a'.repeat(64),

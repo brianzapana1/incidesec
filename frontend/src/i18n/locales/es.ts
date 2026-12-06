@@ -516,7 +516,7 @@ const es = {
   },
   senales: {
     title: 'Señales', subtitle: 'Hechos técnicos recibidos de las fuentes. Una señal no es un incidente: asociarla a uno es una decisión humana.',
-    search: 'Buscar', searchHelp: 'Título o descripción (máx. 100 caracteres)', origin: 'Origen', allOrigins: 'Todos', state: 'Estado', allStates: 'Todos',
+    search: 'Buscar', searchHelp: 'Título, identificador de cola; con permiso de contenido también descripción, asunto, remitente y Message-ID (máx. 100 caracteres)', includeRoutine: 'Incluir tráfico rutinario', includeRoutineHelp: 'Correos entregados con normalidad y alertas sin relevancia: trazabilidad técnica restringida.', routine: 'Rutina', origin: 'Origen', allOrigins: 'Todos', state: 'Estado', allStates: 'Todos',
     dateFrom: 'Desde', dateTo: 'Hasta', severityMin: 'Severidad mín.', severityMax: 'Severidad máx.', apply: 'Aplicar filtros', clear: 'Limpiar',
     loadError: 'No se pudieron cargar las señales.', emptyTitle: 'Aún no hay señales', emptyText: 'Aparecerán cuando una fuente autorizada envíe eventos. No se muestran datos de ejemplo.',
     emptyFiltered: 'Ninguna señal coincide con los filtros.', results_one: '{{count}} señal', results_other: '{{count}} señales',

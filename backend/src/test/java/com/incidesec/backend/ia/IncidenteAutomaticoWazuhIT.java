@@ -1,6 +1,7 @@
 package com.incidesec.backend.ia;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -121,6 +122,52 @@ class IncidenteAutomaticoWazuhIT extends IntegracionBase {
         UUID otroAgente = senal(e, "Multiple Windows logon failures", 90, "60204", "002"); // otro agente: incidente distinto
         assertEquals("CREADO", deLaOrg(servicio.procesarLote(), otroAgente).get(0).estado());
         assertEquals(2, incidentes(e.org()));
+    }
+
+    private UUID fallo(Entorno e, String agente) {
+        UUID s = senal(e, "Inicio de sesion fallido", 47, "60122", agente);
+        jdbc.update("UPDATE senales_wazuh SET windows_event_id = '4625', wazuh_rule_level = 5 WHERE organizacion_id = ? AND senal_id = ?", e.org().id(), s);
+        return s;
+    }
+
+    @Test
+    void cincoFallosDeAutenticacionDelMismoAgenteCreanUnSoloIncidenteSinDependerDeIa1() throws Exception {
+        Entorno e = entorno(true);
+        StubIa.MODOS.put("/v1/clasificar", StubIa.Modo.ABSTENCION); // la abstencion de IA 1 no anula la evidencia tecnica
+        UUID[] f = new UUID[5];
+        for (int i = 0; i < 4; i++) f[i] = fallo(e, "009");
+        assertEquals(0, deLaOrg(servicio.procesarLote(), f[0], f[1], f[2], f[3]).stream().filter(x -> x.incidenteId() != null).count(), "4 fallos: relevantes, pero aun no incidente");
+        assertEquals(0, incidentes(e.org()));
+        f[4] = fallo(e, "009");
+        var r = deLaOrg(servicio.procesarLote(), f[4]);
+        assertEquals("CREADO", r.get(0).estado());
+        assertEquals(1, incidentes(e.org()), "un incidente, no uno por alerta");
+        UUID inc = r.get(0).incidenteId();
+        assertEquals("NUEVO", jdbc.queryForObject("SELECT estado FROM incidentes WHERE id = ?", String.class, inc));
+        assertEquals(5, jdbc.queryForObject("SELECT count(*) FROM incidente_senal WHERE organizacion_id = ? AND incidente_id = ?", Long.class, e.org().id(), inc), "los 5 fallos de la correlacion quedan asociados");
+        String d = jdbc.queryForObject("SELECT descripcion FROM incidentes WHERE id = ?", String.class, inc);
+        assertTrue(d.contains("FALLOS_AUTENTICACION_REPETIDOS") && d.contains("PENDIENTE DE REVISION HUMANA") && d.contains("no prueban un acceso exitoso") && d.contains("relevancia-senales-v1"), d);
+        // otro agente con 4 fallos no cruza el umbral; la sexta alerta del mismo agente se agrupa en el incidente abierto
+        for (int i = 0; i < 4; i++) fallo(e, "010");
+        servicio.procesarLote();
+        assertEquals(1, incidentes(e.org()));
+        UUID sexta = fallo(e, "009");
+        assertEquals("AGRUPADO", deLaOrg(servicio.procesarLote(), sexta).get(0).estado());
+        assertEquals(1, incidentes(e.org()));
+    }
+
+    @Test
+    void unaDeteccionDeDefenderConNombreDeAmenazaCreaIncidentePeroUnEscaneoNo() throws Exception {
+        Entorno e = entorno(true);
+        StubIa.MODOS.put("/v1/clasificar", StubIa.Modo.ABSTENCION);
+        UUID escaneo = senal(e, "Windows Defender: Antimalware scan started", 20, "62107", "001");
+        assertNotEquals("CREADO", deLaOrg(servicio.procesarLote(), escaneo).get(0).estado());
+        UUID det = senal(e, "Windows Defender: malware detected", 60, "62123", "001");
+        jdbc.update("UPDATE senales_wazuh SET defender_amenaza = 'Trojan:Win32/Prueba' WHERE organizacion_id = ? AND senal_id = ?", e.org().id(), det);
+        var r = deLaOrg(servicio.procesarLote(), det);
+        assertEquals("CREADO", r.get(0).estado());
+        assertTrue(jdbc.queryForObject("SELECT descripcion FROM incidentes WHERE id = ?", String.class, r.get(0).incidenteId()).contains("DEFENDER_DETECCION"));
+        assertEquals(1, incidentes(e.org()));
     }
 
     @Test

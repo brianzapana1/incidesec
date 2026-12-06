@@ -518,7 +518,7 @@ const en: Recursos = {
   },
   senales: {
     title: 'Signals', subtitle: 'Technical facts received from the sources. A signal is not an incident: linking it to one is a human decision.',
-    search: 'Search', searchHelp: 'Title or description (max. 100 characters)', origin: 'Origin', allOrigins: 'All', state: 'State', allStates: 'All',
+    search: 'Search', searchHelp: 'Title, queue id; with content permission also description, subject, sender and Message-ID (max. 100 characters)', includeRoutine: 'Include routine traffic', includeRoutineHelp: 'Mail delivered normally and alerts without relevance: restricted technical traceability.', routine: 'Routine', origin: 'Origin', allOrigins: 'All', state: 'State', allStates: 'All',
     dateFrom: 'From', dateTo: 'To', severityMin: 'Min. severity', severityMax: 'Max. severity', apply: 'Apply filters', clear: 'Clear',
     loadError: 'Signals could not be loaded.', emptyTitle: 'No signals yet', emptyText: 'They will appear when an authorized source sends events. No sample data is shown.',
     emptyFiltered: 'No signal matches the filters.', results_one: '{{count}} signal', results_other: '{{count}} signals',

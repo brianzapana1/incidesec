@@ -60,11 +60,8 @@ $arbol = if ($proc.ParentProcessId -eq $st.pids.backend) { $proc.ParentProcessId
 & taskkill.exe /PID $arbol /T /F *> $null; Start-Sleep 3
 if (Get-NetTCPConnection -State Listen -LocalPort 18090 -ErrorAction SilentlyContinue) { throw 'el 18090 sigue ocupado' }
 
-$e = @{ INCIDESEC_TEST_DB_URL = "jdbc:postgresql://localhost:5432/$db"; INCIDESEC_SESION_COOKIE_SECURE = 'false'; INCIDESEC_SESION_MODO_LOCAL = 'true'; INCIDESEC_CORS_ORIGINS = 'http://localhost:5173'
-    INCIDESEC_LOGO_DIR = "$dir\logos"; INCIDESEC_EVIDENCIAS_DIR = "$dir\evidencias"; INCIDESEC_BOOTSTRAP_ENABLED = 'false'; INCIDESEC_IA_HABILITADA = 'true'; INCIDESEC_IA_URL = 'http://127.0.0.1:18091'
-    INCIDESEC_IA_TOKEN = (Get-Content "$dir\ia-token.txt" -Raw).Trim(); INCIDESEC_CORREO_EVALUACION_HABILITADA = 'true'; INCIDESEC_CORREO_EVALUACION_PERMITIR_NO_VALIDADO = 'true'; INCIDESEC_PLANIFICADOR_HABILITADO = 'true'
-    INCIDESEC_LLM_HABILITADO = 'true'; INCIDESEC_LLM_MODELO = 'qwen2.5:7b-instruct'; INCIDESEC_LLM_URL = 'http://127.0.0.1:11434'; INCIDESEC_LLM_PROTOCOLO = 'ollama'; INCIDESEC_LLM_PERMITIR_REMOTO = 'false'
-    INCIDESEC_IA_PERMITIR_NO_VALIDADO = 'true'; INCIDESEC_CREDENCIALES_CLAVE_ARCHIVO = $kf }
+. (Join-Path $PSScriptRoot 'escenario-entorno.ps1')
+$e = Obtener-EntornoBackendEscenario -Dir $dir -Base $db   # unico entorno del backend (incluye Wazuh, TOTP y correo saliente cuando estan configurados)
 foreach ($k in $e.Keys) { Set-Item "Env:$k" $e[$k] }
 try {
     $p = Start-Process (Obtener-Java) -ArgumentList @('-jar', "`"$jar`"", '--spring.profiles.active=test', '--server.port=18090') -RedirectStandardOutput (Join-Path $dir 'backend.out.log') -RedirectStandardError (Join-Path $dir 'backend.err.log') -WindowStyle Hidden -PassThru

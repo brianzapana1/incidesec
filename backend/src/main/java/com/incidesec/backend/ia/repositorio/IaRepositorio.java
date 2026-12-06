@@ -107,9 +107,8 @@ public class IaRepositorio {
 
     public List<SenalPendiente> senalesPendientes(UUID org, int limite) {
         return jdbc.query("""
-                SELECT id, fuente_tipo, severidad_tecnica, recibida_at FROM senales
-                 WHERE organizacion_id = ? AND estado = 'PENDIENTE' AND deleted_at IS NULL ORDER BY recibida_at DESC, id DESC LIMIT ?
-                """, (rs, n) -> new SenalPendiente(rs.getObject("id", UUID.class), rs.getString("fuente_tipo"), (Integer) rs.getObject("severidad_tecnica"),
+                SELECT s.id, s.fuente_tipo, s.severidad_tecnica, s.recibida_at FROM senales s
+                 WHERE s.organizacion_id = ? AND s.estado = 'PENDIENTE' AND s.deleted_at IS NULL AND """ + com.incidesec.backend.senales.repositorio.RelevanciaSql.expresion("s") + " ORDER BY s.recibida_at DESC, s.id DESC LIMIT ?", (rs, n) -> new SenalPendiente(rs.getObject("id", UUID.class), rs.getString("fuente_tipo"), (Integer) rs.getObject("severidad_tecnica"),
                 t(rs, "recibida_at")), org, limite);
     }
 
