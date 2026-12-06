@@ -138,6 +138,33 @@ final class PruebasF8 {
                 igual(EstadoMensaje.LIBERADO, c.leer(r).orElseThrow().estado());
             }
         }));
+        prueba("F8-EVA-03b orden LIBERAR de un mensaje con evaluacion INCIERTA: solo con la marca del backend; sin ella NO_EN_HOLD", () -> enTemporal(dir -> {
+            try (ColaDurable c = cola(dir, ENTREGAR_TODO)) {
+                Ordenes o = new Ordenes(c);
+                String p = PruebasF6.aceptar(c, List.of("buzon@lab.invalid"), MENSAJE);
+                igual("NO_EN_HOLD", o.tratar(Map.of("id", java.util.UUID.randomUUID().toString(), "tipo", "LIBERAR", "smtpQueueId", p, "evaluacionIncierta", false))
+                        .orElseThrow().codigo());
+                igual(EstadoMensaje.PENDIENTE_EVALUACION, c.leer(p).orElseThrow().estado());
+                igual("LIBERADA", o.tratar(Map.of("id", java.util.UUID.randomUUID().toString(), "tipo", "LIBERAR", "smtpQueueId", p, "evaluacionIncierta", true))
+                        .orElseThrow().codigo());
+                igual(EstadoMensaje.LIBERADO, c.leer(p).orElseThrow().estado());
+                // un BLOQUEADO nunca se libera, aunque llegue la marca
+                String b = PruebasF6.aceptar(c, List.of("buzon@lab.invalid"), MENSAJE);
+                new Evaluaciones(c).aplicar(veredicto(java.util.UUID.randomUUID().toString(), c.leer(b).orElseThrow(), "BLOQUEAR", "PHISHING"));
+                igual("NO_LIBERABLE", o.tratar(Map.of("id", java.util.UUID.randomUUID().toString(), "tipo", "LIBERAR", "smtpQueueId", b, "evaluacionIncierta", true))
+                        .orElseThrow().codigo());
+            }
+        }));
+        prueba("F8-ID-01 asunto y Message-ID viajan como atributos ASCII (sin control, recortados); sin cabecera no hay atributo", () -> {
+            byte[] m = ("From: a@x.test\r\nTo: b@y.test\r\nSubject: Prueba \u00f1 uno\r\nMessage-ID: <abc@x.test>\r\nDate: Sat, 5 Dec 2026 10:00:00 -0400\r\n\r\ncuerpo\r\n")
+                    .getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+            var at = com.incidesec.smtp.analisis.AnalizadorMensaje.analizar(m, "a@x.test").comoAtributos();
+            igual("Prueba ? uno", at.get("analisis.asunto"));
+            igual("<abc@x.test>", at.get("analisis.messageId"));
+            byte[] sin = ("From: a@x.test\r\n\r\ncuerpo\r\n").getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+            var at2 = com.incidesec.smtp.analisis.AnalizadorMensaje.analizar(sin, "a@x.test").comoAtributos();
+            igual(false, at2.containsKey("analisis.asunto") || at2.containsKey("analisis.messageId"));
+        });
         prueba("F8-EVA-04 ciclo con backend SIMULADO: entrada enviada (INGESTA), veredicto BLOQUEAR aplicado y confirmado (ORDENES), sin entrega", () -> enTemporal(dir -> {
             try (ColaDurable c = cola(dir, ENTREGAR_TODO); PruebasF5.Simulado s = new PruebasF5.Simulado()) {
                 String id = PruebasF6.aceptar(c, List.of("buzon@lab.invalid"), MENSAJE);

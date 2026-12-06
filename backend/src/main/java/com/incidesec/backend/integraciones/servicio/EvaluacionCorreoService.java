@@ -207,9 +207,28 @@ public class EvaluacionCorreoService {
      */
     public static String bloqueo(boolean obligatoria, Resumen e) {
         if (e == null) return obligatoria ? "EVALUACION_PENDIENTE" : null;
-        if ("RETENER_LIBERABLE".equals(e.veredicto())) return null;
+        if ("RETENER_LIBERABLE".equals(e.veredicto()) || incertidumbreRevisable(e)) return null;
         if (e.veredicto() == null && ("PENDIENTE".equals(e.estado()) || "EN_PROCESO".equals(e.estado()))) return "EVALUACION_PENDIENTE";
         return "NO_LIBERABLE";
+    }
+
+    /** Motivos de una evaluacion INCIERTA que una persona autorizada puede resolver (sin evidencia tecnica de ataque; ENTRADA_INCOMPLETA queda fuera). */
+    static final java.util.Set<String> MOTIVOS_REVISABLES = java.util.Set.of("ABSTENCION", "IA_NO_DISPONIBLE", "SALIDA_INVALIDA", "SENAL_AUSENTE", "MODELO_NO_VALIDADO");
+
+    /**
+     * INCIERTA solo por falta de certeza (IA 1 se abstuvo, no estuvo disponible o el modelo no esta validado): no hay veredicto automatico, pero la persona con
+     * permiso puede liberar el correo por la misma cadena de solicitud, aprobacion por otra persona o liberacion directa. Nunca convierte la incertidumbre en
+     * entrega automatica ni en ataque.
+     */
+    public static boolean incertidumbreRevisable(Resumen e) {
+        if (e == null || !"INCIERTA".equals(e.estado()) || e.veredicto() != null) return false;
+        List<String> m = motivos(e);
+        return !m.isEmpty() && MOTIVOS_REVISABLES.containsAll(m);
+    }
+
+    /** true si el correo de la cola tiene una evaluacion INCIERTA revisable (para la lista de retenidos, la solicitud y la orden al gateway). */
+    public boolean esIncertidumbreRevisable(UUID org, UUID fuenteId, String cola) {
+        return incertidumbreRevisable(repo.porCola(org, fuenteId, cola).orElse(null));
     }
 
     /** 409 EVALUACION_PENDIENTE o NO_LIBERABLE si el correo no se puede liberar. Se aplica al solicitar, en la via DIRECTA y al aprobar. */

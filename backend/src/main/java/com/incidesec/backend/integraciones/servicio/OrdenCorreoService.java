@@ -149,7 +149,9 @@ public class OrdenCorreoService {
         UUID org = actor.organizacionId();
         Mensaje m = mensaje(org, senalId);
         expirar(org, null, senalId, actor.usuarioId());
-        if (!"RETENER".equals(m.accionSmtp())) throw conflicto("MENSAJE_NO_RETENIDO", "Solo se libera un correo que el gateway informo como retenido.");
+        if (!"RETENER".equals(m.accionSmtp()) && !evaluaciones.esIncertidumbreRevisable(org, m.fuenteId(), m.smtpQueueId())) {
+            throw conflicto("MENSAJE_NO_RETENIDO", "Solo se libera un correo que el gateway informo como retenido o cuya evaluacion quedo incierta.");
+        }
         evaluaciones.exigirLiberable(org, m.fuenteId(), m.smtpQueueId()); // F8: cubre tambien la via DIRECTA (nace en este metodo)
         if (repo.liberacionEjecutada(org, senalId)) throw conflicto("YA_LIBERADO", "Este correo ya fue liberado.");
         if (repo.entregado(org, m.fuenteId(), m.smtpQueueId(), m.destinatario(), m.fechaEvento())) throw conflicto("YA_ENTREGADO", "El gateway ya informo la entrega.");
@@ -290,7 +292,8 @@ public class OrdenCorreoService {
         fuenteGateway(c);
         expirar(c.contexto().organizacionId(), c.contexto().fuenteId(), null, null);
         return new PendientesOrdenes(repo.tomar(c.contexto().organizacionId(), c.contexto().fuenteId(), c.credencialId()).stream()
-                .map(o -> new OrdenGateway(o.id(), o.tipo(), o.smtpQueueId(), o.destinatario())).toList());
+                .map(o -> new OrdenGateway(o.id(), o.tipo(), o.smtpQueueId(), o.destinatario(),
+                        "LIBERAR".equals(o.tipo()) && evaluaciones.esIncertidumbreRevisable(c.contexto().organizacionId(), o.fuenteId(), o.smtpQueueId()))).toList());
     }
 
     /** Solo la credencial que tomo la orden la cierra (otro gateway: 409). Repetir el mismo resultado es idempotente; otro distinto, 409. */

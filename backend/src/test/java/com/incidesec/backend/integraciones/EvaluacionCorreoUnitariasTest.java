@@ -138,6 +138,25 @@ class EvaluacionCorreoUnitariasTest {
         assertEquals("EVALUACION_PENDIENTE", EvaluacionCorreoService.bloqueo(true, null));
     }
 
+    private static Resumen incierta(String motivos) {
+        return new Resumen(UUID.randomUUID(), UUID.randomUUID(), "Q123456", SHA, "INCIERTA", null, "INCIERTO", motivos);
+    }
+
+    @Test
+    void incertidumbrePorFaltaDeCertezaLaResuelveUnaPersonaPeroNuncaSeEntregaSola() {
+        for (boolean obligatoria : new boolean[] { false, true }) {
+            assertNull(EvaluacionCorreoService.bloqueo(obligatoria, incierta("[\"ABSTENCION\"]")));
+            assertNull(EvaluacionCorreoService.bloqueo(obligatoria, incierta("[\"IA_NO_DISPONIBLE\"]")));
+            assertEquals("NO_LIBERABLE", EvaluacionCorreoService.bloqueo(obligatoria, incierta("[\"ENTRADA_INCOMPLETA\"]")));
+            assertEquals("NO_LIBERABLE", EvaluacionCorreoService.bloqueo(obligatoria, incierta("[\"ABSTENCION\",\"ENTRADA_INCOMPLETA\"]")));
+            assertEquals("NO_LIBERABLE", EvaluacionCorreoService.bloqueo(obligatoria, incierta("[]")));
+            assertEquals("NO_LIBERABLE", EvaluacionCorreoService.bloqueo(obligatoria, incierta(null)));
+        }
+        assertTrue(EvaluacionCorreoService.incertidumbreRevisable(incierta("[\"ABSTENCION\"]")));
+        assertTrue(!EvaluacionCorreoService.incertidumbreRevisable(new Resumen(UUID.randomUUID(), UUID.randomUUID(), "Q1", SHA, "DECIDIDA", "BLOQUEAR", "PHISHING", "[\"ABSTENCION\"]")));
+        assertTrue(!EvaluacionCorreoService.incertidumbreRevisable(null));
+    }
+
     @Test
     void soloRetenerLiberableSeLibera() {
         for (boolean obligatoria : new boolean[] { false, true }) {

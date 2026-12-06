@@ -275,7 +275,10 @@ public class OrdenCorreoRepositorio {
                                       ORDER BY sp.fecha_evento DESC LIMIT 1) r ON true
                   LEFT JOIN LATERAL (SELECT id, tipo, estado FROM ordenes_correo x WHERE x.organizacion_id = c.organizacion_id AND x.senal_id = c.senal_id
                                       ORDER BY x.solicitada_at DESC LIMIT 1) o ON true
-                 WHERE c.organizacion_id = ? AND c.accion_smtp = 'RETENER' AND c.smtp_queue_id IS NOT NULL
+                 WHERE c.organizacion_id = ? AND c.smtp_queue_id IS NOT NULL
+                   AND (c.accion_smtp = 'RETENER'
+                        OR (s.payload_original->>'fase' = 'FILTRADO' AND EXISTS (SELECT 1 FROM evaluaciones_correo ev
+                             WHERE ev.organizacion_id = c.organizacion_id AND ev.fuente_id = c.fuente_id AND ev.smtp_queue_id = c.smtp_queue_id AND ev.estado = 'INCIERTA')))
                  ORDER BY s.fecha_evento DESC LIMIT ?
                 """, (rs, n) -> new Retenido(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), t(rs, "fecha_evento"),
                 rs.getBigDecimal(5), rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9), rs.getObject(10, UUID.class), rs.getString(11),

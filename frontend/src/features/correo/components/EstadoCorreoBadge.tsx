@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Ban, CircleAlert, CircleCheck, CirclePause, Hourglass, LockOpen, Send, UserCheck, type LucideIcon } from 'lucide-react'
+import { Ban, CircleAlert, CircleCheck, CircleHelp, CirclePause, Hourglass, LockOpen, Send, UserCheck, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { EstadoCorreo } from '../lib/estadoCorreo'
 
@@ -12,6 +12,7 @@ const ESTILO: Record<EstadoCorreo, { icono: LucideIcon; clase: string }> = {
   LIBERADO: { icono: LockOpen, clase: 'border-accent/50 bg-accent/10 text-accent' },
   BLOQUEADO: { icono: Ban, clase: 'border-danger/60 bg-danger/10 text-danger' },
   PENDIENTE_EVALUACION: { icono: Hourglass, clase: 'border-violet/50 bg-violet/10 text-violet' },
+  INCIERTA_REVISION: { icono: CircleHelp, clase: 'border-dashed border-violet bg-violet/15 text-violet' },
   ERROR: { icono: CircleAlert, clase: 'border-line-strong bg-surface-2 text-fg-muted' },
 }
 

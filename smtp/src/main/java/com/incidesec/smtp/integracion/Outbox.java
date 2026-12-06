@@ -222,6 +222,13 @@ public final class Outbox implements ColaDurable.ObservadorRechazos {
                 e.put("resultado" + Character.toUpperCase(auth.charAt(0)) + auth.substring(1), v);
             }
         }
+        String asunto = md.atributos().get("analisis.asunto"), messageId = md.atributos().get("analisis.messageId");
+        if (asunto != null && !asunto.isBlank()) {
+            e.put("asunto", asunto);
+        }
+        if (messageId != null && !messageId.isBlank()) {
+            e.put("messageId", messageId);
+        }
         e.put("motivoTecnico", motivo(md));
         e.put("referenciaLog", "incidesec-smtp:" + md.id());
         List<Map<String, Object>> adj = adjuntos(md);

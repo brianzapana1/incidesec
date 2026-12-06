@@ -235,7 +235,7 @@ public final class Principal {
         ColaDurable.Clasificador clasificador = new ClasificadorPoliticas(fuente, origen, AnalizadorMensaje::analizar, autenticador);
         if (evaluacionObligatoria) {
             clasificador = Evaluaciones.obligatoria(clasificador); // F8: nada pasa a la entrega sin veredicto de IncideSec
-            log.info("evaluacion obligatoria: lo aceptado queda PENDIENTE_EVALUACION hasta el veredicto de las dos IA");
+            log.info("evaluacion obligatoria: lo aceptado queda PENDIENTE_EVALUACION hasta el veredicto de IncideSec (IA 1 y politica; Nexo solo explica)");
         }
         ColaDurable cola = ColaDurable.abrir(config.directorioCola(), new ColaDurable.Limites(config.maxMensajesCola(),
                 config.maxOctetosCola(), config.minLibreOctetos(), config.maxOctetosMensaje()), SistemaArchivos.REAL,

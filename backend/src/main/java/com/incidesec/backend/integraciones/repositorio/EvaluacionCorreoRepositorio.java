@@ -75,9 +75,10 @@ public class EvaluacionCorreoRepositorio {
     public Optional<Resumen> porCola(UUID org, UUID fuenteId, String cola) {
         if (!existeTabla()) return Optional.empty();
         return jdbc.query("""
-                SELECT id, fuente_id, smtp_queue_id, sha256, estado, veredicto FROM evaluaciones_correo
+                SELECT id, fuente_id, smtp_queue_id, sha256, estado, veredicto, categoria, motivos::text FROM evaluaciones_correo
                  WHERE organizacion_id = ? AND fuente_id = ? AND smtp_queue_id = ?
-                """, (rs, n) -> new Resumen(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4).strip(), rs.getString(5), rs.getString(6)),
+                """, (rs, n) -> new Resumen(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4).strip(), rs.getString(5), rs.getString(6),
+                        rs.getString(7), rs.getString(8)),
                 org, fuenteId, cola).stream().findFirst();
     }
 

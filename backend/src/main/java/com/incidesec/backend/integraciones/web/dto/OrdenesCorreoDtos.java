@@ -67,7 +67,7 @@ public final class OrdenesCorreoDtos {
     }
 
     /** Lo que recibe el gateway: solo tipo, cola y destinatario esperado. El adaptador comprueba la cola real antes de ejecutar. */
-    public record OrdenGateway(UUID id, String tipo, String smtpQueueId, String destinatario) {
+    public record OrdenGateway(UUID id, String tipo, String smtpQueueId, String destinatario, boolean evaluacionIncierta) {
     }
 
     public record PendientesOrdenes(List<OrdenGateway> ordenes) {

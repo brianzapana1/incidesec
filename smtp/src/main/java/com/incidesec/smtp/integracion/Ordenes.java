@@ -111,10 +111,13 @@ public final class Ordenes {
             if (e == EstadoMensaje.BLOQUEADO) {
                 return fallida("NO_LIBERABLE"); // F8: spam, phishing o indicio de malware; ninguna orden lo libera
             }
-            if (e != EstadoMensaje.RETENIDO) {
+            // Evaluacion INCIERTA (IA 1 se abstuvo o no estuvo disponible): el backend solo emite esta orden tras la solicitud/aprobacion humana
+            // (o la liberacion directa por permiso) y marca evaluacionIncierta=true. Sin la marca, un PENDIENTE_EVALUACION no se libera.
+            boolean incierta = e == EstadoMensaje.PENDIENTE_EVALUACION && Boolean.TRUE.equals(o.get("evaluacionIncierta"));
+            if (e != EstadoMensaje.RETENIDO && !incierta) {
                 return fallida("NO_EN_HOLD");
             }
-            return cola.cambiarEstado(q, Set.of(EstadoMensaje.RETENIDO), EstadoMensaje.LIBERADO,
+            return cola.cambiarEstado(q, Set.of(e), EstadoMensaje.LIBERADO,
                     Map.of("orden.liberar.id", id, "orden.liberar.instante", Instant.now().toString()))
                     .map(x -> new Resultado("EJECUTADA", "LIBERADA")).orElseGet(() -> fallida("NO_EN_HOLD"));
         }

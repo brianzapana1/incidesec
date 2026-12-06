@@ -117,7 +117,7 @@ if tipo not in TEXTOS: sys.exit("tipo no valido: legitimo | phishing | spam")
 a0, c0 = TEXTOS[tipo]
 destinos = [x.strip() for x in para.split(",") if x.strip()]
 m = email.message.EmailMessage()
-m["From"] = de; m["To"] = ", ".join(destinos); m["Subject"] = asunto or (a0 + " [" + time.strftime("%H:%M:%S") + "]"); m["Message-ID"] = email.utils.make_msgid(domain="cliente.lab.invalid")
+m["From"] = de; m["To"] = ", ".join(destinos); m["Subject"] = asunto or (a0 + " [" + time.strftime("%H:%M:%S") + "]"); m["Message-ID"] = email.utils.make_msgid(domain="cliente.lab.invalid"); m["Date"] = email.utils.formatdate(localtime=True)
 m.set_content(texto or c0)
 with smtplib.SMTP("127.0.0.1", puerto, timeout=20) as s:
     s.ehlo("cliente.lab.invalid")

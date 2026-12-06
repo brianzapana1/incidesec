@@ -104,7 +104,8 @@ public final class AnalizadorMensaje {
         }
         parte(mensaje, raiz, 0, a);
         int puntuacion = a.indicadores.stream().mapToInt(Indicador::peso).sum();
-        return new Analisis(a.indicadores, puntuacion, a.partes, a.adjuntos, a.urls);
+        // shortcut: asunto tal como llega (una palabra codificada RFC 2047 viaja sin decodificar); decodificarlo si hace falta mostrarlo legible
+        return new Analisis(a.indicadores, puntuacion, a.partes, a.adjuntos, a.urls, raiz.valor("subject"), raiz.valor("message-id"));
     }
 
     /** Índice del CR de la siguiente secuencia CR LF a partir de {@code desde}, o {@code fin} si no hay. */

@@ -12,6 +12,7 @@ describe('estado visible del correo (solo datos del servidor)', () => {
     expect(estadoDeRetenido(r({ evaluacionVeredicto: 'BLOQUEAR', liberable: false }), null).estado).toBe('BLOQUEADO')
     expect(estadoDeRetenido(r({ evaluacionVeredicto: 'RETENER_NO_LIBERABLE', liberable: false }), null).estado).toBe('BLOQUEADO')
   })
+  it('sin veredicto, categoria INCIERTO y liberable = INCIERTA_REVISION (no entrega sola)', () => expect(estadoDeRetenido(r({ evaluacionVeredicto: null, evaluacionCategoria: 'INCIERTO', liberable: true }), null).estado).toBe('INCIERTA_REVISION'))
   it('sin veredicto y no liberable = PENDIENTE_EVALUACION', () => expect(estadoDeRetenido(r({ evaluacionVeredicto: null, liberable: false }), null).estado).toBe('PENDIENTE_EVALUACION'))
   it('una solicitud sin aprobar es SOLICITUD_PENDIENTE y una orden aprobada es LIBERACION_AUTORIZADA, nunca liberado ni entregado', () => {
     expect(estadoDeRetenido(r(), 'PENDIENTE_APROBACION').estado).toBe('SOLICITUD_PENDIENTE')

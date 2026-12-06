@@ -17,7 +17,23 @@ import java.util.stream.Collectors;
  * @param adjuntos    adjuntos encontrados, como mucho {@link AnalizadorMensaje#MAX_ADJUNTOS}
  * @param urls        enlaces http/https contados en las partes de texto (nunca se abren)
  */
-public record Analisis(Set<Indicador> indicadores, int puntuacion, int partes, List<Adjunto> adjuntos, int urls) {
+public record Analisis(Set<Indicador> indicadores, int puntuacion, int partes, List<Adjunto> adjuntos, int urls, String asunto, String messageId) {
+
+    /** Sin cabeceras de identificacion (asunto y Message-ID no informados). */
+    public Analisis(Set<Indicador> indicadores, int puntuacion, int partes, List<Adjunto> adjuntos, int urls) {
+        this(indicadores, puntuacion, partes, adjuntos, urls, null, null);
+    }
+
+    /** ASCII imprimible, sin control, recortado: es el unico texto del contenido que viaja al backend (visible solo con SENALES_LEER_CONTENIDO). */
+    static String ascii(String v, int max) {
+        if (v == null) {
+            return null;
+        }
+        String s = v.strip().replaceAll("[^\\x20-\\x7E]", "?");
+        s = s.length() > max ? s.substring(0, max) : s;
+        return s.isBlank() ? null : s;
+    }
+
 
     /**
      * @param nombre  nombre de archivo saneado ({@code [A-Za-z0-9._-]}, como mucho 100); vacío si no tenía
@@ -48,6 +64,13 @@ public record Analisis(Set<Indicador> indicadores, int puntuacion, int partes, L
         a.put("analisis.adjuntos", Integer.toString(adjuntos.size()));
         a.put("analisis.adjuntosSha256", String.join(",", adjuntosSha256()));
         a.put("analisis.adjuntosNombres", adjuntos.stream().map(Adjunto::nombre).collect(Collectors.joining(",")));
+        String as = ascii(asunto, 200), mi = ascii(messageId, 250);
+        if (as != null) {
+            a.put("analisis.asunto", as);
+        }
+        if (mi != null) {
+            a.put("analisis.messageId", mi);
+        }
         return a;
     }
 }

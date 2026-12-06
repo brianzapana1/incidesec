@@ -233,7 +233,7 @@ public final class Integracion implements AutoCloseable {
             if (viejos > 0) {
                 ultimaAlertaMs = System.currentTimeMillis();
                 LOG.severe("evaluacion: " + viejos + " mensaje(s) sin veredicto desde hace mas de " + ALERTA_SIN_VEREDICTO.toMinutes()
-                        + " min; siguen en PENDIENTE_EVALUACION (no se entregan ni se borran). Revise el backend y las IA.");
+                        + " min; siguen en PENDIENTE_EVALUACION (no se entregan ni se borran). Revise el backend y la IA; si el veredicto es INCIERTO, una persona autorizada puede liberarlo desde Correo retenido.");
             }
         }
         int enviados = 0;
