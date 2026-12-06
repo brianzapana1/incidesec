@@ -78,6 +78,7 @@ for (const vp of VIEWPORTS) {
             }
           })
           const antes = await medir()
+          await page.screenshot({ path: join(SALIDA, `${ruta === '/' ? 'inicio' : 'incidentes'}-${vp.w}x${vp.h}-${tema}-${idioma}-arriba.png`), fullPage: false })
           // --- bajar al final por el responsable del scroll (el contenedor, o el documento en movil) y volver a medir
           await page.evaluate(() => { const c = [...document.querySelectorAll('*')].find((el) => getComputedStyle(el).overflowY === 'auto' && el.scrollHeight > el.clientHeight + 1 && el.querySelector('main')); (c ?? document.scrollingElement)?.scrollTo(0, 1e6) })
           await page.waitForTimeout(250)

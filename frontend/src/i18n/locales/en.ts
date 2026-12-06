@@ -489,6 +489,7 @@ const en: Recursos = {
     noData: 'No data in this period.', noEvents: 'There were no events in this period.', when: 'Time', perHour: 'Events per hour, in the organization’s time zone.', perDay: 'Events per day, in the organization’s time zone.',
     updated: 'updated {{fecha}}', noSeverity: 'No severity reported',
     period: { label: 'Period', HOY: 'Today', SEMANA: 'This week', MES: 'This month', PERSONALIZADO: 'Custom', from: 'From', to: 'To', apply: 'Apply', zone: 'Time zone: {{zona}}', pickDates: 'Choose the start and end dates of the period.' },
+    kpiStrip: 'Key indicators',
     nexo: { greeting: 'Hello. Would you like to know the security situation of your organization?',
       q: { mail: 'What happened with the mail this month?', releases: 'How many messages were held and released?', incidents: 'Which are the most serious incidents?', attention: 'Which activities need my attention?', risks: 'Which risks need follow-up?', wazuh: 'Which Wazuh alerts were recorded recently?' },
       note: 'Nexo answers with authorized data of your organization only when you choose a question; it does not query when this screen loads.', go: 'Go to Nexo' },

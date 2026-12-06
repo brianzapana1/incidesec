@@ -487,6 +487,7 @@ const es = {
     noData: 'Sin datos en este periodo.', noEvents: 'No hubo eventos en este periodo.', when: 'Momento', perHour: 'Eventos por hora, en la zona horaria de la organización.', perDay: 'Eventos por día, en la zona horaria de la organización.',
     updated: 'actualizado {{fecha}}', noSeverity: 'Sin severidad informada',
     period: { label: 'Periodo', HOY: 'Hoy', SEMANA: 'Esta semana', MES: 'Este mes', PERSONALIZADO: 'Personalizado', from: 'Desde', to: 'Hasta', apply: 'Aplicar', zone: 'Zona horaria: {{zona}}', pickDates: 'Elija las fechas inicial y final del periodo.' },
+    kpiStrip: 'Indicadores principales',
     nexo: { greeting: 'Hola. ¿Quieres conocer la situación de seguridad de tu organización?',
       q: { mail: '¿Qué ocurrió con los correos este mes?', releases: '¿Cuántos correos fueron retenidos y liberados?', incidents: '¿Cuáles son los incidentes más graves?', attention: '¿Qué actividades requieren mi atención?', risks: '¿Qué riesgos necesitan seguimiento?', wazuh: '¿Qué alertas de Wazuh se registraron recientemente?' },
       note: 'Nexo responde con datos autorizados de tu organización solo cuando eliges una pregunta; no consulta al cargar esta pantalla.', go: 'Ir a Nexo' },

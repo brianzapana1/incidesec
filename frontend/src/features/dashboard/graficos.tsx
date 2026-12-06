@@ -87,12 +87,62 @@ export function SerieLineas({ titulo, puntos, series, unidad }: { titulo: string
   )
 }
 
-export function Tarjeta({ id, titulo, children, pie }: { id: string; titulo: string; children: ReactNode; pie?: ReactNode }) {
+export function Tarjeta({ id, titulo, children, pie, className }: { id: string; titulo: string; children: ReactNode; pie?: ReactNode; className?: string }) {
   return (
-    <section aria-labelledby={id} className="space-y-4 rounded-xl border border-line bg-surface p-5">
+    <section aria-labelledby={id} className={clsx('space-y-4 rounded-xl border border-line bg-surface p-4', className)}>
       <h2 id={id} className="font-semibold">{titulo}</h2>
       {children}
       {pie && <div className="text-xs text-fg-muted">{pie}</div>}
     </section>
+  )
+}
+
+/** Indicador compacto de la franja superior: titulo pequeno, cifra grande y enlace opcional al modulo filtrado. */
+export function Kpi({ titulo, valor, tono, ayuda }: { titulo: string; valor: number | string; tono?: 'ok' | 'warn' | 'danger' | 'accent' | 'violet'; ayuda?: string }) {
+  const color = tono === 'ok' ? 'text-ok' : tono === 'warn' ? 'text-warn' : tono === 'danger' ? 'text-danger' : tono === 'accent' ? 'text-accent' : tono === 'violet' ? 'text-violet' : 'text-fg'
+  return (
+    <div className="min-w-0 rounded-lg border border-line bg-surface px-3 py-2" title={ayuda}>
+      <p className="truncate text-xs text-fg-muted">{titulo}</p>
+      <p className={clsx('text-xl font-semibold leading-tight tabular-nums', color)}>{valor}</p>
+    </div>
+  )
+}
+
+const PALETA_DONUT = ['stroke-brand', 'stroke-accent', 'stroke-warn', 'stroke-danger', 'stroke-violet', 'stroke-ok', 'stroke-fg-muted']
+const PUNTO_DONUT = ['bg-brand', 'bg-accent', 'bg-warn', 'bg-danger', 'bg-violet', 'bg-ok', 'bg-fg-muted']
+
+/** Distribucion como donut con leyenda (cifra y porcentaje por clave). El color nunca es la unica senal: la leyenda trae los valores. Sin datos se dice, no se dibuja. */
+export function Donut({ titulo, datos, etiqueta }: { titulo: string; datos: Record<string, number>; etiqueta: (k: string) => string }) {
+  const { t } = useTranslation()
+  const filas = Object.entries(datos).filter(([, v]) => v > 0)
+  const total = filas.reduce((s, [, v]) => s + v, 0)
+  const R0 = 38
+  const C = 2 * Math.PI * R0
+  let acumulado = 0
+  return (
+    <figure className="space-y-2">
+      <figcaption className="text-sm font-medium">{titulo}</figcaption>
+      {total === 0 ? <p className="text-sm text-fg-muted">{t('dash.noData')}</p> : (
+        <div className="flex items-center gap-4">
+          <svg viewBox="0 0 100 100" className="size-24 shrink-0 -rotate-90" role="img" aria-label={`${titulo}: ${filas.map(([k, v]) => `${etiqueta(k)} ${v}`).join(', ')}`}>
+            <circle cx="50" cy="50" r={R0} fill="none" strokeWidth="14" className="stroke-surface-2" />
+            {filas.map(([k, v], i) => {
+              const largo = (v / total) * C
+              const el = <circle key={k} cx="50" cy="50" r={R0} fill="none" strokeWidth="14" className={PALETA_DONUT[i % PALETA_DONUT.length]} strokeDasharray={`${largo} ${C - largo}`} strokeDashoffset={-acumulado} />
+              acumulado += largo
+              return el
+            })}
+          </svg>
+          <ul className="min-w-0 flex-1 space-y-1 text-sm">
+            {filas.map(([k, v], i) => (
+              <li key={k} className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-1.5"><span className={clsx('inline-block size-2.5 shrink-0 rounded-full', PUNTO_DONUT[i % PUNTO_DONUT.length])} aria-hidden /><span className="truncate">{etiqueta(k)}</span></span>
+                <span className="shrink-0 tabular-nums text-fg-muted">{v} · {Math.round((v / total) * 100)} %</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </figure>
   )
 }
