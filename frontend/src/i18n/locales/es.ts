@@ -362,7 +362,12 @@ const es = {
       action: 'Acción', entity: 'Entidad', from: 'Desde', to: 'Hasta', apply: 'Aplicar', clear: 'Limpiar', badAction: 'La acción usa mayúsculas, números y guion bajo (por ejemplo LOGIN_EXITOSO).', badEntity: 'La entidad usa minúsculas, números y guion bajo (por ejemplo usuarios).', badRange: 'La fecha inicial es posterior a la final: no se aplican esas fechas.',
       count_one: '{{count}} evento', count_other: '{{count}} eventos', empty: 'No hay eventos para estos filtros.',
       when: 'Fecha', actor: 'Actor', detail: 'Detalle', show: 'Ver detalle', system: 'Sistema', integration: 'Integración',
-      technicalId: 'Identificador técnico',
+      technicalId: 'Identificador técnico', original: 'Datos originales',
+      fields: { motivo: 'Motivo', cola: 'Cola SMTP', evaluacion: 'Evaluación', categoria: 'Categoría', veredicto: 'Decisión', motivos: 'Motivos', motor: 'Motor', incidenteId: 'Incidente', senalId: 'Señal',
+        orden: 'Orden', estado: 'Estado', intentos: 'Intentos', codigo: 'Código', cantidad: 'Cantidad', regla: 'Regla', subtipo: 'Tipo', politica: 'Política', tope: 'Tope', puntuacion: 'Puntuación' },
+      motivos: { ESTADO__PENDIENTE_CONFIGURACION: 'La conexión requiere completar su configuración.', ESTADO__INCOMPLETA: 'La conexión está incompleta.' },
+      values: { ENTREGAR: 'Entregar', RETENER_LIBERABLE: 'Retener (liberable)', RETENER_NO_LIBERABLE: 'Retener (no liberable)', BLOQUEAR: 'Bloquear', LEGITIMO: 'Legítimo', SPAM: 'Spam', PHISHING: 'Phishing',
+        INCIERTO: 'Incierto', DECIDIDA: 'Decidida', INCIERTA: 'Incierta', APROBADA: 'Aprobada', RECHAZADA: 'Rechazada', SOLICITADA: 'Solicitada', ABSTENCION: 'El clasificador no tuvo certeza' },
       actions: {
         CORREO_EVALUACION_DECIDIDA: 'Evaluación del correo decidida (IA 1 y política)',
         CORREO_EVALUACION_INCIERTA: 'Evaluación sin veredicto: IA 1 no tuvo certeza suficiente o no estuvo disponible; una persona decide',

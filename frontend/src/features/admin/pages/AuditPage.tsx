@@ -6,6 +6,7 @@ import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { accionAuditoria } from '@/shared/lib/accionAuditoria'
+import { describirDetalle } from '@/shared/lib/detalleAuditoria'
 import { TAMANO_AUDITORIA, useAuditoria } from '../hooks/useAdmin'
 
 const ACCION = /^[A-Z][A-Z0-9_]{0,99}$/
@@ -114,13 +115,7 @@ export default function AuditPage() {
                   <td className="px-4 py-3"><span>{accionAuditoria(e.accion, t)}</span><span className="block font-mono text-xs text-fg-muted" title={t('admin.audit.technicalId')}>{e.accion}</span></td>
                   <td className="px-4 py-3 font-mono text-xs">{e.entidad}</td>
                   <td className="px-4 py-3">
-                    {e.detalle ? (
-                      <details>
-                        <summary className="cursor-pointer text-accent">{t('admin.audit.show')}</summary>
-                        {/* Texto plano escapado por React; el backend decide que registra. */}
-                        <pre className="mt-1 max-w-sm overflow-x-auto whitespace-pre-wrap break-all text-xs text-fg-muted">{e.detalle}</pre>
-                      </details>
-                    ) : <span className="text-fg-muted">{t('common.none')}</span>}
+                    {e.detalle ? <DetalleEvento detalle={e.detalle} /> : <span className="text-fg-muted">{t('common.none')}</span>}
                   </td>
                 </tr>
               ))}
@@ -136,5 +131,32 @@ export default function AuditPage() {
         </nav>
       )}
     </div>
+  )
+}
+
+/** Detalle legible (sin JSON crudo en la vista ordinaria); los datos originales siguen disponibles aparte para la trazabilidad. */
+function DetalleEvento({ detalle }: { detalle: string }) {
+  const { t } = useTranslation()
+  const d = describirDetalle(detalle, t)
+  return (
+    <details>
+      <summary className="cursor-pointer text-accent">{t('admin.audit.show')}</summary>
+      {d?.resumen && <p className="mt-1 text-sm">{d.resumen}</p>}
+      {d && d.campos.length > 0 && (
+        <dl className="mt-1 grid max-w-sm grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
+          {d.campos.map((c) => (
+            <div key={c.etiqueta} className="contents">
+              <dt className="text-fg-muted">{c.etiqueta}</dt>
+              <dd className="break-all" title={c.completo}>{c.valor}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <details className="mt-1">
+        <summary className="cursor-pointer text-xs text-fg-muted">{t('admin.audit.original')}</summary>
+        {/* Texto plano escapado por React; el backend decide que registra. */}
+        <pre className="mt-1 max-w-sm overflow-x-auto whitespace-pre-wrap break-all text-xs text-fg-muted">{detalle}</pre>
+      </details>
+    </details>
   )
 }

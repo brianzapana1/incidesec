@@ -364,7 +364,12 @@ const en: Recursos = {
       action: 'Action', entity: 'Entity', from: 'From', to: 'To', apply: 'Apply', clear: 'Clear', badAction: 'The action uses uppercase letters, digits and underscore (for example LOGIN_EXITOSO).', badEntity: 'The entity uses lowercase letters, digits and underscore (for example usuarios).', badRange: 'The start date is after the end date: those dates are not applied.',
       count_one: '{{count}} event', count_other: '{{count}} events', empty: 'No events for these filters.',
       when: 'Date', actor: 'Actor', detail: 'Detail', show: 'Show detail', system: 'System', integration: 'Integration',
-      technicalId: 'Technical identifier',
+      technicalId: 'Technical identifier', original: 'Original data',
+      fields: { motivo: 'Reason', cola: 'SMTP queue', evaluacion: 'Evaluation', categoria: 'Category', veredicto: 'Decision', motivos: 'Reasons', motor: 'Engine', incidenteId: 'Incident', senalId: 'Signal',
+        orden: 'Order', estado: 'Status', intentos: 'Attempts', codigo: 'Code', cantidad: 'Count', regla: 'Rule', subtipo: 'Type', politica: 'Policy', tope: 'Limit', puntuacion: 'Score' },
+      motivos: { ESTADO__PENDIENTE_CONFIGURACION: 'The connection needs its configuration completed.', ESTADO__INCOMPLETA: 'The connection is incomplete.' },
+      values: { ENTREGAR: 'Deliver', RETENER_LIBERABLE: 'Hold (releasable)', RETENER_NO_LIBERABLE: 'Hold (not releasable)', BLOQUEAR: 'Block', LEGITIMO: 'Legitimate', SPAM: 'Spam', PHISHING: 'Phishing',
+        INCIERTO: 'Uncertain', DECIDIDA: 'Decided', INCIERTA: 'Uncertain', APROBADA: 'Approved', RECHAZADA: 'Rejected', SOLICITADA: 'Requested', ABSTENCION: 'The classifier was not certain' },
       actions: {
         CORREO_EVALUACION_DECIDIDA: 'Mail evaluation decided (AI 1 and policy)',
         CORREO_EVALUACION_INCIERTA: 'Evaluation without verdict: AI 1 was not certain enough or unavailable; a person decides',
