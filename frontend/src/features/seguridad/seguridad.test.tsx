@@ -256,7 +256,7 @@ describe('cuenta: cambiar contrasena', () => {
     await usuario.click(enlace)
     expect(router.state.location.pathname).toBe('/cuenta/seguridad')
     expect(screen.getByRole('heading', { name: 'Mi cuenta y seguridad' })).toBeInTheDocument()
-    expect(await screen.findByText(/no está disponible en este despliegue/)).toBeInTheDocument() // seccion MFA sin metodos operativos ni controles
+    expect(await screen.findByText(/no está disponible o su organización/)).toBeInTheDocument() // seccion MFA sin metodos operativos ni controles
   })
 
   it('valida en el cliente: confirmacion distinta y minimo de 15 caracteres, sin llamar a la API', async () => {

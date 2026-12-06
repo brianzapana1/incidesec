@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.incidesec.backend.notificaciones.servicio.EventosNotificacion;
 import com.incidesec.backend.integraciones.repositorio.FuenteRepositorio;
 import com.incidesec.backend.integraciones.repositorio.OrdenCorreoRepositorio;
 import com.incidesec.backend.integraciones.repositorio.OrdenCorreoRepositorio.Mensaje;
@@ -40,6 +41,14 @@ import com.incidesec.backend.seguridad.web.ApiException;
  */
 @Service
 public class OrdenCorreoService {
+    private EventosNotificacion eventos;
+
+    /** Opcional: sin el bean (pruebas unitarias) no se emiten avisos. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEventos(EventosNotificacion eventos) {
+        this.eventos = eventos;
+    }
+
 
     private static final String ENTIDAD = "senal";
     private static final java.util.regex.Pattern COLA = java.util.regex.Pattern.compile("[0-9A-Za-z]{6,20}");
@@ -162,7 +171,9 @@ public class OrdenCorreoService {
                     Map.of("politica", "DIRECTA", "tope", politica.maxPuntuacion() == null ? "sin tope" : politica.maxPuntuacion().toPlainString(),
                             "puntuacion", puntuacion == null ? "desconocida" : puntuacion.toPlainString(), "cola", m.smtpQueueId()));
         }
-        return crear(actor, m, "LIBERAR", "SOLICITADA", motivo, "CORREO_LIBERACION_SOLICITADA", false, Map.of());
+        OrdenResponse solicitada = crear(actor, m, "LIBERAR", "SOLICITADA", motivo, "CORREO_LIBERACION_SOLICITADA", false, Map.of());
+        if (eventos != null) eventos.solicitudLiberacion(org, solicitada.id(), actor.usuarioId());
+        return solicitada;
     }
 
     /**
@@ -246,6 +257,7 @@ public class OrdenCorreoService {
         if (repo.decidir(org, ordenId, aprobar ? "APROBADA" : "RECHAZADA", actor.usuarioId(), m) != 1) throw conflicto("ORDEN_NO_PENDIENTE", "La orden ya no espera aprobacion.");
         auditoria.registrarDetalle(org, actor.usuarioId(), aprobar ? "CORREO_LIBERACION_APROBADA" : "CORREO_LIBERACION_RECHAZADA", ENTIDAD, o.senalId(),
                 m == null ? Map.of("orden", ordenId.toString()) : Map.of("orden", ordenId.toString(), "motivo", m));
+        if (eventos != null) eventos.liberacionDecidida(org, ordenId, o.solicitadaPor(), actor.usuarioId(), aprobar);
         return respuesta(org, repo.bloquear(org, ordenId).orElseThrow());
     }
 

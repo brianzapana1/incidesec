@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.incidesec.backend.notificaciones.servicio.EventosNotificacion;
 import com.incidesec.backend.incidentes.servicio.IncidenteService;
 import com.incidesec.backend.incidentes.web.dto.IncidenteDtos.AccionResponse;
 import com.incidesec.backend.incidentes.web.dto.IncidenteDtos.ActualizarIncidenteRequest;
@@ -35,6 +36,12 @@ import jakarta.validation.Valid;
 public class IncidenteController {
 
     private final IncidenteService servicio;
+    private EventosNotificacion eventos;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEventos(EventosNotificacion eventos) {
+        this.eventos = eventos;
+    }
 
     public IncidenteController(IncidenteService servicio) {
         this.servicio = servicio;
@@ -44,7 +51,9 @@ public class IncidenteController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('PERM_INCIDENTES_CREAR')")
     public IncidenteResponse crear(@AuthenticationPrincipal UsuarioAutenticado actor, @Valid @RequestBody CrearIncidenteRequest req) {
-        return servicio.crear(actor, req);
+        IncidenteResponse creado = servicio.crear(actor, req);
+        if (eventos != null) eventos.incidenteRegistrado(actor.organizacionId(), creado.id(), actor.usuarioId());
+        return creado;
     }
 
     @GetMapping

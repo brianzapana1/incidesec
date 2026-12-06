@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.incidesec.backend.notificaciones.servicio.EventosNotificacion;
 import com.incidesec.backend.ia.servicio.ClienteIa;
 import com.incidesec.backend.incidentes.servicio.IncidenteService;
 import com.incidesec.backend.incidentes.web.dto.IncidenteDtos.CrearIncidenteRequest;
@@ -44,6 +45,14 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Service
 public class IncidenteAutomaticoWazuh {
+    private EventosNotificacion eventos;
+
+    /** Opcional: sin el bean (pruebas unitarias) no se emiten avisos. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEventos(EventosNotificacion eventos) {
+        this.eventos = eventos;
+    }
+
 
     private static final Logger LOG = LoggerFactory.getLogger(IncidenteAutomaticoWazuh.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -273,6 +282,7 @@ public class IncidenteAutomaticoWazuh {
             String titulo = "Alerta Wazuh: " + recortar(c.titulo() == null ? "regla " + nz(c.reglaId()) : c.titulo(), 200);
             id = incidentes.crear(new UsuarioAutenticado(responsable, org, null, null, null), new CrearIncidenteRequest(titulo, texto, cat, null)).id();
             estado = "CREADO";
+            if (eventos != null) eventos.incidenteAutomatico(org, id);
         }
         senales.asociar(org, id, c.senal(), responsable, motivoAsociacion);
         senales.cambiarEstado(org, c.senal(), "ASOCIADA");

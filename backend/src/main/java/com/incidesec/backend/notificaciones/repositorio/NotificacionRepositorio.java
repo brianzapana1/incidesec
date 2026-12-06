@@ -185,6 +185,59 @@ public class NotificacionRepositorio {
                 """, estado, error, estado, estado, minutos, id, instancia);
     }
 
+    // ------------------------------------------------------------------------------------- eventos operativos (correo retenido, incidentes, liberaciones)
+
+    /**
+     * Aviso interno de un evento (sin contenido del correo ni de la alerta: solo subtipo, prioridad y enlace interno). Destinatarios: usuarios activos de la MISMA
+     * organizacion que tienen TODOS los permisos de `destino`; `soloUsuario` limita a una persona y `excluir` omite a quien origino el evento. Idempotente por
+     * (clave, usuario): repetir el evento no duplica el aviso. Devuelve cuantos avisos nacieron.
+     */
+    public int emitirEvento(UUID org, String subtipo, String prioridad, String enlace, String permisoVer, Set<String> destino, String clave, UUID soloUsuario, UUID excluir) {
+        return jdbc.update("""
+                INSERT INTO notificaciones (organizacion_id, usuario_destino_id, tipo, canal, idempotencia_clave, contenido)
+                SELECT u.organizacion_id, u.id, 'OTRA', 'IN_APP', 'EVT:' || ? || ':' || u.id,
+                       jsonb_build_object('subtipo', ?::text, 'prioridad', ?::text, 'enlace', ?::text, 'permiso', ?::text)
+                  FROM usuarios u
+                  JOIN organizaciones o ON o.id = u.organizacion_id AND o.activa AND o.deleted_at IS NULL
+                 WHERE u.organizacion_id = ? AND u.activo AND u.deleted_at IS NULL
+                   AND (?::uuid IS NULL OR u.id = ?::uuid) AND (?::uuid IS NULL OR u.id <> ?::uuid)
+                   AND (SELECT count(DISTINCT p.codigo) FROM usuario_roles ur
+                                 JOIN roles r ON r.organizacion_id = ur.organizacion_id AND r.id = ur.rol_id AND r.deleted_at IS NULL
+                                 JOIN rol_permisos rp ON rp.organizacion_id = ur.organizacion_id AND rp.rol_id = ur.rol_id
+                                 JOIN permisos p ON p.id = rp.permiso_id AND p.codigo = ANY (?)
+                                WHERE ur.organizacion_id = u.organizacion_id AND ur.usuario_id = u.id) = ?
+                ON CONFLICT (organizacion_id, idempotencia_clave) WHERE idempotencia_clave IS NOT NULL DO NOTHING
+                """, clave, subtipo, prioridad, enlace, permisoVer, org, soloUsuario, soloUsuario, excluir, excluir, arreglo(destino), destino.size());
+    }
+
+    /** Una fila EMAIL por cada aviso de evento (subtipos indicados) aun sin leer. Idempotente como encolarCorreos. */
+    public int encolarCorreosEventos(Set<String> subtipos, int horas) {
+        return jdbc.update("""
+                INSERT INTO notificaciones (organizacion_id, usuario_destino_id, tipo, canal, idempotencia_clave, contenido)
+                SELECT n.organizacion_id, n.usuario_destino_id, n.tipo, 'EMAIL', 'EMAIL:' || n.idempotencia_clave, n.contenido
+                  FROM notificaciones n
+                 WHERE n.canal = 'IN_APP' AND n.estado = 'PENDIENTE' AND n.idempotencia_clave LIKE 'EVT:%' AND n.usuario_destino_id IS NOT NULL
+                   AND n.contenido->>'subtipo' = ANY (?) AND n.created_at > now() - make_interval(hours => ?)
+                ON CONFLICT (organizacion_id, idempotencia_clave) WHERE idempotencia_clave IS NOT NULL DO NOTHING
+                """, arreglo(subtipos), horas);
+    }
+
+    /** Destinatario de un aviso de evento: usuario y organizacion activos y TODOS los permisos vigentes (se comprueba al enviar). */
+    public Optional<Destinatario> destinatarioEvento(UUID org, UUID usuario, Set<String> permisos) {
+        return jdbc.query("""
+                SELECT u.correo, coalesce(c.idioma, 'es') AS idioma
+                  FROM usuarios u
+                  JOIN organizaciones o ON o.id = u.organizacion_id AND o.activa AND o.deleted_at IS NULL
+                  LEFT JOIN configuracion_organizacion c ON c.organizacion_id = u.organizacion_id
+                 WHERE u.organizacion_id = ? AND u.id = ? AND u.activo AND u.deleted_at IS NULL
+                   AND (SELECT count(DISTINCT p.codigo) FROM usuario_roles ur
+                                 JOIN roles r ON r.organizacion_id = ur.organizacion_id AND r.id = ur.rol_id AND r.deleted_at IS NULL
+                                 JOIN rol_permisos rp ON rp.organizacion_id = ur.organizacion_id AND rp.rol_id = ur.rol_id
+                                 JOIN permisos p ON p.id = rp.permiso_id AND p.codigo = ANY (?)
+                                WHERE ur.organizacion_id = u.organizacion_id AND ur.usuario_id = u.id) = ?
+                """, (rs, n) -> new Destinatario(rs.getString("correo"), rs.getString("idioma")), org, usuario, arreglo(permisos), permisos.size()).stream().findFirst();
+    }
+
     /** La regla generadora y el correo escriben por su cuenta: no arrancan contra la base de desarrollo, que no se escribe. */
     public void prohibirBaseDeDesarrollo() {
         if ("incidesec_dev".equals(jdbc.queryForObject("SELECT current_database()", String.class))) {

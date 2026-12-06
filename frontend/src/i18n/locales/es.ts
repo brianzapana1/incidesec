@@ -551,7 +551,10 @@ const es = {
     loadError: 'No se pudieron cargar las notificaciones.', emptyTitle: 'No tienes notificaciones',
     emptyText: 'Aparecerán cuando una regla de aviso detecte algo que debas revisar. No se muestran datos de ejemplo.',
     priority: 'Prioridad de revisión', host: 'Equipo', pagination: 'Paginación de notificaciones',
-    kinds: { SENAL_RELEVANTE: 'Señal técnica relevante', OTRA: 'Aviso' },
+    kinds: { SENAL_RELEVANTE: 'Señal técnica relevante', CORREO_RETENIDO: 'Correo retenido', INCIDENTE_REGISTRADO: 'Incidente registrado', INCIDENTE_AUTOMATICO: 'Incidente automático',
+      INCIDENTE_ASIGNADO: 'Asignación', SOLICITUD_LIBERACION: 'Solicitud de liberación', LIBERACION_DECIDIDA: 'Decisión de liberación', OTRA: 'Aviso' },
+    events: { CORREO_RETENIDO: 'Un correo quedó retenido y requiere revisión', INCIDENTE_REGISTRADO: 'Se registró un incidente', INCIDENTE_AUTOMATICO: 'Se creó un incidente automático pendiente de confirmación humana',
+      INCIDENTE_ASIGNADO: 'Se te asignó un incidente', SOLICITUD_LIBERACION: 'Hay una solicitud de liberación de correo pendiente de tu decisión', LIBERACION_DECIDIDA: 'Se resolvió tu solicitud de liberación de correo' },
     priorities: { MEDIA: 'Media', ALTA: 'Alta', CRITICA: 'Crítica' },
   },
   senales: {

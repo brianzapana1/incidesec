@@ -19,6 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.incidesec.backend.notificaciones.servicio.EventosNotificacion;
 import com.incidesec.backend.ia.servicio.ClasificacionCorreo;
 import com.incidesec.backend.ia.servicio.ClienteIa;
 import com.incidesec.backend.ia.servicio.ErrorEvaluacionIa;
@@ -53,6 +54,14 @@ import tools.jackson.databind.node.ObjectNode;
 @Component
 @ConditionalOnProperty(name = "incidesec.correo.evaluacion.habilitada", havingValue = "true")
 public class EvaluacionCorreoProgramado {
+    private EventosNotificacion eventos;
+
+    /** Opcional: sin el bean (pruebas unitarias) no se emiten avisos. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEventos(EventosNotificacion eventos) {
+        this.eventos = eventos;
+    }
+
 
     private static final Logger LOG = LoggerFactory.getLogger(EvaluacionCorreoProgramado.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -366,6 +375,9 @@ public class EvaluacionCorreoProgramado {
             return filas;
         });
         if (n == null || n != 1) throw new IllegalStateException("evaluacion ya cerrada por otra instancia");
+        if (eventos != null && ("INCIERTA".equals(estado) || (r.veredicto() != null && !"ENTREGAR".equals(r.veredicto())))) {
+            eventos.correoRetenido(t.organizacionId(), t.id(), "BLOQUEAR".equals(r.veredicto()) || r.motivos().contains("SOSPECHA_ALTA"));
+        }
     }
 
     /** Sin las dos categorias del clasificador no hay resultados que guardar de mas: solo lo que respondio cada IA, nunca el texto del correo. */
@@ -429,6 +441,7 @@ public class EvaluacionCorreoProgramado {
                 auditoria.registrarDetalle(org, responsable, "SENAL_ASOCIADA", "senal", senal, Map.of("incidenteId", id.toString(), "motivo", m));
                 auditoria.registrarDetalle(org, responsable, "SENAL_ASOCIADA", "incidente", id, Map.of("senalId", senal.toString(), "motivo", m));
                 auditoria.registrarDetalle(org, null, "CORREO_INCIDENTE_AUTOMATICO", "senal", senal, Map.of("evaluacion", t.id().toString(), "incidenteId", id.toString()));
+                if (eventos != null) eventos.incidenteAutomatico(org, id);
             });
         } catch (RuntimeException e) {
             LOG.error("Incidente automatico de la evaluacion {} no creado: {}", t.id(), e.getClass().getSimpleName());

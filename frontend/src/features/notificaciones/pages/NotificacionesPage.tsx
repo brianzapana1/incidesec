@@ -56,8 +56,8 @@ export default function NotificacionesPage() {
                 <p className={n.leida ? 'truncate text-fg-muted' : 'truncate font-semibold'}>
                   {/* El enlace lo escribe el servidor; solo se sigue si es una ruta interna. */}
                   {n.enlace && /^\/(?![/\\])/.test(n.enlace)
-                    ? <Link to={n.enlace} className="text-accent hover:underline" onClick={() => { if (!n.leida) leer.mutate(n.id) }}>{n.titulo ?? t('notif.untitled')}</Link>
-                    : (n.titulo ?? t('notif.untitled'))}
+                    ? <Link to={n.enlace} className="text-accent hover:underline" onClick={() => { if (!n.leida) leer.mutate(n.id) }}>{n.titulo ?? t(`notif.events.${n.subtipo ?? ''}`, { defaultValue: t('notif.untitled') })}</Link>
+                    : (n.titulo ?? t(`notif.events.${n.subtipo ?? ''}`, { defaultValue: t('notif.untitled') }))}
                 </p>
                 <p className="text-xs text-fg-muted">
                   {t(`notif.kinds.${n.subtipo ?? 'OTRA'}`, { defaultValue: t('notif.kinds.OTRA') })}

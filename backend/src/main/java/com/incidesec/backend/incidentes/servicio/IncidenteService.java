@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.incidesec.backend.notificaciones.servicio.EventosNotificacion;
 import com.incidesec.backend.incidentes.entidad.AccionSeguimiento;
 import com.incidesec.backend.incidentes.entidad.Incidente;
 import com.incidesec.backend.incidentes.repositorio.AccionSeguimientoRepository;
@@ -39,6 +40,14 @@ import com.incidesec.backend.seguridad.web.dto.Dtos.PaginaResponse;
  */
 @Service
 public class IncidenteService {
+    private EventosNotificacion eventos;
+
+    /** Opcional: sin el bean (pruebas unitarias) no se emiten avisos. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEventos(EventosNotificacion eventos) {
+        this.eventos = eventos;
+    }
+
 
     static final int TAMANO_MAXIMO = 100;
     /** Tipos que solo puede escribir el sistema: un usuario no puede falsificar entradas del historial. */
@@ -179,6 +188,7 @@ public class IncidenteService {
         incidentes.saveAndFlush(i);
         historial(actor, i, "ASIGNACION", "responsable: " + anterior + " -> " + responsableId, null, null);
         auditoria.registrarAtomico(org, actor.usuarioId(), "INCIDENTE_ASIGNADO", "incidente", i.getId(), null);
+        if (eventos != null) eventos.incidenteAsignado(org, i.getId(), responsableId, actor.usuarioId());
         return respuesta(i);
     }
 

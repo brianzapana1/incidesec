@@ -50,7 +50,15 @@ public class CorreoAvisos {
 
     private static final Logger log = LoggerFactory.getLogger(CorreoAvisos.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final Pattern ENLACE = Pattern.compile("/senales/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+    private static final Pattern ENLACE = Pattern.compile("/(senales|incidentes)/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|/correo/retenidos");
+    /** Avisos de eventos que tambien salen por correo (subtipos de EventosNotificacion). No lleva INCIDENTE_REGISTRADO: quien lo registra ya lo sabe. */
+    static final Set<String> EVENTOS_POR_CORREO = Set.of("CORREO_RETENIDO", "INCIDENTE_AUTOMATICO", "SOLICITUD_LIBERACION", "LIBERACION_DECIDIDA", "INCIDENTE_ASIGNADO");
+    private static final Map<String, String[]> TEXTO_EVENTO = Map.of(
+            "CORREO_RETENIDO", new String[] { "un correo quedo retenido y requiere revision", "an email was held and needs review" },
+            "INCIDENTE_AUTOMATICO", new String[] { "se creo un incidente automatico pendiente de confirmacion humana", "an automatic incident was created and awaits human confirmation" },
+            "SOLICITUD_LIBERACION", new String[] { "hay una solicitud de liberacion de correo pendiente de su decision", "there is an email release request waiting for your decision" },
+            "LIBERACION_DECIDIDA", new String[] { "se resolvio su solicitud de liberacion de correo", "your email release request was resolved" },
+            "INCIDENTE_ASIGNADO", new String[] { "se le asigno un incidente", "an incident was assigned to you" });
     private static final Pattern URL_PUBLICA = Pattern.compile("https://[A-Za-z0-9.-]+(:\\d{1,5})?|http://(localhost|127\\.0\\.0\\.1)(:\\d{1,5})?");
     private static final Map<String, String> PRIORIDAD_EN = Map.of("CRITICA", "CRITICAL", "ALTA", "HIGH", "MEDIA", "MEDIUM");
     static final int LOTE = 20;
@@ -110,7 +118,7 @@ public class CorreoAvisos {
     }
 
     public int encolar() {
-        return repo.encolarCorreos(prioridades, horas);
+        return repo.encolarCorreos(prioridades, horas) + repo.encolarCorreosEventos(EVENTOS_POR_CORREO, horas);
     }
 
     /** Envia un lote. Devuelve cuantos acepto el SMTP (aceptado no es entregado al buzon). */
@@ -136,8 +144,12 @@ public class CorreoAvisos {
         JsonNode d = JSON.readTree(c.contenido());
         String prioridad = d.path("prioridad").asString("");
         // Los mismos permisos que exigio la regla al crear el aviso: quien deja de revisar senales deja de recibir "revise la senal".
-        Optional<Destinatario> dest = uuid(d.path("senalId").asString(""))
-                .flatMap(senal -> repo.destinatario(c.org(), c.usuario(), Stream.of(d.path("permiso").asString(""), Permisos.SENALES_REVISAR).collect(Collectors.toSet()), senal));
+        String subtipo = d.path("subtipo").asString("");
+        boolean evento = EVENTOS_POR_CORREO.contains(subtipo);
+        Optional<Destinatario> dest = evento
+                ? repo.destinatarioEvento(c.org(), c.usuario(), Set.of(d.path("permiso").asString("")))
+                : uuid(d.path("senalId").asString(""))
+                        .flatMap(senal -> repo.destinatario(c.org(), c.usuario(), Stream.of(d.path("permiso").asString(""), Permisos.SENALES_REVISAR).collect(Collectors.toSet()), senal));
         if (dest.isEmpty() || !PRIORIDAD_EN.containsKey(prioridad)) {
             cerrar(c, "CANCELADA", "YA_NO_CORRESPONDE", 0); // usuario u organizacion inactivos, permiso retirado o senal ya atendida
             return false;
@@ -149,7 +161,8 @@ public class CorreoAvisos {
         }
         String enlace = d.path("enlace").asString("");
         try {
-            sender.send(mensaje(correo, dest.get().idioma(), prioridad, ENLACE.matcher(enlace).matches() ? enlace : null));
+            String link = ENLACE.matcher(enlace).matches() ? enlace : null;
+            sender.send(evento ? mensajeEvento(correo, dest.get().idioma(), subtipo, link) : mensaje(correo, dest.get().idioma(), prioridad, link));
         } catch (RuntimeException e) {
             // Nunca el texto del servidor SMTP: podria traer direcciones. Solo un codigo estable.
             cerrar(c, "FALLIDA", SmtpMfaMailer.clasificar(e), espera(c));
@@ -171,6 +184,26 @@ public class CorreoAvisos {
             // El estado de la fila ya quedo guardado: la falta del evento se deja en el registro en vez de abandonar el lote.
             log.error("notificaciones: no se pudo auditar NOTIFICACION_CORREO_{} ({})", estado, e.getClass().getSimpleName());
         }
+    }
+
+    /** Aviso de un evento operativo: sin asunto ni cuerpo del correo ni datos de la alerta; solo que algo requiere atencion y un enlace que exige iniciar sesion. */
+    private SimpleMailMessage mensajeEvento(String correo, String idioma, String subtipo, String enlace) {
+        boolean en = idioma != null && idioma.toLowerCase(Locale.ROOT).startsWith("en");
+        String[] t = TEXTO_EVENTO.get(subtipo);
+        SimpleMailMessage m = new SimpleMailMessage();
+        m.setFrom(remitente);
+        m.setTo(correo);
+        String donde = enlace == null || urlPublica.isEmpty() ? null : urlPublica + enlace;
+        if (en) {
+            m.setSubject("IncideSec: notice - " + t[1]);
+            m.setText("IncideSec notice: " + t[1] + ".\n\n" + (donde == null ? "Sign in to IncideSec and open the notification bell." : "Open it here (you will be asked to sign in):\n" + donde)
+                    + "\n\nThis message does not include the content of any email or alert.");
+        } else {
+            m.setSubject("IncideSec: aviso - " + t[0]);
+            m.setText("Aviso de IncideSec: " + t[0] + ".\n\n" + (donde == null ? "Inicie sesion en IncideSec y abra la campana de notificaciones." : "Abralo aqui (se le pedira iniciar sesion):\n" + donde)
+                    + "\n\nEste mensaje no incluye el contenido de ningun correo ni alerta.");
+        }
+        return m;
     }
 
     private SimpleMailMessage mensaje(String correo, String idioma, String prioridad, String enlace) {

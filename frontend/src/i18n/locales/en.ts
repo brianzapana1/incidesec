@@ -553,7 +553,10 @@ const en: Recursos = {
     loadError: 'Notifications could not be loaded.', emptyTitle: 'You have no notifications',
     emptyText: 'They will appear when a notice rule detects something you should review. No sample data is shown.',
     priority: 'Review priority', host: 'Host', pagination: 'Notification pagination',
-    kinds: { SENAL_RELEVANTE: 'Relevant technical signal', OTRA: 'Notice' },
+    kinds: { SENAL_RELEVANTE: 'Relevant technical signal', CORREO_RETENIDO: 'Held email', INCIDENTE_REGISTRADO: 'Incident recorded', INCIDENTE_AUTOMATICO: 'Automatic incident',
+      INCIDENTE_ASIGNADO: 'Assignment', SOLICITUD_LIBERACION: 'Release request', LIBERACION_DECIDIDA: 'Release decision', OTRA: 'Notice' },
+    events: { CORREO_RETENIDO: 'An email was held and needs review', INCIDENTE_REGISTRADO: 'An incident was recorded', INCIDENTE_AUTOMATICO: 'An automatic incident was created and awaits human confirmation',
+      INCIDENTE_ASIGNADO: 'An incident was assigned to you', SOLICITUD_LIBERACION: 'An email release request is waiting for your decision', LIBERACION_DECIDIDA: 'Your email release request was resolved' },
     priorities: { MEDIA: 'Medium', ALTA: 'High', CRITICA: 'Critical' },
   },
   senales: {

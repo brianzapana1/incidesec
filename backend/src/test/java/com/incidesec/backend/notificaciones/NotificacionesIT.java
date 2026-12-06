@@ -41,6 +41,7 @@ import tools.jackson.databind.JsonNode;
 class NotificacionesIT extends IntegracionBase {
 
     @Autowired NotificacionService servicio;
+    @Autowired com.incidesec.backend.notificaciones.servicio.EventosNotificacion eventos;
 
     private record Op(OrgPrueba org, UsuarioPrueba usuario, String token) {
     }
@@ -70,6 +71,48 @@ class NotificacionesIT extends IntegracionBase {
 
     private long filas(Op o) {
         return jdbc.queryForObject("SELECT count(*) FROM notificaciones WHERE organizacion_id = ? AND usuario_destino_id = ?", Long.class, o.org().id(), o.usuario().id());
+    }
+
+    @Test
+    void unIncidenteRegistradoAvisaAQuienAsignaSinAvisarAlAutorNiAOtraOrganizacionYNoDuplica() throws Exception {
+        OrgPrueba a = crearOrg(), b = crearOrg();
+        Op autor = op(a, Permisos.INCIDENTES_CREAR, Permisos.INCIDENTES_LEER, Permisos.INCIDENTES_ASIGNAR);
+        Op responsable = op(a, Permisos.INCIDENTES_LEER, Permisos.INCIDENTES_ASIGNAR);
+        Op soloLector = op(a, Permisos.INCIDENTES_LEER);
+        Op deOtra = op(b, Permisos.INCIDENTES_LEER, Permisos.INCIDENTES_ASIGNAR);
+        String r = mvc.perform(post("/api/incidentes").header("Authorization", "Bearer " + autor.token()).contentType("application/json")
+                .content("{\"titulo\":\"Prueba de aviso\",\"descripcion\":\"d\"}")).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String id = JSON.readTree(r).get("id").asString();
+        assertEquals(1, json(enviar(get("/api/notificaciones/conteo"), responsable)).get("noLeidas").asInt());
+        JsonNode lista = json(enviar(get("/api/notificaciones"), responsable)).get("contenido");
+        assertEquals("INCIDENTE_REGISTRADO", lista.get(0).get("subtipo").asString());
+        assertEquals("/incidentes/" + id, lista.get(0).get("enlace").asString());
+        assertEquals(0, json(enviar(get("/api/notificaciones/conteo"), autor)).get("noLeidas").asInt()); // quien lo registro no se avisa a si mismo
+        assertEquals(0, json(enviar(get("/api/notificaciones/conteo"), soloLector)).get("noLeidas").asInt()); // sin INCIDENTES_ASIGNAR no es destinatario
+        assertEquals(0, json(enviar(get("/api/notificaciones/conteo"), deOtra)).get("noLeidas").asInt()); // aislamiento entre organizaciones
+        // idempotencia: repetir el mismo evento no duplica
+        int antes = jdbc.queryForObject("SELECT count(*) FROM notificaciones WHERE organizacion_id = ?", Integer.class, a.id());
+        eventos.incidenteRegistrado(a.id(), UUID.fromString(id), autor.usuario().id());
+        assertEquals(antes, jdbc.queryForObject("SELECT count(*) FROM notificaciones WHERE organizacion_id = ?", Integer.class, a.id()));
+    }
+
+    @Test
+    void elAvisoDeUnIncidenteAutomaticoSaleUnaVezPorCorreoSinContenidoYSoloAQuienCorresponde() throws Exception {
+        OrgPrueba a = crearOrg();
+        Op responsable = op(a, Permisos.INCIDENTES_LEER, Permisos.INCIDENTES_ASIGNAR);
+        Op sinPermiso = op(a, Permisos.SENALES_LEER);
+        UUID incidente = UUID.randomUUID();
+        eventos.incidenteAutomatico(a.id(), incidente);
+        SmtpDoble smtp = new SmtpDoble();
+        CorreoAvisos correo = new CorreoAvisos(repo, auditoria, smtp, "noreply@incidesec.example", "https://incidesec.example/", true, "CRITICA", 24);
+        correo.encolar();
+        correo.encolar(); // repetir no encola dos veces
+        vaciar(correo);
+        assertEquals(1, para(smtp, responsable).size());
+        assertEquals(0, para(smtp, sinPermiso).size());
+        SimpleMailMessage m = para(smtp, responsable).get(0);
+        assertTrue(m.getText().contains("https://incidesec.example/incidentes/" + incidente) && m.getSubject().contains("incidente automatico"), m.toString());
+        assertTrue(m.getText().contains("no incluye el contenido"), "sin contenido de correos ni alertas");
     }
 
     @Test
