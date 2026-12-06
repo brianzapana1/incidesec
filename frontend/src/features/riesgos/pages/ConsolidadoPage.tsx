@@ -1,8 +1,8 @@
+import { BackButton } from '@/shared/ui/BackButton'
 import { useQueries } from '@tanstack/react-query'
 import { Printer } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
 import { useAuth } from '@/features/auth/state/authContext'
 import { useConfiguracionOrg, useLogoOrg } from '@/features/organizacion/hooks/useOrganizacion'
 import { fechaHora } from '@/shared/lib/format'
@@ -53,7 +53,7 @@ export default function ConsolidadoPage() {
       <div className="print:hidden">
         <h1 className="text-2xl font-semibold tracking-tight">{t('risk.consolidated.title')}</h1>
         <p className="mt-1 text-fg-muted">{t('risk.consolidated.subtitle', { max: MAXIMO })}</p>
-        <Link to="/riesgos" className="mt-2 inline-block text-sm font-semibold text-brand hover:underline">{t('risk.title')}</Link>
+        <div className="mt-3"><BackButton fallback="/riesgos">{t('risk.backToRisks')}</BackButton></div>
       </div>
 
       {!puedeIncidentes && <p className="text-fg-muted">{t('risk.list.needIncidents')}</p>}

@@ -521,11 +521,12 @@ const es = {
       noAdvice: 'Las recomendaciones, responsables y fechas deben definirlos las personas responsables de la organización; el sistema no las genera.',
     },
     levels: { BAJO: 'Bajo', MEDIO: 'Medio', ALTO: 'Alto', CRITICO: 'Crítico' },
+    backToRisks: 'Volver a Riesgos',
     title: 'Riesgos', subtitle: 'Modelo de riesgo vigente, matriz de probabilidad por impacto e incidentes evaluados.',
     loadError: 'No se pudo cargar la información de riesgos.',
     noModel: { title: 'No hay un modelo de riesgo configurado para esta organización', help: 'Lo configura el administrador del sistema. Esta interfaz no permite activar modelos.' },
     officialNote: 'El nivel oficial lo calcula el servidor con el modelo vigente ({{code}}, versión {{version}}). Los criterios definitivos están sujetos a aprobación académica: ningún modelo se presenta aquí como aprobado.',
-    model: { title: 'Modelo vigente', code: 'Código', version: 'Versión', since: 'Vigente desde', probabilityCriteria: 'Criterios de probabilidad', impactCriteria: 'Criterios de impacto' },
+    model: { technicalInfo: 'Información técnica del modelo ({{code}}, versión {{version}})', title: 'Modelo vigente', code: 'Código', version: 'Versión', since: 'Vigente desde', probabilityCriteria: 'Criterios de probabilidad', impactCriteria: 'Criterios de impacto' },
     matrix: { title: 'Matriz de riesgo', caption: 'Valor (probabilidad × impacto) y nivel por cada combinación.', corner: 'Probabilidad / Impacto', impact: 'Impacto {{n}}', probability: 'Probabilidad {{n}}' },
     list: { title: 'Incidentes evaluados', filter: 'Nivel', empty: 'No hay incidentes evaluados con este nivel.', level: 'Nivel', value: 'P × I', evaluatedAt: 'Evaluado', needIncidents: 'Para ver los incidentes evaluados se necesita además el permiso de lectura de incidentes.' },
     panel: {

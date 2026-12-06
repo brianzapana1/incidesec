@@ -1,4 +1,4 @@
-import { Gauge } from 'lucide-react'
+import { ClipboardList, FileText, Gauge } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/features/auth/state/authContext'
@@ -35,8 +35,10 @@ export default function RiesgosPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">{t('risk.title')}</h1>
         <p className="mt-1 text-fg-muted">{t('risk.subtitle')}</p>
-        <Link to="/riesgos/consolidado" className="mt-2 mr-4 inline-block text-sm font-semibold text-brand hover:underline">{t('risk.consolidated.title')}</Link>
-        {tienePermiso('RIESGOS_EVALUAR') && <Link to="/riesgos/perfil" className="mt-2 inline-block text-sm font-semibold text-brand hover:underline">{t('profile.title')}</Link>}
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link to="/riesgos/consolidado" className="inline-flex h-10 items-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg hover:brightness-110"><FileText className="size-4" aria-hidden />{t('risk.consolidated.title')}</Link>
+          {tienePermiso('RIESGOS_EVALUAR') && <Link to="/riesgos/perfil" className="inline-flex h-10 items-center gap-2 rounded-lg border border-line-strong bg-surface px-4 text-sm font-semibold hover:bg-surface-2"><ClipboardList className="size-4" aria-hidden />{t('profile.title')}</Link>}
+        </div>
       </div>
 
       {noConfigurado && (
@@ -55,7 +57,12 @@ export default function RiesgosPage() {
       )}
       {!noConfigurado && !fallo && (modelo.isPending || matriz.isPending) && <p className="text-fg-muted" role="status">{t('common.loading')}</p>}
 
-      {!noConfigurado && modelo.data && <InfoModelo m={modelo.data} />}
+      {!noConfigurado && modelo.data && (
+        <details className="rounded-xl border border-line bg-surface p-4">
+          <summary className="cursor-pointer text-sm font-medium">{t('risk.model.technicalInfo', { code: modelo.data.codigo, version: modelo.data.version })}</summary>
+          <div className="mt-3"><InfoModelo m={modelo.data} /></div>
+        </details>
+      )}
 
       {!noConfigurado && matriz.data && (
         <section aria-labelledby="matriz-titulo" className="space-y-3">
@@ -148,7 +155,7 @@ function InfoModelo({ m }: { m: ModeloRiesgo }) {
     )
   }
   return (
-    <section aria-labelledby="modelo-titulo" className="space-y-3 rounded-xl border border-line bg-surface p-5">
+    <section aria-labelledby="modelo-titulo" className="space-y-3">
       <h2 id="modelo-titulo" className="font-semibold">{t('risk.model.title')}</h2>
       <dl className="grid gap-3 text-sm sm:grid-cols-3">
         <div><dt className="text-fg-muted">{t('risk.model.code')}</dt><dd className="font-mono">{m.codigo}</dd></div>

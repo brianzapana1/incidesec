@@ -508,6 +508,7 @@ const en: Recursos = {
       h: { pending: 'Wazuh signals nobody has reviewed yet.' }, never: 'No data', series: 'Alerts over time', bySeverity: 'Alerts by severity', severityRange: 'Severity {{rango}}', agentsTitle: 'Agents (binding / connection)' },
   },
   risk: {
+    backToRisks: 'Back to Risks',
     consolidated: {
       title: 'Consolidated assessment and report', subtitle: 'Select up to {{max}} already assessed incidents to view them together and produce a printable report.',
       select: 'Assessed incidents', selected_one: '{{count}} incident selected', selected_other: '{{count}} incidents selected', print: 'Print or save as PDF',
@@ -527,7 +528,7 @@ const en: Recursos = {
     loadError: 'Risk information could not be loaded.',
     noModel: { title: 'There is no risk model configured for this organization', help: 'The system administrator configures it. This interface cannot activate models.' },
     officialNote: 'The official level is calculated by the server with the current model ({{code}}, version {{version}}). Final criteria are subject to academic approval: no model is presented here as approved.',
-    model: { title: 'Current model', code: 'Code', version: 'Version', since: 'Valid since', probabilityCriteria: 'Probability criteria', impactCriteria: 'Impact criteria' },
+    model: { technicalInfo: 'Model technical information ({{code}}, version {{version}})', title: 'Current model', code: 'Code', version: 'Version', since: 'Valid since', probabilityCriteria: 'Probability criteria', impactCriteria: 'Impact criteria' },
     matrix: { title: 'Risk matrix', caption: 'Value (probability × impact) and level for each combination.', corner: 'Probability / Impact', impact: 'Impact {{n}}', probability: 'Probability {{n}}' },
     list: { title: 'Assessed incidents', filter: 'Level', empty: 'There are no assessed incidents at this level.', level: 'Level', value: 'P × I', evaluatedAt: 'Assessed', needIncidents: 'Viewing assessed incidents also requires the permission to read incidents.' },
     panel: {

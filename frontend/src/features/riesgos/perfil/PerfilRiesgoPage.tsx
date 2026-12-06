@@ -1,3 +1,4 @@
+import { BackButton } from '@/shared/ui/BackButton'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ClipboardList } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -208,6 +209,7 @@ export default function PerfilRiesgoPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
+        <div className="mb-3"><BackButton fallback="/riesgos">{t('risk.backToRisks')}</BackButton></div>
         <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><ClipboardList className="size-6" aria-hidden />{t('profile.title')}</h1>
         <p className="mt-1 text-fg-muted">{t('profile.subtitle')}</p>
       </div>
