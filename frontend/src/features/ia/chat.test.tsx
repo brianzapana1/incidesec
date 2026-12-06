@@ -1,7 +1,8 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { montar, perfilDe, respuesta, simularApi, type Rutas } from '@/test/helpers'
+import { preguntarANexo } from './lib/preguntarNexo'
 
 // Mocks de fetch con el contrato real de ChatController: NO es una prueba contra Spring Boot ni contra un modelo de lenguaje.
 const USAR = ['INCIDENTES_LEER', 'IA_USAR']
@@ -131,7 +132,7 @@ describe('asistente conversacional (LLM + RAG)', () => {
     expect(api.cuenta('POST /api/ia/conversaciones')).toBe(0)
   })
 
-  it('flotante: cada apertura es una conversacion NUEVA, creada solo al enviar la primera pregunta, con la pantalla actual', async () => {
+  it('flotante: la conversacion se crea solo al enviar la primera pregunta, se conserva al cerrar y reabrir y lleva la pantalla actual', async () => {
     let n = 0
     const { api, montaje, usuario } = entrar(USAR, {
       'POST /api/ia/conversaciones': () => { n++; return respuesta(201, { ...conv, id: `c-n${n}` }) },
@@ -152,12 +153,31 @@ describe('asistente conversacional (LLM + RAG)', () => {
     const flujo = api.llamadas.find((l) => l.clave === 'POST /api/ia/conversaciones/c-n1/mensajes/flujo')!
     expect(JSON.parse(flujo.init.body as string).pagina).toEqual({ tipo: 'INCIDENTES', filtro: 'ABIERTO', pagina: 1 })
     expect(within(panel).getByRole('link', { name: 'Abrir en la pantalla de Nexo' })).toHaveAttribute('href', '/asistente?c=c-n1')
-    // nueva apertura: hilo vacio, sin reabrir la conversacion anterior
+    // cerrar y reabrir conserva la conversacion; "Nueva conversacion" empieza otra vacia
     await usuario.click(within(panel).getByRole('button', { name: 'Cerrar Nexo' }))
     await usuario.click(screen.getByRole('button', { name: 'Abrir Nexo' }))
     panel = await screen.findByRole('dialog', { name: 'Nexo' })
+    expect(within(panel).getByText(/sigue abierto/)).toBeInTheDocument()
+    await usuario.click(within(panel).getByRole('button', { name: 'Nueva conversación' }))
+    panel = await screen.findByRole('dialog', { name: 'Nexo' })
     expect(within(panel).queryByText(/sigue abierto/)).not.toBeInTheDocument()
     expect(within(panel).getByText('Haga una pregunta para empezar.')).toBeInTheDocument()
+  })
+
+  it('una sugerencia de Inicio abre el flotante y envia la pregunta UNA sola vez, sin navegar a /asistente', async () => {
+    const { api, montaje } = entrar(USAR, {
+      'POST /api/ia/conversaciones': () => respuesta(201, { ...conv, id: 'c-s1' }),
+      'GET /api/ia/conversaciones/c-s1/mensajes': () => respuesta(200, [pregunta, respuestaMsg]),
+      'POST /api/ia/conversaciones/c-s1/mensajes/flujo': () => ndjson({ tipo: 'fin', respuesta: { pregunta, respuesta: respuestaMsg, generado: true, modelo: 'qwen2.5:7b-instruct', advertencias: [] } }),
+    }, '/incidentes')
+    const { router } = await montaje
+    await screen.findByRole('button', { name: 'Abrir Nexo' })
+    act(() => preguntarANexo('¿Qué incidentes tengo pendientes?'))
+    const panel = await screen.findByRole('dialog', { name: 'Nexo' })
+    expect(await within(panel).findByText(/sigue abierto/)).toBeInTheDocument()
+    expect(api.cuenta('POST /api/ia/conversaciones')).toBe(1)
+    expect(api.cuenta('POST /api/ia/conversaciones/c-s1/mensajes/flujo')).toBe(1)
+    expect(router.state.location.pathname).toBe('/incidentes')
   })
 
   it('regresion: scrollIntoView que devuelve una Promise (Chrome) no rompe el hilo al cambiar de conversacion ni al desmontar', async () => {

@@ -914,7 +914,7 @@ const es = {
     stopped: 'Respuesta detenida: no se guardó nada en la conversación.',
     you: 'Usted', assistant: 'Nexo · Asistente de IA de IncideSec', generated: 'Respuesta generada por IA', fixed: 'Respuesta del sistema: no se consultó al modelo',
     hidden: 'Esta respuesta usó información que usted ya no tiene permiso para ver.', references: 'Referencias', empty: 'Haga una pregunta para empezar.',
-    floating: { open: 'Abrir Nexo', close: 'Cerrar Nexo', title: 'Nexo', full: 'Abrir en la pantalla de Nexo', tooltip: 'Pregúntale a Nexo',
+    floating: { new: 'Nueva conversación', open: 'Abrir Nexo', close: 'Cerrar Nexo', title: 'Nexo', full: 'Abrir en la pantalla de Nexo', tooltip: 'Pregúntale a Nexo',
       active: 'Asistente de IA de IncideSec', inactive: 'Asistente de IA no activo' },
     examplesTitle: 'Ejemplos', examples: { pending: '¿Qué incidentes tengo pendientes?', critical: '¿Cuáles son los incidentes de riesgo crítico?', summary: 'Resume los incidentes abiertos y sus acciones.' },
     warnings: {

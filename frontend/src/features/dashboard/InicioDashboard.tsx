@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/features/auth/state/authContext'
 import { NexoIcono } from '@/features/ia/components/NexoIcono'
+import { preguntarANexo } from '@/features/ia/lib/preguntarNexo'
 import { ApiError } from '@/shared/api/http'
 import { fechaHora } from '@/shared/lib/format'
 import { Alert } from '@/shared/ui/Alert'
@@ -98,7 +99,7 @@ function SaludoNexo() {
           <ul className="flex flex-wrap gap-2">
             {PREGUNTAS.map((k) => (
               <li key={k}>
-                <Link to={`/asistente?nueva=1&q=${encodeURIComponent(t(`dash.nexo.q.${k}`))}`} className="inline-flex rounded-full border border-line-strong px-3 py-1 text-sm hover:bg-surface-2">{t(`dash.nexo.q.${k}`)}</Link>
+                <button type="button" onClick={() => preguntarANexo(t(`dash.nexo.q.${k}`))} className="inline-flex rounded-full border border-line-strong px-3 py-1 text-sm hover:bg-surface-2">{t(`dash.nexo.q.${k}`)}</button>
               </li>
             ))}
           </ul>

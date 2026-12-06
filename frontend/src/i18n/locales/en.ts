@@ -915,7 +915,7 @@ const en: Recursos = {
     stopped: 'Answer stopped: nothing was saved in the conversation.',
     you: 'You', assistant: 'Nexo · IncideSec AI Assistant', generated: 'AI-generated answer', fixed: 'System answer: the model was not consulted',
     hidden: 'This answer used information you are no longer allowed to see.', references: 'References', empty: 'Ask a question to start.',
-    floating: { open: 'Open Nexo', close: 'Close Nexo', title: 'Nexo', full: 'Open in the Nexo screen', tooltip: 'Ask Nexo',
+    floating: { new: 'New conversation', open: 'Open Nexo', close: 'Close Nexo', title: 'Nexo', full: 'Open in the Nexo screen', tooltip: 'Ask Nexo',
       active: 'IncideSec AI Assistant', inactive: 'AI assistant not active' },
     examplesTitle: 'Examples', examples: { pending: 'Which incidents are pending for me?', critical: 'Which incidents have critical risk?', summary: 'Summarize the open incidents and their actions.' },
     warnings: {

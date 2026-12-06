@@ -99,8 +99,8 @@ describe('Inicio: dashboard con datos reales del servidor', () => {
   it('Nexo: saludo y sugerencias deterministas; NO se llama a la IA al cargar y cada sugerencia abre Nexo con su pregunta', async () => {
     const api = await inicio(TODOS)
     expect(await screen.findByText(/¿Quieres conocer la situación de seguridad de tu organización\?/)).toBeInTheDocument()
-    const enlace = screen.getByRole('link', { name: '¿Cuántos correos fueron retenidos y liberados?' })
-    expect(enlace.getAttribute('href')).toBe(`/asistente?nueva=1&q=${encodeURIComponent('¿Cuántos correos fueron retenidos y liberados?')}`)
+    const sugerencia = screen.getByRole('button', { name: '¿Cuántos correos fueron retenidos y liberados?' })
+    expect(sugerencia).toBeInTheDocument() // es un boton: abre el asistente flotante, no navega al modulo Nexo
     expect(api.llamadas.filter((l) => (l.init.method ?? 'GET') === 'POST' && (l.url.pathname.startsWith('/api/ia') || l.url.pathname.startsWith('/api/chat')))).toHaveLength(0) // solo se consulta el estado del asistente, nunca se le pregunta nada
   })
 
