@@ -1,10 +1,13 @@
 @echo off
-setlocal
-rem ESCENARIO 1 (local integral Windows-Ubuntu), Windows. Sin logica propia: delega en iniciar-local.bat y backend\scripts\*.ps1. No instala, no migra, no toca procesos ajenos.
-rem   Iniciar.bat                 modalidad DISTRIBUIDA: React, backend, FastAPI, Ollama SIN SMTP de Windows + tunel inverso hacia Ubuntu (el SMTP corre en Ubuntu).
-rem   Iniciar.bat solo-windows    todo en Windows (SMTP incluido); no abre tunel.
+setlocal enabledelayedexpansion
+rem ESCENARIO 1 (local integral Windows-Ubuntu), Windows. Idempotente: puede ejecutarse varias veces; reutiliza lo que ya esta sano y no duplica servicios.
+rem   Iniciar.bat                    modalidad DISTRIBUIDA: PostgreSQL/Ollama (se comprueban), backend 18090, FastAPI 18091, React 5173 SIN SMTP de Windows + UNA sesion ssh administrada
+rem                                  (-R 18080 SMTP Ubuntu->backend, -L 9200 y -L 55000 Wazuh). La contrasena de Ubuntu se escribe UNA vez, en la ventana de ssh.
+rem   Iniciar.bat consolidar PID...  sustituye sus conexiones ssh MANUALES anteriores (los PID salen de Estado.bat) por la sesion administrada. Solo cierra los PID que usted indica y
+rem                                  que son inequivocamente de IncideSec; nunca cierra otras sesiones ssh.
+rem   Iniciar.bat solo-windows       todo en Windows (SMTP incluido); no abre tunel.
 rem Datos de su Ubuntu (NO van a Git): %LOCALAPPDATA%\IncideSec\ubuntu.cmd  (se crea una plantilla la primera vez).
-rem Codigos de salida: 0 ok, 1 no se encuentra el repositorio, 2 falta configurar ubuntu.cmd, 3 fallo al arrancar.
+rem Codigos de salida: 0 todo operativo, 1 no se encuentra el repositorio, 2 falta configurar ubuntu.cmd, 3 fallo el arranque de servicios, 4 los tuneles no quedaron operativos.
 set "RAIZ=%~dp0..\..\.."
 pushd "%RAIZ%" 2>nul || (echo [ERROR 1] No se encuentra la raiz del repositorio desde %~dp0 & exit /b 1)
 if /i "%~1"=="solo-windows" (
@@ -15,7 +18,7 @@ if /i "%~1"=="solo-windows" (
 set "CFG=%LOCALAPPDATA%\IncideSec\ubuntu.cmd"
 if not exist "%CFG%" (
   if not exist "%LOCALAPPDATA%\IncideSec" mkdir "%LOCALAPPDATA%\IncideSec"
-  > "%CFG%" echo rem Datos de SU Ubuntu. No van a Git. Edite las tres lineas.
+  > "%CFG%" echo rem Datos de SU Ubuntu. No van a Git. Edite las lineas.
   >> "%CFG%" echo set INCIDESEC_UBUNTU_HOST=192.168.18.6
   >> "%CFG%" echo set INCIDESEC_UBUNTU_USUARIO=su_usuario_de_ubuntu
   >> "%CFG%" echo set INCIDESEC_UBUNTU_REPO=~/proyectos/incidesec
@@ -24,13 +27,30 @@ if not exist "%CFG%" (
 )
 call "%CFG%"
 echo === Modalidad DISTRIBUIDA: Windows %COMPUTERNAME% + Ubuntu %INCIDESEC_UBUNTU_HOST% ===
+rem 1) el SMTP de Windows debe estar PARADO (no deben correr dos consumidores de la misma fuente)
 powershell -NoProfile -ExecutionPolicy Bypass -File backend\scripts\smtp-java.ps1 Estado
-echo (Si arriba dice ESCUCHA, detenga el SMTP de Windows con:  powershell -File backend\scripts\smtp-java.ps1 Detener  -- no deben correr dos consumidores.)
-call iniciar-local.bat distribuido
+rem 2) servicios del escenario (PostgreSQL y Ollama se comprueban; backend, FastAPI y React se reutilizan o se inician). Sin 'pause': no pide teclas.
+powershell -NoProfile -ExecutionPolicy Bypass -File backend\scripts\escenario-real.ps1 Reanudar -SinSmtp
 if errorlevel 1 (echo [ERROR 3] El arranque fallo. Diagnostico: backend\scripts\escenario-real.ps1 Estado y %LOCALAPPDATA%\IncideSec\escenario-real\*.log & popd & exit /b 3)
-rem Un solo ssh idempotente con -R 18080 (SMTP Ubuntu -> backend) y -L 9200/55000 (Wazuh). Reutiliza lo sano, recupera PID obsoletos, no cierra ssh ajenos. La clave de Ubuntu se escribe en la ventana de ssh.
-powershell -NoProfile -ExecutionPolicy Bypass -File backend\scripts\tuneles.ps1 Iniciar
-if errorlevel 1 (echo [AVISO] Los tuneles no quedaron sanos: vea el detalle arriba. Reintente Iniciar.bat ^(es idempotente^) o Estado.bat.)
+rem 3) UNA sola sesion ssh administrada (idempotente)
+set "ARGS_TUNEL="
+if /i not "%~1"=="consolidar" goto tunel
+set "PIDS="
+shift
+:pids
+if "%~1"=="" goto fin_pids
+if defined PIDS (set "PIDS=!PIDS!,%~1") else (set "PIDS=%~1")
+shift
+goto pids
+:fin_pids
+set "ARGS_TUNEL=-Consolidar -ConfirmoPid !PIDS!"
+:tunel
+powershell -NoProfile -ExecutionPolicy Bypass -File backend\scripts\tuneles.ps1 Iniciar !ARGS_TUNEL!
+set "RES_TUNEL=!ERRORLEVEL!"
 echo.
-echo Siguiente paso en Ubuntu:  bash %INCIDESEC_UBUNTU_REPO%/escenarios/01-local/ubuntu/iniciar.sh
+powershell -NoProfile -ExecutionPolicy Bypass -File backend\scripts\escenario-real.ps1 Estado
+if not "!RES_TUNEL!"=="0" (echo [ERROR 4] Los tuneles NO quedaron operativos ^(codigo !RES_TUNEL!^). Detalle arriba; repita Iniciar.bat ^(es idempotente^).& popd & exit /b 4)
+echo.
+echo OK: escenario operativo. Siguiente paso en Ubuntu:  bash %INCIDESEC_UBUNTU_REPO%/escenarios/01-local/ubuntu/iniciar.sh smtp   ^(si el SMTP no esta activo^)
 popd
+exit /b 0

@@ -14,4 +14,4 @@ echo ==== Tunel inverso hacia Ubuntu y Wazuh local
 powershell -NoProfile -ExecutionPolicy Bypass -File backend\scripts\tuneles.ps1 Estado
 if defined INCIDESEC_UBUNTU_HOST powershell -NoProfile -ExecutionPolicy Bypass -File backend\scripts\wazuh-local.ps1 Sondear -Manager %INCIDESEC_UBUNTU_HOST%
 popd
-pause
+if /i not "%~1"=="nopause" pause

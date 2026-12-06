@@ -50,6 +50,13 @@ function Obtener-EntornoBackendEscenario([Parameter(Mandatory)][string]$Dir, [Pa
         Write-Host '   TOTP: disponible (claves DPAPI de laboratorio; no se activa MFA obligatorio)'
     } else { Write-Host '   TOTP: SIN claves (backend\scripts\mfa-lab.ps1 Cargar las crea una vez); queda apagado' -ForegroundColor Yellow }
 
+    # --- Plano de plataforma (SUPERADMIN): solo en este laboratorio local (SESION_MODO_LOCAL) y solo con TOTP disponible (el SUPERADMIN siempre lo usa). Las tablas V6 ya existen en la base del escenario.
+    #     La cuenta NO se crea aqui: escenario-actualizar.ps1 -BootstrapSuperadmin la crea una vez con datos que escribe el propietario.
+    if ($conMfa) {
+        $e.INCIDESEC_PLATAFORMA_HABILITADA = 'true'; $e.INCIDESEC_PLATAFORMA_URL_PUBLICA = "http://localhost:$PuertoReact"
+        Write-Host "   Plataforma (SUPERADMIN): habilitada en este laboratorio local; el acceso es http://localhost:$PuertoReact/plataforma (sesion y TOTP propios)"
+    } else { Write-Host '   Plataforma (SUPERADMIN): SIN habilitar (exige TOTP; cargue las claves con mfa-lab.ps1 Cargar)' -ForegroundColor Yellow }
+
     # --- Correo SALIENTE ya configurado (OTP y avisos). Host/puerto/usuario no sensibles en config\local.psd1; contrasena de aplicacion en smtp-real.pwd (DPAPI).
     $cfgArchivo = Join-Path (Split-Path $PSScriptRoot -Parent) 'config\local.psd1'
     $pwdSmtp = Join-Path $local 'smtp-real.pwd'

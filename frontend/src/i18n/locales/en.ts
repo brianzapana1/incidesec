@@ -989,7 +989,7 @@ const en: Recursos = {
   plat: {
     title: 'IncideSec platform', subtitle: 'Organization registration and status. Separate session with a mandatory authenticator.',
     checking: 'Checking the platform session…',
-    disabled: 'Platform administration is not enabled on this server (it requires the approved V6 migration).',
+    disabled: 'Platform administration is not enabled on this server: the operator must enable it locally (platform property and TOTP available).',
     login: 'Platform sign in', firstActivation: 'First activation (SUPERADMIN)',
     email: 'Email', password: 'Password', tempPassword: 'Temporary password', newPassword: 'New password',
     code: 'Authenticator code (6 digits)', scan: 'Scan the QR code with your authenticator app.',

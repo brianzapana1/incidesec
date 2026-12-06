@@ -234,8 +234,10 @@ def manager(modo):
         s, a = mg.llamar("GET", "/agents?select=id,name,os.name,os.version,status&limit=500", token=tk)
         n = [x.get("id") for x in ((a or {}).get("data") or {}).get("affected_items", [])]
         ok &= paso(f"GET /agents con la identidad nueva (HTTP {s}, agentes visibles: {n})", s == 200)
-        s, _ = mg.llamar("GET", "/security/users", token=tk)
-        ok &= paso(f"Comprobacion negativa: /security/users DENEGADO (HTTP {s}, se espera 403)", s == 403)
+        s, u = mg.llamar("GET", "/security/users", token=tk)
+        # con RBAC un listado sin permiso puede ser 403 o 200 con CERO elementos accesibles: ambos significan que no ve usuarios
+        vistos = len((((u or {}).get("data") or {}).get("affected_items")) or [])
+        ok &= paso(f"Comprobacion negativa: /security/users sin acceso (HTTP {s}, usuarios visibles: {vistos}; se espera 403 o 200 con 0)", s == 403 or (s == 200 and vistos == 0))
         s, _ = mg.llamar("GET", "/manager/configuration", token=tk)
         ok &= paso(f"Comprobacion negativa: /manager/configuration DENEGADO (HTTP {s}, se espera 403)", s == 403)
     return ok

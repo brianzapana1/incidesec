@@ -19,7 +19,7 @@
   Codigos de salida: 0 todo sano, 1 falta algo / error, 2 configuracion ausente.
 #>
 [CmdletBinding()]
-param([Parameter(Position = 0)][ValidateSet('Estado', 'Iniciar', 'Detener', 'Probar')][string]$Accion = 'Estado', [string]$UbuntuHost, [string]$UbuntuUsuario, [int]$EsperaS = 120)
+param([Parameter(Position = 0)][ValidateSet('Estado', 'Iniciar', 'Detener', 'Probar')][string]$Accion = 'Estado', [string]$UbuntuHost, [string]$UbuntuUsuario, [int]$EsperaS = 120, [switch]$Consolidar, [int[]]$ConfirmoPid)
 $ErrorActionPreference = 'Stop'
 
 $Dir = Join-Path $env:LOCALAPPDATA 'IncideSec'
@@ -67,20 +67,92 @@ function Read-Config {
     return @{ host = $h; usuario = $u }
 }
 
-function Test-PuertoTls([int]$puerto) {
-    # Escucha + saludo TLS real a traves del tunel. Solo se LEE el certificado; no se envia ninguna credencial ni dato.
-    $c = New-Object Net.Sockets.TcpClient
-    try {
-        $r = $c.BeginConnect('127.0.0.1', $puerto, $null, $null)
-        if (-not ($r.AsyncWaitHandle.WaitOne(1500) -and $c.Connected)) { return @{ escucha = $false; tls = $false } }
-        $c.ReceiveTimeout = 5000; $c.SendTimeout = 5000
+function Get-ConfianzaFijada {
+    # Huellas SHA-256 verificadas por otro canal (wazuh-local.ps1 Configurar) y las CA del truststore PKCS12 YA creado (solo para construir la cadena local; no se modifica nada).
+    if ($script:confianza) { return $script:confianza }
+    $r = @{ fijas = @(); extra = (New-Object Security.Cryptography.X509Certificates.X509Certificate2Collection) }
+    $cfg = Join-Path $Dir 'wazuh-local\config.json'
+    if (Test-Path $cfg) {
         try {
-            # sincrono (el validador es un scriptblock: en un hilo asincrono de .NET no tiene runspace). El tiempo lo limita ReceiveTimeout.
+            $c = Get-Content $cfg -Raw | ConvertFrom-Json
+            $r.fijas = @($c.caSha256 | ForEach-Object { ([string]$_).ToLowerInvariant() })
+            $dp = Join-Path (Split-Path $cfg) 'truststore.dpapi'
+            if ((Test-Path $c.truststore) -and (Test-Path $dp)) {
+                $ss = (Get-Content $dp -Raw).Trim() | ConvertTo-SecureString
+                $bs = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($ss)
+                try { $r.extra.Import([string]$c.truststore, [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bs), [Security.Cryptography.X509Certificates.X509KeyStorageFlags]::DefaultKeySet) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bs) }
+            }
+        } catch { }
+    }
+    $script:confianza = $r
+    return $r
+}
+
+function Test-PuertoTls([int]$puerto) {
+    # Distingue, SIN credenciales y SIN comprobar revocacion (las CA privadas de Wazuh no publican CRL/OCSP: la identidad se fija por huella, no por revocacion):
+    #   escucha -> conexion TCP; tls -> saludo TLS 1.2 con un certificado; http -> codigo HTTP de GET / (401 = el servicio pide autenticacion = FUNCIONA);
+    #   identidad -> el certificado (hoja o raiz de su cadena) coincide con una huella fijada ('OK'), no coincide ('NO_COINCIDE') o no hay referencia ('SIN_REFERENCIA'); motivo -> causa del fallo.
+    $res = @{ escucha = $false; tls = $false; http = $null; identidad = 'SIN_REFERENCIA'; motivo = $null }
+    for ($intento = 1; $intento -le 2; $intento++) {
+        $c = New-Object Net.Sockets.TcpClient
+        try {
+            $r = $c.BeginConnect('127.0.0.1', $puerto, $null, $null)
+            if (-not ($r.AsyncWaitHandle.WaitOne(2000) -and $c.Connected)) { $res.motivo = 'TCP: sin conexion'; return $res }
+            $res.escucha = $true
+            $c.ReceiveTimeout = 8000; $c.SendTimeout = 8000
+            # El validador devuelve $true SOLO para poder LEER el certificado y compararlo con la huella fijada; no es confianza ciega: la identidad se decide mas abajo.
             $s = New-Object Net.Security.SslStream($c.GetStream(), $false, { $true })
-            $s.AuthenticateAsClient('lectura-certificado')
-            return @{ escucha = $true; tls = ($null -ne $s.RemoteCertificate) }
-        } catch { return @{ escucha = $true; tls = $false } }
-    } finally { $c.Close() }
+            $s.AuthenticateAsClient('lectura-certificado', $null, [Security.Authentication.SslProtocols]::Tls12, $false)
+            $res.tls = ($null -ne $s.RemoteCertificate)
+            if ($res.tls) {
+                $leaf = New-Object Security.Cryptography.X509Certificates.X509Certificate2($s.RemoteCertificate)
+                $conf = Get-ConfianzaFijada; $fijas = $conf.fijas
+                if ($fijas.Count -gt 0) {
+                    $ch = New-Object Security.Cryptography.X509Certificates.X509Chain
+                    $ch.ChainPolicy.RevocationMode = [Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+                    [void]$ch.ChainPolicy.ExtraStore.AddRange($conf.extra)
+                    $ch.ChainPolicy.VerificationFlags = [Security.Cryptography.X509Certificates.X509VerificationFlags]::AllowUnknownCertificateAuthority
+                    [void]$ch.Build($leaf)
+                    $cadena = @($leaf.GetCertHashString('SHA256').ToLowerInvariant()) + @($ch.ChainElements | ForEach-Object { $_.Certificate.GetCertHashString('SHA256').ToLowerInvariant() })
+                    $res.identidad = if (@($cadena | Where-Object { $fijas -contains $_ }).Count -gt 0) { 'OK' } else { 'NO_COINCIDE' }
+                }
+                $w = New-Object IO.StreamWriter($s, [Text.Encoding]::ASCII); $w.NewLine = "`r`n"
+                $w.Write("GET / HTTP/1.1`r`nHost: localhost`r`nConnection: close`r`nUser-Agent: incidesec-estado`r`n`r`n"); $w.Flush()
+                $rd = New-Object IO.StreamReader($s, [Text.Encoding]::ASCII)
+                $l = $rd.ReadLine()
+                if ($l -match '^HTTP/\S+\s+(\d{3})') { $res.http = [int]$Matches[1] }
+            }
+            if ($res.tls) { $res.motivo = $null; return $res }
+        } catch { $res.motivo = "$($_.Exception.GetType().Name): $($_.Exception.Message)".Substring(0, [Math]::Min(120, "$($_.Exception.GetType().Name): $($_.Exception.Message)".Length)) }
+        finally { $c.Close() }
+        Start-Sleep -Milliseconds 400
+    }
+    return $res
+}
+
+# Un recorrido es SANO si hay TLS y el servicio contesta HTTP (200/401/403: 401 significa «pide credenciales», es decir, funciona) y la identidad no contradice la huella fijada.
+function Get-VeredictoPuerto($sa) {
+    if (-not $sa.escucha) { return 'CAIDO' }
+    if (-not $sa.tls) { return 'SIN_TLS' }
+    if ($sa.identidad -eq 'NO_COINCIDE') { return 'IDENTIDAD_DISTINTA' }
+    if ($null -eq $sa.http) { return 'TLS_SIN_HTTP' }
+    return 'SANO'
+}
+
+# Evidencia del extremo Ubuntu para el reverso SMTP SIN autenticar nada nuevo: el SMTP de Ubuntu consulta POLITICAS/ORDENES con su API key a traves del reverso; el backend anota ultimo_uso_at.
+function Get-UsoReverso {
+    try {
+        $psql = if (Test-Path 'D:\Program Files\bin\psql.exe') { 'D:\Program Files\bin\psql.exe' } else { (Get-Command psql -ErrorAction Stop).Source }
+        $estado = Get-Content (Join-Path $Dir 'escenario-real\estado.json') -Raw | ConvertFrom-Json
+        if ($estado.base -cnotmatch '^incidesec_recon_[a-z0-9]{8}$') { return $null }
+        $ent = Join-Path $PSScriptRoot 'entorno-pruebas.ps1'
+        $antes = $ErrorActionPreference
+        & { . $ent *> $null; $env:PGPASSWORD = $env:INCIDESEC_TEST_DB_PASSWORD; $env:PGOPTIONS = '-c default_transaction_read_only=on'
+            $q = "SELECT coalesce(extract(epoch FROM now() - max(ultimo_uso_at))::int, -1) FROM credenciales_fuente WHERE estado = 'ACTIVA' AND ambito IN ('POLITICAS','ORDENES','VEREDICTOS','CONTENIDO','INGESTA')"
+            $v = & $psql -h localhost -U $env:INCIDESEC_TEST_DB_USER -d $estado.base -X -A -t -c $q 2>$null
+            Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+            if ($v -match '^-?\d+$') { [int]$v } else { $null } }
+    } catch { $null }
 }
 
 function Test-ReenvioConfirmado($req) {
@@ -104,36 +176,72 @@ function Get-Diagnostico {
     $obsoleto = Test-RegistroObsoleto $reg $ssh
     $propios = @()
     if ($reg -and -not $obsoleto) { $propios = @($reg.pid) }
+    $uso = Get-UsoReverso   # segundos desde el ultimo uso autenticado de una API key SMTP (null = no verificable; -1 = nunca)
     $filas = foreach ($r in $REQ) {
         $prov = Get-Proveedores $ssh $r
         $salud = if ($r.tipo -eq 'L') { Test-PuertoTls $r.puerto } else { @{ escucha = $null; tls = $null } }
-        # Hay ssh cuyos argumentos Windows no deja leer (otro contexto de seguridad): si el socket que escucha es un ssh y responde TLS, es un proveedor de ese reenvio.
-        if ($prov.Count -eq 0 -and $r.tipo -eq 'L' -and $salud.tls) {
+        # Hay ssh cuyos argumentos Windows no deja leer (p. ej. se abrio en una terminal de administrador): si el socket que escucha ES de un ssh.exe y responde, es un proveedor de ese reenvio.
+        if ($prov.Count -eq 0 -and $r.tipo -eq 'L' -and $salud.escucha) {
             $x = Get-NetTCPConnection -State Listen -LocalPort $r.puerto -ErrorAction SilentlyContinue | Select-Object -First 1
             $q = if ($x) { $ssh | Where-Object { $_.ProcessId -eq [int]$x.OwningProcess } | Select-Object -First 1 }
             if ($q) { $prov = @($q) }
         }
         [pscustomobject]@{ req = $r; proveedores = $prov; propios = @($prov | Where-Object { $propios -contains $_.ProcessId }); salud = $salud
-            sano = if ($r.tipo -eq 'L') { [bool]($prov.Count -ge 1 -and $salud.tls) } else { [bool](($propios.Count -gt 0 -and ($prov | Where-Object { $propios -contains $_.ProcessId }) -and (Test-ReenvioConfirmado $r)) -or ($prov.Count -ge 1 -and $propios.Count -eq 0)) } }
+            veredicto = if ($r.tipo -eq 'L') { Get-VeredictoPuerto $salud } else { $null }
+            sano = if ($r.tipo -eq 'L') { [bool]($prov.Count -ge 1 -and (Get-VeredictoPuerto $salud) -eq 'SANO') } else { [bool](($uso -ne $null -and $uso -ge 0 -and $uso -le 300) -or ($propios.Count -gt 0 -and ($prov | Where-Object { $propios -contains $_.ProcessId }) -and (Test-ReenvioConfirmado $r)) -or ($prov.Count -ge 1 -and $propios.Count -eq 0)) } }
     }
-    [pscustomobject]@{ ssh = $ssh; reg = $reg; obsoleto = $obsoleto; filas = @($filas) }
+    [pscustomobject]@{ ssh = $ssh; reg = $reg; obsoleto = $obsoleto; filas = @($filas); uso = $uso }
 }
 
 function Show-Estado($d, $cfg) {
     if ($cfg) { "Destino Ubuntu: $($cfg.usuario)@$($cfg.host)" } else { 'Destino Ubuntu: SIN CONFIGURAR (INCIDESEC_UBUNTU_HOST/USUARIO o %LOCALAPPDATA%\IncideSec\ubuntu.cmd)' }
     if ($d.obsoleto) { 'Registro de tunel obsoleto (proceso inexistente o PID reutilizado): se recuperara al iniciar.' }
     foreach ($f in $d.filas) {
-        $quien = if ($f.proveedores.Count -eq 0) { 'sin ssh que lo provea' } else { ($f.proveedores | ForEach-Object { "ssh pid $($_.ProcessId) $(if ($f.propios.ProcessId -contains $_.ProcessId) { '(propio)' } else { '(de otro origen)' })" }) -join ', ' }
-        $est = if ($f.req.tipo -eq 'L') { if ($f.sano) { 'SANO (TLS responde)' } elseif ($f.salud.escucha) { 'DEFECTUOSO (escucha pero no responde TLS)' } else { 'CAIDO (no escucha)' } } else { if ($f.sano) { $(if ($f.propios.Count -gt 0) { 'CONFIRMADO por ssh (remote forward success); prueba efectiva en Ubuntu: estado.sh' } else { 'ssh vivo con el reenvio (no propio: verificar en Ubuntu con estado.sh)' }) } else { 'NO ABIERTO' } }
+        $quien = if ($f.proveedores.Count -eq 0) { 'sin ssh identificado' } else { ($f.proveedores | ForEach-Object { "ssh pid $($_.ProcessId) $(if ($f.propios.ProcessId -contains $_.ProcessId) { '(propio)' } elseif (-not $_.CommandLine) { '(otro origen, argumentos no legibles)' } else { '(otro origen)' })" }) -join ', ' }
+        if ($f.req.tipo -eq 'L') {
+            $sa = $f.salud
+            $est = switch ($f.veredicto) {
+                'SANO' { "SANO: TCP, TLS 1.2 y HTTP $($sa.http) ($(if ($sa.http -eq 401) { 'pide credenciales: el servicio funciona' } else { 'responde' })); identidad $(switch ($sa.identidad) { 'OK' { 'verificada contra la huella fijada' } 'SIN_REFERENCIA' { 'sin huella fijada con que comparar' } default { $sa.identidad } })" }
+                'CAIDO' { 'CAIDO: nada escucha en el puerto' }
+                'SIN_TLS' { "ESCUCHA pero NO se completo el saludo TLS ($($sa.motivo))" }
+                'IDENTIDAD_DISTINTA' { 'TLS OK pero el certificado NO coincide con la huella fijada: no se confia' }
+                default { "TLS OK pero el servicio no contesto HTTP ($($sa.motivo))" } }
+        } else {
+            $est = if ($f.sano) {
+                if ($d.uso -ne $null -and $d.uso -ge 0 -and $d.uso -le 300) { "CONFIRMADO POR USO AUTENTICADO: el SMTP de Ubuntu uso su API key por este recorrido hace $($d.uso) s" }
+                elseif ($f.propios.Count -gt 0) { 'CONFIRMADO por ssh (remote forward success)' } else { 'ssh con el reenvio detectado (argumentos legibles); sin uso reciente que lo confirme' }
+            } elseif ($d.uso -eq $null) { 'NO VERIFICABLE desde Windows (sin lectura de la base); compruebelo en Ubuntu: estado.sh' }
+            elseif ($d.uso -lt 0) { 'NO CONFIRMADO: ninguna API key SMTP se ha usado nunca; puede estar ausente' }
+            else { "SIN USO RECIENTE: ultimo uso autenticado hace $([int]($d.uso / 60)) min; el reverso puede estar caido o el SMTP de Ubuntu parado (compruebe estado.sh)" }
+        }
         '{0,-52} {1}  [{2}]' -f $f.req.nombre, $est, $quien
-        if (-not $f.sano -and $f.req.tipo -eq 'R') { $il = @($d.ssh | Where-Object { -not $_.CommandLine }); if ($il.Count -gt 0) { "    hay ssh con argumentos no legibles (pid $($il.ProcessId -join ', ')): alguno podria proveer este reenvio; confirmelo en Ubuntu con estado.sh" } }
         if (-not $f.sano -and $f.req.tipo -eq 'L' -and $f.proveedores.Count -eq 0) { $o = Get-Dueno $f.req.puerto; if ($o) { "    el puerto 127.0.0.1:$($f.req.puerto) lo ocupa $o (no es un ssh con este reenvio; no se toca)" } }
     }
+    $il = @($d.ssh | Where-Object { -not $_.CommandLine })
+    if ($il.Count -gt 0) { "Sesiones ssh con argumentos no legibles (pid $($il.ProcessId -join ', ')): no se pueden identificar desde una consola normal (suele ser una terminal de administrador). Ejecute Estado.bat como administrador para identificarlas." }
+    if (@($d.filas | Where-Object { $_.propios.Count -gt 0 }).Count -eq 0 -and @($d.filas | Where-Object { $_.proveedores.Count -gt 0 }).Count -gt 0) { 'Conexion SSH ADMINISTRADA: ninguna. Los recorridos sanos los provee una conexion manual anterior: Iniciar.bat consolidar <PID> la sustituye por una sola sesion administrada.' }
 }
 
 function Stop-Propio([int]$id, $motivo) {
     $p = Get-Process -Id $id -ErrorAction SilentlyContinue
     if ($p -and $p.ProcessName -eq 'ssh') { Stop-Process -Id $id -Force; "Tunel propio cerrado (pid $id): $motivo." }
+}
+
+# Una conexion ssh MANUAL anterior solo se sustituye si el propietario confirma su PID Y es inequivocamente un ssh que solo lleva reenvios de IncideSec.
+# Devuelve $null si es sustituible o el motivo por el que NO se toca.
+function Test-Sustituible($p, $cfg) {
+    if (-not $p) { return 'no es un ssh.exe en ejecucion' }
+    $permitidos = @(9200, 55000)
+    if ($p.CommandLine) {
+        $reenvios = [regex]::Matches($p.CommandLine, '(?:^|\s)-[LR]\s+\S+')
+        foreach ($m in $reenvios) { $t = $m.Value.Trim() + ' '; if (-not ($REQ | Where-Object { ($t + ' ') -match $_.rx })) { return "lleva un reenvio que no es de IncideSec ($($m.Value.Trim()))" } }
+        $dest = Get-Destino $p.CommandLine
+        if ($dest -and $cfg -and $dest -ne $cfg.host) { return "su destino ($dest) no es el Ubuntu del escenario" }
+        if ($p.CommandLine -match '(?:^|\s)-[DW]\s') { return 'lleva un proxy SOCKS/-W de otro uso' }
+    }
+    $otros = @(Get-NetTCPConnection -State Listen -OwningProcess $p.ProcessId -ErrorAction SilentlyContinue | Where-Object { $permitidos -notcontains $_.LocalPort } | ForEach-Object { $_.LocalPort })
+    if ($otros.Count -gt 0) { return "escucha ademas en otros puertos ($($otros -join ', ')): lleva reenvios de otro proyecto" }
+    return $null
 }
 
 function Clear-PidsAntiguos($ssh) {
@@ -167,6 +275,12 @@ switch ($Accion) {
         Afirmar (Test-RegistroObsoleto ([pscustomobject]@{ pid = 10; inicio = 'Z' }) $ssh) 'mismo PID con otra hora de creacion (PID reutilizado) = obsoleto'
         Afirmar (-not (Test-RegistroObsoleto ([pscustomobject]@{ pid = 10; inicio = 'A' }) $ssh)) 'PID y hora coinciden = vigente'
         Afirmar ((Get-Destino $ssh[0].CommandLine) -eq '192.168.18.6') 'destino extraido de la linea de comandos'
+        $cfgP = @{ host = '192.168.18.6'; usuario = 'usr' }
+        Afirmar ($null -eq (Test-Sustituible $ssh[0] $cfgP)) 'un ssh manual con solo reenvios de IncideSec y el mismo destino SE puede sustituir'
+        Afirmar ($null -ne (Test-Sustituible $ssh[4] $cfgP)) 'un ssh con un -L de otro proyecto NO se sustituye'
+        Afirmar ($null -ne (Test-Sustituible ([pscustomobject]@{ ProcessId = 15; Name = 'ssh.exe'; CommandLine = 'ssh -N -L 9200:localhost:9200 usr@otro-equipo'; CreationDate = 'F' }) $cfgP)) 'mismo reenvio pero otro destino NO se sustituye'
+        Afirmar ($null -ne (Test-Sustituible $null $cfgP)) 'un PID que no es ssh en ejecucion NO se toca'
+        Afirmar ($null -eq (Test-Sustituible ([pscustomobject]@{ ProcessId = 999999; Name = 'ssh.exe'; CommandLine = $null; CreationDate = 'G' }) $cfgP)) 'argumentos no legibles y sin otros puertos en escucha: sustituible solo con el PID confirmado por el propietario'
         if ($ok) { 'Probar: TODO OK'; exit 0 } else { 'Probar: HAY FALLOS'; exit 1 }
     }
     'Estado' {
@@ -191,6 +305,25 @@ switch ($Accion) {
         New-Item -ItemType Directory -Force $Dir | Out-Null
         $d = Get-Diagnostico
         if ($d.obsoleto) { 'Registro de tunel obsoleto descartado.'; Remove-Item $RegistroArchivo -Force -ErrorAction SilentlyContinue; $d = Get-Diagnostico }
+        # 0) Consolidar: sustituir conexiones manuales anteriores por UNA sesion administrada. Solo los PID que el propietario confirma y que son inequivocamente de IncideSec.
+        if ($Consolidar) {
+            if (-not $ConfirmoPid -or $ConfirmoPid.Count -eq 0) { Write-Host '[ERROR] Indique los PID de SUS conexiones manuales anteriores: Iniciar.bat consolidar <PID> [<PID>...] (los PID salen de Estado.bat).'; exit 1 }
+            $aCerrar = @()
+            foreach ($id in ($ConfirmoPid | Select-Object -Unique)) {
+                $pr = $d.ssh | Where-Object { $_.ProcessId -eq $id } | Select-Object -First 1
+                if ($pr -and $d.reg -and [int]$d.reg.pid -eq $id) { continue }   # la propia sesion administrada no se toca aqui
+                $motivo = Test-Sustituible $pr $cfg
+                if ($motivo) { Write-Host "[ERROR] El PID $id NO se cierra: $motivo. Otras sesiones ssh nunca se cierran desde aqui."; exit 1 }
+                $aCerrar += $id
+            }
+            if ($aCerrar.Count -gt 0) {
+                "Se cerraran SOLO estas conexiones ssh que usted confirmo: $($aCerrar -join ', '). Ubuntu conserva la cola SMTP y el Maildir; el backend reintenta y el PULL de Wazuh usa cursor persistente: el corte es de segundos."
+                foreach ($id in $aCerrar) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
+                $limite0 = (Get-Date).AddSeconds(20)
+                while ((Get-Date) -lt $limite0 -and (@(9200, 55000) | Where-Object { Get-NetTCPConnection -State Listen -LocalPort $_ -ErrorAction SilentlyContinue }).Count -gt 0) { Start-Sleep -Milliseconds 500 }
+                $d = Get-Diagnostico
+            }
+        }
         # 1) PROPIOS defectuosos: un -L suyo cuyo puerto no responde TLS (el reenvio inverso no se puede verificar desde aqui). Solo estos se cierran.
         $propioDefectuoso = @($d.filas | Where-Object { $_.propios.Count -gt 0 -and $_.req.tipo -eq 'L' -and -not $_.sano } | ForEach-Object { $_.propios.ProcessId } | Select-Object -Unique)
         foreach ($id in $propioDefectuoso) { Stop-Propio $id 'defectuoso (no responde por el tunel)'; Remove-Item $RegistroArchivo -Force -ErrorAction SilentlyContinue }
@@ -233,7 +366,7 @@ switch ($Accion) {
         if (-not $listo -and $p.HasExited) {
             Remove-Item $RegistroArchivo -Force -ErrorAction SilentlyContinue
             $ilegibles = @($d.ssh | Where-Object { -not $_.CommandLine } | ForEach-Object { $_.ProcessId })
-            Write-Host "[ERROR] ssh termino (codigo $($p.ExitCode)): clave incorrecta, Ubuntu inaccesible o un reenvio no pudo enlazar (por ejemplo 18080 ya ocupado en Ubuntu). No se abrio ningun tunel."
+            Write-Host "[ERROR] ssh termino (codigo $($p.ExitCode)): puede ser clave incorrecta, Ubuntu inaccesible o un reenvio que no pudo enlazar (p. ej. 18080 todavia ocupado en Ubuntu por una conexion anterior que sshd aun no libero: espere ~1 min y repita Iniciar.bat). El detalle esta en $LogSsh (sin contrasenas). No se abrio ningun tunel nuevo."
             if ($ilegibles.Count -gt 0 -and ($faltan | Where-Object { $_.tipo -eq 'R' })) { Write-Host "Nota: hay ssh con argumentos no legibles (pid $($ilegibles -join ', ')); si uno ya provee el reenvio inverso 18080, no hace falta abrirlo otra vez (compruebe en Ubuntu: estado.sh)." }
             exit 1
         }

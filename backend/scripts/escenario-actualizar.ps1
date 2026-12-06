@@ -12,7 +12,7 @@
      ARCHIVO (escenario-real\clave-cifrado.txt, creada una vez, ACL solo de su usuario; nunca se imprime).
   No toca Incidesec_test ni incidesec_dev, no mata procesos ajenos, no ejecuta migraciones salvo -ConV12. Retroceso: relanzar el JAR anterior (carpeta ejecucion\).
 #>
-param([switch]$ConV12, [switch]$SinRespaldo)
+param([switch]$ConV12, [switch]$SinRespaldo, [switch]$BootstrapSuperadmin)
 $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'entorno-pruebas.ps1') | Out-Null
@@ -62,6 +62,21 @@ if (Get-NetTCPConnection -State Listen -LocalPort 18090 -ErrorAction SilentlyCon
 
 . (Join-Path $PSScriptRoot 'escenario-entorno.ps1')
 $e = Obtener-EntornoBackendEscenario -Dir $dir -Base $db   # unico entorno del backend (incluye Wazuh, TOTP y correo saliente cuando estan configurados)
+# -BootstrapSuperadmin: crea el PRIMER SUPERADMIN (solo si aun no hay ninguno; la cuenta nace PENDIENTE_MFA y no puede entrar hasta inscribir TOTP y cambiar la contrasena).
+# El correo y la contrasena TEMPORAL los escribe el propietario aqui (sin eco, solo en memoria del proceso del backend; no se guardan ni se imprimen).
+if ($BootstrapSuperadmin) {
+    if (-not $e.ContainsKey('INCIDESEC_PLATAFORMA_HABILITADA')) { throw 'La plataforma no esta habilitada (falta TOTP: mfa-lab.ps1 Cargar).' }
+    if ((Q 'SELECT count(*) FROM administradores_plataforma') -ne '0') { Write-Host 'Ya existe un administrador de plataforma: el bootstrap no crea otro (si no recuerda su cuenta, use la recuperacion autorizada).' -ForegroundColor Yellow }
+    else {
+        $correo = (Read-Host 'Correo del SUPERADMIN (el suyo)').Trim()
+        if ($correo -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { throw 'Correo no valido.' }
+        $a = Read-Host 'Contrasena TEMPORAL (minimo 15 caracteres; la cambiara al primer ingreso)' -AsSecureString; $b = Read-Host 'Repita la contrasena' -AsSecureString
+        $pa = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($a)); $pb = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($b))
+        if ($pa -cne $pb -or $pa.Length -lt 15) { throw 'Las contrasenas no coinciden o tienen menos de 15 caracteres.' }
+        $e.INCIDESEC_PLATAFORMA_BOOTSTRAP = 'true'; $e.INCIDESEC_PLATAFORMA_BOOTSTRAP_CORREO = $correo; $e.INCIDESEC_PLATAFORMA_BOOTSTRAP_PASSWORD = $pa
+        $pa = $null; $pb = $null
+    }
+}
 foreach ($k in $e.Keys) { Set-Item "Env:$k" $e[$k] }
 try {
     $p = Start-Process (Obtener-Java) -ArgumentList @('-jar', "`"$jar`"", '--spring.profiles.active=test', '--server.port=18090') -RedirectStandardOutput (Join-Path $dir 'backend.out.log') -RedirectStandardError (Join-Path $dir 'backend.err.log') -WindowStyle Hidden -PassThru

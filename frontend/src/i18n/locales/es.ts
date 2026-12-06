@@ -988,7 +988,7 @@ const es = {
   plat: {
     title: 'Plataforma IncideSec', subtitle: 'Alta y estado de organizaciones. Sesión separada y con autenticador obligatorio.',
     checking: 'Comprobando la sesión de plataforma…',
-    disabled: 'La administración de plataforma no está habilitada en este servidor (requiere la migración V6 aprobada).',
+    disabled: 'La administración de plataforma no está habilitada en este servidor: el operador debe habilitarla localmente (propiedad de plataforma y TOTP disponible).',
     login: 'Ingreso de plataforma', firstActivation: 'Primera activación (SUPERADMIN)',
     email: 'Correo', password: 'Contraseña', tempPassword: 'Contraseña temporal', newPassword: 'Contraseña nueva',
     code: 'Código del autenticador (6 dígitos)', scan: 'Escanee el código QR con su aplicación autenticadora.',

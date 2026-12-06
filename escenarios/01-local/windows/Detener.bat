@@ -7,4 +7,4 @@ pushd "%RAIZ%" 2>nul || (echo [ERROR 1] No se encuentra la raiz del repositorio 
 powershell -NoProfile -ExecutionPolicy Bypass -File backend\scripts\tuneles.ps1 Detener
 powershell -NoProfile -ExecutionPolicy Bypass -File backend\scripts\escenario-real.ps1 Detener
 popd
-pause
+if /i not "%~1"=="nopause" pause
