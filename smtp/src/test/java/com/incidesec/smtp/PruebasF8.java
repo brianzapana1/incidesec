@@ -159,7 +159,14 @@ final class PruebasF8 {
             byte[] m = ("From: a@x.test\r\nTo: b@y.test\r\nSubject: Prueba \u00f1 uno\r\nMessage-ID: <abc@x.test>\r\nDate: Sat, 5 Dec 2026 10:00:00 -0400\r\n\r\ncuerpo\r\n")
                     .getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
             var at = com.incidesec.smtp.analisis.AnalizadorMensaje.analizar(m, "a@x.test").comoAtributos();
-            igual("Prueba ? uno", at.get("analisis.asunto"));
+            String a = at.get("analisis.asunto"); // octeto Latin-1 sin codificar: viaja como palabra codificada UTF-8 y el backend la decodifica
+            verdadero(a.startsWith("=?UTF-8?B?") && a.endsWith("?="), a);
+            igual("Prueba ñ uno", new String(java.util.Base64.getDecoder().decode(a.substring(10, a.length() - 2)), java.nio.charset.StandardCharsets.UTF_8));
+            byte[] utf8 = "From: a@x.test\r\nSubject: Reunión de seguimiento ¿mañana?\r\n\r\ncuerpo\r\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            String b = com.incidesec.smtp.analisis.AnalizadorMensaje.analizar(utf8, "a@x.test").comoAtributos().get("analisis.asunto");
+            igual("Reunión de seguimiento ¿mañana?", new String(java.util.Base64.getDecoder().decode(b.substring(10, b.length() - 2)), java.nio.charset.StandardCharsets.UTF_8));
+            byte[] mime = "From: a@x.test\r\nSubject: =?UTF-8?B?UmV1bmnDs24=?=\r\n\r\ncuerpo\r\n".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+            igual("=?UTF-8?B?UmV1bmnDs24=?=", com.incidesec.smtp.analisis.AnalizadorMensaje.analizar(mime, "a@x.test").comoAtributos().get("analisis.asunto")); // ya codificado: pasa tal cual
             igual("<abc@x.test>", at.get("analisis.messageId"));
             byte[] sin = ("From: a@x.test\r\n\r\ncuerpo\r\n").getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
             var at2 = com.incidesec.smtp.analisis.AnalizadorMensaje.analizar(sin, "a@x.test").comoAtributos();

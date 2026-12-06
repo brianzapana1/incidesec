@@ -220,9 +220,16 @@ class SenalesIT extends IntegracionBase {
         enviar(get("/api/senales/" + rutina), sinContenido.token(), null).andExpect(status().isNotFound());
         enviar(get("/api/senales/" + relevante), sinContenido.token(), null).andExpect(status().isOk());
         // con contenido se puede ver todo como trazabilidad tecnica, y la rutinaria queda marcada
-        enviar(get("/api/senales?q=" + tag + "&relevancia=TODAS"), completo.token(), null).andExpect(jsonPath("$.total").value(2));
+        // pero NO sin declarar la finalidad: Ver contenido no es una licencia general
+        enviar(get("/api/senales?q=" + tag + "&relevancia=TODAS"), completo.token(), null).andExpect(status().isBadRequest()).andExpect(jsonPath("$.codigo").value("MOTIVO_REQUERIDO"));
+        enviar(get("/api/senales?q=" + tag + "&relevancia=TODAS&motivo=corto"), completo.token(), null).andExpect(status().isBadRequest());
+        enviar(get("/api/senales?q=" + tag + "&relevancia=TODAS&motivo=Revision operativa de trafico rutinario"), completo.token(), null).andExpect(jsonPath("$.total").value(2));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'SENALES_RUTINA_CONSULTADA' AND despues->>'finalidad' = 'Revision operativa de trafico rutinario' AND despues->>'busqueda' = 'si'", Integer.class, org.id()));
         enviar(get("/api/senales?q=" + tag), completo.token(), null).andExpect(jsonPath("$.total").value(1));
         enviar(get("/api/senales/" + rutina), completo.token(), null).andExpect(status().isOk());
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'SENAL_RUTINA_LEIDA' AND entidad_id = ?::uuid", Integer.class, org.id(), rutina.toString()), "leer una senal rutinaria queda auditado");
+        enviar(get("/api/senales/" + relevante), completo.token(), null).andExpect(status().isOk());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'SENAL_RUTINA_LEIDA' AND entidad_id = ?::uuid", Integer.class, org.id(), relevante.toString()), "lo relevante no se audita como rutina");
         enviar(get("/api/senales?relevancia=otra"), completo.token(), null).andExpect(status().isBadRequest());
         // una persona que la revisa la vuelve parte del trabajo: ya no es rutina
         enviar(post("/api/senales/" + rutina + "/revisar"), completo.token(), Map.of()).andExpect(status().isOk());

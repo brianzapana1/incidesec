@@ -232,11 +232,11 @@ public class ChatRepositorio {
                   FROM senales s
                   LEFT JOIN senales_wazuh w ON w.organizacion_id = s.organizacion_id AND w.senal_id = s.id
                   LEFT JOIN senales_correo c ON c.organizacion_id = s.organizacion_id AND c.senal_id = s.id
-                 WHERE s.organizacion_id = ? AND s.id = ? AND s.deleted_at IS NULL AND (?::boolean OR """ + com.incidesec.backend.senales.repositorio.RelevanciaSql.expresion("s") + ")", (rs, n) -> new SenalEnPantalla(rs.getString("fuente_tipo"), rs.getString("fuente_clave"), rs.getString("titulo"), rs.getString("descripcion"),
+                 WHERE s.organizacion_id = ? AND s.id = ? AND s.deleted_at IS NULL AND """ + com.incidesec.backend.senales.repositorio.RelevanciaSql.expresion("s"), (rs, n) -> new SenalEnPantalla(rs.getString("fuente_tipo"), rs.getString("fuente_clave"), rs.getString("titulo"), rs.getString("descripcion"),
                 (Integer) rs.getObject("severidad_tecnica"), rs.getString("estado"), t(rs, "fecha_evento"), t(rs, "recibida_at"), rs.getString("wazuh_rule_id"),
                 (Integer) rs.getObject("wazuh_rule_level"), rs.getString("wazuh_agent_id"), rs.getString("wazuh_agent_name"), rs.getString("windows_event_id"),
                 rs.getString("windows_channel"), rs.getString("defender_amenaza"), rs.getString("accion_smtp"), rs.getString("accion_rspamd"),
-                rs.getString("resultado_spf"), rs.getString("resultado_dkim"), rs.getString("resultado_dmarc")), contenido, org, id, contenido).stream().findFirst();
+                rs.getString("resultado_spf"), rs.getString("resultado_dkim"), rs.getString("resultado_dmarc")), contenido, org, id).stream().findFirst();
     }
 
     public record Repeticion(int total, int ultimas24h, Instant primera, Instant ultima) {

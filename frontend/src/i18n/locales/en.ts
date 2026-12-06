@@ -393,6 +393,8 @@ const en: Recursos = {
         CORREO_POLITICA_RESINCRONIZACION_SOLICITADA: 'Policies re-sent to a gateway with an empty cache',
         CORREO_POLITICA_RESINCRONIZADA: 'Gateway resynchronized with its policies',
         CORREO_POLITICA_RESINCRONIZACION_FALLIDA: 'Policy resynchronization failed',
+        SENALES_RUTINA_CONSULTADA: 'Routine traffic query (purpose declared)',
+        SENAL_RUTINA_LEIDA: 'Detail of a routine signal read',
         SENAL_REVISADA: 'Signal reviewed',
         SENAL_DESCARTADA: 'Signal discarded',
         SENAL_FALSO_POSITIVO: 'Signal flagged as false positive',
@@ -555,7 +557,7 @@ const en: Recursos = {
   },
   senales: {
     title: 'Signals', subtitle: 'Technical facts received from the sources. A signal is not an incident: linking it to one is a human decision.',
-    search: 'Search', searchHelp: 'Title, queue id; with content permission also description, subject, sender and Message-ID (max. 100 characters)', mailTitle: { received: 'Mail received: initial technical decision «{{action}}» (not a delivery yet)', delivery: 'Mail: delivery event to the mailbox («{{action}}»)', actions: { ENTREGAR: 'deliver', ADVERTIR: 'deliver with warning', RETENER: 'hold', RECHAZAR: 'reject', DIFERIR: 'defer', DESCARTAR: 'discard', DESCONOCIDA: 'no action' } }, includeRoutine: 'Include routine traffic', includeRoutineHelp: 'Mail delivered normally and alerts without relevance: restricted technical traceability.', routine: 'Routine', origin: 'Origin', allOrigins: 'All', state: 'State', allStates: 'All',
+    search: 'Search', searchHelp: 'Title, queue id; with content permission also description, subject, sender and Message-ID (max. 100 characters)', mailTitle: { received: 'Mail received: initial technical decision «{{action}}» (not a delivery yet)', delivery: 'Mail: delivery event to the mailbox («{{action}}»)', actions: { ENTREGAR: 'deliver', ADVERTIR: 'deliver with warning', RETENER: 'hold', RECHAZAR: 'reject', DIFERIR: 'defer', DESCARTAR: 'discard', DESCONOCIDA: 'no action' } }, purpose: 'Operational purpose', purposeHelp: 'Required (10 to 300 characters) to view routine traffic: it is recorded in the audit log with your user and filters. «View content» does not authorize reviewing every mail.', includeRoutine: 'Include routine traffic', includeRoutineHelp: 'Mail delivered normally and alerts without relevance: restricted technical traceability.', routine: 'Routine', origin: 'Origin', allOrigins: 'All', state: 'State', allStates: 'All',
     dateFrom: 'From', dateTo: 'To', severityMin: 'Min. severity', severityMax: 'Max. severity', apply: 'Apply filters', clear: 'Clear',
     loadError: 'Signals could not be loaded.', emptyTitle: 'No signals yet', emptyText: 'They will appear when an authorized source sends events. No sample data is shown.',
     emptyFiltered: 'No signal matches the filters.', results_one: '{{count}} signal', results_other: '{{count}} signals',

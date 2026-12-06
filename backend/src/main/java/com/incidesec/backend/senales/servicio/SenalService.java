@@ -67,9 +67,9 @@ public class SenalService {
         return t.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public PaginaResponse<SenalResumen> listar(UsuarioAutenticado actor, String fuenteTipo, String fuenteClave, String estado, Instant desde,
-            Instant hasta, Integer severidadMin, Integer severidadMax, String q, Integer pagina, Integer tamano, boolean verContenido, String relevancia) {
+            Instant hasta, Integer severidadMin, Integer severidadMax, String q, Integer pagina, Integer tamano, boolean verContenido, String relevancia, String motivo) {
         String tipo = fuenteTipo == null || fuenteTipo.isBlank() ? null : fuenteTipo.trim().toUpperCase(java.util.Locale.ROOT);
         if (tipo != null && !TIPOS.contains(tipo)) throw filtroInvalido("Tipo de fuente no valido.");
         String est = estado == null || estado.isBlank() ? null : estado.trim().toUpperCase(java.util.Locale.ROOT);
@@ -88,16 +88,35 @@ public class SenalService {
         if (!Set.of("RELEVANTES", "TODAS").contains(rel)) throw filtroInvalido("Relevancia no valida (RELEVANTES o TODAS).");
         // el trafico rutinario es trazabilidad tecnica restringida: solo con SENALES_LEER_CONTENIDO (minimizacion de datos, backend; no es un filtro de la interfaz)
         if (rel.equals("TODAS") && !verContenido) throw new ApiException(HttpStatus.FORBIDDEN, "ACCESO_DENEGADO", "Ver las senales rutinarias exige el permiso de lectura de contenido.");
+        // Ver contenido NO es una licencia general: consultar el trafico rutinario exige declarar la finalidad operativa y queda auditado (quien, cuando, para que y con que filtros).
+        String finalidad = motivo == null ? "" : motivo.strip();
+        if (rel.equals("TODAS") && (finalidad.length() < 10 || finalidad.length() > 300 || finalidad.chars().anyMatch(Character::isISOControl))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "MOTIVO_REQUERIDO", "Indique la finalidad operativa (10 a 300 caracteres) para consultar el trafico rutinario.");
+        }
         Filtro f = new Filtro(tipo, clave, est, desde, hasta, severidadMin, severidadMax, texto == null ? null : escaparLike(texto), !verContenido, rel.equals("RELEVANTES"));
         UUID org = actor.organizacionId();
-        return new PaginaResponse<>(repo.buscar(org, f, pt[0], pt[1]), pt[0], pt[1], repo.contar(org, f));
+        long total = repo.contar(org, f);
+        if (rel.equals("TODAS")) {
+            Map<String, String> det = new java.util.LinkedHashMap<>();
+            det.put("finalidad", finalidad);
+            det.put("criterio", com.incidesec.backend.senales.repositorio.RelevanciaSql.VERSION);
+            det.put("resultados", Long.toString(total));
+            if (tipo != null) det.put("origen", tipo);
+            if (est != null) det.put("estado", est);
+            if (texto != null) det.put("busqueda", "si"); // el texto buscado no se copia a la auditoria
+            auditoria.registrarDetalle(org, actor.usuarioId(), "SENALES_RUTINA_CONSULTADA", "organizacion", org, det);
+        }
+        return new PaginaResponse<>(repo.buscar(org, f, pt[0], pt[1]), pt[0], pt[1], total);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public SenalDetalle detalle(UsuarioAutenticado actor, UUID id, boolean verIncidentes, boolean verContenido) {
         UUID org = actor.organizacionId();
         Cabecera c = repo.cabecera(org, id).orElseThrow(() -> ApiException.noEncontrado("Senal"));
-        if (!verContenido && !repo.esRelevante(org, id)) throw ApiException.noEncontrado("Senal"); // rutinaria: mismo 404 que una inexistente
+        if (!repo.esRelevante(org, id)) { // rutinaria: sin contenido, el mismo 404 que una inexistente; con contenido, se permite y QUEDA AUDITADO
+            if (!verContenido) throw ApiException.noEncontrado("Senal");
+            auditoria.registrarDetalle(org, actor.usuarioId(), "SENAL_RUTINA_LEIDA", ENTIDAD, id, Map.of("criterio", com.incidesec.backend.senales.repositorio.RelevanciaSql.VERSION));
+        }
         return new SenalDetalle(c.id(), c.fuenteTipo(), c.fuenteClave(), verContenido ? c.identificadorExterno() : null, c.titulo(), verContenido ? c.descripcion() : null, c.fechaEvento(), c.recibidaAt(),
                 c.severidadTecnica(), c.estado(), c.hashOrigen(), verContenido ? json(c.payload()) : null, json(repo.extensionCorreo(org, id, verContenido)), json(repo.extensionWazuh(org, id, verContenido)),
                 repo.adjuntos(org, id, verContenido), limitar(repo.asociaciones(org, id), verIncidentes), repo.historial(org, id));

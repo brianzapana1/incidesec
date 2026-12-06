@@ -22,7 +22,8 @@ export default function SenalesPage() {
   const [params, setParams] = useSearchParams()
   const { tienePermiso } = useAuth()
   const puedeRutina = tienePermiso('SENALES_LEER_CONTENIDO')
-  const rutina = puedeRutina && params.get('rutina') === '1'
+  const motivoRutina = (params.get('finalidad') ?? '').slice(0, 300)
+  const rutina = puedeRutina && params.get('rutina') === '1' && motivoRutina.trim().length >= 10
   const q = (params.get('q') ?? '').slice(0, 100)
   const origen = ORIGENES.includes(params.get('origen') as never) ? (params.get('origen') as string) : ''
   const estado = ESTADOS_SENAL.includes(params.get('estado') as never) ? (params.get('estado') as string) : ''
@@ -35,12 +36,12 @@ export default function SenalesPage() {
   const filtro: FiltroSenales = {
     q: q || undefined, fuenteTipo: origen || undefined, estado: estado || undefined,
     desde: desde ? `${desde}T00:00:00Z` : undefined, hasta: hasta ? `${hasta}T23:59:59Z` : undefined,
-    severidadMin: sevMin, severidadMax: sevMax, pagina, tamano: TAMANO_SENALES, relevancia: rutina ? 'TODAS' : 'RELEVANTES',
+    severidadMin: sevMin, severidadMax: sevMax, pagina, tamano: TAMANO_SENALES, relevancia: rutina ? 'TODAS' : 'RELEVANTES', motivo: rutina ? motivoRutina.trim() : undefined,
   }
   const { data, isPending, isError, error, refetch, isFetching, dataUpdatedAt } = useSenales(filtro)
 
   // Borrador del formulario: solo se aplica al enviar (no consulta en cada tecla).
-  const [b, setB] = useState({ q, origen, estado, desde, hasta, sevMin: sevMin?.toString() ?? '', sevMax: sevMax?.toString() ?? '', rutina })
+  const [b, setB] = useState({ q, origen, estado, desde, hasta, sevMin: sevMin?.toString() ?? '', sevMax: sevMax?.toString() ?? '', rutina: rutina || params.get('rutina') === '1', finalidad: motivoRutina })
   const aplicar = (e: FormEvent) => {
     e.preventDefault()
     const n: Record<string, string> = {}
@@ -51,10 +52,10 @@ export default function SenalesPage() {
     if (b.hasta) n.hasta = b.hasta
     if (b.sevMin !== '') n.sevMin = b.sevMin
     if (b.sevMax !== '') n.sevMax = b.sevMax
-    if (puedeRutina && b.rutina) n.rutina = '1'
+    if (puedeRutina && b.rutina) { n.rutina = '1'; if (b.finalidad.trim()) n.finalidad = b.finalidad.trim().slice(0, 300) }
     setParams(n)
   }
-  const limpiar = () => { setB({ q: '', origen: '', estado: '', desde: '', hasta: '', sevMin: '', sevMax: '', rutina: false }); setParams({}) }
+  const limpiar = () => { setB({ q: '', origen: '', estado: '', desde: '', hasta: '', sevMin: '', sevMax: '', rutina: false, finalidad: '' }); setParams({}) }
   const hayFiltro = Boolean(q || origen || estado || desde || hasta || sevMin !== undefined || sevMax !== undefined || rutina)
   const irA = (p: number) => { const n = new URLSearchParams(params); n.set('pagina', String(p)); setParams(n) }
   const paginas = data ? Math.max(1, Math.ceil(data.total / TAMANO_SENALES)) : 1
@@ -110,6 +111,13 @@ export default function SenalesPage() {
             <input id="f-rutina" type="checkbox" checked={b.rutina} onChange={(e) => setB({ ...b, rutina: e.target.checked })} className="size-4" />
             <label htmlFor="f-rutina" className="text-sm">{t('senales.includeRoutine')}</label>
             <span className="text-xs text-fg-muted">{t('senales.includeRoutineHelp')}</span>
+            {b.rutina && (
+              <div className="w-full space-y-1">
+                <label htmlFor="f-finalidad" className="block text-sm font-medium">{t('senales.purpose')}</label>
+                <input id="f-finalidad" type="text" maxLength={300} value={b.finalidad} onChange={(e) => setB({ ...b, finalidad: e.target.value })} aria-describedby="f-finalidad-ayuda" className={`${campo} w-full`} />
+                <p id="f-finalidad-ayuda" className="text-xs text-fg-muted">{t('senales.purposeHelp')}</p>
+              </div>
+            )}
           </div>
         )}
         <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-4">

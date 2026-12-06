@@ -85,7 +85,7 @@ public final class CorreoNormalizador {
         if (messageId != null && (messageId.length() > 998 || CONTROL.matcher(messageId).matches())) throw no("MESSAGE_ID_INVALIDO");
         String remitente = direccion(e.remitente(), "REMITENTE_INVALIDO");
         String destinatario = direccion(e.destinatario(), "DESTINATARIO_INVALIDO");
-        String asunto = limpio(e.asunto());
+        String asunto = decodificarMime(limpio(e.asunto()));
         if (asunto != null && (asunto.length() > 998 || CONTROL.matcher(asunto).matches())) throw no("ASUNTO_INVALIDO");
         String spf = resultado(e.resultadoSpf(), "RESULTADO_SPF_INVALIDO");
         String dkim = resultado(e.resultadoDkim(), "RESULTADO_DKIM_INVALIDO");
@@ -139,6 +139,20 @@ public final class CorreoNormalizador {
             case "DESCONOCIDA" -> true;
             default -> codigo < 300; // ENTREGAR, ADVERTIR, RETENER, DESCARTAR: aceptado por el servidor (2xx)
         };
+    }
+
+    /**
+     * El gateway envia el asunto en ASCII; un asunto con tildes o enie viaja como palabra codificada RFC 2047 («=?UTF-8?B?...?=») y aqui se guarda ya decodificado
+     * (Unicode). Si la codificacion es invalida se conserva el texto recibido, nunca se rechaza el evento por eso.
+     */
+    public static String decodificarMime(String s) {
+        if (s == null || !s.contains("=?")) return s;
+        try {
+            String d = jakarta.mail.internet.MimeUtility.decodeText(s).strip();
+            return d.isEmpty() ? s : d;
+        } catch (java.io.UnsupportedEncodingException | RuntimeException e) {
+            return s;
+        }
     }
 
     private static String limpio(String s) {

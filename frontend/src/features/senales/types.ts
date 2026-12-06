@@ -66,6 +66,8 @@ export interface FiltroSenales {
   severidadMax?: number
   /** TODAS solo con SENALES_LEER_CONTENIDO; por defecto el servidor devuelve RELEVANTES. */
   relevancia?: 'RELEVANTES' | 'TODAS'
+  /** Finalidad operativa (10-300 caracteres): obligatoria con relevancia=TODAS; queda auditada. */
+  motivo?: string
   pagina: number
   tamano: number
 }

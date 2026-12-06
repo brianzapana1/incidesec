@@ -24,14 +24,31 @@ public record Analisis(Set<Indicador> indicadores, int puntuacion, int partes, L
         this(indicadores, puntuacion, partes, adjuntos, urls, null, null);
     }
 
-    /** ASCII imprimible, sin control, recortado: es el unico texto del contenido que viaja al backend (visible solo con SENALES_LEER_CONTENIDO). */
+    /**
+     * Texto de cabecera apto para viajar como atributo ASCII (unico texto del contenido que llega al backend; visible solo con SENALES_LEER_CONTENIDO). Si ya es ASCII
+     * imprimible (incluidas las palabras codificadas RFC 2047) pasa tal cual, recortado; si trae octetos de 8 bit (asunto UTF-8 o Latin-1 sin codificar) se reenvia como
+     * palabra codificada UTF-8 en Base64, que el backend decodifica. Sin caracteres de control.
+     */
     static String ascii(String v, int max) {
         if (v == null) {
             return null;
         }
-        String s = v.strip().replaceAll("[^\\x20-\\x7E]", "?");
-        s = s.length() > max ? s.substring(0, max) : s;
-        return s.isBlank() ? null : s;
+        String s = v.strip().replaceAll("\\p{Cntrl}", "");
+        if (s.isBlank()) {
+            return null;
+        }
+        if (s.chars().allMatch(c -> c >= 0x20 && c <= 0x7E)) {
+            return s.length() > max ? s.substring(0, max) : s;
+        }
+        byte[] crudo = s.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1); // el analizador leyo los octetos como ISO-8859-1
+        String texto;
+        try {
+            texto = java.nio.charset.StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(crudo)).toString();
+        } catch (java.nio.charset.CharacterCodingException e) {
+            texto = s; // no era UTF-8: se toma como Latin-1
+        }
+        texto = texto.length() > 100 ? texto.substring(0, 100) : texto;
+        return "=?UTF-8?B?" + java.util.Base64.getEncoder().encodeToString(texto.getBytes(java.nio.charset.StandardCharsets.UTF_8)) + "?=";
     }
 
 
@@ -64,7 +81,7 @@ public record Analisis(Set<Indicador> indicadores, int puntuacion, int partes, L
         a.put("analisis.adjuntos", Integer.toString(adjuntos.size()));
         a.put("analisis.adjuntosSha256", String.join(",", adjuntosSha256()));
         a.put("analisis.adjuntosNombres", adjuntos.stream().map(Adjunto::nombre).collect(Collectors.joining(",")));
-        String as = ascii(asunto, 200), mi = ascii(messageId, 250);
+        String as = ascii(asunto, 600), mi = ascii(messageId, 250);
         if (as != null) {
             a.put("analisis.asunto", as);
         }
