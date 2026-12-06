@@ -88,10 +88,7 @@ export default function FuentesPage() {
         )}
       </div>
 
-      <details className="rounded-xl border border-line bg-surface p-4">
-        <summary className="cursor-pointer text-sm font-medium">{t('capabilities.title')}</summary>
-        <div className="mt-3"><Capacidades conTitulo={false} /></div>
-      </details>
+      <Capacidades />
 
       {aviso && <Alert tipo="ok">{aviso}</Alert>}
       {sondear.isPending && <p className="text-fg-muted" role="status">{t('sources.polling')}</p>}

@@ -131,14 +131,14 @@ describe('inscripcion por correo y disponibilidad', () => {
     await cuenta({ ...FACTORES_VACIOS, ...parcial })
     await screen.findByText('Aplicación autenticadora (TOTP)')
     const fila = screen.getByText('Código por correo').closest('li')!
-    expect(within(fila).getByText(/No disponible en este despliegue o no permitido/)).toBeInTheDocument()
+    expect(within(fila).getByText(/No disponible o no permitido/)).toBeInTheDocument()
     expect(within(fila).queryByRole('button')).not.toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Activar' })).toHaveLength(1) // solo TOTP
   })
 
   it('sin ningun metodo operativo no hay controles de inscripcion', async () => {
     await cuenta({ ...FACTORES_VACIOS, disponibles: { totp: false, correo: false } })
-    expect(await screen.findByText(/no está disponible en este despliegue/)).toBeInTheDocument()
+    expect(await screen.findByText(/no está disponible o su organización/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Activar' })).not.toBeInTheDocument()
   })
 
