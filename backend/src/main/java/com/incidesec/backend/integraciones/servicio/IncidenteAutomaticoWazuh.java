@@ -56,7 +56,7 @@ public class IncidenteAutomaticoWazuh {
     }
 
     record Candidata(UUID org, UUID senal, String titulo, String descripcion, Integer severidad, String alertaId, String reglaId, Integer nivel, String agenteId, String agente,
-            String cfg, String eventoWindows, String amenazaDefender, java.time.Instant fechaEvento) {
+            String cfg, String eventoWindows, String amenazaDefender, java.time.Instant fechaEvento, String cuentaHash, String ipOrigen) {
     }
 
     /** Evidencia tecnica solida que no depende de IA 1 (criterio {@value #CRITERIO_TECNICO}). categoria: de las 5 de la taxonomia; codigo: motivo explicable. */
@@ -64,6 +64,15 @@ public class IncidenteAutomaticoWazuh {
     }
 
     static final String CRITERIO_TECNICO = "wazuh-evidencia-tecnica-1";
+    /** Reglas de Wazuh que YA agregan varios fallos de autenticacion (laboratorio: 60204). */
+    static final Set<String> REGLAS_CORRELACION_AUTH = Set.of("60204");
+
+    /** Estado de Defender segun el evento de Windows: 1116 deteccion, 1117 accion ejecutada por el antivirus; otro evento no se interpreta. */
+    static String estadoDefender(String evento) {
+        if ("1116".equals(evento)) return "deteccion (aun sin accion informada)";
+        if ("1117".equals(evento)) return "accion ejecutada por el antivirus";
+        return "evento de Defender " + (evento == null ? "sin identificador" : evento) + " (estado posterior no interpretado)";
+    }
     /** Fallos de inicio de sesion (4625) del mismo agente en la ventana: umbral de INCIDENTE (el de senal relevante es menor: RelevanciaSql.FALLOS_RELEVANTES). */
     static final int FALLOS_INCIDENTE = 5;
 
@@ -74,8 +83,14 @@ public class IncidenteAutomaticoWazuh {
     static Optional<Evidencia> evidenciaTecnica(String reglaId, String eventoWindows, String amenazaDefender, int fallosEnVentana, String agente) {
         if (esReglaDeCumplimiento(reglaId)) return Optional.empty();
         if (amenazaDefender != null && !amenazaDefender.isBlank()) {
-            return Optional.of(new Evidencia("MALWARE", "DEFENDER_DETECCION", "Windows Defender informo la amenaza \"" + amenazaDefender + "\" en el agente " + nz(agente)
-                    + ". Una deteccion no prueba por si sola que la amenaza se ejecutara ni que siga activa: revise la accion tomada por el antivirus."));
+            return Optional.of(new Evidencia("MALWARE", "DEFENDER_DETECCION", "Windows Defender informo la amenaza \"" + amenazaDefender + "\" en el agente " + nz(agente) + " (" + estadoDefender(eventoWindows) + ")"
+                    + ". Una deteccion no prueba por si sola que la amenaza se ejecutara ni que siga activa; las alertas de la misma amenaza se agrupan en este incidente en vez de crear otros."));
+        }
+        // Regla de correlacion de Wazuh (60204: multiples fallos de inicio de sesion): es la MISMA evidencia que los 4625 que la componen; crea/agrupa el mismo incidente (misma clave)
+        // y nunca se suma a ellos. Su nivel solo la hace visible como senal relevante.
+        if (REGLAS_CORRELACION_AUTH.contains(reglaId == null ? "" : reglaId.trim())) {
+            return Optional.of(new Evidencia("ACCESO_NO_AUTORIZADO", "FALLOS_AUTENTICACION_REPETIDOS", "Wazuh correlaciono multiples fallos de inicio de sesion del agente " + nz(agente)
+                    + " (regla " + reglaId + "). Los fallos repetidos no prueban un acceso exitoso ni un ataque: revise cuenta, origen y si hubo un inicio exitoso posterior."));
         }
         boolean fallo = "4625".equals(eventoWindows) || "60122".equals(reglaId);
         if (fallo && fallosEnVentana >= FALLOS_INCIDENTE) {
@@ -127,7 +142,7 @@ public class IncidenteAutomaticoWazuh {
     public List<Resultado> procesarLote() {
         List<Candidata> c = jdbc.query("""
                 SELECT * FROM (SELECT DISTINCT ON (s.id) s.organizacion_id, s.id, s.titulo, s.descripcion, s.severidad_tecnica, w.wazuh_alert_id, w.wazuh_rule_id, w.wazuh_rule_level,
-                       w.wazuh_agent_id, w.wazuh_agent_name, f.configuracion_no_secreta::text, s.recibida_at, w.windows_event_id, w.defender_amenaza, s.fecha_evento
+                       w.wazuh_agent_id, w.wazuh_agent_name, f.configuracion_no_secreta::text, s.recibida_at, w.windows_event_id, w.defender_amenaza, s.fecha_evento, w.detalle_tecnico->>'cuentaHash', host(w.ip_origen)
                   FROM senales s
                   JOIN senales_wazuh w ON w.organizacion_id = s.organizacion_id AND w.senal_id = s.id
                   JOIN fuentes_integracion f ON f.organizacion_id = s.organizacion_id AND f.tipo = 'WAZUH' AND f.activa AND f.deleted_at IS NULL AND (w.fuente_id IS NULL OR f.id = w.fuente_id)
@@ -139,7 +154,7 @@ public class IncidenteAutomaticoWazuh {
                  ORDER BY s.id, f.creada_at) q ORDER BY q.recibida_at LIMIT ?
                 """, (rs, n) -> new Candidata(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4), (Integer) rs.getObject(5), rs.getString(6), rs.getString(7),
                         (Integer) rs.getObject(8), rs.getString(9), rs.getString(10), rs.getString(11), rs.getString(13), rs.getString(14),
-                        rs.getObject(15, java.time.OffsetDateTime.class).toInstant()), lote);
+                        rs.getObject(15, java.time.OffsetDateTime.class).toInstant(), rs.getString(16), rs.getString(17)), lote);
         List<Resultado> r = new ArrayList<>();
         for (Candidata x : c) {
             procesar(x).ifPresent(r::add);
@@ -216,8 +231,10 @@ public class IncidenteAutomaticoWazuh {
 
     private int fallosAutenticacion(Candidata c) {
         Integer n = jdbc.queryForObject("SELECT count(*) FROM senales_wazuh w JOIN senales s ON s.organizacion_id = w.organizacion_id AND s.id = w.senal_id WHERE w.organizacion_id = ?"
-                + " AND w.wazuh_agent_id IS NOT DISTINCT FROM ? AND " + RelevanciaSql.FALLO_AUTH.formatted("w", "w") + " AND s.deleted_at IS NULL AND s.fecha_evento BETWEEN ? AND ?",
-                Integer.class, c.org(), c.agenteId(), java.sql.Timestamp.from(c.fechaEvento().minusSeconds(RelevanciaSql.VENTANA_MIN * 60L)), java.sql.Timestamp.from(c.fechaEvento()));
+                + " AND w.wazuh_agent_id IS NOT DISTINCT FROM ? AND " + RelevanciaSql.FALLO_AUTH.formatted("w", "w") + " AND s.deleted_at IS NULL AND s.fecha_evento BETWEEN ? AND ?"
+                + " AND w.detalle_tecnico->>'cuentaHash' IS NOT DISTINCT FROM ? AND (?::text IS NOT NULL OR host(w.ip_origen) IS NOT DISTINCT FROM ?)",
+                Integer.class, c.org(), c.agenteId(), java.sql.Timestamp.from(c.fechaEvento().minusSeconds(RelevanciaSql.VENTANA_MIN * 60L)), java.sql.Timestamp.from(c.fechaEvento()),
+                c.cuentaHash(), c.cuentaHash(), c.ipOrigen());
         return n == null ? 0 : n;
     }
 
@@ -225,8 +242,10 @@ public class IncidenteAutomaticoWazuh {
     private List<UUID> fallosPendientes(Candidata c) {
         return jdbc.queryForList("SELECT s.id FROM senales_wazuh w JOIN senales s ON s.organizacion_id = w.organizacion_id AND s.id = w.senal_id WHERE w.organizacion_id = ?"
                 + " AND w.wazuh_agent_id IS NOT DISTINCT FROM ? AND " + RelevanciaSql.FALLO_AUTH.formatted("w", "w") + " AND s.deleted_at IS NULL AND s.estado = 'PENDIENTE' AND s.id <> ?"
-                + " AND s.fecha_evento BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM incidente_senal x WHERE x.organizacion_id = s.organizacion_id AND x.senal_id = s.id) ORDER BY s.fecha_evento LIMIT 20",
-                UUID.class, c.org(), c.agenteId(), c.senal(), java.sql.Timestamp.from(c.fechaEvento().minusSeconds(RelevanciaSql.VENTANA_MIN * 60L)), java.sql.Timestamp.from(c.fechaEvento()));
+                + " AND s.fecha_evento BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM incidente_senal x WHERE x.organizacion_id = s.organizacion_id AND x.senal_id = s.id)"
+                + " AND w.detalle_tecnico->>'cuentaHash' IS NOT DISTINCT FROM ? AND (?::text IS NOT NULL OR host(w.ip_origen) IS NOT DISTINCT FROM ?) ORDER BY s.fecha_evento LIMIT 20",
+                UUID.class, c.org(), c.agenteId(), c.senal(), java.sql.Timestamp.from(c.fechaEvento().minusSeconds(RelevanciaSql.VENTANA_MIN * 60L)), java.sql.Timestamp.from(c.fechaEvento()),
+                c.cuentaHash(), c.cuentaHash(), c.ipOrigen());
     }
 
     static String descripcionTecnica(Candidata c, Evidencia ev, String marca) {

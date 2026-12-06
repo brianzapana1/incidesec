@@ -87,7 +87,13 @@ public final class WazuhNormalizador {
         String fimClave = null;
         String fimPath = texto(a.path("syscheck").get("path"), 250, "CAMPO_INVALIDO");
         if (fimPath != null && fimPath.toUpperCase(Locale.ROOT).contains("HKEY_")) fimClave = fimPath;
+        // Correlacion de autenticacion: se recupera del JSON, SIN esquema nuevo y sin inventar nada. La cuenta NO se guarda (dato personal): solo una huella truncada para comparar
+        // «misma cuenta»; el tipo de inicio de sesion es un entero del vocabulario de Windows; el origen sale de srcip o de eventdata.ipAddress (nunca «-» ni nombres).
+        JsonNode ev = win.path("eventdata");
+        String cuentaHash = huellaCuenta(ev.get("targetUserName"));
+        String tipoLogon = vocabularioLogon(ev.get("logonType"));
         String ip = ip(a.path("data").get("srcip"));
+        if (ip == null) ip = ip(ev.get("ipAddress"));
         Instant fecha = fecha(a.get("timestamp"), reloj);
         String docId = indexerDocumentoId == null || indexerDocumentoId.isBlank() ? null : indexerDocumentoId.strip();
         if (docId != null && (docId.length() > 512 || CONTROL.matcher(docId).matches())) throw no("CAMPO_INVALIDO");
@@ -101,14 +107,14 @@ public final class WazuhNormalizador {
         if (scaResultado != null) d.append('\n').append("Resultado SCA: ").append(scaResultado);
         if (fimEvento != null) d.append('\n').append("FIM: ").append(fimEvento).append(fimClave == null ? "" : " " + fimClave);
         if (eventoWin != null) d.append('\n').append("Evento Windows: ").append(eventoWin).append(canal == null ? "" : " / " + canal);
-        String detalle = detalle(a, severidadDefender, scaResultado, fimEvento);
+        String detalle = detalle(a, severidadDefender, scaResultado, fimEvento, cuentaHash, tipoLogon);
         String hash = NormalizadorSenal.hash(alertaId, titulo, fecha, detalle + "\n" + d);
         return new Alerta(alertaId, reglaId, nivel, agenteId, agenteNombre, eventoWin, canal, amenaza, ip, docId, fecha, titulo, d.toString(),
                 severidad, detalle, hash);
     }
 
     /** Subconjunto tecnico acotado. Nunca full_log ni data completa; los textos pasan por las mismas reglas de caracteres. */
-    private static String detalle(JsonNode a, String severidadDefender, String scaResultado, String fimEvento) {
+    private static String detalle(JsonNode a, String severidadDefender, String scaResultado, String fimEvento, String cuentaHash, String tipoLogon) {
         ObjectNode o = JSON.createObjectNode();
         ArrayNode grupos = o.putArray("grupos");
         JsonNode g = a.path("rule").get("groups");
@@ -130,7 +136,29 @@ public final class WazuhNormalizador {
         if (severidadDefender != null) o.put("defenderSeveridad", severidadDefender);
         if (scaResultado != null) o.put("scaResultado", scaResultado);
         if (fimEvento != null) o.put("fimEvento", fimEvento);
+        if (cuentaHash != null) o.put("cuentaHash", cuentaHash);
+        if (tipoLogon != null) o.put("tipoLogon", tipoLogon);
         return o.toString();
+    }
+
+    /** Huella SHA-256 truncada (16 hex) del nombre de cuenta en minusculas: sirve para agrupar «la misma cuenta» sin conservar el nombre. «-» y vacios no son cuenta. */
+    static String huellaCuenta(JsonNode n) {
+        if (n == null || !n.isString()) return null;
+        String c = n.asString().strip().toLowerCase(Locale.ROOT);
+        if (c.isEmpty() || c.equals("-") || c.length() > 256 || CONTROL.matcher(c).matches()) return null;
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256").digest(c.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(h, 0, 8);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            return null; // no ocurre: SHA-256 es obligatorio en toda JVM
+        }
+    }
+
+    /** Tipo de inicio de sesion de Windows (0-13) como texto o numero; cualquier otra cosa se ignora. */
+    static String vocabularioLogon(JsonNode n) {
+        if (n == null || n.isNull()) return null;
+        String s = n.isString() ? n.asString().strip() : n.isIntegralNumber() ? Long.toString(n.asLong()) : null;
+        return s != null && s.matches("\\d{1,2}") && Integer.parseInt(s) <= 13 ? s : null;
     }
 
     /** Valor de un vocabulario CERRADO (sin distinguir mayusculas): cualquier otro texto se ignora y no se guarda. */

@@ -49,4 +49,18 @@ class EvidenciaTecnicaWazuhTest {
         assertTrue(ev("554", null, null, 0).isEmpty());
         assertTrue(ev("750", null, null, 0).isEmpty(), "cambio de registro aislado");
     }
+
+    @Test
+    void laReglaDeCorrelacionDeWazuhEsLaMismaEvidenciaYNoSeSumaALosEventosQueLaComponen() {
+        var e = ev("60204", null, null, 0).orElseThrow();
+        assertEquals("FALLOS_AUTENTICACION_REPETIDOS", e.codigo()); // misma clave de agrupacion que los 4625: un solo incidente
+        assertTrue(e.texto().contains("no prueban un acceso exitoso"));
+    }
+
+    @Test
+    void defenderDistingueDeteccionDeAccionYNoInterpretaElRestoDeEstados() {
+        assertTrue(ev("62123", "1116", "Trojan:Win32/X", 0).orElseThrow().texto().contains("deteccion"));
+        assertTrue(ev("62123", "1117", "Trojan:Win32/X", 0).orElseThrow().texto().contains("accion ejecutada"));
+        assertTrue(ev("62123", "1119", "Trojan:Win32/X", 0).orElseThrow().texto().contains("no interpretado"));
+    }
 }

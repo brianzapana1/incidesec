@@ -272,6 +272,29 @@ class WazuhNormalizadorTest {
     }
 
     @Test
+    void laCorrelacionDeAutenticacionUsaHuellaDeCuentaTipoDeInicioYOrigenSinGuardarElNombre() {
+        String fallo = """
+                {"timestamp":"2026-11-10T14:22:05.123+0000","id":"1731248525.9","rule":{"level":5,"description":"Logon failure","id":"60122"},
+                 "agent":{"id":"001","name":"A"},"data":{"win":{"system":{"eventID":"4625","channel":"Security"},
+                 "eventdata":{"targetUserName":"Maria.Perez","logonType":"3","ipAddress":"10.0.0.7"}}}}""";
+        Alerta a = norm(fallo);
+        assertTrue(a.detalleJson().matches(".*\"cuentaHash\":\"[0-9a-f]{16}\".*"), a.detalleJson());
+        assertTrue(a.detalleJson().contains("\"tipoLogon\":\"3\""));
+        assertFalse(a.detalleJson().contains("Maria") || a.descripcion().contains("Maria") || a.titulo().contains("Maria"), "el nombre de la cuenta no se conserva");
+        assertEquals("10.0.0.7", a.ipOrigen(), "origen tomado de eventdata.ipAddress cuando no hay srcip");
+        // la misma cuenta (mayusculas distintas) da la misma huella; otra cuenta, otra
+        String hash = a.detalleJson().replaceAll(".*\"cuentaHash\":\"([0-9a-f]{16})\".*", "$1");
+        assertTrue(norm(fallo.replace("Maria.Perez", "MARIA.PEREZ")).detalleJson().contains(hash));
+        assertFalse(norm(fallo.replace("Maria.Perez", "otra.cuenta")).detalleJson().contains(hash));
+        // ausentes o invalidos: no se inventa nada
+        Alerta sin = norm(fallo.replace("\"targetUserName\":\"Maria.Perez\",\"logonType\":\"3\",\"ipAddress\":\"10.0.0.7\"", "\"x\":\"y\""));
+        assertFalse(sin.detalleJson().contains("cuentaHash") || sin.detalleJson().contains("tipoLogon"));
+        assertNull(sin.ipOrigen());
+        assertFalse(norm(fallo.replace("Maria.Perez", "-")).detalleJson().contains("cuentaHash"));
+        assertFalse(norm(fallo.replace("\"3\"", "\"99\"")).detalleJson().contains("tipoLogon"));
+    }
+
+    @Test
     void conservaElResultadoScaYElEventoFimDelRegistroSinRutasDeArchivo() {
         String sca = """
                 {"timestamp":"2026-11-10T14:22:05.123+0000","id":"1731248525.1","rule":{"level":7,"description":"CIS Windows 11: Ensure 'X' is set to 'Enabled'.","id":"19007"},

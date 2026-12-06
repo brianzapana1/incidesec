@@ -28,6 +28,14 @@ public final class RelevanciaSql {
     /** Fallo de inicio de sesion de Windows: evento 4625 o la regla Wazuh 60122 que lo representa. */
     public static final String FALLO_AUTH = "(%s.windows_event_id = '4625' OR %s.wazuh_rule_id = '60122')";
 
+    /**
+     * Criterio de «mismo intento» de autenticacion entre w (la senal) y w2 (la candidata), sin esquema nuevo: mismo agente Y misma cuenta (huella) cuando la alerta la trae;
+     * sin cuenta, mismo origen (ip_origen) cuando lo trae; sin ninguno de los dos, solo el agente (limitacion declarada: puede mezclar cuentas u origenes distintos).
+     */
+    public static final String MISMA_FUENTE_DE_FALLOS = " AND w2.wazuh_agent_id IS NOT DISTINCT FROM w.wazuh_agent_id"
+            + " AND w2.detalle_tecnico->>'cuentaHash' IS NOT DISTINCT FROM w.detalle_tecnico->>'cuentaHash'"
+            + " AND (w.detalle_tecnico->>'cuentaHash' IS NOT NULL OR w2.ip_origen IS NOT DISTINCT FROM w.ip_origen)";
+
     private RelevanciaSql() {
     }
 
@@ -50,7 +58,7 @@ public final class RelevanciaSql {
                 + " OR " + w + ".defender_amenaza IS NOT NULL"
                 + " OR " + w + ".windows_event_id IN (" + EVENTOS_SENSIBLES + ")"
                 + " OR (" + FALLO_AUTH.formatted(w, w) + " AND (SELECT count(*) FROM senales_wazuh " + w2 + " JOIN senales s2 ON s2.organizacion_id = " + w2 + ".organizacion_id AND s2.id = " + w2 + ".senal_id"
-                + " WHERE " + w2 + ".organizacion_id = " + w + ".organizacion_id AND " + w2 + ".wazuh_agent_id IS NOT DISTINCT FROM " + w + ".wazuh_agent_id AND " + FALLO_AUTH.formatted(w2, w2)
+                + " WHERE " + w2 + ".organizacion_id = " + w + ".organizacion_id AND " + w2 + ".wazuh_agent_id IS NOT DISTINCT FROM " + w + ".wazuh_agent_id AND " + FALLO_AUTH.formatted(w2, w2) + MISMA_FUENTE_DE_FALLOS
                 + " AND s2.deleted_at IS NULL AND s2.fecha_evento BETWEEN " + s + ".fecha_evento - interval '" + VENTANA_MIN + " minutes' AND " + s + ".fecha_evento + interval '" + VENTANA_MIN + " minutes') >= " + FALLOS_RELEVANTES + "))))"
                 + ")";
     }
