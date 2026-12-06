@@ -69,6 +69,8 @@ public class EvaluacionCorreoProgramado {
     private final SenalRepositorio senales;
     private final JdbcTemplate jdbc;
     private final boolean permitirNoValidado;
+    /** Politica explicita del operador (por defecto apagada): entregar un correo que IA 1 no pudo clasificar solo si su sospecha es NORMAL y la clase candidata es LEGITIMO. */
+    private final boolean entregarIncertidumbreBaja;
     private final int esperaSenalSegundos;
     private final int esperaSenalMaxMinutos;
     private final int arrendamientoSegundos;
@@ -89,7 +91,8 @@ public class EvaluacionCorreoProgramado {
             @Value("${incidesec.correo.evaluacion.senal-espera-s:30}") int esperaSenalSegundos,
             @Value("${incidesec.correo.evaluacion.senal-espera-max-min:60}") int esperaSenalMaxMinutos,
             @Value("${incidesec.correo.evaluacion.arrendamiento-s:600}") int arrendamientoSegundos,
-            @Value("${incidesec.correo.evaluacion.motor:v2}") String motor) {
+            @Value("${incidesec.correo.evaluacion.motor:v2}") String motor,
+            @Value("${incidesec.correo.evaluacion.entregar-incertidumbre-baja:false}") boolean entregarIncertidumbreBaja) {
         if (!"v1".equals(motor) && !"v2".equals(motor)) throw new IllegalArgumentException("incidesec.correo.evaluacion.motor debe ser v1 o v2");
         this.motorV2 = "v2".equals(motor);
         if (permitirNoValidado && !env.acceptsProfiles(Profiles.of("lab", "test"))) {
@@ -106,6 +109,7 @@ public class EvaluacionCorreoProgramado {
         this.senales = senales;
         this.jdbc = jdbc;
         this.permitirNoValidado = permitirNoValidado;
+        this.entregarIncertidumbreBaja = entregarIncertidumbreBaja;
         this.esperaSenalSegundos = esperaSenalSegundos;
         this.esperaSenalMaxMinutos = esperaSenalMaxMinutos;
         this.arrendamientoSegundos = arrendamientoSegundos;
@@ -288,7 +292,8 @@ public class EvaluacionCorreoProgramado {
         Set<String> isc = new HashSet<>(lista(entrada.path("indicadores")));
         MotorCorreo.Resultado r = MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(isc, entrada.path("autenticacion").path("dmarc").asString(null),
                 entrada.path("accionPolitica").asString(""), entrada.path("truncado").asBoolean(false),
-                c == null ? null : new MotorCorreo.Clasificador(c.categoria(), c.abstencion(), c.validado()), fallo, permitirNoValidado));
+                c == null ? null : new MotorCorreo.Clasificador(c.categoria(), c.abstencion(), c.validado()), fallo, permitirNoValidado,
+                candidata(c), entregarIncertidumbreBaja));
         if (r.tipo() == MotorCorreo.Tipo.REINTENTAR) {
             int fallos = t.intentos() + 1;
             if (fallos > MAX_REINTENTOS) {
@@ -300,6 +305,21 @@ public class EvaluacionCorreoProgramado {
         }
         cerrar(t, senal, r.tipo() == MotorCorreo.Tipo.DECIDIDA ? "DECIDIDA" : "INCIERTA", c, null, r, t.intentos(), MotorCorreoV2.VERSION, true);
         if (r.tipo() == MotorCorreo.Tipo.DECIDIDA && "BLOQUEAR".equals(r.veredicto())) crearIncidente(t, senal, r);
+    }
+
+    /** Clase con mayor puntaje del clasificador (candidata cuando se abstiene); null si no hay puntajes. No es una decision ni una probabilidad. */
+    static String candidata(ClasificacionCorreo c) {
+        if (c == null || c.margenes() == null) return null;
+        String mejor = null;
+        double v = Double.NEGATIVE_INFINITY;
+        for (String k : new String[] { "LEGITIMO", "SPAM", "PHISHING" }) {
+            JsonNode x = c.margenes().path("puntaje_" + k.toLowerCase(java.util.Locale.ROOT));
+            if (x.isNumber() && x.asDouble() > v) {
+                v = x.asDouble();
+                mejor = k;
+            }
+        }
+        return mejor;
     }
 
     /** Cualquier fallo de una IA (tambien uno inesperado) cuenta como intento fallido: nunca deja un reclamo que se repite sin limite. */

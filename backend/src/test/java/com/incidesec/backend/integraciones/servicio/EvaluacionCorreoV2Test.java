@@ -62,7 +62,7 @@ class EvaluacionCorreoV2Test {
         nexo = mock(EvaluadorCorreoLlm.class);
         prog = new EvaluacionCorreoProgramado(repo, ia1, nexo, mock(AuditoriaService.class), mock(PlatformTransactionManager.class), mock(IncidenteService.class),
                 mock(FuenteRepositorio.class), mock(SenalRepositorio.class), mock(JdbcTemplate.class), new MockEnvironment().withProperty("spring.profiles.active", "test"),
-                false, 30, 60, 600, "v2");
+                false, 30, 60, 600, "v2", false);
     }
 
     private Trabajo trabajo() {
@@ -166,7 +166,7 @@ class EvaluacionCorreoV2Test {
 
     private EvaluacionCorreoProgramado con(MockEnvironment env, boolean permitir) {
         return new EvaluacionCorreoProgramado(repo, ia1, nexo, mock(AuditoriaService.class), mock(PlatformTransactionManager.class), mock(IncidenteService.class),
-                mock(FuenteRepositorio.class), mock(SenalRepositorio.class), mock(JdbcTemplate.class), env, permitir, 30, 60, 600, "v2");
+                mock(FuenteRepositorio.class), mock(SenalRepositorio.class), mock(JdbcTemplate.class), env, permitir, 30, 60, 600, "v2", false);
     }
 
     @Test

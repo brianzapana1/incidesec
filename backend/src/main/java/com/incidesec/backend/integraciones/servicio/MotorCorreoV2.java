@@ -29,7 +29,13 @@ public final class MotorCorreoV2 {
      * falloClasificador = SALIDA_INVALIDA u otro codigo cuando IA 1 fallo (null = sin fallo).
      */
     public record Entrada(Set<String> indicadores, String dmarc, String accionPolitica, boolean truncado, Clasificador clasificador, String falloClasificador,
-            boolean permitirModeloNoValidado) {
+            boolean permitirModeloNoValidado, String candidata, boolean entregarIncertidumbreBaja) {
+
+        /** Sin politica de entrega por incertidumbre: la abstencion siempre queda INCIERTA (comportamiento original). */
+        public Entrada(Set<String> indicadores, String dmarc, String accionPolitica, boolean truncado, Clasificador clasificador, String falloClasificador,
+                boolean permitirModeloNoValidado) {
+            this(indicadores, dmarc, accionPolitica, truncado, clasificador, falloClasificador, permitirModeloNoValidado, null, false);
+        }
     }
 
     private static Resultado decide(String categoria, String veredicto, String... motivos) {
@@ -54,8 +60,19 @@ public final class MotorCorreoV2 {
         if (!c.validado() && !e.permitirModeloNoValidado()) return incierta("MODELO_NO_VALIDADO");
         // 4. analisis tecnico incompleto o mensaje truncado
         if (e.truncado() || e.indicadores().stream().anyMatch(MotorCorreo.ANALISIS_INCOMPLETO::contains)) return incierta("ENTRADA_INCOMPLETA");
-        // 5. IA 1 se abstiene: sin certeza no se entrega
-        if (c.abstencion() || c.categoria() == null) return incierta("ABSTENCION");
+        // 5. IA 1 se abstiene. Abstencion = incertidumbre estadistica, NO sospecha: por defecto queda INCIERTA (retenida, resoluble por una persona). Solo se entrega
+        //    con la politica explicita "entregar por incertidumbre con sospecha baja" y TODAS estas condiciones (las precedentes ya exigen modelo admitido, analisis
+        //    completo y sin indicador critico): clase candidata LEGITIMO, sospecha NORMAL sin puntos por la abstencion, sin DMARC FAIL y sin politica de retencion
+        //    o advertencia. La falta de IA, el analisis incompleto, el truncado y la politica no sincronizada (451 antes de recibir) nunca llegan a esta rama.
+        if (c.abstencion() || c.categoria() == null) {
+            SospechaCorreo.Resultado sp = SospechaCorreo.calcular(e.indicadores(), e.dmarc(), null);
+            if (e.entregarIncertidumbreBaja() && "LEGITIMO".equals(e.candidata()) && sp.nivel() == SospechaCorreo.Nivel.NORMAL
+                    && "ENTREGAR".equals(e.accionPolitica()) && !"FAIL".equals(e.dmarc())) {
+                return new Resultado(Tipo.DECIDIDA, "LEGITIMO", "ENTREGAR", List.of("ABSTENCION", "ENTREGA_POR_INCERTIDUMBRE_SOSPECHA_BAJA"));
+            }
+            return sp.nivel() == SospechaCorreo.Nivel.NORMAL ? incierta("ABSTENCION")
+                    : new Resultado(Tipo.INCIERTA, "INCIERTO", null, List.of("ABSTENCION", "SOSPECHA_" + sp.nivel().name()));
+        }
         // 6. aplicar la clasificacion de IA 1 (y la politica de la organizacion si la clase es LEGITIMO)
         switch (c.categoria()) {
             case "PHISHING":

@@ -921,15 +921,16 @@ public class ChatService {
         return t.toString();
     }
 
-    static final int TAMANO_PAGINA = 20; // el mismo de la bandeja del frontend (useIncidents.TAMANO_PAGINA)
+    static final int TAMANO_PAGINA = 20; // el mismo de la bandeja de senales del frontend
+    static final int TAMANO_INCIDENTES = 7; // el mismo de la bandeja de incidentes del frontend (useIncidents.TAMANO_PAGINA)
 
     /** La misma pagina que muestra la bandeja (mismo servicio y orden), distinguiendo lo visible del total con ese filtro y del total general. */
     private void bandeja(UsuarioAutenticado actor, ChatDtos.PaginaContexto pagina, StringBuilder t, Map<String, UUID> citables) {
         // filtro que no existe: la bandeja sin filtro (se valida antes: una excepcion dentro de la transaccion la marcaria para revertir)
         String filtro = com.incidesec.backend.incidentes.servicio.EstadoIncidente.de(pagina.filtro()).map(Enum::name).orElse(null);
         int num = pagina.pagina() == null ? 0 : pagina.pagina();
-        var r = incidentes.listar(actor, filtro, num, TAMANO_PAGINA);
-        long paginas = Math.max(1, (r.total() + TAMANO_PAGINA - 1) / TAMANO_PAGINA);
+        var r = incidentes.listar(actor, filtro, null, num, TAMANO_INCIDENTES);
+        long paginas = Math.max(1, (r.total() + TAMANO_INCIDENTES - 1) / TAMANO_INCIDENTES);
         t.append("\nBANDEJA DE INCIDENTES QUE VE EL USUARIO: filtro de estado ").append(filtro == null ? "ninguno" : filtro).append("; pagina ").append(num + 1)
                 .append(" de ").append(paginas).append("; VISIBLES en esta pagina: ").append(r.contenido().size()).append(" de un TOTAL de ").append(r.total())
                 .append(filtro == null ? " incidentes" : " incidentes con ese estado").append(" (no confundas visibles con totales; todos ya estan registrados en IncideSec):\n");
