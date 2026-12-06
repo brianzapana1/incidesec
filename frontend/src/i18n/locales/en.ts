@@ -897,6 +897,9 @@ const en: Recursos = {
     },
   },
   agents: {
+    picker: { title: 'Agents the Wazuh source can see', search: 'Search by ID or name', refresh: 'Refresh list', loading: 'Querying the Wazuh Manager agents…', none: 'The source reports no agents.',
+      hidden_one: '{{count}} more agent belongs to another assignment and is not shown.', hidden_other: '{{count}} more agents belong to another assignment and are not shown.', linked: 'Already linked or requested', notAllowed: 'Not incorporable',
+      note: 'Choosing an agent only fills in the ID and name: it does not approve it. Approval is done by another person with permission. You can also type the data by hand.' },
     title: 'Wazuh agents', subtitle: 'Authorization of your organization’s computers whose Wazuh alerts IncideSec may receive.',
     notConnected: 'An agent approved here is an administrative authorization: it does not mean it is installed or connected. The connection state is updated by querying the Wazuh source (if the server has it enabled) and is shown exactly as recorded.',
     request: 'Request agent binding', source: 'Wazuh source', choose: 'Choose...', hostname: 'Computer name', agentId: 'Agent ID in Wazuh',

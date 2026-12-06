@@ -896,6 +896,9 @@ const es = {
     },
   },
   agents: {
+    picker: { title: 'Agentes que ve la fuente Wazuh', search: 'Buscar por ID o nombre', refresh: 'Actualizar lista', loading: 'Consultando los agentes del Wazuh Manager…', none: 'La fuente no informa agentes.',
+      hidden_one: '{{count}} agente más pertenece a otra asignación y no se muestra.', hidden_other: '{{count}} agentes más pertenecen a otra asignación y no se muestran.', linked: 'Ya vinculado o solicitado', notAllowed: 'No incorporable',
+      note: 'Elegir un agente solo completa el ID y el nombre: no lo aprueba. La aprobación la hace otra persona con permiso. También puede escribir los datos a mano.' },
     title: 'Agentes Wazuh', subtitle: 'Autorización de los equipos de su organización cuyas alertas Wazuh podrá recibir IncideSec.',
     notConnected: 'Un agente aprobado aquí es una autorización administrativa: no significa que esté instalado ni conectado. El estado de conexión lo actualiza la consulta de la fuente Wazuh (si el servidor la tiene habilitada) y se muestra tal como está registrado.',
     request: 'Solicitar vinculación de un agente', source: 'Fuente Wazuh', choose: 'Elegir...', hostname: 'Nombre del equipo', agentId: 'ID del agente en Wazuh',

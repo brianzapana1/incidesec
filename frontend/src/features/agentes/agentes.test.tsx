@@ -27,6 +27,28 @@ describe('agentes Wazuh (autorizacion administrativa)', () => {
     expect(screen.queryByRole('button', { name: 'Solicitar' })).not.toBeInTheDocument()
   })
 
+  it('selector automatico: lista los agentes de la fuente, completa ID y nombre al elegir (sin aprobar) y bloquea los ya vinculados o no incorporables', async () => {
+    const verificacion = { pasos: [], instancia: 'i', versionIndexer: '2.19', versionManager: '4.14.11', modalidad: 'DEDICADA', vinculacion: 'CONFIRMADA', agentesNoAutorizados: 0,
+      agentes: [{ id: '000', nombre: 'victus', sistemaOperativo: 'Ubuntu 24.04', estado: 'active', incorporable: false },
+        { id: '001', nombre: 'windows-escritorio', sistemaOperativo: 'Microsoft Windows 11', estado: 'active', incorporable: true },
+        { id: '002', nombre: 'ya-vinculado', sistemaOperativo: 'Windows', estado: 'active', incorporable: true }] }
+    const { api, montaje, usuario } = entrar(['AGENTES_LEER', 'AGENTES_SOLICITAR', 'FUENTES_LEER', 'FUENTES_GESTIONAR'], {
+      'GET /api/integraciones/agentes-wazuh': () => respuesta(200, pagina([{ ...agente, wazuhAgentId: '002', nombreEquipo: 'ya-vinculado' }])),
+      'POST /api/integraciones/fuentes/f-1/wazuh/verificar': () => respuesta(200, verificacion),
+    })
+    await montaje
+    await usuario.selectOptions(await screen.findByLabelText('Fuente Wazuh'), 'f-1')
+    const lista = await screen.findByRole('button', { name: /001.*windows-escritorio/ })
+    expect(screen.getByRole('button', { name: /000.*victus/ })).toBeDisabled() // el propio Manager no es incorporable
+    expect(screen.getByRole('button', { name: /002.*ya-vinculado/ })).toBeDisabled() // ya solicitado/vinculado: sin duplicados
+    await usuario.click(lista)
+    expect(screen.getByLabelText('Nombre del equipo')).toHaveValue('windows-escritorio')
+    expect(screen.getByLabelText('ID del agente en Wazuh')).toHaveValue('001') // se conservan los ceros iniciales
+    expect(api.cuenta('POST /api/integraciones/agentes-wazuh')).toBe(0) // elegir no solicita ni aprueba
+    await usuario.type(screen.getByLabelText('Buscar por ID o nombre'), 'zzz')
+    expect(screen.queryByRole('button', { name: /001/ })).toBeNull()
+  })
+
   it('sin AGENTES_LEER la ruta queda protegida y no se consulta la API', async () => {
     const { api, montaje } = entrar(['INCIDENTES_LEER'])
     await montaje
