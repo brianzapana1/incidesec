@@ -11,7 +11,7 @@ echo ==== SMTP de Windows (en modalidad distribuida debe estar PARADO) y claves
 powershell -NoProfile -ExecutionPolicy Bypass -File backend\scripts\smtp-java.ps1 Estado
 echo.
 echo ==== Tunel inverso hacia Ubuntu y Wazuh local
-powershell -NoProfile -ExecutionPolicy Bypass -File backend\scripts\smtp-java.ps1 EstadoTunel
+powershell -NoProfile -ExecutionPolicy Bypass -File backend\scripts\tuneles.ps1 Estado
 if defined INCIDESEC_UBUNTU_HOST powershell -NoProfile -ExecutionPolicy Bypass -File backend\scripts\wazuh-local.ps1 Sondear -Manager %INCIDESEC_UBUNTU_HOST%
 popd
 pause

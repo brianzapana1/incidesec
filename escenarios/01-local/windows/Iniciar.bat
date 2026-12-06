@@ -28,7 +28,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File backend\scripts\smtp-java.ps
 echo (Si arriba dice ESCUCHA, detenga el SMTP de Windows con:  powershell -File backend\scripts\smtp-java.ps1 Detener  -- no deben correr dos consumidores.)
 call iniciar-local.bat distribuido
 if errorlevel 1 (echo [ERROR 3] El arranque fallo. Diagnostico: backend\scripts\escenario-real.ps1 Estado y %LOCALAPPDATA%\IncideSec\escenario-real\*.log & popd & exit /b 3)
-powershell -NoProfile -ExecutionPolicy Bypass -File backend\scripts\smtp-java.ps1 Tunel
+rem Un solo ssh idempotente con -R 18080 (SMTP Ubuntu -> backend) y -L 9200/55000 (Wazuh). Reutiliza lo sano, recupera PID obsoletos, no cierra ssh ajenos. La clave de Ubuntu se escribe en la ventana de ssh.
+powershell -NoProfile -ExecutionPolicy Bypass -File backend\scripts\tuneles.ps1 Iniciar
+if errorlevel 1 (echo [AVISO] Los tuneles no quedaron sanos: vea el detalle arriba. Reintente Iniciar.bat ^(es idempotente^) o Estado.bat.)
 echo.
 echo Siguiente paso en Ubuntu:  bash %INCIDESEC_UBUNTU_REPO%/escenarios/01-local/ubuntu/iniciar.sh
 popd

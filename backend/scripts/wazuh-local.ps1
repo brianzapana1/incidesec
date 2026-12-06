@@ -8,12 +8,12 @@
   Alternativa -Lan (no recomendada): el tunel escucha en la IP LAN de Windows y se declara con INCIDESEC_SALIENTES_CONFIABLES (nombre:puerto=ip). Expone 9200/55000 a la LAN mientras dure.
   Acciones (desde backend\scripts):
     Sondear                  TCP a Ubuntu (22, 1514, 9200, 55000) y a los puertos locales del tunel. Solo lectura.
-    Tunel                    abre `ssh -N -L ...` en una ventana (pide clave alli). Guarda el pid. Se niega si el puerto local ya esta ocupado.
+    Tunel                    delega en tuneles.ps1 Iniciar (idempotente; un solo ssh con -L 9200, -L 55000 y -R 18080; pide la clave en su ventana).
     Certificados             lee el certificado que presenta cada puerto del tunel (sujeto, emisor, SAN, vigencia, SHA-256) SIN confiar en el: evidencia para elegir el nombre TLS.
     Configurar -CaPem <ruta>[,<ruta>] -CaSha256 <huella>[,<huella>] [-NombreIndexer 127.0.0.1] [-NombreApi localhost]   comprueba que el PEM de la CA tiene ESA huella (la dio Ubuntu por otro canal: inspeccionar-wazuh-ubuntu.sh), crea el
                              truststore PKCS12 con keytool (del JDK), guarda la clave del truststore con DPAPI y escribe config.json. escenario-real.ps1 Reanudar la usa al arrancar el backend.
     Entorno                  muestra la configuracion vigente (sin secretos).
-    Parar                    cierra el tunel guardado.
+    Parar                    delega en tuneles.ps1 Detener (solo cierra tuneles PROPIOS).
   Requisitos: OpenSSH cliente (ssh.exe) y keytool del JDK ya instalados. No instala nada.
 #>
 [CmdletBinding()]
@@ -59,15 +59,10 @@ switch ($Accion) {
     'Esperado: 22 y 1514 ABIERTOS; 9200/55000 de Ubuntu cerrados (no se publican); tunel ESCUCHA tras la accion Tunel.'
   }
   'Tunel' {
-    $ip = Get-IpLocal
-    if (Test-Path $pidArchivo) { throw "Ya hay un tunel registrado ($pidArchivo). Use Parar primero." }
-    foreach ($p in 9200, 55000) { if (Test-Puerto $ip $p) { throw "El puerto local ${ip}:$p ya esta ocupado: no se abre el tunel (no se toca ningun proceso ajeno)." } }
-    # 127.0.0.1:9200 -> Indexer de Ubuntu (que solo escucha en SU loopback); idem 55000 -> API. ExitOnForwardFailure: si no puede enlazar, ssh termina en vez de callar.
-    $args = @('-N', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30', '-L', "${ip}:9200:127.0.0.1:9200", '-L', "${ip}:55000:127.0.0.1:55000", "$Usuario@$Manager")
-    $p = Start-Process -FilePath ssh.exe -ArgumentList $args -PassThru
-    $p.Id | Set-Content $pidArchivo
-    "Tunel abierto (pid $($p.Id)); si pide clave, escribala en la ventana de ssh. Compruebe con: .\wazuh-local.ps1 Sondear"
-    if ($Lan) { 'AVISO -Lan: el tunel escucha en la IP LAN. Mantenga el firewall de entrada sin reglas para ssh.exe (Get-NetFirewallRule | ? DisplayName -match ssh).' }
+    # Delegado en tuneles.ps1 (idempotente: reutiliza un tunel sano, recupera PID obsoletos, no cierra ssh ajenos y abre UN solo ssh con los reenvios que falten, incluido el inverso del SMTP).
+    if ($Lan) { throw 'La modalidad -Lan ya no se abre desde aqui (el tunel es solo loopback). Use un ssh -L manual y declare INCIDESEC_SALIENTES_CONFIABLES si de verdad la necesita.' }
+    $a = @(); if ($Manager) { $a += @('-UbuntuHost', $Manager) }; if ($Usuario) { $a += @('-UbuntuUsuario', $Usuario) }
+    & (Join-Path $PSScriptRoot 'tuneles.ps1') Iniciar @a
   }
   'Certificados' {
     $ip = Get-IpLocal
@@ -112,10 +107,6 @@ switch ($Accion) {
     "el backend recibira: INCIDESEC_WAZUH_PULL_HABILITADO=true, INCIDESEC_WAZUH_TRUSTSTORE, INCIDESEC_WAZUH_TRUSTSTORE_PASSWORD, y el destino administrado $($c.nombreIndexer):9200,$($c.nombreApi):55000"
   }
   'Parar' {
-    if (Test-Path $pidArchivo) {
-      $id = [int](Get-Content $pidArchivo); $p = Get-Process -Id $id -ErrorAction SilentlyContinue
-      if ($p -and $p.ProcessName -eq 'ssh') { Stop-Process -Id $id; "Tunel cerrado (pid $id)." } else { 'El proceso registrado ya no existe.' }
-      Remove-Item $pidArchivo
-    } else { 'No hay tunel registrado.' }
+    & (Join-Path $PSScriptRoot 'tuneles.ps1') Detener
   }
 }

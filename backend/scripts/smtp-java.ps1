@@ -66,22 +66,9 @@ switch ($Accion) {
         Write-Host ("claves DPAPI: {0}" -f $(if (Existen-ClavesSmtp) { 'guardadas (' + (Ruta-ClavesSmtp) + ')' } else { 'NO guardadas: .\scripts\smtp-java.ps1 Emitir -Confirmo' }))
         Write-Host ("jar: {0}" -f $(if (Jar-Smtp) { (Jar-Smtp).Name } else { 'no construido' }))
     }
-    'EstadoTunel' { $t = Tunel-Existente; if ($t) { "tunel inverso 18080->18090 ABIERTO (ssh pid $($t.ProcessId))" } else { 'tunel inverso 18080->18090: NO abierto (smtp-java.ps1 Tunel)' } }
-    'Tunel' {
-        $ya = Tunel-Existente; if ($ya) { Write-Host "Ya hay un tunel inverso 18080->18090 abierto (ssh pid $($ya.ProcessId)): no se abre otro."; return }
-        if (-not $UbuntuHost -or -not $UbuntuUsuario) { throw 'Indique -UbuntuHost y -UbuntuUsuario (o INCIDESEC_UBUNTU_HOST / INCIDESEC_UBUNTU_USUARIO).' }
-        $pf = Join-Path $Dir 'tunel-smtp.pid'
-        if ((Test-Path $pf) -and (Get-Process -Id ([int](Get-Content $pf)) -ErrorAction SilentlyContinue)) { Write-Host 'El tunel ya esta abierto.'; return }
-        if (-not (Get-NetTCPConnection -State Listen -LocalPort 18090 -ErrorAction SilentlyContinue)) { Write-Host 'AVISO: el backend del escenario (18090) no escucha todavia; el tunel se abre igual.' }
-        # -R 127.0.0.1:18080:127.0.0.1:18090 -> en Ubuntu solo el propio Ubuntu (loopback) alcanza el backend. ExitOnForwardFailure: si 18080 ya esta ocupado en Ubuntu, falla en vez de callar.
-        $p = Start-Process ssh.exe -ArgumentList @('-N', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30', '-R', '127.0.0.1:18080:127.0.0.1:18090', "$UbuntuUsuario@$UbuntuHost") -PassThru
-        New-Item -ItemType Directory -Force $Dir | Out-Null; $p.Id | Set-Content $pf
-        Write-Host "Tunel inverso abierto (pid $($p.Id)) en la ventana de ssh; si pide contrasena, escribala alli. En Ubuntu compruebe:  curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/api/auth/me   (esperado 401)"
-    }
-    'PararTunel' {
-        $pf = Join-Path $Dir 'tunel-smtp.pid'
-        if (Test-Path $pf) { $i = [int](Get-Content $pf); $q = Get-Process -Id $i -ErrorAction SilentlyContinue; if ($q -and $q.ProcessName -eq 'ssh') { Stop-Process -Id $i; Write-Host "Tunel cerrado (pid $i)" } else { Write-Host 'El proceso del tunel ya no existe.' }; Remove-Item $pf } else { Write-Host 'No hay tunel registrado.' }
-    }
+    'EstadoTunel' { & (Join-Path $PSScriptRoot 'tuneles.ps1') Estado }
+    'Tunel' { & (Join-Path $PSScriptRoot 'tuneles.ps1') Iniciar -UbuntuHost $UbuntuHost -UbuntuUsuario $UbuntuUsuario }   # un solo ssh idempotente: -R 18080->18090 y -L 9200/55000
+    'PararTunel' { & (Join-Path $PSScriptRoot 'tuneles.ps1') Detener }
     'VerificarClaves' {
         $k = Leer-ClavesSmtp
         foreach ($a in 'INGESTA', 'POLITICAS', 'ORDENES') { "{0,-10} identificador publico {1}...  forma {2}" -f $a, $k[$a].Substring(4, 6), $(if ($k[$a] -cmatch '^isc_[A-Za-z0-9]{16,32}\.[A-Za-z0-9_-]{43}$') { 'correcta' } else { 'INESPERADA' }) }
