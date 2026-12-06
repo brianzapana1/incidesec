@@ -188,6 +188,20 @@ Los registros no contienen claves.
 - **Windows**: `git pull --ff-only origin main`; para reconstruir backend y JAR del escenario use `backend\scripts\escenario-actualizar.ps1` y reinicie con `iniciar-local.bat distribuido`.
 - **Nunca** reconstruya mientras hay una corrida de validación larga.
 
+## 11b. Aplicar el código nuevo al escenario en marcha (UNA sola aplicación en http://localhost:5173) — PENDIENTE FÍSICO
+Desde 2026-12-05 el backend del escenario se arranca con **un único entorno** (`backend/scripts/escenario-entorno.ps1`, usado por `Reanudar` y por `escenario-actualizar.ps1`). Además de IA, Nexo y evaluación de correo, activa **si existen sus precondiciones privadas**: Wazuh local (`wazuh-local.ps1 Configurar`), **TOTP** (claves DPAPI de `mfa-lab.ps1 Cargar`), **OTP y avisos por correo** con el SMTP saliente que ya configuró (`backend\config\local.psd1` + `smtp-real.pwd`; se comprueba al arrancar: «SMTP VERIFICADO») y las notificaciones internas. No activa MFA obligatorio. Lo que falte lo dice en amarillo y sigue sin ello.
+```
+cd <repositorio>\backend
+.\scripts\escenario-actualizar.ps1        # respalda la base, construye el JAR y reinicia SOLO el backend 18090 (~1 min; React, FastAPI, SMTP y datos no se tocan)
+```
+Avise antes: durante ese minuto el SMTP de Ubuntu reintenta solo (cola durable). Las cuentas `@laboratorio-a.test` no reciben correo real: para probar OTP y avisos cree un usuario con **su dirección real** (Gmail) desde Roles/Usuarios. Un correo «aceptado por el SMTP» no es «entregado»: compruebe el buzón real.
+
+## 11c. Qué cambió en el comportamiento (2026-12-05)
+- **Correo INCIERTO** (p. ej. mensajes muy cortos: IA 1 se abstiene, y debe): aparece en **Correo retenido** como «Incierta: requiere revisión». Una persona con permiso lo libera por la cadena de siempre (solicitud + aprobación de otra persona, o liberación directa). No se entrega solo ni se trata como ataque. Para pruebas de «legítimo entregado» use un texto con contenido (`operar-smtp.sh enviar --tipo legitimo`).
+- **Señales relevantes:** la bandeja ya no lista cada correo entregado con normalidad ni cada alerta rutinaria. Quien tiene «Ver contenido» puede marcar «Incluir tráfico rutinario». Los contadores del Inicio por origen/estado siguen exactos.
+- **Gateway nuevo:** al arrancar con la cola vacía el SMTP **difiere (451)** hasta que IncideSec le reenvíe las políticas ya confirmadas (`resincronizar`); si Ubuntu lo anuncia en el log («sincronización inicial con IncideSec completada») ya aplica sus políticas de retención por remitente/dominio.
+- **Incidentes automáticos de Wazuh por evidencia técnica:** ≥5 fallos de inicio de sesión (4625) del mismo agente en 10 minutos, o una detección de Defender con nombre de amenaza. Nacen NUEVOS, sin responsable y pendientes de confirmación humana. Un inicio de sesión exitoso, un escaneo o un cambio de registro aislado no crean nada.
+
 ## 12. Errores comunes
 | Síntoma | Causa probable | Qué hacer |
 |---|---|---|
