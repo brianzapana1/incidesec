@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """IncideSec: crea las dos identidades de SOLO LECTURA que usa la integracion Wazuh (Indexer y API del Manager). Se ejecuta EN el Ubuntu con Wazuh.
 
-Uso:   python3 deploy/wazuh/lectores-wazuh.py [diagnostico|crear]        (por defecto: diagnostico, no escribe nada)
+Uso:   python3 deploy/wazuh/lectores-wazuh.py [diagnostico|crear] [--ca-indexer RUTA] [--ca-api RUTA] [--huella-indexer SHA256] [--huella-api SHA256]
+       (por defecto: diagnostico, no escribe nada). No requiere root: las CA son certificados PUBLICOS; use copias legibles (p. ej. ~/wazuh-certs/) en lugar de
+       abrir permisos de /etc/wazuh-indexer o /var/ossec. Orden de busqueda de cada CA: argumento > variable INCIDESEC_WAZUH_CA_INDEXER / INCIDESEC_WAZUH_CA_API >
+       ~/wazuh-certs/{root-ca.pem,api-server.crt} > ruta original de Wazuh (solo si es legible). --huella-*: SHA-256 (hex, con o sin ":") que DEBE tener el
+       certificado de ese archivo (el primero del PEM); si no coincide, el script se detiene antes de conectar.
 
 Solo libreria estandar (urllib, ssl, getpass, json). Sin curl. Los secretos se piden sin eco, viajan en el cuerpo/cabecera de la peticion TLS (nunca en argumentos de proceso,
 archivos ni logs). TLS SIEMPRE verificado contra la CA del propio Wazuh (rutas por defecto abajo). No sobrescribe usuarios ni roles existentes: si existen, se detiene y lo dice.
@@ -9,9 +13,12 @@ Privilegios minimos, derivados de las operaciones REALES que permite el backend 
   Indexer: GET / (identidad de la instalacion -> cluster:monitor/main) y POST wazuh-alerts-*/_search (-> indices:data/read, solo ese patron). Sin escritura, borrado ni administracion.
   Manager: POST /security/user/authenticate, GET / (sin RBAC) y GET /agents (-> agent:read sobre agent:id:*). Sin reinicio, borrado, respuesta activa ni configuracion.
 """
+import argparse
 import base64
 import getpass
+import hashlib
 import json
+import os
 import re
 import ssl
 import subprocess
@@ -21,12 +28,44 @@ import urllib.request
 
 INDEXER = "https://127.0.0.1:9200"
 MANAGER = "https://localhost:55000"
-CA_INDEXER = "/etc/wazuh-indexer/certs/root-ca.pem"
-CA_MANAGER = "/var/ossec/api/configuration/ssl/server.crt"   # autofirmado: se confia en el mismo certificado
+ORIGINAL_INDEXER = "/etc/wazuh-indexer/certs/root-ca.pem"
+ORIGINAL_API = "/var/ossec/api/configuration/ssl/server.crt"   # autofirmado: se confia en el mismo certificado
+CA_INDEXER = CA_MANAGER = None   # se resuelven en main()
+
+
+class ErrorTls(Exception):
+    pass
 USUARIO = "incidesec_lector"
 ROL_INDEXER = "incidesec_lectura"
 ROL_MANAGER = "incidesec_agentes_lectura"
 POLITICA_MANAGER = "incidesec_agentes_lectura_pol"
+
+
+def resolver_ca(argumento, variable, copia, original, huella, nombre):
+    """Ruta de la CA elegida, legible y (si se pidio) con la huella esperada. Diferencia 'no existe', 'sin permiso' y 'huella distinta'."""
+    candidatas = [c for c in (argumento, os.environ.get(variable), os.path.join(os.path.expanduser("~"), "wazuh-certs", copia), original) if c]
+    for ruta in candidatas:
+        if not os.path.exists(ruta):
+            continue
+        if not os.access(ruta, os.R_OK):
+            print(f"  [AVISO] {nombre}: {ruta} existe pero este usuario no puede leerlo (permisos de archivo); se prueba la siguiente ruta.")
+            continue
+        if huella:
+            esperado = re.sub(r"[^0-9A-Fa-f]", "", huella).lower()
+            try:
+                pem = open(ruta, encoding="ascii").read()
+                ini = pem.index("-----BEGIN CERTIFICATE-----")
+                fin = pem.index("-----END CERTIFICATE-----") + len("-----END CERTIFICATE-----")
+                real = hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem[ini:fin])).hexdigest()
+            except (OSError, ValueError) as e:
+                sys.exit(f"{nombre}: no se pudo leer el certificado para comprobar la huella ({e}).")
+            if real != esperado:
+                sys.exit(f"{nombre}: la huella SHA-256 de {ruta} NO coincide con la esperada (real {real[:12]}...). Se aborta: no se confia en ese archivo.")
+            print(f"  {nombre}: {ruta} (huella verificada)")
+        else:
+            print(f"  {nombre}: {ruta} (sin huella indicada: confie solo en copias que usted verifico)")
+        return ruta
+    sys.exit(f"{nombre}: no hay un certificado legible. Copie el publico a ~/wazuh-certs/ (sin tocar permisos de Wazuh) o pase --ca-indexer/--ca-api.")
 
 
 def contexto(ca):
@@ -55,6 +94,10 @@ class Cliente:
                 return r.status, _json(r.read())
         except urllib.error.HTTPError as e:
             return e.code, _json(e.read())
+        except urllib.error.URLError as e:
+            if isinstance(e.reason, ssl.SSLError):
+                raise ErrorTls(str(e.reason)) from e
+            raise
 
 
 def _json(b):
@@ -89,10 +132,11 @@ def ok_manager(c):
 
 
 def version_local():
+    """Version por wazuh-control si el usuario puede ejecutarlo (suele requerir root); si no, None (se usa la de la API)."""
     try:
         s = subprocess.run(["/var/ossec/bin/wazuh-control", "info"], capture_output=True, text=True, timeout=15).stdout
         return re.search(r"WAZUH_VERSION=\"?([^\"\s]+)", s).group(1)
-    except Exception:  # noqa: BLE001  (informativo)
+    except (OSError, AttributeError, subprocess.SubprocessError):
         return None
 
 
@@ -107,7 +151,10 @@ def indexer(modo):
     admin = input("Usuario administrador del Indexer (solo para crear; no se guarda) [admin]: ").strip() or "admin"
     ca = pedir("Clave de ese administrador: ")
     st, info = ix.llamar("GET", "/", usuario=admin, clave=ca)
-    if not paso(f"Autenticacion administrativa y TLS verificado (HTTP {st}, version {(info or {}).get('version', {}).get('number')})", st == 200):
+    if st in (401, 403):
+        print(f"  [FALLO] ERROR DE AUTENTICACION/AUTORIZACION del administrador del Indexer (HTTP {st}); el TLS fue correcto.")
+        return False
+    if not paso(f"TLS verificado y administrador aceptado (HTTP {st}, version del Indexer {(info or {}).get('version', {}).get('number')})", st == 200):
         return False
     api = "/_plugins/_security/api"
     s_rol, _ = ix.llamar("GET", f"{api}/roles/{ROL_INDEXER}", usuario=admin, clave=ca)
@@ -146,10 +193,13 @@ def manager(modo):
     ca = pedir("Clave de ese usuario: ")
     st, t = mg.llamar("POST", "/security/user/authenticate", usuario=admin, clave=ca)
     tok = ((t or {}).get("data") or {}).get("token")
-    if not paso(f"Autenticacion administrativa y TLS verificado (HTTP {st})", st == 200 and bool(tok)):
+    if st in (401, 403):
+        print(f"  [FALLO] ERROR DE AUTENTICACION/AUTORIZACION del administrador de la API (HTTP {st}); el TLS fue correcto.")
+        return False
+    if not paso(f"TLS verificado y administrador aceptado (HTTP {st})", st == 200 and bool(tok)):
         return False
     st, info = mg.llamar("GET", "/", token=tok)
-    print(f"  Version de la API: {((info or {}).get('data') or {}).get('api_version')} | Wazuh local: {version_local() or 'no detectada por wazuh-control'}")
+    print(f"  Version reportada por la API: {((info or {}).get('data') or {}).get('api_version')} | wazuh-control: {version_local() or 'sin acceso (no es necesario)'}")
     st_u, u = mg.llamar("GET", f"/security/users?search={USUARIO}", token=tok)
     st_r, r = mg.llamar("GET", f"/security/roles?search={ROL_MANAGER}", token=tok)
     st_p, p = mg.llamar("GET", f"/security/policies?search={POLITICA_MANAGER}", token=tok)
@@ -191,17 +241,27 @@ def manager(modo):
 
 
 def main():
-    modo = sys.argv[1] if len(sys.argv) > 1 else "diagnostico"
-    if modo not in ("diagnostico", "crear"):
-        sys.exit(__doc__)
-    print(f"IncideSec - identidades de lectura Wazuh (modo {modo}). Wazuh local: {version_local() or 'no detectada'}")
+    global CA_INDEXER, CA_MANAGER
+    ap = argparse.ArgumentParser(description="Identidades de solo lectura de IncideSec para Wazuh.")
+    ap.add_argument("modo", nargs="?", default="diagnostico", choices=("diagnostico", "crear"))
+    for o in ("--ca-indexer", "--ca-api", "--huella-indexer", "--huella-api"):
+        ap.add_argument(o)
+    a = ap.parse_args()
+    modo = a.modo
+    print(f"IncideSec - identidades de lectura Wazuh (modo {modo}).")
+    CA_INDEXER = resolver_ca(a.ca_indexer, "INCIDESEC_WAZUH_CA_INDEXER", "root-ca.pem", ORIGINAL_INDEXER, a.huella_indexer, "CA del Indexer")
+    CA_MANAGER = resolver_ca(a.ca_api, "INCIDESEC_WAZUH_CA_API", "api-server.crt", ORIGINAL_API, a.huella_api, "Certificado de la API")
     try:
-        a = indexer(modo)
-        b = manager(modo)
-    except (urllib.error.URLError, ssl.SSLError, OSError) as e:
-        sys.exit(f"Error de conexion/TLS: {e}. Nada se desactiva: revise que el servicio escuche y la ruta de la CA.")
-    print("\nResultado: Indexer " + ("OK" if a else "PENDIENTE/FALLO") + " | Manager " + ("OK" if b else "PENDIENTE/FALLO"))
-    if modo == "crear" and a and b:
+        ok_i = indexer(modo)
+        ok_m = manager(modo)
+    except ErrorTls as e:
+        sys.exit(f"ERROR TLS (el certificado no valida; NO se desactiva la verificacion): {e}")
+    except PermissionError as e:
+        sys.exit(f"ERROR DE PERMISOS DE ARCHIVO: {e}")
+    except (urllib.error.URLError, OSError) as e:
+        sys.exit(f"ERROR DE RED (conexion/tunel/servicio; no es TLS ni credenciales): {e}")
+    print("\nResultado: Indexer " + ("OK" if ok_i else "PENDIENTE/FALLO") + " | Manager " + ("OK" if ok_m else "PENDIENTE/FALLO"))
+    if modo == "crear" and ok_i and ok_m:
         print("Siguiente paso: en IncideSec > Conexiones cree la fuente Wazuh con estas dos identidades (las claves se escriben alli; este script no las guarda).")
 
 
