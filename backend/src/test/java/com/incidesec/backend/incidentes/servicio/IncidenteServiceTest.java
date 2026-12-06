@@ -234,7 +234,7 @@ class IncidenteServiceTest {
 
     @Test
     void listarRechazaEstadoDesconocidoYTamanoExcesivo() {
-        assertEquals("FILTRO_INVALIDO", assertThrows(ApiException.class, () -> servicio.listar(actor, "XYZ", null, null)).getCodigo());
-        assertEquals("FILTRO_INVALIDO", assertThrows(ApiException.class, () -> servicio.listar(actor, null, 0, 1000)).getCodigo());
+        assertEquals("FILTRO_INVALIDO", assertThrows(ApiException.class, () -> servicio.listar(actor, "XYZ", null, null, null)).getCodigo());
+        assertEquals("FILTRO_INVALIDO", assertThrows(ApiException.class, () -> servicio.listar(actor, null, null, 0, 1000)).getCodigo());
     }
 }

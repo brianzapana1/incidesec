@@ -21,6 +21,13 @@ public interface IncidenteRepository extends JpaRepository<Incidente, UUID> {
     Page<Incidente> findByOrganizacionIdAndEstadoAndDeletedAtIsNullOrderByAbiertoAtDesc(UUID organizacionId, String estado,
             Pageable p);
 
+    /** Busqueda en toda la organizacion (no solo la pagina visible): estado "" = todos; patron ya escapado, minusculas y con comodines. */
+    @Query(value = "select i from Incidente i where i.organizacionId = :org and i.deletedAt is null and (:estado = '' or i.estado = :estado) "
+            + "and (lower(i.titulo) like :patron escape '\\' or lower(i.codigo) like :patron escape '\\') order by i.abiertoAt desc",
+            countQuery = "select count(i) from Incidente i where i.organizacionId = :org and i.deletedAt is null and (:estado = '' or i.estado = :estado) "
+            + "and (lower(i.titulo) like :patron escape '\\' or lower(i.codigo) like :patron escape '\\')")
+    Page<Incidente> buscar(@Param("org") UUID organizacionId, @Param("estado") String estado, @Param("patron") String patron, Pageable p);
+
     /** Incluye eliminados: el codigo (UNIQUE por organizacion) nunca se reutiliza. */
     @Query("select count(i) from Incidente i where i.organizacionId = :org")
     long contarTodos(@Param("org") UUID organizacionId);

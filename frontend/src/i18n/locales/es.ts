@@ -228,10 +228,10 @@ const es = {
   },
   incidents: {
     title: 'Incidentes', subtitle: 'Registro y seguimiento de incidentes de la organización.',
-    new: 'Registrar incidente', filterState: 'Estado', allStates: 'Todos', code: 'Código', name: 'Título', state: 'Estado',
+    new: 'Registrar incidente', search: 'Buscar por código o título', filterState: 'Estado', allStates: 'Todos', code: 'Código', name: 'Título', state: 'Estado',
     openedAt: 'Abierto', assignee: 'Responsable', unassigned: 'Sin asignar',
     emptyTitle: 'Aún no hay incidentes', emptyText: 'Registre el primero para empezar el seguimiento.',
-    emptyFiltered: 'No hay incidentes con ese estado.', loadError: 'No se pudieron cargar los incidentes.',
+    emptyFiltered: 'Ningún incidente coincide con la búsqueda o el estado.', loadError: 'No se pudieron cargar los incidentes.',
     pageOf: 'Página {{page}} de {{total}}', prev: 'Anterior', next: 'Siguiente', pagination: 'Paginación',
     results_one: '{{count}} incidente', results_other: '{{count}} incidentes',
     form: {

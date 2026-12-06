@@ -8,8 +8,8 @@ const base = '/api/incidentes'
 const ruta = (id: string) => `${base}/${encodeURIComponent(id)}`
 
 export const incidentsApi = {
-  listar: (p: { estado?: string; pagina: number; tamano: number }) =>
-    peticion<Pagina<IncidenteResumen>>(base, { query: { estado: p.estado, pagina: p.pagina, tamano: p.tamano } }),
+  listar: (p: { estado?: string; q?: string; pagina: number; tamano: number }) =>
+    peticion<Pagina<IncidenteResumen>>(base, { query: { estado: p.estado, q: p.q, pagina: p.pagina, tamano: p.tamano } }),
   obtener: (id: string) => peticion<Incidente>(`${ruta(id)}`),
   crear: (datos: CrearIncidente) => peticion<Incidente>(base, { metodo: 'POST', cuerpo: datos }),
   cambiarEstado: (id: string, estado: EstadoIncidente, detalle?: string) =>

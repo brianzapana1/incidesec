@@ -2,19 +2,19 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { incidentsApi } from '../api/incidentsApi'
 import type { EstadoIncidente } from '../types'
 
-export const TAMANO_PAGINA = 20
+export const TAMANO_PAGINA = 7
 
 const claves = {
   todos: ['incidentes'] as const,
-  lista: (estado: string, pagina: number) => ['incidentes', 'lista', estado, pagina] as const,
+  lista: (estado: string, q: string, pagina: number) => ['incidentes', 'lista', estado, q, pagina] as const,
   detalle: (id: string) => ['incidentes', 'detalle', id] as const,
   acciones: (id: string) => ['incidentes', 'acciones', id] as const,
 }
 
-export function useIncidentList(estado: string, pagina: number) {
+export function useIncidentList(estado: string, q: string, pagina: number) {
   return useQuery({
-    queryKey: claves.lista(estado, pagina),
-    queryFn: () => incidentsApi.listar({ estado: estado || undefined, pagina, tamano: TAMANO_PAGINA }),
+    queryKey: claves.lista(estado, q, pagina),
+    queryFn: () => incidentsApi.listar({ estado: estado || undefined, q: q || undefined, pagina, tamano: TAMANO_PAGINA }),
     placeholderData: keepPreviousData,
     refetchInterval: 60_000, // solo con la pestana visible
   })

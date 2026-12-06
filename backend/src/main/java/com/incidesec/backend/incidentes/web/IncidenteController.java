@@ -50,9 +50,9 @@ public class IncidenteController {
     @GetMapping
     @PreAuthorize("hasAuthority('PERM_INCIDENTES_LEER')")
     public PaginaResponse<IncidenteResumen> listar(@AuthenticationPrincipal UsuarioAutenticado actor,
-            @RequestParam(required = false) String estado, @RequestParam(required = false) Integer pagina,
-            @RequestParam(required = false) Integer tamano) {
-        return servicio.listar(actor, estado, pagina, tamano);
+            @RequestParam(required = false) String estado, @RequestParam(required = false) String q,
+            @RequestParam(required = false) Integer pagina, @RequestParam(required = false) Integer tamano) {
+        return servicio.listar(actor, estado, q, pagina, tamano);
     }
 
     @GetMapping("/{id}")

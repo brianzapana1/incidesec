@@ -1,4 +1,5 @@
-import { Plus } from 'lucide-react'
+import { Plus, Search } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/features/auth/state/authContext'
@@ -17,10 +18,21 @@ export default function IncidentListPage() {
   // El filtro y la pagina viven en la URL: se pueden compartir, y atras/adelante funcionan.
   const [params, setParams] = useSearchParams()
   const estado = ESTADOS.includes(params.get('estado') as never) ? (params.get('estado') as string) : ''
+  const q = (params.get('q') ?? '').slice(0, 100)
   const pagina = Math.max(0, Math.trunc(Number(params.get('pagina'))) || 0)
-  const { data, isPending, isError, error, refetch, isFetching, dataUpdatedAt } = useIncidentList(estado, pagina)
+  const { data, isPending, isError, error, refetch, isFetching, dataUpdatedAt } = useIncidentList(estado, q, pagina)
 
-  const cambiar = (nuevo: Record<string, string>) => setParams({ ...(estado ? { estado } : {}), ...nuevo })
+  // Busqueda en tiempo real: el texto se aplica a la URL tras una pausa (debounce) y el servidor busca en TODOS los incidentes autorizados.
+  const [texto, setTexto] = useState(q)
+  useEffect(() => {
+    const limpio = texto.trim()
+    if (limpio === q) return
+    const id = setTimeout(() => setParams({ ...(estado ? { estado } : {}), ...(limpio ? { q: limpio } : {}) }), 350)
+    return () => clearTimeout(id)
+  }, [texto, q, estado, setParams])
+
+  const base = { ...(estado ? { estado } : {}), ...(q ? { q } : {}) }
+  const cambiar = (nuevo: Record<string, string>) => setParams({ ...base, ...nuevo })
   const paginas = data ? Math.max(1, Math.ceil(data.total / TAMANO_PAGINA)) : 1
 
   return (
@@ -41,12 +53,16 @@ export default function IncidentListPage() {
         </div>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-muted" aria-hidden />
+          <input type="search" aria-label={t('incidents.search')} placeholder={t('incidents.search')} maxLength={100} value={texto} onChange={(e) => setTexto(e.target.value)} className="h-10 w-64 rounded-lg border border-line-strong bg-surface pl-9 pr-3 text-sm" />
+        </div>
         <label htmlFor="filtro-estado" className="text-sm font-medium">{t('incidents.filterState')}</label>
         <select
           id="filtro-estado"
           value={estado}
-          onChange={(e) => setParams(e.target.value ? { estado: e.target.value } : {})}
+          onChange={(e) => setParams({ ...(e.target.value ? { estado: e.target.value } : {}), ...(q ? { q } : {}) })}
           className="h-10 rounded-lg border border-line-strong bg-surface px-3 text-sm"
         >
           <option value="">{t('incidents.allStates')}</option>
@@ -65,8 +81,8 @@ export default function IncidentListPage() {
 
       {data && data.total === 0 && (
         <div className="rounded-xl border border-dashed border-line py-14 text-center">
-          <p className="font-medium">{estado ? t('incidents.emptyFiltered') : t('incidents.emptyTitle')}</p>
-          {!estado && <p className="mt-1 text-fg-muted">{t('incidents.emptyText')}</p>}
+          <p className="font-medium">{estado || q ? t('incidents.emptyFiltered') : t('incidents.emptyTitle')}</p>
+          {!estado && !q && <p className="mt-1 text-fg-muted">{t('incidents.emptyText')}</p>}
         </div>
       )}
 

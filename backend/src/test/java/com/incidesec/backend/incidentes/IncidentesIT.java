@@ -95,6 +95,29 @@ class IncidentesIT extends IntegracionBase {
     }
 
     @Test
+    void laBusquedaRecorreTodosLosIncidentesDeLaOrganizacionSinAmpliarAOtras() throws Exception {
+        Gestor g = gestorCompleto();
+        Gestor otra = gestorCompleto();
+        for (int n = 0; n < 9; n++) enviar(post("/api/incidentes"), g.token(), Map.of("titulo", "Relleno " + n, "descripcion", "d"));
+        enviar(post("/api/incidentes"), g.token(), Map.of("titulo", "Fuga de 100% datos_prod", "descripcion", "d"));
+        enviar(post("/api/incidentes"), otra.token(), Map.of("titulo", "Fuga de datos de otra empresa", "descripcion", "d"));
+        // la coincidencia esta mas alla de la primera pagina de 7: la busqueda es del servidor, no del cliente
+        String r = mvc.perform(get("/api/incidentes").param("q", "FUGA").param("tamano", "7").header("Authorization", "Bearer " + g.token()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals(1, JSON.readTree(r).get("total").asInt());
+        // los comodines de LIKE se buscan como texto literal
+        r = mvc.perform(get("/api/incidentes").param("q", "100%").header("Authorization", "Bearer " + g.token())).andReturn().getResponse().getContentAsString();
+        assertEquals(1, JSON.readTree(r).get("total").asInt());
+        r = mvc.perform(get("/api/incidentes").param("q", "%").header("Authorization", "Bearer " + g.token())).andReturn().getResponse().getContentAsString();
+        assertEquals(1, JSON.readTree(r).get("total").asInt());
+        r = mvc.perform(get("/api/incidentes").param("q", "inc-000010").header("Authorization", "Bearer " + g.token())).andReturn().getResponse().getContentAsString();
+        assertEquals(1, JSON.readTree(r).get("total").asInt());
+        r = mvc.perform(get("/api/incidentes").param("tamano", "7").header("Authorization", "Bearer " + g.token())).andReturn().getResponse().getContentAsString();
+        assertEquals(10, JSON.readTree(r).get("total").asInt());
+        mvc.perform(get("/api/incidentes").param("q", "x".repeat(101)).header("Authorization", "Bearer " + g.token())).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void datosObligatoriosAusentesOInvalidosDan400() throws Exception {
         Gestor g = gestorCompleto();
         enviar(post("/api/incidentes"), g.token(), Map.of("descripcion", "d")).andExpect(status().isBadRequest())

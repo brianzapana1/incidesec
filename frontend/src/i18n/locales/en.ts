@@ -231,10 +231,10 @@ const en: Recursos = {
   },
   incidents: {
     title: 'Incidents', subtitle: 'Recording and follow-up of the organization’s incidents.',
-    new: 'Record incident', filterState: 'Status', allStates: 'All', code: 'Code', name: 'Title', state: 'Status',
+    new: 'Record incident', search: 'Search by code or title', filterState: 'Status', allStates: 'All', code: 'Code', name: 'Title', state: 'Status',
     openedAt: 'Opened', assignee: 'Owner', unassigned: 'Unassigned',
     emptyTitle: 'No incidents yet', emptyText: 'Record the first one to start the follow-up.',
-    emptyFiltered: 'There are no incidents with that status.', loadError: 'Could not load the incidents.',
+    emptyFiltered: 'No incident matches the search or status.', loadError: 'Could not load the incidents.',
     pageOf: 'Page {{page}} of {{total}}', prev: 'Previous', next: 'Next', pagination: 'Pagination',
     results_one: '{{count}} incident', results_other: '{{count}} incidents',
     form: {

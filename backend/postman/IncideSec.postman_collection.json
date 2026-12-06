@@ -2939,6 +2939,12 @@
                 {
                   "key": "tamano",
                   "value": "20"
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Busqueda por codigo o titulo (max. 100 caracteres) en todos los incidentes de la organizacion"
                 }
               ]
             },

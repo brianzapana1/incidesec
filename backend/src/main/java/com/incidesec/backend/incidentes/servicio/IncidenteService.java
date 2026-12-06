@@ -75,17 +75,18 @@ public class IncidenteService {
     }
 
     @Transactional(readOnly = true)
-    public PaginaResponse<IncidenteResumen> listar(UsuarioAutenticado actor, String estado, Integer pagina, Integer tamano) {
+    public PaginaResponse<IncidenteResumen> listar(UsuarioAutenticado actor, String estado, String q, Integer pagina, Integer tamano) {
         Pageable p = pagina(pagina, tamano);
         UUID org = actor.organizacionId();
-        Page<Incidente> r;
-        if (estado == null || estado.isBlank()) {
-            r = incidentes.findByOrganizacionIdAndDeletedAtIsNullOrderByAbiertoAtDesc(org, p);
-        } else {
-            EstadoIncidente e = EstadoIncidente.de(estado)
-                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "FILTRO_INVALIDO", "Filtro invalido: estado."));
-            r = incidentes.findByOrganizacionIdAndEstadoAndDeletedAtIsNullOrderByAbiertoAtDesc(org, e.name(), p);
+        String est = "";
+        if (estado != null && !estado.isBlank()) {
+            est = EstadoIncidente.de(estado)
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "FILTRO_INVALIDO", "Filtro invalido: estado.")).name();
         }
+        String termino = q == null ? "" : q.strip();
+        if (termino.length() > 100) throw new ApiException(HttpStatus.BAD_REQUEST, "FILTRO_INVALIDO", "Filtro invalido: busqueda.");
+        String patron = "%" + termino.toLowerCase(java.util.Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        Page<Incidente> r = incidentes.buscar(org, est, patron, p);
         return new PaginaResponse<>(r.getContent().stream().map(i -> new IncidenteResumen(i.getId(), i.getCodigo(),
                 i.getTitulo(), i.getEstado(), i.getResponsableId(), i.getAbiertoAt())).toList(),
                 p.getPageNumber(), p.getPageSize(), r.getTotalElements());

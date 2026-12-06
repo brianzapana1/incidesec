@@ -86,7 +86,22 @@ describe('incidentes: listado', () => {
     expect(await screen.findByText(/No se pudieron cargar los incidentes/, {}, { timeout: 4000 })).toBeInTheDocument() // espera el reintento automatico
     await usuario.selectOptions(screen.getByLabelText('Estado'), 'EN_REVISION')
     await waitFor(() => expect(api.llamadas.some((l) => l.url.searchParams.get('estado') === 'EN_REVISION')).toBe(true))
-    expect(await screen.findByText('No hay incidentes con ese estado.')).toBeInTheDocument()
+    expect(await screen.findByText('Ningún incidente coincide con la búsqueda o el estado.')).toBeInTheDocument()
+  })
+
+  it('busca en tiempo real (debounce) sobre todos los incidentes y pagina de 7 en 7', async () => {
+    const filas = Array.from({ length: 7 }, (_, n) => ({ ...resumen, id: `i-${n}`, codigo: `INC-00000${n + 1}` }))
+    const { api, usuario } = await entrar(TODOS, {
+      'GET /api/incidentes': ({ url }) => respuesta(200, { contenido: url.searchParams.get('q') ? [] : filas, pagina: 0, tamano: 7, total: url.searchParams.get('q') ? 0 : 15 }),
+    }, '/incidentes')
+    expect(await screen.findByText('INC-000007')).toBeInTheDocument()
+    expect(api.llamadas.some((l) => l.url.pathname === '/api/incidentes' && l.url.searchParams.get('tamano') === '7')).toBe(true)
+    expect(screen.getByText(/Página 1 de 3/)).toBeInTheDocument()
+    await usuario.type(screen.getByLabelText('Buscar por código o título'), 'fuga')
+    await waitFor(() => expect(api.llamadas.some((l) => l.url.searchParams.get('q') === 'fuga')).toBe(true), { timeout: 3000 })
+    // el debounce evita una solicitud por tecla
+    expect(api.llamadas.filter((l) => l.url.pathname === '/api/incidentes' && (l.url.searchParams.get('q') ?? '') !== '' && l.url.searchParams.get('q') !== 'fuga')).toHaveLength(0)
+    expect(await screen.findByText('Ningún incidente coincide con la búsqueda o el estado.')).toBeInTheDocument()
   })
 
   it('oculta "Registrar incidente" sin el permiso INCIDENTES_CREAR', async () => {
