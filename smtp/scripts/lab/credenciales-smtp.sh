@@ -7,6 +7,7 @@
 #       bash credenciales-smtp.sh estado                    permisos, forma y vigencia declarada (no imprime claves)       [salida 0 = todo bien]
 #       bash credenciales-smtp.sh probar                    GET /politicas y /ordenes con las claves (200 = vigentes; 401 = invalida/revocada/caducada)
 #       bash credenciales-smtp.sh ejecutar [-- orden...]    carga las 3 en el entorno del hijo y ejecuta (por defecto validar-f8-real.sh)
+#       bash credenciales-smtp.sh vigencia AMBITO AAAA-MM-DD  corrige SOLO la fecha de vencimiento declarada (no toca la clave)
 #       bash credenciales-smtp.sh rotar AMBITO              sustituye una clave conservando la anterior como .prev (recuperable)
 #       bash credenciales-smtp.sh recuperar AMBITO          vuelve a la clave anterior (.prev)
 #       bash credenciales-smtp.sh descartar-prev AMBITO     borra la .prev cuando la nueva ya funciona (probar -> 200)
@@ -123,9 +124,18 @@ cmd_rotar() {
 cmd_recuperar() { ambito_valido "${1:-}" || exit 1; local f; f=$(archivo "$1"); [ -f "$f.prev" ] || { echo "no hay .prev"; exit 1; }; mv -f "$f.prev" "$f" && echo "restaurada la clave anterior de $1"; }
 cmd_descartar() { ambito_valido "${1:-}" || exit 1; rm -f "$(archivo "$1").prev" && echo "descartada la .prev de $1 (rm no es borrado seguro en discos con journaling)"; }
 
+# Corrige SOLO la fecha de vencimiento declarada (metadato local); no toca ninguna clave.
+cmd_vigencia() {
+  ambito_valido "${1:-}" || exit 1
+  [[ "${2:-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "uso: vigencia AMBITO AAAA-MM-DD"; exit 1; }
+  preparar; TEMPORALES+=("$DIR/vigencia.tmp")
+  { grep -v "^$1=" "$DIR/vigencia.txt" 2>/dev/null || true; echo "$1=$2"; } > "$DIR/vigencia.tmp" && mv -f "$DIR/vigencia.tmp" "$DIR/vigencia.txt"; chmod 600 "$DIR/vigencia.txt"
+  echo "vigencia de $1 registrada: $2 (la clave no se modifico)"
+}
+
 c="${1:-ayuda}"; shift || true
 case "$c" in
   configurar) cmd_configurar "$@" ;; estado) cmd_estado ;; probar) cmd_probar ;; ejecutar) cmd_ejecutar "$@" ;;
-  rotar) cmd_rotar "$@" ;; recuperar) cmd_recuperar "$@" ;; descartar-prev) cmd_descartar "$@" ;;
+  vigencia) cmd_vigencia "$@" ;; rotar) cmd_rotar "$@" ;; recuperar) cmd_recuperar "$@" ;; descartar-prev) cmd_descartar "$@" ;;
   *) sed -n '2,15p' "$0" ;;
 esac
