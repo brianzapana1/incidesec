@@ -169,7 +169,7 @@ public class EvaluadorCorreoLlm {
      */
     static String contextoDecision(JsonNode entrada, Decision d) {
         StringBuilder sb = new StringBuilder("DECISION DE INCIDESEC (hecho; no la discutas ni la cambies):\n");
-        sb.append("- Estado: ").append("INCIERTA".equals(d.estado()) ? "SIN DECISION por falta de certeza (el mensaje no se entrega)" : "DECIDIDA").append('\n');
+        sb.append("- Estado: ").append("INCIERTA".equals(d.estado()) ? "SIN DECISION por falta de certeza (el mensaje no se entrega solo ni es un ataque; queda en Correo retenido como Incierta: requiere revision y una persona autorizada decide si se libera)" : "DECIDIDA").append('\n');
         sb.append("- Categoria asignada: ").append(d.categoria() == null ? "ninguna" : d.categoria()).append('\n');
         sb.append("- Accion operativa: ").append(d.veredicto() == null ? "ninguna (queda en revision humana)" : d.veredicto()).append('\n');
         sb.append("- MOTIVO DETERMINANTE (es la UNICA causa de la accion operativa; presentalo como la causa):\n");

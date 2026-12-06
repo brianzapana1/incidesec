@@ -90,7 +90,7 @@ export default function FuentesPage() {
 
       <details className="rounded-xl border border-line bg-surface p-4">
         <summary className="cursor-pointer text-sm font-medium">{t('capabilities.title')}</summary>
-        <div className="mt-3"><Capacidades /></div>
+        <div className="mt-3"><Capacidades conTitulo={false} /></div>
       </details>
 
       {aviso && <Alert tipo="ok">{aviso}</Alert>}
