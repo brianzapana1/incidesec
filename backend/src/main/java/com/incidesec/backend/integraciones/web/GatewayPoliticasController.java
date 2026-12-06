@@ -39,6 +39,12 @@ public class GatewayPoliticasController {
         return servicio.pendientes(colector.contexto());
     }
 
+    /** El gateway con la cache vacia pide que se le vuelva a enviar lo que tuvo confirmado (no crea politicas ni cambia su estado). */
+    @PostMapping("/resincronizar")
+    public java.util.Map<String, Integer> resincronizar(@AuthenticationPrincipal ContextoColector colector) {
+        return java.util.Map.of("solicitadas", servicio.resincronizar(colector.contexto()));
+    }
+
     @PostMapping(value = "/{id}/resultado", consumes = MediaType.APPLICATION_JSON_VALUE)
     public DespliegueResponse resultado(@AuthenticationPrincipal ContextoColector colector, @PathVariable UUID id,
             @Valid @RequestBody ResultadoGatewayRequest req) {

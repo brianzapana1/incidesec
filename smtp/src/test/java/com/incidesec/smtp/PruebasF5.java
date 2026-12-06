@@ -182,6 +182,17 @@ final class PruebasF5 {
                 lanza(IllegalArgumentException.class, () -> c.get("/../admin", Ambito.ORDENES));
             }
         });
+        prueba("F5-POL-SYNC cache vacia: no sincronizada hasta confirmarlo; con politicas en cache: sincronizada", () -> enTemporal(dir -> {
+            PoliticasRemotas vacia = new PoliticasRemotas(Files.createDirectories(dir.resolve("a")), SistemaArchivos.REAL);
+            igual(false, vacia.sincronizada());
+            vacia.marcarSincronizada();
+            igual(true, vacia.sincronizada());
+            Path b = Files.createDirectories(dir.resolve("b"));
+            PoliticasRemotas p1 = new PoliticasRemotas(b, SistemaArchivos.REAL);
+            String cfg = config("RETENER", true, "{\"remitentes\":[\"x@y.test\"]}");
+            p1.tratar(despliegue("00000000-0000-0000-0000-0000000000a1", "PUBLICAR", cfg));
+            igual(true, new PoliticasRemotas(b, SistemaArchivos.REAL).sincronizada()); // reinicio con cache: ya sincronizada
+        }));
         prueba("F5-OUT-01 aceptado: un evento FILTRADO por destinatario, sin campos de Rspamd; confirmado no se reenvia", () -> enTemporal(dir -> {
             PoliticasRemotas remotas = new PoliticasRemotas(Files.createDirectories(dir), SistemaArchivos.REAL);
             try (ColaDurable cola = colaCon(dir, remotas); Simulado s = new Simulado()) {

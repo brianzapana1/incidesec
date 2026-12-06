@@ -121,6 +121,18 @@ public class PoliticaCorreoRepositorio {
                 """, UUID.class, org, politicaId, usuario, tipo, config, hashAnterior, hashNueva);
     }
 
+    /** Ultimo despliegue CONFIRMADO de cada politica de la fuente (lo que el gateway tuvo aplicado). El llamador conserva solo los de tipo PUBLICAR. */
+    public List<Despliegue> ultimosConfirmados(UUID org, UUID fuenteId) {
+        return jdbc.query("""
+                SELECT DISTINCT ON (d.politica_id) d.id, d.politica_id, d.tipo, d.estado, d.config_solicitada::text AS cfg, btrim(d.hash_config_nueva) AS nueva,
+                       btrim(d.hash_config_anterior) AS anterior, d.solicitado_por, d.solicitada_at, d.finalizada_at, d.error_redactado
+                  FROM despliegues_politica_correo d JOIN politicas_correo p ON p.organizacion_id = d.organizacion_id AND p.id = d.politica_id
+                 WHERE d.organizacion_id = ? AND p.fuente_id = ? AND p.deleted_at IS NULL AND d.estado = 'CONFIRMADO'
+                 ORDER BY d.politica_id, d.finalizada_at DESC, d.solicitada_at DESC
+                """, MAPA_D, org, fuenteId);
+    }
+
+    /** Se pega en el codigo del despliegue de resincronizacion (anterior = nueva): distingue la re-aplicacion de una publicacion nueva. */
     public List<Despliegue> despliegues(UUID org, UUID politicaId) {
         return jdbc.query(SELECT_D + " WHERE organizacion_id = ? AND politica_id = ? ORDER BY solicitada_at DESC, id LIMIT 100", MAPA_D, org, politicaId);
     }

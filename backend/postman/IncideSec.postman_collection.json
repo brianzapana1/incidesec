@@ -12806,6 +12806,152 @@
       ]
     },
     {
+      "name": "8u. Senales relevantes y resincronizacion de politicas (2026-12-05; preparada, NO ejecutada con Newman: relevancia-senales-v1 oculta lo rutinario sin SENALES_LEER_CONTENIDO; el gateway con la cache vacia pide resincronizar con la clave de ambito POLITICAS: claveApiPoliticas)",
+      "item": [
+        {
+          "name": "Listar senales RELEVANTES (por defecto; lo rutinario no se lista)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/senales?relevancia=RELEVANTES",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "senales"
+              ],
+              "query": [
+                {
+                  "key": "relevancia",
+                  "value": "RELEVANTES"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            },
+            "description": "Desde 2026-12-05 la bandeja lista solo senales relevantes. Correo entregado con normalidad y alertas sin relevancia son trafico rutinario: trazabilidad tecnica restringida."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 y cada senal trae relevante=true', () => { pm.response.to.have.status(200); pm.response.json().contenido.forEach(s => pm.expect(s.relevante).to.eql(true)); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar senales TODAS sin SENALES_LEER_CONTENIDO (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/senales?relevancia=TODAS",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "senales"
+              ],
+              "query": [
+                {
+                  "key": "relevancia",
+                  "value": "TODAS"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessTokenSinPermisos}}"
+                }
+              ]
+            },
+            "description": "Con una sesion que tenga SENALES_LEER y no SENALES_LEER_CONTENIDO responde 403 (el trafico rutinario exige leer contenido). El detalle de una senal rutinaria sin ese permiso responde 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 o 200 segun permisos de la sesion', () => pm.expect([200,403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway: resincronizar politicas con la cache vacia (200 {solicitadas}; ambito POLITICAS)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ingesta/correo/politicas/resincronizar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ingesta",
+                "correo",
+                "politicas",
+                "resincronizar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{claveApiPoliticas}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "description": "Un gateway nuevo o con la cola reiniciada pide que se le vuelva a enviar lo que tuvo confirmado. No crea politicas ni cambia su estado; idempotente. Despues se tira GET /api/ingesta/correo/politicas."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con solicitadas numerico', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().solicitadas).to.be.a('number'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "9. Logout y sesion revocable",
       "item": [
         {

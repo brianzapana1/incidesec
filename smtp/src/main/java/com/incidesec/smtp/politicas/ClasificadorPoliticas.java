@@ -74,6 +74,15 @@ public final class ClasificadorPoliticas implements ColaDurable.Clasificador {
     }
 
     private final Autenticador autenticador;
+    private java.util.function.BooleanSupplier lista = () -> true;
+    /** Regla anotada cuando la cache de politicas aun no se sincronizo con IncideSec: el mensaje se difiere (451), nunca se entrega con la predeterminada. */
+    public static final String SIN_SINCRONIZAR = "POLITICAS_NO_SINCRONIZADAS";
+
+    /** {@code lista} false = la cache de politicas de IncideSec aun no esta sincronizada: se difiere en vez de decidir con una politica incompleta. */
+    public ClasificadorPoliticas conSincronizacion(java.util.function.BooleanSupplier lista) {
+        this.lista = lista;
+        return this;
+    }
 
     @Override
     public ColaDurable.Clasificacion clasificar(Path contenido, Sobre sobre) throws IOException {
@@ -82,6 +91,10 @@ public final class ClasificadorPoliticas implements ColaDurable.Clasificador {
 
     @Override
     public ColaDurable.Clasificacion clasificar(Path contenido, Sobre sobre, String ipCliente) throws IOException {
+        if (!lista.getAsBoolean()) {
+            LOG.warning("politica: la cache de politicas de IncideSec aun no esta sincronizada; se difiere el mensaje (451)");
+            return new ColaDurable.Clasificacion(null, DIFERIDO, Map.of("decision.regla", SIN_SINCRONIZAR, "decision.politica.origen", origen));
+        }
         Politica politica = fuente.get(); // una sola lectura: todo el mensaje se decide con la misma versión
         byte[] datos = Files.readAllBytes(contenido); // como mucho maxOctetosMensaje (≤ 10 MiB)
         Map<String, String> auth = Map.of();

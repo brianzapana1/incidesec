@@ -71,6 +71,11 @@ public final class PoliticasRemotas {
     private final SistemaArchivos fs;
     private final boolean autenticacion;
     private final AtomicReference<Politica> vigente = new AtomicReference<>();
+    /**
+     * false mientras la cache este VACIA y IncideSec no haya confirmado que no hay nada que reaplicar (gateway nuevo, cola nueva o cache perdida). Sin esto, el mensaje que llegue
+     * en ese intervalo se decidiria con la politica predeterminada y se ENTREGARIA aunque exista una politica publicada de retencion (revision 2026-12-05).
+     */
+    private final java.util.concurrent.atomic.AtomicBoolean sincronizada = new java.util.concurrent.atomic.AtomicBoolean();
     /** Configuración aplicada por politicaId (texto JSON tal como lo firmó IncideSec). */
     private final Map<String, String> aplicadas = new TreeMap<>();
 
@@ -104,7 +109,20 @@ public final class PoliticasRemotas {
         } catch (Invalido e) {
             throw new IOException("cache de politicas no valida: " + e.codigo);
         }
-        LOG.info("politicas IncideSec en cache: " + aplicadas.size() + " sha256=" + vigente.get().huella());
+        sincronizada.set(!aplicadas.isEmpty());
+        LOG.info("politicas IncideSec en cache: " + aplicadas.size() + " sha256=" + vigente.get().huella()
+                + (aplicadas.isEmpty() ? " (cache vacia: no se acepta correo hasta sincronizar con IncideSec)" : ""));
+    }
+
+    /** true si la cache tiene politicas o IncideSec ya confirmo la resincronizacion. */
+    public boolean sincronizada() {
+        return sincronizada.get();
+    }
+
+    public void marcarSincronizada() {
+        if (sincronizada.compareAndSet(false, true)) {
+            LOG.info("politicas: sincronizacion inicial con IncideSec completada");
+        }
     }
 
     /** La política vigente; la lee {@code ClasificadorPoliticas} en cada mensaje. */

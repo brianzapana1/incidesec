@@ -242,6 +242,27 @@ public class PoliticaCorreoService {
     }
 
     /**
+     * Resincronizacion de un gateway con la cache de politicas VACIA (p. ej. un servidor nuevo o con la cola reiniciada): vuelve a solicitar, tal cual, lo que el gateway tuvo
+     * confirmado (ultimo despliegue CONFIRMADO de tipo PUBLICAR por politica, con su misma configuracion y huella). No cambia el estado de ninguna politica ni publica ediciones en
+     * borrador. Idempotente: una politica con un despliegue en curso no se vuelve a pedir. Devuelve cuantas solicito.
+     */
+    @Transactional
+    public int resincronizar(ContextoFuente ctx) {
+        fuenteGateway(ctx);
+        UUID org = ctx.organizacionId();
+        int n = 0;
+        for (Despliegue d : repo.ultimosConfirmados(org, ctx.fuenteId())) {
+            if (!d.tipo().equals("PUBLICAR") || d.hashNueva() == null) continue;
+            repo.bloquear(org, d.politicaId());
+            if (repo.hayEnCurso(org, d.politicaId())) continue;
+            UUID nuevo = repo.solicitar(org, d.politicaId(), d.solicitadoPor(), "PUBLICAR", PoliticaCorreoValidador.canonica(d.config()), d.hashNueva(), d.hashNueva());
+            auditoria.registrarAtomico(org, null, "CORREO_POLITICA_RESINCRONIZACION_SOLICITADA", ENTIDAD, d.politicaId(), "DESPLIEGUE:" + nuevo);
+            n++;
+        }
+        return n;
+    }
+
+    /**
      * Idempotente: repetir el mismo resultado sobre un despliegue ya cerrado no cambia nada; un resultado distinto es 409. Un CONFIRMADO con
      * una huella distinta de la publicada se registra como FALLIDO (el gateway instalo otra cosa).
      */
@@ -265,6 +286,10 @@ public class PoliticaCorreoService {
         if (req.hashAplicado() != null) respuesta.put("hashAplicado", req.hashAplicado());
         repo.finalizar(org, d.id(), estado, respuesta.toString(), req.referencia(), error);
         boolean publicar = d.tipo().equals("PUBLICAR");
+        if (d.hashNueva().equals(d.hashAnterior())) { // re-aplicacion (resincronizar): no cambia el estado de la politica, que puede tener un borrador mas nuevo
+            auditoria.registrarAtomico(org, null, estado.equals("CONFIRMADO") ? "CORREO_POLITICA_RESINCRONIZADA" : "CORREO_POLITICA_RESINCRONIZACION_FALLIDA", ENTIDAD, d.politicaId(), "DESPLIEGUE:" + d.id());
+            return respuesta(repo.despliegueDeFuente(org, ctx.fuenteId(), despliegueId).orElseThrow());
+        }
         if (estado.equals("CONFIRMADO")) repo.fijarEstado(org, d.politicaId(), publicar ? "APLICADA" : "INACTIVA", publicar, null, publicar);
         else repo.fijarEstado(org, d.politicaId(), "ERROR", publicar, null, false);
         auditoria.registrarAtomico(org, null, estado.equals("CONFIRMADO") ? "CORREO_POLITICA_CONFIRMADA" : "CORREO_POLITICA_FALLIDA", ENTIDAD,

@@ -332,6 +332,13 @@ public final class Integracion implements AutoCloseable {
     }
 
     private Long politicas() throws IOException, InterruptedException, Fallo {
+        boolean inicial = !politicas.sincronizada();
+        if (inicial) { // cache vacia: IncideSec vuelve a enviar lo que este gateway tuvo confirmado antes de aceptar correo
+            Respuesta s = cliente.post("/politicas/resincronizar", Map.of(), Ambito.POLITICAS);
+            if (!s.exito() && s.estado() != 404) { // 404 = backend anterior sin este endpoint: no hay nada que reaplicar
+                throw fallo(s);
+            }
+        }
         Respuesta r = cliente.get("/politicas", Ambito.POLITICAS);
         if (!r.exito()) {
             throw fallo(r);
@@ -357,6 +364,9 @@ public final class Integracion implements AutoCloseable {
                 // NUEVO-11: el backend registró otro resultado (p. ej. HASH_DISTINTO) aunque respondió 200.
                 LOG.severe("politicas: IncideSec no registro como CONFIRMADO el despliegue " + d.get("id") + "; revisar");
             }
+        }
+        if (inicial) {
+            politicas.marcarSincronizada(); // todo lo confirmado antes quedo reaplicado: desde aqui se acepta correo con la politica completa
         }
         return null;
     }

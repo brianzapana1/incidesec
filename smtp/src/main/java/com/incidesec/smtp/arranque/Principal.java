@@ -232,7 +232,9 @@ public final class Principal {
             fuente = () -> politica;
             origen = "LOCAL";
         }
-        ColaDurable.Clasificador clasificador = new ClasificadorPoliticas(fuente, origen, AnalizadorMensaje::analizar, autenticador);
+        ClasificadorPoliticas porPoliticas = new ClasificadorPoliticas(fuente, origen, AnalizadorMensaje::analizar, autenticador);
+        if (cliente != null && remotas != null) porPoliticas.conSincronizacion(remotas::sincronizada);
+        ColaDurable.Clasificador clasificador = porPoliticas;
         if (evaluacionObligatoria) {
             clasificador = Evaluaciones.obligatoria(clasificador); // F8: nada pasa a la entrega sin veredicto de IncideSec
             log.info("evaluacion obligatoria: lo aceptado queda PENDIENTE_EVALUACION hasta el veredicto de IncideSec (IA 1 y politica; Nexo solo explica)");

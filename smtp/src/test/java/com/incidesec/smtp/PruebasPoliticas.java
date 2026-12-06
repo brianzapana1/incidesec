@@ -319,6 +319,16 @@ final class PruebasPoliticas {
                 sinRastro(dir);
             }
         }));
+        prueba("F4-INT-02b cache de politicas de IncideSec sin sincronizar: se difiere (451), nada se acepta; sincronizada, se decide con la politica", () -> enTemporal(dir -> {
+            java.util.concurrent.atomic.AtomicBoolean lista = new java.util.concurrent.atomic.AtomicBoolean(false);
+            try (ColaDurable cola = ColaDurable.abrir(dir, LIMITES, SistemaArchivos.REAL, new ClasificadorPoliticas(politica(POLITICA)).conSincronizacion(lista::get))) {
+                igual(ClasificadorPoliticas.DIFERIDO, enviar(cola, "remitente@origen.test", CABECERAS_OK + "\r\nhola\r\n"));
+                igual(0, cola.aceptados());
+                lista.set(true);
+                verdadero(idDe(enviar(cola, "remitente@origen.test", CABECERAS_OK + "\r\nhola\r\n")) != null, "se acepta ya sincronizada");
+                igual(1, cola.aceptados());
+            }
+        }));
         prueba("F4-INT-03 ENTREGAR y ADVERTIR quedan PENDIENTE_ENTREGA; la decision no se confunde con una entrega", () -> enTemporal(dir -> {
             try (ColaDurable cola = ColaDurable.abrir(dir, LIMITES, SistemaArchivos.REAL, new ClasificadorPoliticas(politica(POLITICA)))) {
                 String a = idDe(enviar(cola, "remitente@origen.test", CABECERAS_OK + "\r\nhola\r\n"));

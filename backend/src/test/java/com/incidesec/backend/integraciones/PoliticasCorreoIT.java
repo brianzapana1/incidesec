@@ -183,6 +183,39 @@ class PoliticasCorreoIT extends IntegracionBase {
     }
 
     @Test
+    void unGatewayConLaCacheVaciaRecibeDeNuevoLoQueTuvoConfirmadoSinCambiarElEstadoDeNada() throws Exception {
+        OrgPrueba org = crearOrg();
+        Admin a = admin(org);
+        UUID f = fuente(org, "CORREO");
+        String base = "/api/integraciones/fuentes/" + f + "/politicas-correo";
+        String clave = clave(a, f);
+        // sin nada confirmado, resincronizar no crea nada
+        gw(post("/api/ingesta/correo/politicas/resincronizar"), clave, Map.of()).andExpect(status().isOk()).andExpect(jsonPath("$.solicitadas").value(0));
+        String id = cuerpo(web(post(base), a, politica("retener-sync", "RETENER")).andExpect(status().isCreated())).get("id").asString();
+        web(post(base + "/" + id + "/publicar"), a, null).andExpect(status().isOk());
+        JsonNode d = cuerpo(gw(get("/api/ingesta/correo/politicas"), clave, null)).get("despliegues").get(0);
+        gw(post("/api/ingesta/correo/politicas/" + d.get("id").asString() + "/resultado"), clave, Map.of("estado", "CONFIRMADO", "hashAplicado", d.get("hash").asString())).andExpect(status().isOk());
+        // una edicion en borrador no se publica por resincronizar
+        web(put(base + "/" + id), a, Map.of("nombre", "Borrador nuevo", "prioridad", 5, "accion", "RECHAZAR", "condiciones", Map.of("simbolos", java.util.List.of("GTUBE")))).andExpect(status().isOk());
+        // el gateway nuevo (cache vacia) pide resincronizar: recibe la version 1 confirmada, con la misma huella
+        gw(post("/api/ingesta/correo/politicas/resincronizar"), clave, Map.of()).andExpect(status().isOk()).andExpect(jsonPath("$.solicitadas").value(1));
+        gw(post("/api/ingesta/correo/politicas/resincronizar"), clave, Map.of()).andExpect(status().isOk()).andExpect(jsonPath("$.solicitadas").value(0)); // idempotente: ya hay uno en curso
+        JsonNode r = cuerpo(gw(get("/api/ingesta/correo/politicas"), clave, null)).get("despliegues").get(0);
+        assertEquals("PUBLICAR", r.get("tipo").asString());
+        assertEquals(d.get("hash").asString(), r.get("hash").asString());
+        assertEquals("RETENER", JSON.readTree(r.get("config").asString()).get("accion").asString());
+        gw(post("/api/ingesta/correo/politicas/" + r.get("id").asString() + "/resultado"), clave, Map.of("estado", "CONFIRMADO", "hashAplicado", r.get("hash").asString())).andExpect(status().isOk());
+        // el estado de la politica sigue siendo el del borrador (no se marca APLICADA la version 2) y queda auditado
+        web(get(base), a, null).andExpect(jsonPath("$[0].estado").value("BORRADOR")).andExpect(jsonPath("$[0].version").value(2)).andExpect(jsonPath("$[0].versionVigente").value(1));
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion IN ('CORREO_POLITICA_RESINCRONIZACION_SOLICITADA','CORREO_POLITICA_RESINCRONIZADA')", Integer.class, org.id()));
+        // otra organizacion no ve ni dispara nada ajeno
+        OrgPrueba otra = crearOrg();
+        Admin b = admin(otra);
+        UUID fb = fuente(otra, "CORREO");
+        gw(post("/api/ingesta/correo/politicas/resincronizar"), clave(b, fb), Map.of()).andExpect(jsonPath("$.solicitadas").value(0));
+    }
+
+    @Test
     void unaHuellaDistintaOUnFalloDejanLaPoliticaEnErrorSinFigurarComoAplicada() throws Exception {
         OrgPrueba org = crearOrg();
         Admin a = admin(org);
