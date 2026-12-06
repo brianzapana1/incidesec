@@ -17,7 +17,7 @@ import sklearn
 from sklearn.dummy import DummyClassifier
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import ComplementNB
-from sklearn.pipeline import Pipeline
+from sklearn.pipeline import FeatureUnion, Pipeline
 from sklearn.svm import LinearSVC
 
 from .esquema import ABSTENCION_V2
@@ -27,7 +27,10 @@ PARAMETROS_POR_DEFECTO = {"ngram_range": [1, 2], "min_df": 1, "sublinear_tf": Tr
                           "analyzer": "word"}  # "char_wb": n-gramas de caracter (ngram_range en caracteres, p. ej. [3, 5])
 
 
-def _tfidf(p: dict) -> TfidfVectorizer:
+def _tfidf(p: dict):
+    if p["analyzer"] == "word+char_wb":  # union de dos TF-IDF (palabras + caracteres) con FeatureUnion de scikit-learn; "char_ngram_range" fija los n-gramas de caracter
+        return FeatureUnion([("palabras", _tfidf({**p, "analyzer": "word"})),
+                             ("caracteres", _tfidf({**p, "analyzer": "char_wb", "ngram_range": p.get("char_ngram_range", [3, 5])}))])
     return TfidfVectorizer(ngram_range=tuple(p["ngram_range"]), min_df=p["min_df"], sublinear_tf=p["sublinear_tf"],
                            lowercase=True, strip_accents="unicode", analyzer=p["analyzer"], max_features=p.get("max_features"),
                            max_df=p.get("max_df", 1.0))
