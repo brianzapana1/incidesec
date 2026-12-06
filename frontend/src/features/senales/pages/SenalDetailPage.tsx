@@ -1,4 +1,6 @@
 import { descripcionVisible } from '../lib/descripcionVisible'
+import { tituloSenal } from '../lib/tituloSenal'
+import { accionAuditoria } from '@/shared/lib/accionAuditoria'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -84,7 +86,7 @@ export default function SenalDetailPage() {
     <div className="space-y-6">
       <BackButton fallback="/senales">{t('senales.detail.back')}</BackButton>
       <div className="space-y-2">
-        <h1 className="break-words text-2xl font-semibold tracking-tight">{s.titulo}</h1>
+        <h1 className="break-words text-2xl font-semibold tracking-tight">{tituloSenal(s.titulo, s.fuenteTipo, t)}</h1>
         <div className="flex flex-wrap items-center gap-3 text-sm text-fg-muted">
           <EstadoSenalBadge estado={estado} />
           <span>{t(`senales.types.${s.fuenteTipo}`, { defaultValue: s.fuenteTipo })} · <span className="font-mono text-xs">{s.fuenteClave}</span></span>
@@ -176,7 +178,7 @@ export default function SenalDetailPage() {
                 {s.historial.map((h, i) => (
                   <tr key={i}>
                     <td className="whitespace-nowrap py-2 pr-4 text-fg-muted">{fechaHora(h.fecha)}</td>
-                    <td className="py-2 pr-4">{t(`senales.detail.actionNames.${h.accion}`, { defaultValue: h.accion })}</td>
+                    <td className="py-2 pr-4">{t(`senales.detail.actionNames.${h.accion}`, { defaultValue: accionAuditoria(h.accion, t) })}<span className="block font-mono text-xs text-fg-muted">{h.accion}</span></td>
                     <td className="whitespace-pre-wrap break-words py-2 pr-4">{h.motivo ?? t('common.none')}</td>
                   </tr>
                 ))}

@@ -5,6 +5,7 @@ import { fechaHora } from '@/shared/lib/format'
 import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
+import { accionAuditoria } from '@/shared/lib/accionAuditoria'
 import { TAMANO_AUDITORIA, useAuditoria } from '../hooks/useAdmin'
 
 const ACCION = /^[A-Z][A-Z0-9_]{0,99}$/
@@ -110,7 +111,7 @@ export default function AuditPage() {
                       </details>
                     )}
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs">{e.accion}</td>
+                  <td className="px-4 py-3"><span>{accionAuditoria(e.accion, t)}</span><span className="block font-mono text-xs text-fg-muted" title={t('admin.audit.technicalId')}>{e.accion}</span></td>
                   <td className="px-4 py-3 font-mono text-xs">{e.entidad}</td>
                   <td className="px-4 py-3">
                     {e.detalle ? (

@@ -8,6 +8,7 @@ import { Actualizar } from '@/shared/ui/Actualizar'
 import { Button } from '@/shared/ui/Button'
 import { useAuth } from '@/features/auth/state/authContext'
 import { EstadoSenalBadge } from '../components/EstadoSenalBadge'
+import { tituloSenal } from '../lib/tituloSenal'
 import { TAMANO_SENALES, useSenales } from '../hooks/useSenales'
 import { ESTADOS_SENAL, ORIGENES, type FiltroSenales } from '../types'
 
@@ -149,7 +150,7 @@ export default function SenalesPage() {
             <tbody className="divide-y divide-line">
               {data.contenido.map((s) => (
                 <tr key={s.id} className="hover:bg-surface-2">
-                  <td className="max-w-md truncate px-4 py-3"><Link to={`/senales/${s.id}`} className="text-accent hover:underline">{s.titulo}</Link>{!s.relevante && <span className="ml-2 rounded border border-line px-1.5 py-0.5 text-xs text-fg-muted">{t('senales.routine')}</span>}</td>
+                  <td className="max-w-md truncate px-4 py-3"><Link to={`/senales/${s.id}`} className="text-accent hover:underline">{tituloSenal(s.titulo, s.fuenteTipo, t)}</Link>{!s.relevante && <span className="ml-2 rounded border border-line px-1.5 py-0.5 text-xs text-fg-muted">{t('senales.routine')}</span>}</td>
                   <td className="whitespace-nowrap px-4 py-3">{t(`senales.types.${s.fuenteTipo}`, { defaultValue: s.fuenteTipo })} <span className="font-mono text-xs text-fg-muted">{s.fuenteClave}</span></td>
                   <td className="whitespace-nowrap px-4 py-3 text-fg-muted">{fechaHora(s.fechaEvento)}</td>
                   <td className="px-4 py-3">{s.severidadTecnica ?? t('common.none')}</td>
