@@ -88,7 +88,7 @@ cmd_detener() {
 cmd_estado() {
   local mal=0 p c n code
   if p=$(pid_vivo); then echo "OK    proceso SMTP        vivo (pid $p, usuario $(ps -o user= -p "$p"))"; else echo "FALLA proceso SMTP        no corre (inicie con: bash $0 iniciar)"; mal=1; fi
-  if c=$(escucha); then echo "OK    puerto $PUERTO         escucha en $(echo "$c" | head -1)$(echo "$c" | grep -qE '^(127\.0\.0\.1|\[::1\]):' || echo '  <-- NO es loopback: revise la configuracion')"; else echo "FALLA puerto $PUERTO         no escucha"; mal=1; fi
+  if c=$(escucha); then echo "OK    puerto $PUERTO         escucha en $(echo "$c" | head -1)$(echo "$c" | grep -qE '^(127\.0\.0\.1|\[::1\]|\[::ffff:127\.0\.0\.1\]):' || echo '  <-- NO es loopback: revise la configuracion')"; else echo "FALLA puerto $PUERTO         no escucha"; mal=1; fi
   if [ -d "$COLA" ]; then n=$(find "$COLA" -type f 2>/dev/null | wc -l); echo "INFO  cola durable        $COLA ($n archivos)"; else echo "INFO  cola durable        todavia no existe ($COLA): se crea al iniciar"; fi
   if [ -d "$BUZ" ]; then n=$(find "$BUZ" -path '*/new/*' -type f 2>/dev/null | wc -l); echo "INFO  Maildir             $BUZ ($n mensajes en new/ = entregados)"; else echo "INFO  Maildir             todavia no existe ($BUZ)"; fi
   bash "$AQUI/credenciales-smtp.sh" estado >/dev/null 2>&1 && echo "OK    claves SMTP         presentes, 600/700" || echo "FALLA claves SMTP         bash smtp/scripts/lab/credenciales-smtp.sh estado"

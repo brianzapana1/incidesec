@@ -46,6 +46,19 @@ function Iniciar {
     if (-not (Escucha)) { throw "El SMTP no escucha en ${Puerto}" }
     Write-Host "SMTP vivo en 127.0.0.1:${Puerto} (pid $($p.Id)), $($j.Name), claves DPAPI"
 }
+# Fecha de vencimiento REAL de una clave (UTC, AAAA-MM-DD) segun la base del escenario; '' si no se puede saber (Ubuntu entonces la marca "vigencia no registrada", nunca una fecha vieja).
+function Vencimiento-Clave([string]$clave) {
+    try {
+        $e = Get-Content (Join-Path $Dir 'estado.json') -Raw | ConvertFrom-Json
+        if ($e.base -cnotmatch '^incidesec_recon_[a-z0-9]{8}$') { return '' }
+        $id = ($clave -split '\.')[0] -replace '^isc_', ''
+        if ($id -notmatch '^[A-Za-z0-9]{16,32}$') { return '' }
+        $bin = if (Test-Path 'D:\Program Files\bin\psql.exe') { 'D:\Program Files\bin' } else { Split-Path (Get-Command psql).Source }
+        $env:PGPASSWORD = $env:INCIDESEC_TEST_DB_PASSWORD
+        $v = (& "$bin\psql.exe" -h localhost -U $env:INCIDESEC_TEST_DB_USER -d $e.base -X -A -t -c "SELECT to_char(expira_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') FROM credenciales_fuente WHERE identificador_publico = '$id' LIMIT 1" | Select-Object -First 1)
+        if ($v -match '^\d{4}-\d{2}-\d{2}$') { return $v } else { return '' }
+    } catch { return '' }
+}
 switch ($Accion) {
     'Estado' {
         $p = Proceso-Smtp
@@ -84,7 +97,8 @@ switch ($Accion) {
         if (-not $UbuntuHost -or -not $UbuntuUsuario) { throw 'Indique -UbuntuHost y -UbuntuUsuario.' }
         $k = Leer-ClavesSmtp
         # credenciales-smtp.sh configurar pregunta, por cada ambito, la clave (sin eco) y la fecha de vencimiento (vacia = no registrar). Todo viaja cifrado por el stdin de ssh.
-        $entrada = ($k.INGESTA, '', $k.POLITICAS, '', $k.ORDENES, '') -join "`n"
+        . (Join-Path $PSScriptRoot 'entorno-pruebas.ps1') | Out-Null   # credenciales de la base (solo para leer el vencimiento real)
+        $entrada = ($k.INGESTA, (Vencimiento-Clave $k.INGESTA), $k.POLITICAS, (Vencimiento-Clave $k.POLITICAS), $k.ORDENES, (Vencimiento-Clave $k.ORDENES)) -join "`n"
         # Un solo ssh: (1) respaldo con fecha del directorio de claves de Ubuntu (cp -a conserva 700/600; no sobrescribe respaldos anteriores) y SOLO si sale bien (2) configurar.
         # Cada clave se sustituye de forma atomica (mv) conservando la anterior como .prev; si falla a medias, el respaldo completo permite volver: cp -a ~/.config/incidesec/smtp-respaldo-<fecha>/. ~/.config/incidesec/smtp/
         $remoto = 'd="$HOME/.config/incidesec"; if [ -d "$d/smtp" ]; then r="$d/smtp-respaldo-$(date +%Y%m%d-%H%M%S)"; cp -a "$d/smtp" "$r" && echo "respaldo de las claves anteriores de Ubuntu: $r" || { echo "NO se pudo respaldar: no se sustituye nada" >&2; exit 1; }; fi; bash REPO/smtp/scripts/lab/credenciales-smtp.sh configurar'.Replace('REPO', $RepoUbuntu)

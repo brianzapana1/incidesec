@@ -48,9 +48,12 @@ guardar() { # $1 = ambito; lee la clave sin eco; la sustituye de forma atomica c
   echo "  $a guardada ($f, 600)" >&2
   printf 'Fecha de vencimiento de %s segun IncideSec (AAAA-MM-DD; vacio = no registrar): ' "$a" >&2
   local fecha; IFS= read -r fecha
+  TEMPORALES+=("$DIR/vigencia.tmp")
+  # Una clave NUEVA nunca hereda la fecha de la anterior: sin fecha valida, la entrada vieja se elimina ("vigencia no registrada" en lugar de una fecha desactualizada).
   if [[ "$fecha" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
-    TEMPORALES+=("$DIR/vigencia.tmp")
     { grep -v "^$a=" "$DIR/vigencia.txt" 2>/dev/null; echo "$a=$fecha"; } > "$DIR/vigencia.tmp" && mv -f "$DIR/vigencia.tmp" "$DIR/vigencia.txt"; chmod 600 "$DIR/vigencia.txt"
+  elif [ -f "$DIR/vigencia.txt" ]; then
+    { grep -v "^$a=" "$DIR/vigencia.txt" 2>/dev/null || true; } > "$DIR/vigencia.tmp" && mv -f "$DIR/vigencia.tmp" "$DIR/vigencia.txt"; chmod 600 "$DIR/vigencia.txt"
   fi
 }
 
