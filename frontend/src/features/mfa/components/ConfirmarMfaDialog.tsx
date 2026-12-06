@@ -55,7 +55,7 @@ export function ConfirmarMfaDialog({ accion, alCerrar }: { accion: AccionMfa; al
   const detalle = fallo ? mensajeDeError(fallo, t) : null
 
   return (
-    <dialog ref={ref} aria-labelledby={titulo} aria-modal="true" onCancel={(e) => { e.preventDefault(); if (!ocupado && !codigos) cerrar() }}
+    <dialog ref={ref} aria-labelledby={titulo} aria-modal="true" onCancel={(e) => { e.preventDefault(); if (!ocupado && !codigos) cerrar() }} onMouseDown={(e) => { if (e.target === e.currentTarget) { if (!ocupado && !codigos) cerrar() } }}
       className="fixed inset-0 m-auto max-h-[90dvh] w-[min(32rem,calc(100%-2rem))] overflow-y-auto rounded-xl border border-line bg-surface p-0 text-fg shadow-xl backdrop:bg-scrim">
       <div className="space-y-4 p-5">
         <h2 id={titulo} className="text-lg font-semibold">{regenerar ? t('mfa.regen.title') : t('mfa.revoke.title')}</h2>

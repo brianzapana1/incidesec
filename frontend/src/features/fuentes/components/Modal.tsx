@@ -6,7 +6,7 @@ export function Modal({ titulo, ancho = '40rem', ocupado = false, alCerrar, chil
   const idTitulo = useId()
   useEffect(() => { const previo = document.activeElement as HTMLElement | null; ref.current?.showModal(); return () => previo?.focus?.() }, [])
   return (
-    <dialog ref={ref} aria-labelledby={idTitulo} aria-modal="true" onCancel={(e) => { e.preventDefault(); if (!ocupado) alCerrar() }}
+    <dialog ref={ref} aria-labelledby={idTitulo} aria-modal="true" onCancel={(e) => { e.preventDefault(); if (!ocupado) alCerrar() }} onMouseDown={(e) => { if (e.target === e.currentTarget) { if (!ocupado) alCerrar() } }}
       style={{ width: `min(${ancho}, calc(100% - 2rem))` }}
       className="fixed inset-0 m-auto max-h-[92dvh] overflow-y-auto rounded-xl border border-line bg-surface p-0 text-fg shadow-xl backdrop:bg-scrim">
       <div className="space-y-4 p-5">

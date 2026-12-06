@@ -11,7 +11,7 @@ export function PoliticasCorreoDialog({ fuente, puedeGestionar, puedePublicar, a
   const idTitulo = useId()
   useEffect(() => { const previo = document.activeElement as HTMLElement | null; ref.current?.showModal(); return () => previo?.focus?.() }, [])
   return (
-    <dialog ref={ref} aria-labelledby={idTitulo} aria-modal="true" onCancel={(e) => { e.preventDefault(); alCerrar() }}
+    <dialog ref={ref} aria-labelledby={idTitulo} aria-modal="true" onCancel={(e) => { e.preventDefault(); alCerrar() }} onMouseDown={(e) => { if (e.target === e.currentTarget) { alCerrar() } }}
       className="fixed inset-0 m-auto max-h-[92dvh] w-[min(52rem,calc(100%-2rem))] overflow-y-auto rounded-xl border border-line bg-surface p-0 text-fg shadow-xl backdrop:bg-scrim">
       <div className="space-y-4 p-5">
         <h2 id={idTitulo} className="text-lg font-semibold">{t('sources.policies.title', { nombre: fuente.nombre })}</h2>

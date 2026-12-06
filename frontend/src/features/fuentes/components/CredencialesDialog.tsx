@@ -44,7 +44,7 @@ export function CredencialesDialog({ fuente, alCerrar }: { fuente: Fuente; alCer
   const enviar = (e: FormEvent) => { e.preventDefault(); setAviso(null); registrar.mutate() }
 
   return (
-    <dialog ref={ref} aria-labelledby={idTitulo} aria-modal="true" onCancel={(e) => { e.preventDefault(); if (!ocupado) alCerrar() }}
+    <dialog ref={ref} aria-labelledby={idTitulo} aria-modal="true" onCancel={(e) => { e.preventDefault(); if (!ocupado) alCerrar() }} onMouseDown={(e) => { if (e.target === e.currentTarget) { if (!ocupado) alCerrar() } }}
       className="fixed inset-0 m-auto max-h-[92dvh] w-[min(40rem,calc(100%-2rem))] overflow-y-auto rounded-xl border border-line bg-surface p-0 text-fg shadow-xl backdrop:bg-scrim">
       <form onSubmit={enviar} noValidate className="space-y-4 p-5">
         <h2 id={idTitulo} className="text-lg font-semibold">{t('sources.creds.title', { nombre: fuente.nombre })}</h2>

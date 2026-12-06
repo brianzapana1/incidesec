@@ -65,7 +65,7 @@ function Dialogo({ actual, alCerrar }: { actual: PoliticaLiberacion; alCerrar: (
   }
   const detalle = fallo ? mensajeDeError(fallo, t) : null
   return (
-    <dialog ref={ref} aria-labelledby={idTitulo} aria-modal="true" onCancel={(e) => { e.preventDefault(); if (!enviando) alCerrar() }}
+    <dialog ref={ref} aria-labelledby={idTitulo} aria-modal="true" onCancel={(e) => { e.preventDefault(); if (!enviando) alCerrar() }} onMouseDown={(e) => { if (e.target === e.currentTarget) { if (!enviando) alCerrar() } }}
       className="fixed inset-0 m-auto max-h-[90dvh] w-[min(32rem,calc(100%-2rem))] overflow-y-auto rounded-xl border border-line bg-surface p-0 text-fg shadow-xl backdrop:bg-scrim">
       <form onSubmit={(e) => void enviar(e)} noValidate className="space-y-4 p-5">
         <h2 id={idTitulo} className="text-lg font-semibold">{t('mail.policy.dialogTitle')}</h2>

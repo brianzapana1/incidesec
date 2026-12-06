@@ -105,10 +105,10 @@ export default function AppLayout() {
   )
 
   return (
-    <div className={clsx('min-h-dvh lg:grid print:block', contraida ? 'lg:grid-cols-[4.5rem_1fr]' : 'lg:grid-cols-[16rem_1fr]')}>
+    <div className={clsx('min-h-dvh lg:grid lg:h-dvh lg:overflow-hidden print:block print:h-auto print:overflow-visible', contraida ? 'lg:grid-cols-[4.5rem_1fr]' : 'lg:grid-cols-[16rem_1fr]')}>
       <a href="#contenido" className="sr-only-focusable left-3 top-3 z-50 rounded bg-surface px-3 py-2 shadow">{t('nav.skip')}</a>
 
-      <aside className="hidden print:!hidden border-r border-line bg-surface lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
+      <aside className="hidden print:!hidden border-r border-line bg-surface lg:flex lg:h-dvh lg:min-h-0 lg:flex-col">
         <div className={clsx('flex h-16 items-center', contraida ? 'justify-center' : 'px-6')}><Marca reducida={contraida} /></div>
         {menu(contraida)}
         <div className={clsx('border-t border-line p-2', contraida ? 'flex justify-center' : 'flex justify-end')}>
@@ -147,7 +147,7 @@ export default function AppLayout() {
         </dialog>
       )}
 
-      <div className="flex min-w-0 flex-col">
+      <div className="flex min-w-0 flex-col lg:h-dvh lg:overflow-y-auto print:h-auto print:overflow-visible">
         <header className="print:hidden sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-bg/90 px-4 backdrop-blur sm:px-6">
           <button ref={abrirRef} type="button" onClick={() => setAbierto(true)} aria-label={t('nav.open')} aria-expanded={abierto} className="grid size-9 place-items-center rounded-md text-fg-muted hover:bg-surface-2 lg:hidden">
             <Menu className="size-5" aria-hidden />
@@ -174,7 +174,7 @@ export default function AppLayout() {
           <LanguageSwitcher />
           <ThemeSwitcher />
         </div>
-        <main id="contenido" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
+        <main id="contenido" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-8 sm:px-6">
           <Outlet />
         </main>
       </div>

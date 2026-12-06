@@ -32,7 +32,7 @@ export function ConfirmarGuardado({ politica, cambios, enviando, error, alConfir
   }
 
   return (
-    <dialog ref={ref} aria-labelledby={titulo} aria-modal="true" onCancel={(e) => { e.preventDefault(); if (!enviando) alCancelar() }}
+    <dialog ref={ref} aria-labelledby={titulo} aria-modal="true" onCancel={(e) => { e.preventDefault(); if (!enviando) alCancelar() }} onMouseDown={(e) => { if (e.target === e.currentTarget) { if (!enviando) alCancelar() } }}
       className="fixed inset-0 m-auto max-h-[90dvh] w-[min(36rem,calc(100%-2rem))] overflow-y-auto rounded-xl border border-line bg-surface p-0 text-fg shadow-xl backdrop:bg-scrim">
       <form onSubmit={enviar} noValidate className="space-y-4 p-5">
         <h2 id={titulo} className="text-lg font-semibold">{t('security.confirmTitle')}</h2>
