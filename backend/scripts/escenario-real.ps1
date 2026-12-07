@@ -42,7 +42,7 @@ if ($Accion -eq 'Estado') {
     }
     $h = Http-Estado "http://localhost:$PB/api/auth/me"; Write-Host ("backend HTTP: {0}" -f $h.Codigo)
     if (-not $e.sinReact) { $r = Http-Estado "http://localhost:$PR/"; Write-Host ("react HTTP: {0}" -f $r.Codigo) }
-    $dn = (Get-Process -Id (Get-NetTCPConnection -State Listen -LocalPort $PS_ -ErrorAction SilentlyContinue | Select-Object -First 1).OwningProcess -ErrorAction SilentlyContinue).ProcessName
+    $dn = Get-NetTCPConnection -State Listen -LocalPort $PS_ -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName }   # sin listener no hay -Id nulo
     $txtSmtp = if (-not (Ocupado $PS_)) { 'no escucha (correcto en modalidad distribuida)' } elseif ($dn -eq 'ssh') { 'el puerto lo ocupa un reenvio ssh de correo hacia Ubuntu (NO es un SMTP de Windows)' } else { 'escucha el proceso ' + $dn }
     Write-Host ('SMTP de Windows en 127.0.0.1:{0} : {1}' -f $PS_, $txtSmtp)
     Write-Host "Base desechable: $($e.base)"

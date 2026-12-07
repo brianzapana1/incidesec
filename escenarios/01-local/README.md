@@ -4,13 +4,14 @@
 **Ubuntu:** SMTP Java (2530, solo loopback), cola durable, Maildir, Wazuh Manager/Indexer/Dashboard/Filebeat.
 **Unión:** SSH. Túnel inverso `Ubuntu 127.0.0.1:18080 → Windows 127.0.0.1:18090` (SMTP → backend) y túnel directo `Windows 127.0.0.1:9200/55000 → Ubuntu` (backend → Wazuh). No se abre ningún puerto en la red.
 
-## Accesos
-| Acción | Windows (doble clic) | Ubuntu |
+## Carpetas (S89: cada bloque se inicia y detiene por separado)
+| Carpeta | Responsabilidad | Detalle |
 |---|---|---|
-| Iniciar | `windows\Iniciar.bat` (distribuido) · `Iniciar.bat solo-windows` | `bash ubuntu/iniciar.sh` · `bash ubuntu/iniciar.sh smtp` |
-| Estado | `windows\Estado.bat` | `bash ubuntu/estado.sh` · `estado.sh logs -f` |
-| Detener | `windows\Detener.bat` | `bash ubuntu/detener.sh` · `--wazuh` |
-| SMTP | – | `bash ubuntu/smtp.sh iniciar\|estado\|logs\|enviar\|buzon\|detener\|descubrir\|config` |
+| `windows/` | React, backend, FastAPI (Iniciar / Estado / Detener .bat) | `windows/README.md` |
+| `ssh/` | UNA sesión permanente con 5 reenvíos (Conectar / Estado / Desconectar / Reconectar / Consolidar) | `ssh/README.md` |
+| `ubuntu/` | `.sh` que corren EN Ubuntu: SMTP Java, Dovecot, Wazuh (`iniciar.sh`, `estado.sh`, `detener.sh`, `smtp.sh`, `demo-correo/`) | `bash ubuntu/smtp.sh iniciar\|estado\|logs\|enviar\|buzon\|detener` |
+| `control-ubuntu/` | Controlar Ubuntu desde Windows por ssh breve (Consola / Iniciar / Estado / Detener) | `control-ubuntu/README.md` |
+| `integral/` | Todo en orden (Iniciar-Todo / Estado-Todo / Detener-Todo / Logs-Todo); atajos en la raíz `*-IncideSec.bat` | `integral/README.md` |
 
 Ruta real del clon en Ubuntu: `/home/brianzapana/proyectos/incidesec`. Windows: `C:\Users\zapan\OneDrive\Desktop\Taller de grado II\InsideSec`.
 
@@ -21,7 +22,7 @@ Ruta real del clon en Ubuntu: `/home/brianzapana/proyectos/incidesec`. Windows: 
 - Todo es PENDIENTE FÍSICO hasta que se ejecute y se anote en Ubuntu: ver el estado exacto en la guía.
 
 ## Tuneles SSH (automaticos e idempotentes)
-`windows\Iniciar.bat` abre, con `backend\scripts\tuneles.ps1 Iniciar`, UN solo ssh (una sola contrasena, escrita en su ventana) con `-R 127.0.0.1:18080:127.0.0.1:18090` (SMTP de Ubuntu -> backend) y `-L` 9200/55000 (Wazuh). Ejecutarlo dos veces no duplica nada:
+`ssh\Conectar.bat` abre, con `backend\scripts\tuneles.ps1 Iniciar`, UN solo ssh (una sola contrasena, escrita en su ventana) con `-R 127.0.0.1:18080:127.0.0.1:18090` (SMTP de Ubuntu -> backend) y `-L` 9200/55000 (Wazuh). Ejecutarlo dos veces no duplica nada:
 - detecta todos los ssh.exe por proceso, argumentos y puertos y reutiliza lo sano (aunque lo haya abierto otra persona);
 - recupera el PID obsoleto (proceso inexistente o PID reutilizado; ya no depende de `tunel.pid`);
 - cierra solo tuneles PROPIOS defectuosos o duplicados (registro `%LOCALAPPDATA%\IncideSec\tunel-local.json` con PID y hora de creacion); un ssh ajeno nunca se cierra;
