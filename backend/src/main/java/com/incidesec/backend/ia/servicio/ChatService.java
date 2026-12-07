@@ -488,6 +488,9 @@ public class ChatService {
         // Solo si ese incidente se envio en el contexto (autorizado y de esta organizacion); la cita pasa la misma verificacion.
         String enPantalla = referenciaEnPantalla(ctx, pantalla, pagina, pregunta);
         if (enPantalla != null) prefijo.append(en ? "About [" : "Sobre [").append(enPantalla).append("]:\n\n");
+        // Bandeja de incidentes en pantalla: las referencias exactas de lo VISIBLE las pone el servidor (no dependen de que el modelo decida citarlas; solo codigos del contexto autorizado).
+        String visibles = referenciasBandeja(ctx, pantalla, pagina, pregunta);
+        if (visibles != null) prefijo.append(en ? "Incidents visible on this page: " : "Incidentes visibles en esta página: ").append(visibles).append("\n\n");
         // "¿En que pagina estoy?": respuesta del servidor desde el catalogo de pantallas; el modelo no se consulta (no puede inventar la ubicacion).
         boolean ubicacion = !l.ajena() && pantalla != null && UBICACION.matcher(pregunta).find();
         if (ubicacion) prefijo.append(en ? "You are on: " : "Estás en: ").append(pantalla.texto(en));
@@ -503,6 +506,20 @@ public class ChatService {
     static String referenciaEnPantalla(Contexto ctx, Pantalla pantalla, ChatDtos.PaginaContexto pagina, String pregunta) {
         if (pantalla == null || pagina == null || !"INCIDENTE".equals(pagina.tipo()) || pagina.id() == null || !DEICTICO.matcher(pregunta).find()) return null;
         return ctx.citables().entrySet().stream().filter(e -> pagina.id().equals(e.getValue())).map(Map.Entry::getKey).findFirst().orElse(null);
+    }
+
+    private static final Pattern LINEA_BANDEJA = Pattern.compile("(?m)^- \\[(INC-\\d{1,12})\\]");
+
+    /** "[INC-1], [INC-2]" de la pagina visible de la bandeja si la pregunta es sobre la pantalla INCIDENTES y hay incidentes en ella; si no, null. Solo codigos que el contexto ya autorizo. */
+    static String referenciasBandeja(Contexto ctx, Pantalla pantalla, ChatDtos.PaginaContexto pagina, String pregunta) {
+        if (pantalla == null || pagina == null || !"INCIDENTES".equals(pagina.tipo()) || !DEICTICO.matcher(pregunta).find()) return null;
+        int i = ctx.texto().indexOf("BANDEJA DE INCIDENTES QUE VE EL USUARIO");
+        if (i < 0) return null;
+        int fin = ctx.texto().indexOf("\n\n", i);
+        Matcher m = LINEA_BANDEJA.matcher(ctx.texto().substring(i, fin < 0 ? ctx.texto().length() : fin));
+        List<String> codigos = new ArrayList<>();
+        while (m.find() && codigos.size() < 7) if (ctx.citables().containsKey(m.group(1).toUpperCase(Locale.ROOT))) codigos.add("[" + m.group(1) + "]");
+        return codigos.isEmpty() ? null : String.join(", ", codigos);
     }
 
     /** Codigos INC-n que el propio usuario escribio (si no existen se conservan como texto marcado, sin enlace). */

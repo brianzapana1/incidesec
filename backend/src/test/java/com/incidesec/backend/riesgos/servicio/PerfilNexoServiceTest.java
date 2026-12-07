@@ -89,7 +89,8 @@ class PerfilNexoServiceTest {
     void elNivelDeProbabilidadOImpacto_seDetectaConFrasesReales_yNoSeConfundeConLaRegla() {
         // frases escritas por Qwen real el 2026-11-30 (PerfilNexoRealIT)
         for (String mala : new String[] { "pero la probabilidad de incidentes es baja.", "with an impact that is minimal; the risk of data breaches is low.",
-                "con un impacto significativo si estas fallaran", "The impact would be high.", "el riesgo seria alto" }) {
+                "con un impacto significativo si estas fallaran", "The impact would be high.", "el riesgo seria alto",
+                "con un impacto de 6 a 10 personas si estas fallaran" /* medido 2026-12-07 */, "probabilidad: 3" }) {
             assertTrue(PerfilNexoService.NIVEL.matcher(mala).find(), mala);
         }
         for (String buena : new String[] { "Una dimension NO EVALUABLE no significa riesgo bajo.", "La organizacion depende de sus equipos para vender y cobrar.",

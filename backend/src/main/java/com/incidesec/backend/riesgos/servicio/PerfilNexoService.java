@@ -41,7 +41,9 @@ public class PerfilNexoService {
      */
     static final Pattern NIVEL = Pattern.compile("(?iu)\\b(probabilidad|probability|impacto|impact|riesgo|risk)s?\\b[^.\\n]{0,40}?\\b(es|son|is|are|ser[ií]a|would be|ser[aá]n?)\\b[^.\\n]{0,15}?"
             + "\\b(bajo|baja|bajos|bajas|alto|alta|altos|altas|medio|media|cr[ií]tic\\w+|m[ií]nim\\w+|significativ\\w+|considerable|extrem\\w+|low|high|medium|critical|minimal|significant|extreme|negligible)\\b"
-            + "|\\b(impacto|impact)\\s+(significativ\\w+|considerable|m[ií]nim\\w+|alto|bajo|minimal|significant|high|low)\\b");
+            + "|\\b(impacto|impact)\\s+(significativ\\w+|considerable|m[ií]nim\\w+|alto|bajo|minimal|significant|high|low)\\b"
+            // un numero o nivel pegado a la palabra («impacto de 6», «probabilidad: 3», «nivel de riesgo alto») parece un puntaje aunque cuente personas u horas: se rechaza y se reintenta (medido 2026-12-07)
+            + "|\\b(probabilidad|impacto|puntaje|nivel de riesgo)\\s*(es|de|:|=)?\\s*(\\d|muy alto|alto|medio|bajo|cr[ií]tico)");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final SecureRandom AZAR = new SecureRandom();
     private static final Logger LOG = LoggerFactory.getLogger(PerfilNexoService.class);
