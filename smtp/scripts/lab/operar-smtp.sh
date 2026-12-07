@@ -31,7 +31,7 @@ PUERTO="${INCIDESEC_SMTP_PUERTO:-2530}"
 URL="${INCIDESEC_F8_URL:-http://127.0.0.1:18080/api/ingesta/correo}"
 CRED="${INCIDESEC_CRED_DIR:-$HOME/.config/incidesec/smtp}"
 ZONA="$REPO/smtp/scripts/zona-laboratorio.txt"
-DEST="${INCIDESEC_SMTP_DESTINATARIOS:-buzon@lab.invalid,postmaster@lab.invalid}"
+DEST="${INCIDESEC_SMTP_DESTINATARIOS:-buzon@lab.invalid,postmaster@lab.invalid,admin@laboratorio-a.test,ventas@laboratorio-a.test,contabilidad@laboratorio-a.test,soporte@laboratorio-a.test,proveedor@laboratorio-a.test}"
 
 jar() { [ -n "${INCIDESEC_SMTP_JAR:-}" ] && { echo "$INCIDESEC_SMTP_JAR"; return; }; ls -t "$REPO"/smtp/target/incidesec-smtp-*.jar 2>/dev/null | grep -v -- '-sources\|-javadoc\|original' | head -1; }
 es_smtp() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null && tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null | grep -q 'incidesec-smtp'; }

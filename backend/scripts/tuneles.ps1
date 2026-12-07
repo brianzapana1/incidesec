@@ -19,7 +19,7 @@
   Codigos de salida: 0 todo sano, 1 falta algo / error, 2 configuracion ausente.
 #>
 [CmdletBinding()]
-param([Parameter(Position = 0)][ValidateSet('Estado', 'Iniciar', 'Detener', 'Probar')][string]$Accion = 'Estado', [string]$UbuntuHost, [string]$UbuntuUsuario, [int]$EsperaS = 120, [switch]$Consolidar, [int[]]$ConfirmoPid)
+param([Parameter(Position = 0)][ValidateSet('Estado', 'Iniciar', 'Detener', 'Probar')][string]$Accion = 'Estado', [string]$UbuntuHost, [string]$UbuntuUsuario, [int]$EsperaS = 120, [switch]$Consolidar, [int[]]$ConfirmoPid, [switch]$Correo)
 $ErrorActionPreference = 'Stop'
 
 $Dir = Join-Path $env:LOCALAPPDATA 'IncideSec'
@@ -33,6 +33,15 @@ $REQ = @(
     @{ id = 'L55000'; tipo = 'L'; puerto = 55000; arg = '127.0.0.1:55000:127.0.0.1:55000'; rx = '-L\s+(127\.0\.0\.1:|localhost:)?55000:(127\.0\.0\.1|localhost):55000(\s|$)'; nombre = 'Wazuh API 55000 (Windows -> Ubuntu)' },
     @{ id = 'R18080'; tipo = 'R'; puerto = 18080; arg = '127.0.0.1:18080:127.0.0.1:18090'; rx = '-R\s+(127\.0\.0\.1:|localhost:)?18080:(127\.0\.0\.1|localhost):18090(\s|$)'; nombre = 'SMTP Ubuntu -> backend 18090 (Ubuntu -> Windows)' }
 )
+
+# Demostracion grafica de correo (opcional): Thunderbird de Windows -> SMTP Java (2530) e IMAP auxiliar (1143) de Ubuntu, ambos en loopback de Ubuntu. Se activa con -Correo o INCIDESEC_TUNEL_CORREO=1
+# (p. ej. `set INCIDESEC_TUNEL_CORREO=1` en %LOCALAPPDATA%\IncideSec\ubuntu.cmd). Es la MISMA sesion ssh: solo se anaden los reenvios que falten. Salud: el servicio de Ubuntu debe responder su saludo (220 / * OK).
+if ($Correo -or $env:INCIDESEC_TUNEL_CORREO -eq '1') {
+    $REQ += @(
+        @{ id = 'L2530'; tipo = 'L'; puerto = 2530; sonda = '220'; arg = '127.0.0.1:2530:127.0.0.1:2530'; rx = '-L\s+(127\.0\.0\.1:|localhost:)?2530:(127\.0\.0\.1|localhost):2530(\s|$)'; nombre = 'SMTP Java 2530 (Thunderbird -> Ubuntu)' },
+        @{ id = 'L1143'; tipo = 'L'; puerto = 1143; sonda = '* OK'; arg = '127.0.0.1:1143:127.0.0.1:1143'; rx = '-L\s+(127\.0\.0\.1:|localhost:)?1143:(127\.0\.0\.1|localhost):1143(\s|$)'; nombre = 'IMAP auxiliar 1143 (Thunderbird -> Ubuntu)' }
+    )
+}
 
 # ---------------------------------------------------------------------------------------------- funciones puras (cubiertas por 'Probar')
 function Get-Proveedores($procesos, $req) { @($procesos | Where-Object { $_.CommandLine -and $_.CommandLine -match $req.rx }) }
@@ -131,6 +140,20 @@ function Test-PuertoTls([int]$puerto) {
 }
 
 # Un recorrido es SANO si hay TLS y el servicio contesta HTTP (200/401/403: 401 significa «pide credenciales», es decir, funciona) y la identidad no contradice la huella fijada.
+function Test-PuertoSaludo([int]$puerto, [string]$prefijo) {
+    # Servicios de texto (SMTP/IMAP) detras de un -L: escucha local Y saludo del servicio de Ubuntu. Se reutiliza el contrato de Test-PuertoTls (tls/http solo marcan 'respondio').
+    $res = @{ escucha = $false; tls = $false; http = $null; identidad = 'SIN_REFERENCIA'; motivo = $null }
+    $c = New-Object Net.Sockets.TcpClient
+    try {
+        $r = $c.BeginConnect('127.0.0.1', $puerto, $null, $null)
+        if (-not ($r.AsyncWaitHandle.WaitOne(2000) -and $c.Connected)) { $res.motivo = 'TCP: sin conexion'; return $res }
+        $res.escucha = $true; $c.ReceiveTimeout = 4000
+        $linea = (New-Object IO.StreamReader($c.GetStream(), [Text.Encoding]::ASCII)).ReadLine()
+        if ($linea -and $linea.StartsWith($prefijo)) { $res.tls = $true; $res.http = 0 } else { $res.motivo = 'sin saludo del servicio de Ubuntu' }
+    } catch { $res.motivo = 'sin saludo del servicio de Ubuntu' } finally { $c.Close() }
+    return $res
+}
+
 function Get-VeredictoPuerto($sa) {
     if (-not $sa.escucha) { return 'CAIDO' }
     if (-not $sa.tls) { return 'SIN_TLS' }
@@ -179,7 +202,7 @@ function Get-Diagnostico {
     $uso = Get-UsoReverso   # segundos desde el ultimo uso autenticado de una API key SMTP (null = no verificable; -1 = nunca)
     $filas = foreach ($r in $REQ) {
         $prov = Get-Proveedores $ssh $r
-        $salud = if ($r.tipo -eq 'L') { Test-PuertoTls $r.puerto } else { @{ escucha = $null; tls = $null } }
+        $salud = if ($r.tipo -eq 'L' -and $r.sonda) { Test-PuertoSaludo $r.puerto $r.sonda } elseif ($r.tipo -eq 'L') { Test-PuertoTls $r.puerto } else { @{ escucha = $null; tls = $null } }
         # Hay ssh cuyos argumentos Windows no deja leer (p. ej. se abrio en una terminal de administrador): si el socket que escucha ES de un ssh.exe y responde, es un proveedor de ese reenvio.
         if ($prov.Count -eq 0 -and $r.tipo -eq 'L' -and $salud.escucha) {
             $x = Get-NetTCPConnection -State Listen -LocalPort $r.puerto -ErrorAction SilentlyContinue | Select-Object -First 1

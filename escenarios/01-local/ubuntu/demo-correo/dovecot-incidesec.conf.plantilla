@@ -1,0 +1,44 @@
+# Dovecot AUXILIAR de demostracion (NO es parte de IncideSec): solo IMAP de LECTURA hacia los buzones ya ENTREGADOS por el SMTP Java.
+# Plantilla: demo-correo.sh sustituye @HOME@, @USUARIO@, @UID@, @GID@, @BUZONES@ y @DIR@. Corre como TU usuario (no root), solo en 127.0.0.1:1143, sin TLS (loopback + tunel ssh).
+# No LMTP, no submission, no POP3, no relay. Nunca ve la cola, los originales, el outbox ni los mensajes retenidos/bloqueados: solo @BUZONES@/<direccion>/{new,cur,tmp}.
+protocols = imap
+listen = 127.0.0.1
+base_dir = @DIR@/run
+state_dir = @DIR@/state
+log_path = @DIR@/dovecot.log
+default_internal_user = @USUARIO@
+default_internal_group = @USUARIO@
+default_login_user = @USUARIO@
+first_valid_uid = @UID@
+last_valid_uid = @UID@
+first_valid_gid = @GID@
+last_valid_gid = @GID@
+ssl = no
+disable_plaintext_auth = no
+auth_mechanisms = plain login
+mail_uid = @UID@
+mail_gid = @GID@
+mail_location = maildir:@BUZONES@/%u
+mail_privileged_group =
+mmap_disable = yes
+lock_method = dotlock
+
+passdb {
+  driver = passwd-file
+  args = scheme=SHA512-CRYPT username_format=%u @DIR@/usuarios.passwd
+}
+userdb {
+  driver = static
+  args = uid=@UID@ gid=@GID@ home=@BUZONES@/%u
+}
+
+service imap-login {
+  inet_listener imap { address = 127.0.0.1; port = 1143 }
+  inet_listener imaps { port = 0 }
+  chroot =
+}
+service pop3-login { inet_listener pop3 { port = 0 } inet_listener pop3s { port = 0 } }
+service lmtp { unix_listener lmtp { path = @DIR@/run/lmtp-desactivado; mode = 0600 } }
+service auth { unix_listener auth-userdb { mode = 0600 } }
+service anvil { chroot = }
+service imap { }
