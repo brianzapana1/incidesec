@@ -1,11 +1,13 @@
 import { useTranslation } from 'react-i18next'
 import { fechaHora } from '@/shared/lib/format'
 
-const FECHAS = new Set(['procesadaAt', 'registradaAt', 'indexadaAt'])
+const FECHAS = new Set(['procesadaAt', 'registradaAt', 'indexadaAt', 'fechaEvento', 'recibidaAt'])
+/** Instante ISO-8601 con zona (el servidor siempre envia UTC): se muestra en hora local, nunca como «2026-12-06T04:44:00Z». */
+const INSTANTE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})$/
 
 function valor(clave: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return '—'
-  if (FECHAS.has(clave) && typeof v === 'string') return fechaHora(v)
+  if (typeof v === 'string' && (FECHAS.has(clave) || INSTANTE.test(v))) return fechaHora(v)
   if (typeof v === 'object') return JSON.stringify(v)
   return String(v)
 }
