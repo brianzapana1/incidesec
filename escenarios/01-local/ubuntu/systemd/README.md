@@ -20,3 +20,14 @@ Reiniciar sesión y comprobar `systemctl --user is-active incidesec-smtp incides
 
 ## Observaciones del registro SMTP (15:24–15:51)
 Arranque correcto (políticas v10, evaluación obligatoria, recuperación de cola válidos=3, escucha 127.0.0.1:2530). Los `IOException` de ORDENES (15:51:46) y VEREDICTOS (15:51:50) coinciden con la actualización del backend (el JAR nuevo arrancó a las 15:51:45) y los canales reintentan; los `EOFException` en SALUDO son compatibles con comprobaciones de conectividad que abren y cierran sin enviar. No se afirma otra causa.
+
+## Solicitud agrupada de autorización (S98) — unidades de usuario + linger
+**No instalado. No se detuvo ningún proceso. Se pide autorizar, en una sola decisión y en este orden:**
+1. **Unidades de usuario** `incidesec-smtp.service` (archivo de esta carpeta) e `incidesec-dovecot.service` (la genera `demo-correo.sh servicio`; copia de lectura: `incidesec-dovecot.service.referencia`). Sin root, sin tocar `/etc`.
+2. **`loginctl enable-linger <usuario>`** (única acción con efecto de sistema): hace que las unidades arranquen al encender el equipo sin sesión abierta.
+- **Impacto:** el SMTP y el Dovecot auxiliar pasan de procesos manuales (`nohup`) a servicios que sobreviven al reinicio. Durante la transición hay un corte de segundos del puerto 2530 (el SMTP encola y reintenta; no se pierde correo ya encolado: la cola durable y el Maildir no se tocan).
+- **Qué NO hace:** no reactiva el Dovecot del paquete, no crea ni borra cuentas, no borra cola ni Maildir, no abre puertos fuera de 127.0.0.1, no usa root, no cambia DNS/MX.
+- **Orden y comandos (consola Ubuntu, el propietario):** (a) estado previo `bash escenarios/01-local/ubuntu/estado.sh; ss -ltn | grep -E '2530|1143'`; (b) pasos 2–4 del procedimiento de arriba; (c) solo después `loginctl enable-linger $(id -un)`.
+- **Verificación:** `systemctl --user is-active incidesec-smtp incidesec-dovecot` = `active active`; `loginctl show-user $(id -un) -p Linger` = `Linger=yes`; reiniciar Ubuntu y comprobar `ss -ltn | grep -E '2530|1143'` y que el backend vuelva a entregar (401 en `/api/auth/me` por el túnel, y un correo de prueba llega al Maildir).
+- **Rollback:** el de arriba (`disable --now`, borrar las dos unidades, `daemon-reload`, `loginctl disable-linger`); luego `bash escenarios/01-local/ubuntu/smtp.sh iniciar` y `demo-correo.sh iniciar`.
+- **Si Windows o el backend están apagados:** el SMTP sigue aceptando correo y lo deja en la cola durable; las evaluaciones/órdenes se reintentan cuando el backend vuelve por el túnel (los canales reintentan). Nada se entrega sin evaluar mientras la evaluación sea obligatoria.

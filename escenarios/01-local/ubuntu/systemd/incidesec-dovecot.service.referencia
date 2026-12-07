@@ -1,0 +1,12 @@
+# REFERENCIA (NO se copia a mano): es la unidad que genera `bash escenarios/01-local/ubuntu/demo-correo/demo-correo.sh servicio` en ~/.config/systemd/user/incidesec-dovecot.service.
+# Se versiona para poder leerla y revisarla antes de autorizar. Las rutas <DIR> y <dovecot> las sustituye el script (DIR = ~/.config/incidesec/demo-correo).
+# Dovecot AUXILIAR de lectura (IMAP 127.0.0.1:1143) sobre los Maildir que entrega el SMTP Java. Sin root. No reactiva el Dovecot del paquete (/etc/dovecot) ni recrea cuentas ni toca la cola.
+[Unit]
+Description=Dovecot AUXILIAR de demostracion IncideSec (IMAP de lectura, 127.0.0.1:1143)
+
+[Service]
+ExecStart=<dovecot> -F -c <DIR>/dovecot.conf
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
