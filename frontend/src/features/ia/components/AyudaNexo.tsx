@@ -53,13 +53,22 @@ export function AyudaNexo({ tema, tipoRecurso, recursoId, formulario, datos }: {
     const clave = claveCacheNexo({ usuarioId: auth?.perfil?.usuarioId, organizacionId: auth?.perfil?.organizacionId, permisos: auth?.perfil?.permisos, idioma, tema, tipoRecurso, recursoId, formulario, datos })
     const guardada = cacheNexo.leer(clave) // misma seccion y mismos datos en esta sesion: se muestra la explicacion ya generada, sin volver a consultar al modelo
     if (guardada) {
-      control.current = null; setTexto(guardada); setEstado('listo')
-      // Revalida en el servidor (permisos vigentes y recurso existente) y audita la reutilizacion; si ya no corresponde, la cache se descarta y se genera de nuevo.
+      // Se revalida ANTES de mostrar (permisos vigentes y recurso existente en su organizacion) y se audita la reutilizacion; no se ejecuta el modelo.
       const c = new AbortController()
       control.current = c
-      contextualApi.reutilizada({ tema, tipoRecurso, recursoId, idioma, formulario, campos }).catch((e) => {
+      setTexto('')
+      setEstado('preparando')
+      contextualApi.reutilizada({ tema, tipoRecurso, recursoId, idioma, formulario, campos }).then(() => {
         if (control.current !== c) return
-        if (e instanceof ApiError && (e.status === 403 || e.status === 404 || e.status === 400)) { cacheNexo.limpiar(); generar() }
+        setTexto(guardada)
+        setEstado('listo')
+      }).catch((e) => {
+        if (control.current !== c) return
+        // Acceso retirado, registro inexistente o solicitud invalida: la entrada se descarta y NO se regenera por cuenta propia (el usuario puede reintentar y el servidor decidira).
+        if (e instanceof ApiError && (e.status === 403 || e.status === 400 || (e.status === 404 && e.codigo === 'NO_ENCONTRADO'))) { cacheNexo.borrar(clave); setEstado('fallo'); return }
+        // La revalidacion no esta disponible (servidor sin el endpoint, red, 5xx): se muestra la explicacion ya generada para esta misma persona y contexto, sin consultar al modelo.
+        setTexto(guardada)
+        setEstado('listo')
       })
       return
     }

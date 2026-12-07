@@ -8,6 +8,7 @@ const memoria = new Map<string, string>()
 export const cacheNexo = {
   leer: (clave: string) => memoria.get(clave),
   guardar: (clave: string, texto: string) => { if (texto.trim()) memoria.set(clave, texto) },
+  borrar: (clave: string) => { memoria.delete(clave) },
   limpiar: () => memoria.clear(),
 }
 

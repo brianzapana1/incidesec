@@ -125,8 +125,8 @@ describe('cache temporal de explicaciones (S91)', () => {
     await usuario.click(boton()) // cerrar
     await usuario.click(boton()) // reabrir: reutiliza
     expect(c.llamadas).toBe(2)
+    expect(await screen.findByText(/completo/)).toBeInTheDocument()
     expect(reut).toHaveBeenCalledTimes(1) // la reutilizacion se revalida y audita en el servidor (sin ejecutar el modelo)
-    expect(screen.getByRole('dialog', { name: /Nexo te explica/ })).toHaveTextContent('completo')
     await usuario.click(boton())
     rerender(<AyudaNexo tema="datosOriginales" tipoRecurso="SENAL" recursoId={ID} datos={{ spf: 'PASS', fase: 'FILTRADO' }} />) // cambian los datos
     await usuario.click(boton())
@@ -137,22 +137,28 @@ describe('cache temporal de explicaciones (S91)', () => {
     expect(c.llamadas).toBe(4)
   })
 
-  it('si el servidor rechaza la reutilizacion (permiso retirado o registro inexistente) la cache se descarta y se genera de nuevo', async () => {
+  it('403/NO_ENCONTRADO al revalidar: la entrada se descarta y NO se regenera sola; un servidor sin el endpoint (404 generico) o una caida NO obliga a regenerar: se muestra lo ya generado', async () => {
     cacheNexo.limpiar()
     const c = flujoControlado()
-    const reut = vi.spyOn(contextualApi, 'reutilizada').mockResolvedValueOnce(undefined).mockRejectedValueOnce(new ApiError(403, 'SIN_PERMISO', ''))
+    const reut = vi.spyOn(contextualApi, 'reutilizada').mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new ApiError(404, 'ERROR_INTERNO', '')) // backend antiguo: la ruta no existe
+      .mockRejectedValueOnce(new ApiError(403, 'SIN_PERMISO', ''))
     const usuario = userEvent.setup()
     render(<AyudaNexo tema="procedencia" tipoRecurso="SENAL" recursoId="33333333-3333-3333-3333-333333333333" datos={{ hashOrigen: 'b'.repeat(64) }} />)
     const boton = () => screen.getByRole('button', { name: /Ayuda de Nexo/ })
     await usuario.click(boton())
-    await act(async () => { c.fin!('**Huella — b** explicacion') })
-    await usuario.click(boton())
-    await usuario.click(boton()) // 1.a reutilizacion: autorizada
+    await act(async () => { c.fin!('**Huella — b** explicacion guardada') })
+    await usuario.click(boton()); await usuario.click(boton()) // 1.a reutilizacion: autorizada
+    expect(await screen.findByText(/explicacion guardada/)).toBeInTheDocument()
+    await usuario.click(boton()); await usuario.click(boton()) // 2.a: la ruta no existe en el servidor -> se muestra lo ya generado
+    expect(await screen.findByText(/explicacion guardada/)).toBeInTheDocument()
     expect(c.llamadas).toBe(1)
-    await usuario.click(boton())
-    await usuario.click(boton()) // 2.a: el servidor responde 403 -> se descarta y se vuelve a generar
-    await waitFor(() => expect(c.llamadas).toBe(2))
-    expect(reut).toHaveBeenCalledTimes(2)
+    await usuario.click(boton()); await usuario.click(boton()) // 3.a: 403 -> no se muestra, se descarta y NO se regenera
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
+    expect(screen.queryByText(/explicacion guardada/)).toBeNull()
+    expect(c.llamadas).toBe(1)
+    expect(reut).toHaveBeenCalledTimes(3)
+    expect(cacheNexo.leer(JSON.stringify([]))).toBeUndefined()
   })
 
   it('no guarda errores: tras un fallo, reabrir vuelve a consultar', async () => {
