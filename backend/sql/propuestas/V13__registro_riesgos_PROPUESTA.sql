@@ -1,5 +1,5 @@
 -- V13 registro de riesgos (PROPUESTA 2026-12-06). NO APLICAR sin autorizacion expresa del propietario, respaldo pg_dump verificado y ensayo en una base desechable
--- incidesec_recon_xxxxxxxx con BEGIN ... ROLLBACK. Sintaxis NO ensayada en PostgreSQL todavia (solo escrita): el ensayo es parte del protocolo de aplicacion.
+-- incidesec_recon_xxxxxxxx con BEGIN ... ROLLBACK. ENSAYADA el 2026-12-07 en una copia desechable del esquema vigente (PostgreSQL 18.3): BEGIN...ROLLBACK, aplicacion (50/613/131/162/33/13 -> 53/669/149/176/34/14) y ROLLBACK (vuelve a 50/613/131/162/33/13), 15/15 pruebas de restricciones en V13__registro_riesgos_ENSAYO_restricciones.sql. NO aplicada a la base principal.
 -- Objetivo: persistir lo que hoy solo vive en pantalla: riesgos de la organizacion con amenaza/vulnerabilidad/consecuencia, riesgo inherente, residual y objetivo,
 -- controles con responsable, fechas, estado y EVIDENCIA, y plan de accion (los controles ya llevan responsable y fecha: no hay tabla aparte de planes).
 -- Reglas que el esquema hace cumplir (no solo la aplicacion):
