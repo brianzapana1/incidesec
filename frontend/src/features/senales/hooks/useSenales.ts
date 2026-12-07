@@ -3,8 +3,8 @@ import { senalesApi } from '../api/senalesApi'
 import type { FiltroSenales } from '../types'
 
 export const TAMANO_SENALES = 20
-/** Relectura automatica del listado mientras la pestana esta visible (TanStack no sondea en segundo plano). */
-export const REFRESCO_MS = 60_000
+/** Relectura automatica del listado mientras la pestana esta visible (TanStack no sondea en segundo plano). 15 s: una fuente Wazuh de 30 s importa cada ~30-35 s en el backend; con 60 s la pantalla tardaba hasta 1 min mas. Es solo lectura de la BD: la importacion la hace el backend, nunca el navegador. */
+export const REFRESCO_MS = 15_000
 
 export const useSenales = (f: FiltroSenales) =>
   useQuery({ queryKey: ['senales', 'lista', f], queryFn: () => senalesApi.listar(f), placeholderData: keepPreviousData, refetchInterval: REFRESCO_MS })
