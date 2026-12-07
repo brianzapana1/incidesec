@@ -154,6 +154,16 @@ function Test-PuertoSaludo([int]$puerto, [string]$prefijo) {
     return $res
 }
 
+# Reenvio ESTABLECIDO != servicio sano. Un -L esta establecido si ssh lo enlazo (el puerto local acepta TCP); un -R, si ssh confirmo 'remote forward success'. Que el servicio de Ubuntu detras
+# responda TLS/HTTP/saludo es SALUD y solo se informa (Show-Estado): nunca decide si se cierra el ssh. (Defecto S91: se exigia TLS tambien a 2530/1143, que hablan texto plano -> a los 120 s se cerraba el ssh.)
+function Test-Escucha([int]$puerto) {
+    $c = New-Object Net.Sockets.TcpClient
+    try { $r = $c.BeginConnect('127.0.0.1', $puerto, $null, $null); return [bool]($r.AsyncWaitHandle.WaitOne(2000) -and $c.Connected) } catch { return $false } finally { $c.Close() }
+}
+function Get-ReenviosPendientes($faltan, [scriptblock]$escucha, [scriptblock]$confirmado) {
+    @($faltan | Where-Object { if ($_.tipo -eq 'L') { -not (& $escucha $_.puerto) } else { -not (& $confirmado $_) } })
+}
+
 function Get-VeredictoPuerto($sa) {
     if (-not $sa.escucha) { return 'CAIDO' }
     if (-not $sa.tls) { return 'SIN_TLS' }
@@ -307,6 +317,19 @@ switch ($Accion) {
         Afirmar ($null -ne (Test-Sustituible ([pscustomobject]@{ ProcessId = 15; Name = 'ssh.exe'; CommandLine = 'ssh -N -L 9200:localhost:9200 usr@otro-equipo'; CreationDate = 'F' }) $cfgP)) 'mismo reenvio pero otro destino NO se sustituye'
         Afirmar ($null -ne (Test-Sustituible $null $cfgP)) 'un PID que no es ssh en ejecucion NO se toca'
         Afirmar ($null -eq (Test-Sustituible ([pscustomobject]@{ ProcessId = 999999; Name = 'ssh.exe'; CommandLine = $null; CreationDate = 'G' }) $cfgP)) 'argumentos no legibles y sin otros puertos en escucha: sustituible solo con el PID confirmado por el propietario'
+        'Probar: reenvio establecido vs servicio sano (regresion S91)'
+        $lst = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0); $lst.Start(); $pt = $lst.LocalEndpoint.Port
+        $job = Start-Job { param($l) $c = $l.AcceptTcpClient(); $w = New-Object IO.StreamWriter($c.GetStream()); $w.Write("220 prueba ESMTP`r`n"); $w.Flush(); Start-Sleep 3; $c.Close() } -ArgumentList $lst
+        Afirmar (Test-Escucha $pt) 'un puerto de texto plano (SMTP simulado) que acepta TCP cuenta como reenvio ESTABLECIDO'
+        $lst.Stop(); Remove-Job $job -Force -ErrorAction SilentlyContinue
+        $lst2 = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0); $lst2.Start(); $pt2 = $lst2.LocalEndpoint.Port
+        $j2 = Start-Job { param($l) $c = $l.AcceptTcpClient(); $w = New-Object IO.StreamWriter($c.GetStream()); $w.Write("220 prueba ESMTP`r`n"); $w.Flush(); Start-Sleep 3; $c.Close() } -ArgumentList $lst2
+        Afirmar (-not (Test-PuertoTls $pt2).tls) 'ese mismo puerto NO completa TLS: era la causa del cierre a los 120 s (se exigia TLS a 2530/1143)'
+        $lst2.Stop(); Remove-Job $j2 -Force -ErrorAction SilentlyContinue
+        $reqs = @(@{ id = 'L9200'; tipo = 'L'; puerto = 9200 }, @{ id = 'L2530'; tipo = 'L'; puerto = 2530 }, @{ id = 'R18080'; tipo = 'R'; puerto = 18080 })
+        Afirmar ((Get-ReenviosPendientes $reqs { param($p) $true } { param($r) $true }).Count -eq 0) 'todos enlazados (aunque Wazuh/SMTP/IMAP remotos esten parados) = listo, el ssh no se cierra'
+        Afirmar ((Get-ReenviosPendientes $reqs { param($p) $p -ne 2530 } { param($r) $true }).id -eq 'L2530') 'solo el reenvio que NO enlazo queda pendiente'
+        Afirmar ((Get-ReenviosPendientes $reqs { param($p) $true } { param($r) $false }).id -eq 'R18080') 'el reverso sin confirmacion de ssh queda pendiente'
         if ($ok) { 'Probar: TODO OK'; exit 0 } else { 'Probar: HAY FALLOS'; exit 1 }
     }
     'Estado' {
@@ -352,7 +375,7 @@ switch ($Accion) {
         }
         # 1) PROPIOS defectuosos: un -L suyo cuyo puerto no responde TLS (el reenvio inverso no se puede verificar desde aqui). Solo estos se cierran.
         # un reenvio de correo (sonda de saludo) cuyo servicio de Ubuntu no saluda (SMTP/Dovecot reiniciandose) NO es un tunel muerto: matar el ssh propio perderia tambien Wazuh y el reverso y pediria la contrasena de nuevo
-        $propioDefectuoso = @($d.filas | Where-Object { $_.propios.Count -gt 0 -and $_.req.tipo -eq 'L' -and -not $_.sano -and (-not $_.req.sonda -or -not $_.salud.escucha) } | ForEach-Object { $_.propios.ProcessId } | Select-Object -Unique)
+        $propioDefectuoso = @($d.filas | Where-Object { $_.propios.Count -gt 0 -and $_.req.tipo -eq 'L' -and -not $_.sano -and -not $_.salud.escucha } | ForEach-Object { $_.propios.ProcessId } | Select-Object -Unique)
         foreach ($id in $propioDefectuoso) { Stop-Propio $id 'defectuoso (no responde por el tunel)'; Remove-Item $RegistroArchivo -Force -ErrorAction SilentlyContinue }
         if ($propioDefectuoso.Count -gt 0) { Start-Sleep -Seconds 2; $d = Get-Diagnostico }
         # 2) duplicados PROPIOS del mismo reenvio: se conserva uno
@@ -385,9 +408,8 @@ switch ($Accion) {
         $limite = (Get-Date).AddSeconds($EsperaS); $listo = $false
         while ((Get-Date) -lt $limite) {
             if ($p.HasExited) { break }
-            $pend = @($faltan | Where-Object { $_.tipo -eq 'L' } | Where-Object { -not (Test-PuertoTls $_.puerto).tls })
-            $revPend = @($faltan | Where-Object { $_.tipo -eq 'R' } | Where-Object { -not (Test-ReenvioConfirmado $_) })
-            if ($pend.Count -eq 0 -and $revPend.Count -eq 0) { Start-Sleep -Seconds 2; if (-not $p.HasExited) { $listo = $true }; break }
+            $pend = Get-ReenviosPendientes $faltan { param($pt) Test-Escucha $pt } { param($r) Test-ReenvioConfirmado $r }
+            if ($pend.Count -eq 0) { Start-Sleep -Seconds 2; if (-not $p.HasExited) { $listo = $true }; break }
             Start-Sleep -Seconds 2
         }
         if (-not $listo -and $p.HasExited) {
@@ -397,7 +419,7 @@ switch ($Accion) {
             if ($ilegibles.Count -gt 0 -and ($faltan | Where-Object { $_.tipo -eq 'R' })) { Write-Host "Nota: hay ssh con argumentos no legibles (pid $($ilegibles -join ', ')); si uno ya provee el reenvio inverso 18080, no hace falta abrirlo otra vez (compruebe en Ubuntu: estado.sh)." }
             exit 1
         }
-        if (-not $listo) { Stop-Propio $p.Id 'no respondio en el plazo'; Remove-Item $RegistroArchivo -Force -ErrorAction SilentlyContinue; Write-Host '[ERROR] Los puertos no respondieron a tiempo (Wazuh podria estar parado en Ubuntu, o no se escribio la contrasena). Se cerro este ssh propio; reintente.'; exit 1 }
+        if (-not $listo) { Stop-Propio $p.Id 'no respondio en el plazo'; Remove-Item $RegistroArchivo -Force -ErrorAction SilentlyContinue; Write-Host ('[ERROR] ssh no establecio los reenvios a tiempo (no se escribio la contrasena, o Ubuntu no acepto la sesion). Pendientes: ' + (($pend | ForEach-Object { $_.id }) -join ', ') + '. Se cerro este ssh propio; reintente. (Un servicio de Ubuntu parado NO causa este error.)'); exit 1 }
         Show-Estado (Get-Diagnostico) $cfg
         'Tuneles abiertos y verificados. En Ubuntu compruebe el reverso:  curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:18080/api/auth/me   (esperado 401)  o  bash escenarios/01-local/ubuntu/estado.sh'
         exit 0
