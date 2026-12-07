@@ -50,6 +50,24 @@ describe('bandeja de señales', () => {
     await waitFor(() => expect(api.llamadas.filter((l) => l.clave === 'GET /api/senales').at(-1)!.url.searchParams.get('sospecha')).toBe('ALTA'))
   })
 
+  it('el trafico rutinario solo se ofrece con SENALES_LEER_CONTENIDO y se consulta con finalidad declarada (relevancia=TODAS + motivo)', async () => {
+    const sin = await entrar(BASE, { 'GET /api/senales': () => respuesta(200, pagina([resumen()])) }, '/senales')
+    await screen.findByRole('link', { name: 'Correo SINTETICO rechazado' })
+    expect(screen.queryByLabelText(/tráfico rutinario/i)).not.toBeInTheDocument()
+    sin.unmount()
+    const { api, usuario } = await entrar([...BASE, 'SENALES_LEER_CONTENIDO'], { 'GET /api/senales': () => respuesta(200, pagina([resumen()])) }, '/senales')
+    await screen.findByRole('link', { name: 'Correo SINTETICO rechazado' })
+    await usuario.click(screen.getByLabelText(/tráfico rutinario/i))
+    expect(screen.getByText(/mínimo 10 caracteres/)).toBeInTheDocument()
+    await usuario.type(screen.getByLabelText('Finalidad de la consulta (10 a 300 caracteres)'), 'Trazabilidad de correo legitimo entregado')
+    await usuario.click(screen.getByRole('button', { name: 'Aplicar filtros' }))
+    await waitFor(() => {
+      const u = api.llamadas.filter((l) => l.clave === 'GET /api/senales').at(-1)!.url.searchParams
+      expect(u.get('relevancia')).toBe('TODAS')
+      expect(u.get('motivo')).toBe('Trazabilidad de correo legitimo entregado')
+    })
+  })
+
   it('lista señales reales de la API y envia los filtros como parametros (sin organizacion)', async () => {
     const { api, usuario } = await entrar(BASE, { 'GET /api/senales': () => respuesta(200, pagina([resumen()])) }, '/senales')
     expect(await screen.findByRole('link', { name: 'Correo SINTETICO rechazado' })).toBeInTheDocument()
