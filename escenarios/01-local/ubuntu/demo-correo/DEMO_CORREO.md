@@ -1,7 +1,8 @@
 # Demostracion grafica de correo (escenario 01-local, organizacion A: laboratorio-a.test)
 
 Herramientas AUXILIARES (no son software desarrollado en IncideSec): **Thunderbird en Windows** (ya instalado: `C:\Users\zapan\AppData\Local\Mozilla Thunderbird\thunderbird.exe`) y **Dovecot en Ubuntu**
-(IMAP de solo lectura sobre los buzones ya entregados). El SMTP Java sigue siendo el unico receptor: Thunderbird le envia por el tunel; Dovecot no recibe, no reenvia y no ve cola, originales ni retenidos.
+(IMAP privado sobre los buzones ya entregados). El SMTP Java sigue siendo el unico receptor: Thunderbird le envia por el tunel; Dovecot no recibe ni reenvia correo y su configuracion no referencia cola, originales ni retenidos.
+**Precision: NO es «solo lectura».** Dovecot SI escribe en el Maildir del usuario: marca leido (`new/`→`cur/` con `:2,S`), crea `.Sent`, `.Drafts`, `.Trash` y permite borrar. No existe una ACL de solo lectura. Lo que un cliente guarde por IMAP (borradores, enviados, copias) NO es una entrega autorizada por el gateway; la evidencia original queda en la cola del SMTP y la deduplicacion (`yaEntregado`) busca por prefijo de nombre en `new/` y `cur/`.
 
 ## Hechos leidos del codigo (no supuestos)
 - SMTP Java: `127.0.0.1:2530`, **sin SMTP AUTH** (solo STARTTLS opcional). Solo se alcanza en loopback o por el tunel ssh.
@@ -10,7 +11,7 @@ Herramientas AUXILIARES (no son software desarrollado en IncideSec): **Thunderbi
 - Maildir real: `~/incidesec-lab/smtp/buzones/<direccion>/{tmp,new,cur}` (hoy existen `buzon@lab.invalid` y `postmaster@lab.invalid`), archivos `<id>.<n>.incidesec` publicados por rename atomico: es un Maildir estandar por buzon, apto para `maildir:<buzones>/%u`.
   Dovecot mueve `new/`→`cur/` con `:2,S` al leer; `EntregaMaildir.yaEntregado` busca por prefijo en `cur/`, asi que una reentrega no duplica. El **original** queda en la cola, intacto.
 - SPF/DKIM/DMARC de `.test`: NONE (sin DNS publico). Resultado real del laboratorio; no se falsea.
-- Limite de aislamiento: Dovecot corre con TU mismo usuario de Ubuntu (instancia propia, sin root) y su configuracion solo apunta a `buzones/<direccion>`. La separacion es de configuracion, no de usuario del sistema; no hay `chmod 777` ni acceso a otros `/home`.
+- Limite de aislamiento (NO es aislamiento fuerte del sistema operativo): Dovecot corre con TU mismo usuario de Ubuntu (instancia propia, sin root) y su configuracion solo apunta a `buzones/<direccion>`. La separacion es de configuracion, no de usuario del sistema; no hay `chmod 777` ni acceso a otros `/home`.
 
 ## 1. Ubuntu — actualizar y revisar (solo lectura)
 ```
@@ -86,3 +87,9 @@ Para ver el buzon historico, añada tambien `buzon@lab.invalid` por IMAP (solo e
 ## 7. Estado
 Implementado: destinatarios, reenvios en `tuneles.ps1` (autoprueba `Probar` OK), `demo-correo.sh` (+ `probar`), plantilla Dovecot sin POP3/LMTP (`bash -n` OK).
 NO validado fisicamente: instalacion/arranque de Dovecot, login IMAP, Thunderbird y los 9 casos.
+
+## 8. Causa de las advertencias observadas y auditoria de permisos
+- `Error: net_connect_unix(/run/dovecot/stats-writer) failed: Permission denied` al crear usuarios: causa probable, `doveadm pw` lee la configuracion del PAQUETE (`/etc/dovecot`) y trata de usar el socket de estadisticas de root. No afecto a los hashes (la prueba `probar buzon@lab.invalid` paso). Desde esta version `usuarios` calcula el hash con `openssl passwd -6 -stdin` (la contrasena no pasa por argv y no depende de la config del paquete). Comprobacion opcional de la causa: `doveadm pw -s SHA512-CRYPT -p x 2>&1 | head -3`. No se oculto con `/dev/null` ni se cambiaron permisos de `/run/dovecot`.
+- `Warning: Fixing permissions of .../demo-correo/run to be world-readable`: Dovecot fija `base_dir` a 0755 a proposito para que los procesos de login lleguen a sus sockets. Como el directorio padre es 0700, otros usuarios no pueden atravesarlo. Verifiquelo sin cambiar nada: `bash $D permisos` (cadena de directorios, modos, sockets, alcance de otros con `find -perm /o+rwx`; esperado vacio).
+- Persistencia: `bash $D servicio` detiene primero la instancia manual (solo por su PID propio), comprueba que el 1143 quede libre y arranca `incidesec-dovecot.service` (systemd de usuario). `bash $D estado` indica «manual» o «servicio»; `bash $D detener` detiene el que corresponda. Tras un reinicio de Ubuntu el servicio arranca con la sesion del usuario; sin sesion abierta exige `loginctl enable-linger $(id -un)` (NO activado: requiere su autorizacion). `bash estado.sh` (raiz) muestra una seccion INFO del IMAP auxiliar y avisa si 143/993 escuchan fuera de loopback.
+- Aislamiento entre buzones: la config usa `mail_location = maildir:<buzones>/%u` y `home` por usuario, asi que un usuario IMAP no lista el buzon de otro; se comprueba con `probar` de una cuenta y un `SELECT` de otro buzon (debe fallar). Para Azure se preparara un usuario del sistema dedicado con permisos minimos (aqui no existe).

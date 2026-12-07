@@ -4,6 +4,7 @@
 #   bash demo-correo.sh usuarios       crea/actualiza las cuentas IMAP de laboratorio-a.test (contrasena propia por buzon, aleatoria; se guardan en un archivo 0600; NUNCA se imprimen)
 #   bash demo-correo.sh configurar     genera la configuracion de Dovecot desde la plantilla y la valida con doveconf (no arranca nada)
 #   bash demo-correo.sh iniciar|estado|detener   un Dovecot de usuario (no root) en 127.0.0.1:1143
+#   bash demo-correo.sh permisos       SOLO LECTURA: permisos efectivos y alcance de otros usuarios
 #   bash demo-correo.sh servicio       alternativa persistente a `iniciar`: unidad systemd DE USUARIO (no root)
 #   bash demo-correo.sh probar <direccion>      login IMAP real (127.0.0.1:1143) y conteo de INBOX
 #   bash demo-correo.sh contrasena <direccion>   muestra la contrasena IMAP de ESA cuenta (la pega usted en Thunderbird)
@@ -29,12 +30,14 @@ cmd_inspeccionar() {
 }
 
 cmd_usuarios() {
-  command -v doveadm >/dev/null || { echo "Falta doveadm (paquete dovecot-core): vea DEMO_CORREO.md, paso 1 (requiere autorizacion para instalar)"; return 1; }
+  # El hash se calcula con openssl (contrasena por stdin, no por argv): `doveadm pw` lee la config del PAQUETE (/etc/dovecot) e intenta el socket de estadisticas
+  # /run/dovecot/stats-writer (de root): causa probable del «Permission denied» al crear las 7 primeras cuentas (el hash resultante fue valido, pero no se depende mas de esa config).
+  command -v openssl >/dev/null || { echo "Falta openssl"; return 1; }
   local f="$DIR/usuarios.passwd" c="$DIR/contrasenas.txt"; touch "$f" "$c"; chmod 600 "$f" "$c"
   for d in $CUENTAS; do
     if grep -q "^$d:" "$f" 2>/dev/null; then echo "ya existe: $d (no se cambia su contrasena)"; continue; fi
     local pw; pw=$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 20)
-    printf '%s:%s\n' "$d" "$(doveadm pw -s SHA512-CRYPT -p "$pw")" >> "$f"; printf '%s %s\n' "$d" "$pw" >> "$c"; echo "creada: $d"
+    printf '%s:{SHA512-CRYPT}%s\n' "$d" "$(printf '%s' "$pw" | openssl passwd -6 -stdin)" >> "$f"; printf '%s %s\n' "$d" "$pw" >> "$c"; echo "creada: $d"
     mkdir -p "$BUZ/$d"/{new,cur,tmp}; chmod 700 "$BUZ/$d"
   done
   echo "Contrasenas en $c (0600). Ver una: bash demo-correo.sh contrasena admin@$DOMINIO"
@@ -56,6 +59,11 @@ cmd_iniciar() {
 }
 cmd_servicio() { # unidad systemd DE USUARIO (sin root): arranca con la sesion, se reinicia si cae. Equivale a `iniciar`, pero persistente
   [ -f "$DIR/dovecot.conf" ] || { echo "Primero: configurar"; return 1; }
+  # UNA sola instancia: si la instancia manual (pid propio) vive, se detiene primero; si el 1143 lo ocupa otro proceso, no se toca.
+  if [ -f "$DIR/run/master.pid" ] && kill -0 "$(cat "$DIR/run/master.pid")" 2>/dev/null; then
+    kill "$(cat "$DIR/run/master.pid")"; for _ in 1 2 3 4 5 6 7 8 9 10; do ss -ltn '( sport = :1143 )' 2>/dev/null | grep -q 1143 || break; sleep 1; done; echo "instancia manual detenida"
+  fi
+  if ss -ltn '( sport = :1143 )' 2>/dev/null | grep -q 1143; then echo "el 1143 sigue ocupado por otro proceso: no se inicia el servicio"; return 1; fi
   mkdir -p "$HOME/.config/systemd/user"
   cat > "$HOME/.config/systemd/user/incidesec-dovecot.service" <<UNIT
 [Unit]
@@ -68,8 +76,24 @@ WantedBy=default.target
 UNIT
   systemctl --user daemon-reload && systemctl --user enable --now incidesec-dovecot.service && echo "servicio de usuario activo (si debe arrancar sin sesion abierta: loginctl enable-linger $(id -un))"
 }
-cmd_estado() { ss -ltn '( sport = :1143 )' 2>/dev/null | grep -q 1143 && echo "IMAP auxiliar: ACTIVO 127.0.0.1:1143" || echo "IMAP auxiliar: detenido"; }
-cmd_detener() { [ -f "$DIR/run/master.pid" ] && kill "$(cat "$DIR/run/master.pid")" 2>/dev/null && echo "detenido" || echo "no habia un Dovecot propio en marcha (no se toca ninguno ajeno)"; }
+cmd_estado() {
+  local modo="manual"; systemctl --user is-active --quiet incidesec-dovecot.service 2>/dev/null && modo="servicio systemd de usuario"
+  if ss -ltn '( sport = :1143 )' 2>/dev/null | grep -q 1143; then echo "IMAP auxiliar: ACTIVO 127.0.0.1:1143 ($modo)"; else echo "IMAP auxiliar: detenido"; fi
+}
+cmd_detener() {
+  if systemctl --user is-active --quiet incidesec-dovecot.service 2>/dev/null; then systemctl --user stop incidesec-dovecot.service && echo "servicio detenido"; return; fi
+  [ -f "$DIR/run/master.pid" ] && kill "$(cat "$DIR/run/master.pid")" 2>/dev/null && echo "detenido" || echo "no habia un Dovecot propio en marcha (no se toca ninguno ajeno)"
+}
+
+cmd_permisos() { # SOLO LECTURA: permisos efectivos de lo sensible y alcance REAL de otros usuarios (no cambia nada)
+  echo "== Cadena de directorios hasta run/ (otros necesitan x en cada uno para llegar)"; namei -l "$DIR/run" 2>/dev/null | tail -n +2
+  echo "== Modos (esperado: directorios 700 salvo run 755, que Dovecot fija a proposito; archivos con secretos 600)"
+  stat -c '%a %U %n' "$DIR" "$DIR/run" "$DIR/state" "$DIR/dovecot.conf" "$DIR/usuarios.passwd" "$DIR/contrasenas.txt" "$DIR/dovecot.log" 2>/dev/null
+  echo "== Sockets"; find "$DIR/run" -type s -exec stat -c '%a %U %n' {} \; 2>/dev/null
+  echo "== Buzones (700 esperado)"; stat -c '%a %U %n' "$BUZ"/*/ 2>/dev/null
+  echo "== Alcance de OTROS usuarios dentro de $DIR (find -perm /o+rwx; vacio = nada accesible por otros)"; find "$DIR" -perm /o+rwx -not -type l 2>/dev/null
+  if grep -qiE "cola|outbox|originales" "$DIR/dovecot.conf" 2>/dev/null; then echo "ATENCION: dovecot.conf menciona la cola"; else echo "OK: dovecot.conf no referencia la cola"; fi
+}
 
 cmd_probar() { # login IMAP real con la contrasena de la cuenta y conteo del INICIO (solo lectura; no imprime la contrasena)
   local d="${1:?direccion}" pw; pw=$(cmd_contrasena "$d"); [ -n "$pw" ] || { echo "sin contrasena para $d"; return 1; }
@@ -80,4 +104,4 @@ print("IMAP OK:", os.environ["IMAP_U"], "mensajes en INBOX =", d[0].decode()); m
 PY
 }
 
-case "${1:-}" in servicio) cmd_servicio;; probar) cmd_probar "${2:-}";; inspeccionar) cmd_inspeccionar;; usuarios) cmd_usuarios;; contrasena) cmd_contrasena "${2:-}";; configurar) cmd_configurar;; iniciar) cmd_iniciar;; estado) cmd_estado;; detener) cmd_detener;; *) sed -n 2,9p "$0"; exit 2;; esac
+case "${1:-}" in permisos) cmd_permisos;; servicio) cmd_servicio;; probar) cmd_probar "${2:-}";; inspeccionar) cmd_inspeccionar;; usuarios) cmd_usuarios;; contrasena) cmd_contrasena "${2:-}";; configurar) cmd_configurar;; iniciar) cmd_iniciar;; estado) cmd_estado;; detener) cmd_detener;; *) sed -n 2,9p "$0"; exit 2;; esac
