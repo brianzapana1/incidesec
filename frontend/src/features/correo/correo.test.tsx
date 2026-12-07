@@ -1,6 +1,6 @@
 ﻿import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { LOGIN_OK, montar, perfilDe, respuesta, simularApi, type Rutas } from '@/test/helpers'
 
 /** Pruebas de interfaz con la API SIMULADA (datos sinteticos): no validan el backend real ni Postfix. */
@@ -486,4 +486,35 @@ describe('correo retenido', () => {
     })
   })
 
+})
+
+describe('notificacion -> registro exacto (resaltado de fila)', () => {
+  const ocho = Array.from({ length: 8 }, (_, i) => retenido({ senalId: `s-${i + 1}`, smtpQueueId: `COLA000${i + 1}` }))
+  const rutas = { 'GET /api/correo/retenidos': () => respuesta(200, ocho), 'GET /api/correo/ordenes': () => respuesta(200, [orden({ id: 'o-9', senalId: 's-3' })]) }
+
+  Element.prototype.scrollIntoView = vi.fn() // jsdom no lo implementa
+  it('localiza el mensaje por identificador aunque este en la pagina 2, resalta SOLO esa fila y la retira a los ~2 s; repetir la navegacion la resalta de nuevo', async () => {
+    const { router } = await entrar(['SENALES_LEER'], rutas)
+    await screen.findAllByText('COLA0001', { selector: 'li dd' })
+    expect(document.getElementById('retenido-s-7')).toBeNull() // esta en la pagina 2: no se ve todavia
+    await router.navigate('/correo/retenidos?senal=s-7')
+    const fila = await screen.findByText('COLA0007', { selector: 'li dd' }).then(() => document.getElementById('retenido-s-7')!)
+    await vi.waitFor(() => expect(document.getElementById('retenido-s-7')).toHaveClass('fila-resaltada'))
+    expect(document.querySelectorAll('.fila-resaltada')).toHaveLength(1)
+    expect(fila).toBeTruthy()
+    await vi.waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled()) // desplazamiento automatico hasta la fila
+    await vi.waitFor(() => expect(document.querySelectorAll('.fila-resaltada')).toHaveLength(0), { timeout: 3500 }) // retirada automatica, sin temporizadores colgados
+    await router.navigate('/correo/retenidos?senal=s-7')
+    await vi.waitFor(() => expect(document.getElementById('retenido-s-7')).toHaveClass('fila-resaltada'))
+  })
+
+  it('una orden de liberacion se resalta en su lista; un identificador inexistente solo muestra un aviso y no resalta nada', async () => {
+    const { router } = await entrar(['SENALES_LEER'], rutas)
+    await screen.findAllByText('COLA0001', { selector: 'li dd' })
+    await router.navigate('/correo/retenidos?orden=o-9')
+    await vi.waitFor(() => expect(document.getElementById('orden-o-9')).toHaveClass('fila-resaltada'))
+    await router.navigate('/correo/retenidos?senal=no-existe')
+    expect(await screen.findByText(/ya no está disponible o no tiene acceso/)).toBeInTheDocument()
+    await vi.waitFor(() => expect(document.querySelectorAll('.fila-resaltada')).toHaveLength(0), { timeout: 3500 })
+  })
 })

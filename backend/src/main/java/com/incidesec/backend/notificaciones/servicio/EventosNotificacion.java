@@ -38,8 +38,13 @@ public class EventosNotificacion {
 
     /** Correo que queda retenido (o incierto): avisa a quien puede solicitar o aprobar su liberacion. */
     public void correoRetenido(UUID org, UUID evaluacion, boolean altaSospecha) {
-        emitir(org, CORREO_RETENIDO, altaSospecha ? "ALTA" : "MEDIA", "/correo/retenidos", Permisos.CORREO_LIBERAR_SOLICITAR, Set.of(Permisos.CORREO_LIBERAR_SOLICITAR),
-                "CR:" + evaluacion, null, null);
+        correoRetenido(org, evaluacion, null, altaSospecha);
+    }
+
+    /** Con la senal, el enlace lleva a la fila exacta del mensaje (la pantalla la localiza por identificador y la resalta). */
+    public void correoRetenido(UUID org, UUID evaluacion, UUID senal, boolean altaSospecha) {
+        emitir(org, CORREO_RETENIDO, altaSospecha ? "ALTA" : "MEDIA", senal == null ? "/correo/retenidos" : "/correo/retenidos?senal=" + senal, Permisos.CORREO_LIBERAR_SOLICITAR,
+                Set.of(Permisos.CORREO_LIBERAR_SOLICITAR), "CR:" + evaluacion, null, null);
     }
 
     /** Incidente registrado a mano: avisa a quien asigna incidentes (responsables), no a quien lo registro. */
@@ -61,12 +66,12 @@ public class EventosNotificacion {
 
     /** Solicitud de liberacion de un correo retenido: avisa a quien puede aprobarla (no al solicitante). */
     public void solicitudLiberacion(UUID org, UUID orden, UUID solicitante) {
-        emitir(org, SOLICITUD_LIBERACION, "ALTA", "/correo/retenidos", Permisos.CORREO_LIBERAR_APROBAR, Set.of(Permisos.CORREO_LIBERAR_APROBAR), "SL:" + orden, null, solicitante);
+        emitir(org, SOLICITUD_LIBERACION, "ALTA", "/correo/retenidos?orden=" + orden, Permisos.CORREO_LIBERAR_APROBAR, Set.of(Permisos.CORREO_LIBERAR_APROBAR), "SL:" + orden, null, solicitante);
     }
 
     /** Aprobacion o rechazo de una solicitud: avisa a quien la pidio. */
     public void liberacionDecidida(UUID org, UUID orden, UUID solicitante, UUID quienDecide, boolean aprobada) {
-        emitir(org, LIBERACION_DECIDIDA, "MEDIA", "/correo/retenidos", Permisos.CORREO_LIBERAR_SOLICITAR, Set.of(Permisos.CORREO_LIBERAR_SOLICITAR),
+        emitir(org, LIBERACION_DECIDIDA, "MEDIA", "/correo/retenidos?orden=" + orden, Permisos.CORREO_LIBERAR_SOLICITAR, Set.of(Permisos.CORREO_LIBERAR_SOLICITAR),
                 "LD:" + orden + ":" + (aprobada ? "A" : "R"), solicitante, quienDecide);
     }
 

@@ -50,6 +50,7 @@ body {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
 }
 
+.fila-resaltada { background-color: color-mix(in srgb, var(--brand) 16%, transparent); box-shadow: 0 0 0 2px var(--brand); transition: background-color 400ms ease, box-shadow 400ms ease; }
 .sr-only-focusable:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 /* Unica animacion no disparada por el usuario: la traza del login se dibuja una vez al cargar. */

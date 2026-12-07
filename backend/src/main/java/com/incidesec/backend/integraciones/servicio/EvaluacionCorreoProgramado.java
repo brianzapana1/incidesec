@@ -404,7 +404,7 @@ public class EvaluacionCorreoProgramado {
         });
         if (n == null || n != 1) throw new IllegalStateException("evaluacion ya cerrada por otra instancia");
         if (eventos != null && ("INCIERTA".equals(estado) || (r.veredicto() != null && !"ENTREGAR".equals(r.veredicto())))) {
-            eventos.correoRetenido(t.organizacionId(), t.id(), "BLOQUEAR".equals(r.veredicto()) || r.motivos().contains("SOSPECHA_ALTA"));
+            eventos.correoRetenido(t.organizacionId(), t.id(), senal, "BLOQUEAR".equals(r.veredicto()) || r.motivos().contains("SOSPECHA_ALTA"));
         }
     }
 

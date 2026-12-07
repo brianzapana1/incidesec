@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useLocation, useSearchParams } from 'react-router-dom'
+import { useResaltado } from '@/shared/hooks/useResaltado'
 import { AyudaNexo } from '@/features/ia/components/AyudaNexo'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -33,6 +35,10 @@ export default function RetenidosPage() {
   const [aviso, setAviso] = useState<string | null>(null)
   const [ver, setVer] = useState<RetenidoCorreo | null>(null)
   const [pagina, setPagina] = useState(1)
+  const [params, setParams] = useSearchParams()
+  const loc = useLocation()
+  const { id: resaltadoId, resaltar } = useResaltado(2000)
+  const [noDisponible, setNoDisponible] = useState(false)
   const ordenes = useQuery({
     queryKey: ['correo', 'ordenes'], queryFn: () => correoApi.ordenes(),
     // 4 s con algo en curso (aprobar, ejecutar, entregar); 20 s en reposo para ver mensajes nuevos
@@ -55,6 +61,30 @@ export default function RetenidosPage() {
   const desde = (pag - 1) * POR_PAGINA
   const visibles = lista.slice(desde, desde + POR_PAGINA)
   const fallo = retenidos.error ?? ordenes.error
+  // Llegada desde una notificacion (?senal=<id> o ?orden=<id>): se localiza el registro por identificador (en la pagina que toque), se desplaza y se resalta la fila entera 2 s.
+  // El parametro se consume (replace) para que una nueva pulsacion de la misma notificacion vuelva a disparar el efecto. Si ya no existe o no es visible para esta persona, solo un aviso.
+  const idSenal = params.get('senal'), idOrden = params.get('orden')
+  useEffect(() => {
+    if (!idSenal && !idOrden) return
+    if (!retenidos.data || !ordenes.data) return
+    const datos = retenidos.data, ords = ordenes.data
+    const f = window.setTimeout(() => { // fuera del cuerpo del efecto: sincroniza la URL con el estado de la pantalla
+      let clave: string | null = null
+      if (idSenal) {
+        const i = datos.findIndex((r) => r.senalId === idSenal)
+        if (i >= 0) { setPagina(Math.floor(i / POR_PAGINA) + 1); clave = `retenido-${idSenal}` }
+      } else if (idOrden && ords.some((o) => o.id === idOrden)) clave = `orden-${idOrden}`
+      setNoDisponible(clave === null)
+      if (clave) resaltar(clave)
+      setParams({}, { replace: true })
+    }, 0)
+    return () => window.clearTimeout(f)
+  }, [loc.key, idSenal, idOrden, retenidos.data, ordenes.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!resaltadoId) return
+    const f = window.setTimeout(() => document.getElementById(resaltadoId)?.scrollIntoView?.({ block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 60)
+    return () => window.clearTimeout(f)
+  }, [resaltadoId, pag])
   // El servidor decide si se puede liberar; la interfaz solo lo refleja y nunca ofrece una via alternativa.
   const noLiberable = (senalId: string) => retenidos.data?.find((r) => r.senalId === senalId)?.liberable === false
   const ordenDe = (r: RetenidoCorreo) => ordenes.data?.find((o) => o.id === r.ordenId) ?? null
@@ -94,6 +124,7 @@ export default function RetenidosPage() {
         <Button variante="secondary" onClick={refrescar} cargando={retenidos.isFetching || ordenes.isFetching}>{t('mail.refresh')}</Button>
       </div>
       {aviso && <Alert tipo="ok">{aviso}</Alert>}
+      {noDisponible && <Alert tipo="info">{t('mail.highlightGone')}</Alert>}
       {fallo != null && <Alert tipo="error" referencia={mensajeDeError(fallo, t).referencia}>{mensajeDeError(fallo, t).texto}</Alert>}
 
       <section aria-labelledby="rt-titulo" className="space-y-2">
@@ -105,7 +136,7 @@ export default function RetenidosPage() {
             const o = ordenDe(r)
             const yaPedida = r.ordenTipo === 'LIBERAR' && ['SOLICITADA', 'APROBADA', 'EN_PROCESO', 'EJECUTADA'].includes(r.ordenEstado ?? '')
             return (
-              <RetenidoCard key={r.senalId} r={r} orden={o} yaPedida={yaPedida} miId={perfil?.usuarioId}
+              <RetenidoCard key={r.senalId} r={r} elementoId={`retenido-${r.senalId}`} resaltado={resaltadoId === `retenido-${r.senalId}`} orden={o} yaPedida={yaPedida} miId={perfil?.usuarioId}
                 estadoSolicitud={o ? <>{fase(o)}{faseAbierta(faseLiberacion(o)) && <span className="block text-xs text-fg-muted">{t('mail.autoRefresh')}</span>}</> : null}
                 puedeSolicitar={puedeSolicitar} puedeDelegar={tienePermiso('CORREO_LIBERAR_SOLICITAR')} tieneDirecto={tienePermiso('CORREO_LIBERAR_DIRECTO')} puedeAprobar={puedeAprobar} puedeVerContenido={puedeVerContenido}
                 onLiberar={() => { setAviso(null); setAccion({ tipo: 'liberar', r }) }} onDelegar={() => { setAviso(null); setAccion({ tipo: 'delegar', r }) }} onVer={() => setVer(r)} />
@@ -129,7 +160,7 @@ export default function RetenidosPage() {
         {ordenes.data?.length === 0 && <p className="text-sm text-fg-muted">{t('mail.noOrders')}</p>}
         <ul className="space-y-2 text-sm">
           {ordenes.data?.map((o) => (
-            <li key={o.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-line px-3 py-2">
+            <li key={o.id} id={`orden-${o.id}`} className={`flex flex-wrap items-start justify-between gap-2 rounded-lg border border-line px-3 py-2${resaltadoId === `orden-${o.id}` ? ' fila-resaltada' : ''}`}>
               <span className="min-w-0 break-words">
                 <span className="font-medium">{t(`mail.types.${o.tipo}`)}</span>{' · '}<span className="font-mono text-xs">{o.smtpQueueId}</span>{' · '}
                 {fase(o)}

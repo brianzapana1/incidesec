@@ -50,7 +50,7 @@ public class CorreoAvisos {
 
     private static final Logger log = LoggerFactory.getLogger(CorreoAvisos.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final Pattern ENLACE = Pattern.compile("/(senales|incidentes)/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|/correo/retenidos");
+    private static final Pattern ENLACE = Pattern.compile("/(senales|incidentes)/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|/correo/retenidos(\\?(senal|orden)=[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})?");
     /** Avisos de eventos que tambien salen por correo (subtipos de EventosNotificacion). No lleva INCIDENTE_REGISTRADO: quien lo registra ya lo sabe. */
     static final Set<String> EVENTOS_POR_CORREO = Set.of("CORREO_RETENIDO", "INCIDENTE_AUTOMATICO", "SOLICITUD_LIBERACION", "LIBERACION_DECIDIDA", "INCIDENTE_ASIGNADO");
     private static final Map<String, String[]> TEXTO_EVENTO = Map.of(

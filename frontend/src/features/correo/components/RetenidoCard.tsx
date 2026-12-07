@@ -13,6 +13,9 @@ import { VeredictoBadge } from './VeredictoBadge'
 
 interface Props {
   r: RetenidoCorreo
+  /** Identificador del elemento (para localizarlo desde una notificacion) y si debe resaltarse. */
+  elementoId?: string
+  resaltado?: boolean
   /** Orden vigente del mensaje (o null). */
   orden: OrdenCorreo | null
   /** Estado de la solicitud ya redactado por la pagina (fase real de la liberacion). */
@@ -36,7 +39,7 @@ interface Props {
  * retencion y estado de la solicitud) y solo las acciones que sus permisos y el estado permiten. Identificadores, indicadores y demas datos tecnicos quedan en
  * «Detalles avanzados»: no se pierde ningun dato. Quien decide es el servidor (liberable, liberacionDirecta, separacion de funciones).
  */
-export function RetenidoCard({ r, orden, estadoSolicitud, puedeSolicitar, puedeDelegar, tieneDirecto, puedeAprobar, puedeVerContenido, miId, yaPedida, onLiberar, onDelegar, onVer }: Props) {
+export function RetenidoCard({ r, elementoId, resaltado, orden, estadoSolicitud, puedeSolicitar, puedeDelegar, tieneDirecto, puedeAprobar, puedeVerContenido, miId, yaPedida, onLiberar, onDelegar, onVer }: Props) {
   const { t } = useTranslation()
   const isc = leerMotivoTecnico(r.motivoTecnico)
   const motivos = (r.evaluacionMotivos ?? []).map((m) => t(`mail.motives.${m}`, { defaultValue: m }))
@@ -46,7 +49,7 @@ export function RetenidoCard({ r, orden, estadoSolicitud, puedeSolicitar, puedeD
   const visible = estadoDeRetenido(r, orden ? faseLiberacion(orden) : null)
   const detalleEstado = t(`mail.state.detail.${visible.estado}${visible.estado === 'LIBERADO' ? (visible.entregado ? '_ENTREGADO' : '_PENDIENTE') : ''}`, { defaultValue: '' })
   return (
-    <li className={clsx('min-w-0 rounded-xl border p-4', claseTarjeta(visible))} data-estado-tarjeta={visible.estado}>
+    <li id={elementoId} className={clsx('min-w-0 rounded-xl border p-4', claseTarjeta(visible), resaltado && 'fila-resaltada')} data-estado-tarjeta={visible.estado}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
           <p className="break-words font-medium">
