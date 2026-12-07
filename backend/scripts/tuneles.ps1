@@ -188,12 +188,16 @@ function Get-UsoReverso {
     } catch { $null }
 }
 
+# OpenSSH 10.x escribe 'remote forward success for: listen 127.0.0.1:18080, connect ...' (con la direccion de enlace); versiones sin direccion escriben 'listen 18080,'. Se aceptan ambas.
+# Defecto S93: se buscaba solo 'listen 18080,', no coincidia con el formato real y el reenvio ESTABLECIDO se daba por fallido (cierre del ssh a los 120 s: fallo de OBSERVACION, no de establecimiento).
+function Test-LogConfirma($lineas, $req) {
+    if ($req.tipo -eq 'R') { return [bool]($lineas | Select-String -Pattern ('remote forward success for: listen (\S+:)?' + $req.puerto + ',') -Quiet) }
+    return [bool]($lineas | Select-String -SimpleMatch "Local connections to" -Quiet)
+}
 function Test-ReenvioConfirmado($req) {
-    # Lee el registro de ssh del tunel PROPIO: el servidor confirma el reenvio inverso con 'remote forward success for: listen <puerto>'.
+    # Lee el registro de ssh del tunel PROPIO (-v -E): el servidor confirma el reenvio inverso con 'remote forward success'.
     if (-not (Test-Path $LogSsh)) { return $false }
-    $t = Get-Content $LogSsh -ErrorAction SilentlyContinue
-    if ($req.tipo -eq 'R') { return [bool]($t | Select-String -SimpleMatch "remote forward success for: listen $($req.puerto)," -Quiet) }
-    return [bool]($t | Select-String -SimpleMatch "Local connections to" -Quiet)
+    Test-LogConfirma (Get-Content $LogSsh -ErrorAction SilentlyContinue) $req
 }
 
 function Get-Dueno([int]$puerto) {
@@ -326,6 +330,15 @@ switch ($Accion) {
         $j2 = Start-Job { param($l) $c = $l.AcceptTcpClient(); $w = New-Object IO.StreamWriter($c.GetStream()); $w.Write("220 prueba ESMTP`r`n"); $w.Flush(); Start-Sleep 3; $c.Close() } -ArgumentList $lst2
         Afirmar (-not (Test-PuertoTls $pt2).tls) 'ese mismo puerto NO completa TLS: era la causa del cierre a los 120 s (se exigia TLS a 2530/1143)'
         $lst2.Stop(); Remove-Job $j2 -Force -ErrorAction SilentlyContinue
+        'Probar: confirmacion del reverso en el log de ssh (regresion S93)'
+        $r18 = @{ tipo = 'R'; puerto = 18080 }
+        Afirmar (Test-LogConfirma @('debug1: remote forward success for: listen 127.0.0.1:18080, connect 127.0.0.1:18090') $r18) 'formato real de OpenSSH 10.2 (con direccion de enlace) = CONFIRMADO'
+        Afirmar (Test-LogConfirma @('debug1: remote forward success for: listen 18080, connect localhost:18090') $r18) 'formato sin direccion de enlace = CONFIRMADO'
+        Afirmar (Test-LogConfirma @('debug1: remote forward success for: listen localhost:18080, connect 127.0.0.1:18090') $r18) 'enlace localhost = CONFIRMADO'
+        Afirmar (-not (Test-LogConfirma @('debug1: remote forward failure for: listen 127.0.0.1:18080, connect 127.0.0.1:18090', 'Warning: remote port forwarding failed for listen port 18080') $r18)) 'reenvio rechazado/ocupado = NO confirmado'
+        Afirmar (-not (Test-LogConfirma @('debug1: remote forward success for: listen 127.0.0.1:118080, connect x') $r18)) 'otro puerto que termina igual (118080) NO cuenta'
+        Afirmar (-not (Test-LogConfirma @() $r18)) 'log vacio o ausente = NO confirmado (no es un exito)'
+        Afirmar (-not (Test-LogConfirma @('debug1: Entering interactive session.') $r18)) 'confirmacion aun no escrita = pendiente'
         $reqs = @(@{ id = 'L9200'; tipo = 'L'; puerto = 9200 }, @{ id = 'L2530'; tipo = 'L'; puerto = 2530 }, @{ id = 'R18080'; tipo = 'R'; puerto = 18080 })
         Afirmar ((Get-ReenviosPendientes $reqs { param($p) $true } { param($r) $true }).Count -eq 0) 'todos enlazados (aunque Wazuh/SMTP/IMAP remotos esten parados) = listo, el ssh no se cierra'
         Afirmar ((Get-ReenviosPendientes $reqs { param($p) $p -ne 2530 } { param($r) $true }).id -eq 'L2530') 'solo el reenvio que NO enlazo queda pendiente'
@@ -418,6 +431,11 @@ switch ($Accion) {
             Write-Host "[ERROR] ssh termino (codigo $($p.ExitCode)): puede ser clave incorrecta, Ubuntu inaccesible o un reenvio que no pudo enlazar (p. ej. 18080 todavia ocupado en Ubuntu por una conexion anterior que sshd aun no libero: espere ~1 min y repita Iniciar.bat). El detalle esta en $LogSsh (sin contrasenas). No se abrio ningun tunel nuevo."
             if ($ilegibles.Count -gt 0 -and ($faltan | Where-Object { $_.tipo -eq 'R' })) { Write-Host "Nota: hay ssh con argumentos no legibles (pid $($ilegibles -join ', ')); si uno ya provee el reenvio inverso 18080, no hace falta abrirlo otra vez (compruebe en Ubuntu: estado.sh)." }
             exit 1
+        }
+        # ExitOnForwardFailure=yes: si ssh RECHAZA un reenvio, el proceso termina solo (rama de arriba). Un ssh vivo con todos los -L enlazados y solo el reverso sin confirmacion observable es un fallo de OBSERVACION: se conserva.
+        if (-not $listo -and -not $p.HasExited -and @($pend | Where-Object { $_.tipo -eq 'L' }).Count -eq 0) {
+            Write-Host "[AVISO] ssh vivo, los -L enlazados; el reverso ($((($pend | ForEach-Object { $_.id }) -join ', '))) no se pudo confirmar en el log. Se CONSERVA la sesion (ssh habria terminado si lo hubiera rechazado). Compruebe en Ubuntu:  ss -ltn | grep 18080"
+            Show-Estado (Get-Diagnostico) $cfg; exit 0
         }
         if (-not $listo) { Stop-Propio $p.Id 'no respondio en el plazo'; Remove-Item $RegistroArchivo -Force -ErrorAction SilentlyContinue; Write-Host ('[ERROR] ssh no establecio los reenvios a tiempo (no se escribio la contrasena, o Ubuntu no acepto la sesion). Pendientes: ' + (($pend | ForEach-Object { $_.id }) -join ', ') + '. Se cerro este ssh propio; reintente. (Un servicio de Ubuntu parado NO causa este error.)'); exit 1 }
         Show-Estado (Get-Diagnostico) $cfg
