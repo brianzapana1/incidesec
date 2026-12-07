@@ -1012,6 +1012,27 @@ public class ChatService {
         if (r.contenido().isEmpty()) t.append("- ninguna\n");
     }
 
+    /** Contexto de UNA senal para la ayuda contextual (sin conversacion): mismos datos y permisos que la pantalla SENAL; mas el detalle tecnico del correo. Lectura de solo lectura. */
+    String contextoSenal(UsuarioAutenticado actor, UUID id, Set<String> permisos, boolean tecnicoCorreo) {
+        return lectura.execute(s -> {
+            StringBuilder t = new StringBuilder();
+            senalEnPantalla(actor.organizacionId(), actor.usuarioId(), id, permisos.contains(Permisos.RIESGOS_LEER), permisos, new LinkedHashSet<>(), t, new LinkedHashMap<>());
+            if (tecnicoCorreo) {
+                var c = chats.correoTecnico(actor.organizacionId(), id);
+                if (!c.isEmpty()) {
+                    t.append("DETALLE TECNICO DEL CORREO REGISTRADO (un campo sin dato = no disponible en el registro):\n");
+                    c.forEach((k, v) -> t.append("- ").append(k).append(": ").append(v == null ? "sin dato" : u(v)).append('\n'));
+                }
+            }
+            return t.toString();
+        });
+    }
+
+    /** Contexto de UN incidente para la ayuda contextual: el mismo bloque de datos que la pantalla INCIDENTE, solo con lo que el usuario puede leer. */
+    String contextoIncidente(UsuarioAutenticado actor, UUID id, Set<String> permisos, boolean en) {
+        return lectura.execute(s -> contexto(actor, null, "", List.of(), permisos, en, new ChatDtos.PaginaContexto("INCIDENTE", id, null, null)).texto());
+    }
+
     /** Detalle de la senal de la pantalla SENAL: cabecera y hechos tecnicos; la descripcion solo con SENALES_LEER_CONTENIDO (como la interfaz). */
     private void senalEnPantalla(UUID org, UUID yo, UUID id, boolean riesgo, Set<String> permisos, Set<String> usados, StringBuilder t, Map<String, UUID> citables) {
         boolean contenido = permisos.contains(Permisos.SENALES_LEER_CONTENIDO);
@@ -1025,8 +1046,8 @@ public class ChatService {
                 .append("origen: ").append(s.fuenteTipo()).append(" (fuente ").append(u(s.fuenteClave())).append(")\ntitulo: ").append(u(s.titulo()))
                 .append("\nestado: ").append(s.estado()).append("\nseveridad tecnica: ").append(s.severidad() == null ? "sin dato" : s.severidad() + " de 100")
                 .append(s.reglaNivel() == null ? "" : " (nivel Wazuh " + s.reglaNivel() + " de 15)")
-                .append("; es la escala de la fuente: no es riesgo del negocio ni una clasificacion de IA\nevento: ").append(s.fechaEvento())
-                .append("; recibida: ").append(s.recibidaAt()).append('\n');
+                .append("; es la escala de la fuente: no es riesgo del negocio ni una clasificacion de IA\nevento: ").append(hora(s.fechaEvento()))
+                .append("; recibida: ").append(hora(s.recibidaAt())).append('\n');
         if ("WAZUH".equals(s.fuenteTipo())) {
             t.append("equipo de origen (agente Wazuh): ").append(n(s.agenteNombre())).append(" (id ").append(n(s.agenteId())).append(")\nregla Wazuh: ")
                     .append(n(s.reglaId())).append("; evento de Windows: ").append(n(s.eventoWindows())).append("; canal: ").append(n(s.canalWindows()))
@@ -1064,6 +1085,11 @@ public class ChatService {
                 .append(" | abierto ").append(i.abiertoAt()).append(" | responsable: ").append(i.responsableEsUsted() ? "usted" : i.conResponsable() ? "otra persona" : "sin asignar");
         if (i.nivelRiesgo() != null) t.append(" | riesgo ").append(i.nivelRiesgo());
         t.append('\n');
+    }
+
+    /** Hora de Bolivia legible: el modelo no recibe instantes UTC (los habria presentado como hora local). */
+    static String hora(java.time.Instant i) {
+        return i == null ? "sin dato" : java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss").format(i.atZone(java.time.ZoneId.of("America/La_Paz"))) + " (hora de Bolivia)";
     }
 
     private static String n(String s) {

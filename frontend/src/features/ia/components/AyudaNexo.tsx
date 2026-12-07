@@ -1,47 +1,166 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { preguntarANexo } from '../lib/preguntarNexo'
+import { AuthContext } from '@/features/auth/state/authContext'
+import { contextualApi } from '../api/contextualApi'
 import { NexoIcono } from './NexoIcono'
+import { TextoMarkdown } from './TextoMarkdown'
+
+type Estado = 'preparando' | 'escribiendo' | 'listo' | 'fallo'
+interface Posicion { left: number; ancho: number; top?: number; bottom?: number; max: number }
+
+const ANCHO = 380
 
 /**
- * Ayuda contextual de Nexo junto al titulo de una seccion. El popover muestra una explicacion de GLOSARIO revisada (fija, en el idioma activo): abrirlo no llama al
- * modelo. «Preguntar a Nexo» abre el asistente flotante con una pregunta sobre esta seccion y el contexto que pase la pantalla (p. ej. el titulo de la senal); solo
- * entonces se consulta a Ollama, con los datos que el usuario ya puede ver. Escape y el clic exterior lo cierran.
+ * Nexo contextual junto al titulo de una seccion. Hover: animacion y tooltip (sin consultar nada). Clic: abre un popover anclado al boton y pide al servidor UNA explicacion
+ * de la seccion con los datos que el usuario ya puede ver (recurso, formulario provisional); el texto aparece a medida que el modelo lo genera. No es una conversacion: no hay
+ * campo de texto, no abre el asistente flotante ni crea conversaciones. Se cierra con la X, Escape o un clic exterior y detiene la generacion. Dentro de un <dialog> modal
+ * el popover se monta DENTRO de ese dialog (la capa superior del navegador queda por encima de cualquier z-index). Si Nexo no esta disponible se muestra el glosario revisado
+ * con un aviso explicito de que no es una explicacion personalizada.
  */
-export function AyudaNexo({ tema, contexto }: { tema: string; contexto?: string }) {
-  const { t } = useTranslation()
+export function AyudaNexo({ tema, tipoRecurso, recursoId, formulario }: { tema: string; tipoRecurso?: 'SENAL' | 'INCIDENTE'; recursoId?: string; formulario?: Record<string, string> }) {
+  const { t, i18n } = useTranslation()
+  const auth = useContext(AuthContext)
   const [abierto, setAbierto] = useState(false)
-  const raiz = useRef<HTMLSpanElement>(null)
-  const id = useId()
+  const [estado, setEstado] = useState<Estado>('preparando')
+  const [texto, setTexto] = useState('')
+  const [pos, setPos] = useState<Posicion | null>(null)
+  const [destino, setDestino] = useState<HTMLElement | null>(null)
+  const boton = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const cerrar = useRef<HTMLButtonElement>(null)
+  const control = useRef<AbortController | null>(null)
+  const idTitulo = useId()
   const titulo = t(`nexoHelp.topics.${tema}.title`)
+  const idioma = i18n.language?.startsWith('en') ? 'en' : 'es'
+
+  const colocar = () => {
+    const b = boton.current
+    if (!b) return
+    const r = b.getBoundingClientRect()
+    const vw = window.innerWidth, vh = window.innerHeight
+    const ancho = Math.min(ANCHO, vw - 16)
+    const left = Math.min(Math.max(8, r.left), vw - ancho - 8)
+    const abajo = vh - r.bottom - 16, arriba = r.top - 16
+    setPos(abajo >= 240 || abajo >= arriba ? { left, ancho, top: r.bottom + 8, max: Math.max(160, Math.min(400, abajo)) } : { left, ancho, bottom: vh - r.top + 8, max: Math.max(160, Math.min(400, arriba)) })
+  }
+
+  const generar = () => {
+    control.current?.abort()
+    const c = new AbortController()
+    control.current = c
+    setTexto('')
+    setEstado('preparando')
+    let acumulado = ''
+    contextualApi.explicar({ tema, tipoRecurso, recursoId, idioma, formulario }, (f) => {
+      if (control.current !== c) return // respuesta tardia de una solicitud anterior: no se mezcla
+      acumulado += f
+      setTexto(acumulado)
+      setEstado('escribiendo')
+    }, c.signal).then((final) => {
+      if (control.current !== c) return
+      setTexto(final)
+      setEstado('listo')
+    }).catch(() => {
+      if (control.current !== c || c.signal.aborted) return
+      setEstado('fallo')
+    })
+  }
+
+  const cierra = () => {
+    control.current?.abort()
+    control.current = null
+    setAbierto(false)
+    boton.current?.focus()
+  }
+
+  const alternar = () => {
+    if (abierto) return cierra()
+    setDestino((boton.current?.closest('dialog') as HTMLElement | null) ?? document.body)
+    colocar()
+    setAbierto(true)
+    generar()
+  }
 
   useEffect(() => {
     if (!abierto) return
-    const fuera = (e: PointerEvent) => { if (raiz.current && !raiz.current.contains(e.target as Node)) setAbierto(false) }
-    const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') setAbierto(false) }
+    const fuera = (e: PointerEvent) => {
+      const n = e.target as Node
+      if (panel.current?.contains(n) || boton.current?.contains(n)) return
+      control.current?.abort()
+      control.current = null
+      setAbierto(false)
+    }
+    // captura en window: Escape cierra SOLO este popover y no el formulario o dialogo que lo contiene
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      control.current?.abort()
+      control.current = null
+      setAbierto(false)
+      boton.current?.focus()
+    }
+    const mover = () => colocar()
     document.addEventListener('pointerdown', fuera)
-    document.addEventListener('keydown', tecla)
-    return () => { document.removeEventListener('pointerdown', fuera); document.removeEventListener('keydown', tecla) }
-  }, [abierto])
+    window.addEventListener('keydown', tecla, true)
+    window.addEventListener('resize', mover)
+    window.addEventListener('scroll', mover, true)
+    cerrar.current?.focus()
+    return () => {
+      document.removeEventListener('pointerdown', fuera)
+      window.removeEventListener('keydown', tecla, true)
+      window.removeEventListener('resize', mover)
+      window.removeEventListener('scroll', mover, true)
+    }
+  }, [abierto, pos !== null]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => () => control.current?.abort(), [])
+
+  if (auth && !auth.tienePermiso('IA_USAR')) return null
+
+  const sinTexto = estado === 'preparando'
   return (
-    <span ref={raiz} className="relative inline-flex align-middle">
-      <button type="button" aria-expanded={abierto} aria-controls={abierto ? id : undefined} aria-label={t('nexoHelp.ui.open', { tema: titulo })} title={t('nexoHelp.ui.hint')}
-        onClick={() => setAbierto((a) => !a)}
+    <span className="inline-flex align-middle">
+      <button ref={boton} type="button" aria-expanded={abierto} aria-haspopup="dialog" aria-label={t('nexoHelp.ui.open', { tema: titulo })} title={t('nexoHelp.ui.hint')}
+        onClick={alternar}
         className="nexo-ayuda inline-flex size-6 items-center justify-center rounded-full border border-line bg-surface text-brand transition-transform duration-200 hover:scale-110 hover:border-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none motion-reduce:hover:scale-100">
         <NexoIcono className="size-4" />
       </button>
-      {abierto && (
-        <div id={id} role="dialog" aria-label={titulo} className="absolute left-0 top-full z-30 mt-2 w-72 max-w-[85vw] space-y-2 rounded-xl border border-line bg-surface p-3 text-left text-sm font-normal shadow-lg">
-          <p className="flex items-center gap-1.5 font-semibold"><NexoIcono className="size-4 text-brand" />{titulo}</p>
-          <p className="text-fg-muted">{t(`nexoHelp.topics.${tema}.text`)}</p>
-          <p className="text-xs text-fg-muted">{t('nexoHelp.ui.note')}</p>
-          <button type="button" onClick={() => { preguntarANexo(t('nexoHelp.ui.question', { tema: titulo, contexto: contexto ? ` (${contexto})` : '' })); setAbierto(false) }}
-            className="inline-flex h-8 items-center rounded-lg bg-brand px-3 text-xs font-medium text-brand-fg hover:opacity-90">
-            {t('nexoHelp.ui.ask')}
-          </button>
-        </div>
-      )}
+      {abierto && pos && destino && createPortal(
+        <div ref={panel} role="dialog" aria-modal="false" aria-labelledby={idTitulo}
+          onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
+          style={{ position: 'fixed', left: pos.left, width: pos.ancho, top: pos.top, bottom: pos.bottom, maxHeight: pos.max, zIndex: 2147483000 }}
+          className="flex flex-col rounded-xl border border-line bg-surface text-left text-sm font-normal text-fg shadow-xl">
+          <div className="flex items-center gap-1.5 border-b border-line px-3 py-2">
+            <NexoIcono className="size-4 shrink-0 text-brand" />
+            <p id={idTitulo} className="min-w-0 flex-1 truncate font-semibold">{t('nexoHelp.ui.heading')} · <span className="font-normal text-fg-muted">{titulo}</span></p>
+            <button ref={cerrar} type="button" onClick={cierra} aria-label={t('nexoHelp.ui.close')}
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg focus-visible:outline focus-visible:outline-2">
+              <span aria-hidden>✕</span>
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-2" aria-live="polite" aria-busy={estado === 'preparando' || estado === 'escribiendo'}>
+            {sinTexto && (
+              <p role="status" className="flex items-center gap-2 text-fg-muted">
+                <span aria-hidden className="inline-flex gap-1">
+                  {[0, 1, 2].map((i) => <span key={i} className="size-1.5 animate-pulse rounded-full bg-brand motion-reduce:animate-none" style={{ animationDelay: `${i * 160}ms` }} />)}
+                </span>
+                {t('nexoHelp.ui.preparing')}
+              </p>
+            )}
+            {(estado === 'escribiendo' || estado === 'listo') && <TextoMarkdown texto={texto} />}
+            {estado === 'fallo' && (
+              <>
+                <p role="alert" className="text-xs text-fg-muted">{t('nexoHelp.ui.fallback')}</p>
+                <p>{t(`nexoHelp.topics.${tema}.text`)}</p>
+                <button type="button" onClick={generar} className="inline-flex h-8 items-center rounded-lg border border-line px-3 text-xs font-medium hover:bg-surface-2">{t('nexoHelp.ui.retry')}</button>
+              </>
+            )}
+          </div>
+          {(estado === 'escribiendo' || estado === 'listo') && <p className="border-t border-line px-3 py-1.5 text-xs text-fg-muted">{t('nexoHelp.ui.note')}</p>}
+        </div>,
+        destino)}
     </span>
   )
 }

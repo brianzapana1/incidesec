@@ -61,7 +61,7 @@ export default function IncidentDetailPage() {
           </section>
 
           <section aria-labelledby="hist">
-            <h2 id="hist" className="flex items-center gap-2 font-semibold">{t('incidents.detail.timeline')}<AyudaNexo tema="historial" contexto={i.titulo} /></h2>
+            <h2 id="hist" className="flex items-center gap-2 font-semibold">{t('incidents.detail.timeline')}<AyudaNexo tema="historial" tipoRecurso="INCIDENTE" recursoId={i.id} /></h2>
             {acciones.isPending && <p className="mt-3 text-fg-muted" role="status">{t('common.loading')}</p>}
             {acciones.isError && <div className="mt-3"><Alert tipo="error">{mensajeDeError(acciones.error, t).texto}</Alert></div>}
             {acciones.data && acciones.data.contenido.length === 0 && <p className="mt-3 text-fg-muted">{t('incidents.detail.noActions')}</p>}

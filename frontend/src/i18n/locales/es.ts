@@ -159,6 +159,8 @@ const es = {
     WAZUH_PULL_DESHABILITADO: 'La consulta a Wazuh no está habilitada en este servidor.',
     FUENTE_NO_SONDEABLE: 'Solo se consulta una fuente Wazuh en modo PULL, activa y con endpoint.',
     SIN_USUARIO: 'Los incidentes automáticos exigen un usuario responsable: inicie sesión con una cuenta de la organización.',
+    SIN_PERMISO: 'No tiene permiso para consultar esa sección.',
+    TEMA_DESCONOCIDO: 'No hay una explicación disponible para esa sección.',
     CREDENCIALES_SALIENTES_NO_DISPONIBLE: 'El registro de credenciales de servicio no está habilitado en este servidor.',
     CREDENCIAL_INVALIDA: 'Los datos de la credencial no son válidos.',
     FUENTE_SIN_DESTINO: 'Configure primero la URL de ese servicio en la fuente.',
@@ -1051,7 +1053,7 @@ const es = {
     },
   },
   nexoHelp: {
-    ui: { open: 'Ayuda de Nexo: {{tema}}', hint: 'Explicación de Nexo', note: 'Explicación general revisada. No consulta al modelo hasta que usted pregunte.', ask: 'Preguntar a Nexo', question: 'Explícame de forma sencilla la sección «{{tema}}» de esta pantalla{{contexto}}: qué representa, de dónde vienen sus datos, qué puede concluirse y qué no.' },
+    ui: { open: 'Ayuda de Nexo: {{tema}}', hint: 'Nexo te explica esta sección', heading: 'Nexo te explica', preparing: 'Nexo está preparando la explicación…', close: 'Cerrar', retry: 'Reintentar', fallback: 'Nexo no está disponible ahora. Se muestra la explicación general revisada, no una explicación personalizada.', error: 'No se pudo generar la explicación.', note: 'Explicación generada por Nexo con los datos que usted ya puede ver. Es una ayuda, no una decisión.' },
     topics: {
       procedencia: { title: 'Procedencia', text: 'Indica quién envió el dato a IncideSec: el origen (correo, Wazuh, API o registro manual), la fuente configurada y el momento del evento y de su recepción. No dice si el dato es peligroso: solo de dónde viene.' },
       wazuhTecnico: { title: 'Detalle técnico de Wazuh', text: 'Resume lo que Wazuh informó: la regla que se activó, su nivel (0 a 15), el agente o equipo, el evento de Windows y su canal. El nivel mide la importancia que Wazuh da a la regla; no es una probabilidad de ataque.' },
@@ -1062,7 +1064,8 @@ const es = {
       incidentes: { title: 'Incidentes', text: 'Un incidente es un caso de seguridad que una persona sigue hasta cerrarlo. IncideSec puede crear uno automáticamente cuando hay alta sospecha, pero queda pendiente de confirmación humana: no equivale a un ataque confirmado.' },
       senales: { title: 'Señales', text: 'Una señal es un hecho técnico recibido de una fuente (una alerta de Wazuh o un correo). Casi todas son informativas. Solo algunas son sospechosas, y solo unas pocas justifican abrir un incidente.' },
       correoRetenido: { title: 'Correo retenido', text: 'Mensaje que el servidor aceptó pero no entregó todavía, por una política o por sospecha. Se puede revisar y, si es liberable, liberar. Que esté retenido no significa que sea malicioso.' },
-      autenticacionCorreo: { title: 'SPF, DKIM y DMARC', text: 'Son comprobaciones del remitente: SPF verifica el servidor de envío, DKIM la firma del mensaje y DMARC que ambas coincidan con el dominio. Si fallan es una señal de alerta, pero un resultado ausente o NONE no equivale a PASS ni a fraude.' },
+      autenticacionCorreo: { title: 'SPF, DKIM y DMARC', text: 'SPF comprueba si la IP emisora está autorizada para el dominio evaluado; DKIM verifica una firma del mensaje; DMARC comprueba que el dominio del remitente visible esté alineado con SPF o con DKIM (basta uno). NONE no equivale a PASS ni demuestra fraude, y un PASS no garantiza que no sea phishing.' },
+      correoTecnico: { title: 'Detalle técnico del correo', text: 'Datos que registró el servidor SMTP al recibir el mensaje: cola, remitente, destinatario, acción SMTP, estado de relay, SPF, DKIM y DMARC. Un campo «No disponible» significa que no se guardó en el registro, no que el correo original no lo tuviera.' },
       clasificacion: { title: 'Clasificación y sospecha', text: 'La IA 1 propone una categoría con un margen y puede abstenerse si no está segura. La sospecha (0 a 100) se calcula con reglas explicables. Ninguna es una probabilidad: son apoyos para decidir.' },
       politicas: { title: 'Políticas de correo', text: 'Reglas de la organización que dicen qué hacer con ciertos mensajes: retener, advertir, permitir o bloquear. Se evalúan por prioridad y gana la primera que coincide. Las políticas con IA se aplican tras la clasificación y nunca anulan un bloqueo obligatorio.' },
       wazuhAuto: { title: 'Consulta automática de Wazuh', text: 'IncideSec consulta Wazuh cada cierto tiempo sin que nadie lo pida. El servidor revisa cada 2 minutos qué fuentes ya cumplieron su intervalo. Los incidentes automáticos solo se crean con alta sospecha y quedan pendientes de confirmación humana.' },

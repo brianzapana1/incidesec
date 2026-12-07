@@ -24,10 +24,10 @@ import type { Asociacion } from '../types'
 type Accion = 'revisar' | 'descartar' | 'falso' | 'reabrir' | 'asociar' | { desasociar: Asociacion }
 const FINALES = ['CERRADO', 'FALSO_POSITIVO']
 
-function Seccion({ titulo, ayuda, contexto, children }: { titulo: string; ayuda?: string; contexto?: string; children: React.ReactNode }) {
+function Seccion({ titulo, ayuda, recurso, children }: { titulo: string; ayuda?: string; recurso?: string; children: React.ReactNode }) {
   return (
     <section className="space-y-3 rounded-xl border border-line bg-surface p-5">
-      <h2 className="flex items-center gap-2 text-base font-semibold">{titulo}{ayuda && <AyudaNexo tema={ayuda} contexto={contexto} />}</h2>
+      <h2 className="flex items-center gap-2 text-base font-semibold">{titulo}{ayuda && <AyudaNexo tema={ayuda} tipoRecurso="SENAL" recursoId={recurso} />}</h2>
       {children}
     </section>
   )
@@ -118,7 +118,7 @@ export default function SenalDetailPage() {
         )}
       </Seccion>
 
-      <Seccion titulo={t('senales.detail.provenance')} ayuda="procedencia" contexto={s.titulo}>
+      <Seccion titulo={t('senales.detail.provenance')} ayuda="procedencia" recurso={s.id}>
         <DatosTecnicos datos={{
           identificadorExterno: s.identificadorExterno, fechaEvento: s.fechaEvento, recibidaAt: s.recibidaAt,
           severidadTecnica: s.severidadTecnica, hashOrigen: s.hashOrigen,
@@ -127,7 +127,7 @@ export default function SenalDetailPage() {
       </Seccion>
 
       {s.correo && (
-        <Seccion titulo={t('senales.detail.emailTitle')} ayuda="autenticacionCorreo" contexto={s.titulo}>
+        <Seccion titulo={t('senales.detail.emailTitle')} ayuda="correoTecnico" recurso={s.id}>
           <p className="text-sm text-fg-muted">{t('senales.detail.emailNote')}</p>
           <DatosTecnicos datos={Object.fromEntries(Object.entries(s.correo).filter(([k, v]) => !(k.endsWith('Rspamd') && (v == null || (Array.isArray(v) && v.length === 0)))))} />
           {s.adjuntos.length > 0 && (
@@ -139,13 +139,13 @@ export default function SenalDetailPage() {
         </Seccion>
       )}
       {s.fuenteTipo === 'CORREO' && (
-        <Seccion titulo={t('mail.eval.title')} ayuda="clasificacion" contexto={s.titulo}><EvaluacionCorreoPanel senalId={s.id} puedeVerIncidente={puedeVerIncidente} /></Seccion>
+        <Seccion titulo={t('mail.eval.title')} ayuda="clasificacion" recurso={s.id}><EvaluacionCorreoPanel senalId={s.id} puedeVerIncidente={puedeVerIncidente} /></Seccion>
       )}
-      {s.wazuh && <Seccion titulo={t('senales.detail.wazuhTitle')} ayuda="wazuhTecnico" contexto={s.titulo}><DatosTecnicos datos={s.wazuh} /></Seccion>}
+      {s.wazuh && <Seccion titulo={t('senales.detail.wazuhTitle')} ayuda="wazuhTecnico" recurso={s.id}><DatosTecnicos datos={s.wazuh} /></Seccion>}
       {(s.correo || s.wazuh) && !s.payloadOriginal && <Alert tipo="info">{t('senales.detail.restricted')}</Alert>}
-      {s.payloadOriginal && <Seccion titulo={t('senales.detail.payload')} ayuda="datosOriginales" contexto={s.titulo}><DatosTecnicos datos={s.payloadOriginal} /></Seccion>}
+      {s.payloadOriginal && <Seccion titulo={t('senales.detail.payload')} ayuda="datosOriginales" recurso={s.id}><DatosTecnicos datos={s.payloadOriginal} /></Seccion>}
 
-      <Seccion titulo={t('senales.detail.associations')} ayuda="incidentes" contexto={s.titulo}>
+      <Seccion titulo={t('senales.detail.associations')} ayuda="incidentes" recurso={s.id}>
         {s.asociaciones.length === 0 ? <p className="text-sm text-fg-muted">{t('senales.detail.noAssociations')}</p> : (
           <ul className="space-y-3">
             {s.asociaciones.map((a) => (
@@ -166,7 +166,7 @@ export default function SenalDetailPage() {
         )}
       </Seccion>
 
-      <Seccion titulo={t('senales.detail.history')} ayuda="historial" contexto={s.titulo}>
+      <Seccion titulo={t('senales.detail.history')} ayuda="historial" recurso={s.id}>
         {s.historial.length === 0 ? <p className="text-sm text-fg-muted">{t('senales.detail.noHistory')}</p> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[32rem] text-left text-sm">

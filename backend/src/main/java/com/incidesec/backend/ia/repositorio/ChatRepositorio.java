@@ -222,6 +222,42 @@ public class ChatRepositorio {
             String amenazaDefender, String accionSmtp, String accionRspamd, String spf, String dkim, String dmarc) {
     }
 
+    /** Campos tecnicos del correo de una senal de ESTA organizacion (etiqueta -> valor; null = no disponible en el registro). Vacio si no hay fila. */
+    public java.util.Map<String, String> correoTecnico(UUID org, UUID id) {
+        var l = jdbc.query("""
+                SELECT smtp_queue_id, smtp_sesion_id, message_id, remitente, destinatario, asunto, estado_relay, codigo_respuesta_smtp, motivo_tecnico,
+                       referencia_log, registrada_at, simbolos_rspamd::text AS simbolos
+                  FROM senales_correo WHERE organizacion_id = ? AND senal_id = ?""", (rs, n) -> {
+            var m = new java.util.LinkedHashMap<String, String>();
+            m.put("cola", rs.getString("smtp_queue_id"));
+            m.put("sesion SMTP", rs.getString("smtp_sesion_id"));
+            m.put("Message-ID", rs.getString("message_id"));
+            m.put("remitente (sobre)", rs.getString("remitente"));
+            m.put("destinatario", rs.getString("destinatario"));
+            m.put("asunto", rs.getString("asunto"));
+            m.put("estado de relay", rs.getString("estado_relay"));
+            m.put("codigo SMTP", rs.getObject("codigo_respuesta_smtp") == null ? null : String.valueOf(rs.getInt("codigo_respuesta_smtp")));
+            m.put("motivo tecnico", rs.getString("motivo_tecnico"));
+            m.put("referencia de log", rs.getString("referencia_log"));
+            m.put("registrado (hora de Bolivia)", t(rs, "registrada_at") == null ? null : java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss").format(t(rs, "registrada_at").atZone(java.time.ZoneId.of("America/La_Paz"))));
+            String sim = rs.getString("simbolos");
+            m.put("simbolos tecnicos del motor", sim == null || sim.equals("[]") ? null : sim);
+            return m;
+        }, org, id);
+        if (l.isEmpty()) return java.util.Map.of();
+        var m = l.get(0);
+        jdbc.query("""
+                SELECT estado, categoria, veredicto, version_motor, motivos::text AS motivos FROM evaluaciones_correo
+                 WHERE organizacion_id = ? AND senal_id = ? ORDER BY creada_at DESC LIMIT 1""", rs -> {
+            m.put("evaluacion del motor: estado", rs.getString("estado"));
+            m.put("evaluacion del motor: categoria", rs.getString("categoria"));
+            m.put("evaluacion del motor: veredicto", rs.getString("veredicto"));
+            m.put("evaluacion del motor: motivos (codigos)", rs.getString("motivos"));
+            m.put("version del motor", rs.getString("version_motor"));
+        }, org, id);
+        return m;
+    }
+
     /** INFORMATIVA | SOSPECHOSA | ALTA de una senal Wazuh de ESTA organizacion (mismas reglas que la bandeja); null si no es Wazuh o no existe. */
     public String nivelSospecha(UUID org, UUID id) {
         var l = jdbc.queryForList("SELECT " + com.incidesec.backend.senales.repositorio.RelevanciaSql.nivel("s") + " FROM senales s WHERE s.organizacion_id = ? AND s.id = ? AND s.deleted_at IS NULL", String.class, org, id);
@@ -245,11 +281,11 @@ public class ChatRepositorio {
                   FROM senales s
                   LEFT JOIN senales_wazuh w ON w.organizacion_id = s.organizacion_id AND w.senal_id = s.id
                   LEFT JOIN senales_correo c ON c.organizacion_id = s.organizacion_id AND c.senal_id = s.id
-                 WHERE s.organizacion_id = ? AND s.id = ? AND s.deleted_at IS NULL AND """ + com.incidesec.backend.senales.repositorio.RelevanciaSql.visible("s"), (rs, n) -> new SenalEnPantalla(rs.getString("fuente_tipo"), rs.getString("fuente_clave"), rs.getString("titulo"), rs.getString("descripcion"),
+                 WHERE s.organizacion_id = ? AND s.id = ? AND s.deleted_at IS NULL AND (?::boolean OR (""" + com.incidesec.backend.senales.repositorio.RelevanciaSql.visible("s") + "))", (rs, n) -> new SenalEnPantalla(rs.getString("fuente_tipo"), rs.getString("fuente_clave"), rs.getString("titulo"), rs.getString("descripcion"),
                 (Integer) rs.getObject("severidad_tecnica"), rs.getString("estado"), t(rs, "fecha_evento"), t(rs, "recibida_at"), rs.getString("wazuh_rule_id"),
                 (Integer) rs.getObject("wazuh_rule_level"), rs.getString("wazuh_agent_id"), rs.getString("wazuh_agent_name"), rs.getString("windows_event_id"),
                 rs.getString("windows_channel"), rs.getString("defender_amenaza"), rs.getString("accion_smtp"), rs.getString("accion_rspamd"),
-                rs.getString("resultado_spf"), rs.getString("resultado_dkim"), rs.getString("resultado_dmarc")), contenido, org, id).stream().findFirst();
+                rs.getString("resultado_spf"), rs.getString("resultado_dkim"), rs.getString("resultado_dmarc")), contenido, org, id, contenido).stream().findFirst();
     }
 
     public record Repeticion(int total, int ultimas24h, Instant primera, Instant ultima) {

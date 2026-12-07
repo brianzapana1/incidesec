@@ -58,12 +58,15 @@ export function AsistentePolitica({ fuente, politicas, editar, duplicar, puedePu
     onSuccess: (publicada) => { alGuardar(t(publicada ? 'sources.protect.wizard.savedPublished' : 'sources.protect.wizard.saved')); alCerrar() },
   })
   const ocupado = guardar.isPending
+  // Seleccion PROVISIONAL del formulario (aun no guardada) que Nexo explica; solo conteos y opciones, nunca las direcciones escritas.
+  const formularioNexo = { modo: editar ? 'editar' : duplicar ? 'duplicar' : 'crear', paso: String(paso), accion: f.accion, casillaIaMarcada: f.usarIa ? 'sí' : 'no', iaAdmitidaParaEstaAccion: admiteIa(f.accion) ? 'sí' : 'no',
+    retenerSospechosos: f.sospechosos ? 'sí' : 'no', retenerAltos: f.altos ? 'sí' : 'no', remitentesIndicados: String(lista(f.remitentes).length), estado: 'borrador sin guardar' }
   const puedeSeguir = paso === 1 || (paso === 2 && tieneCriterios(f) && prioridadValida) || paso === 3
   const listo = nombre.trim().length > 0 && tieneCriterios(f) && prioridadValida
 
   return (
     <Modal titulo={t(editar ? 'sources.protect.wizard.editTitle' : 'sources.protect.wizard.title')} ancho="46rem" ocupado={ocupado} alCerrar={alCerrar}>
-      <p className="text-sm text-fg-muted" aria-live="polite">{t('sources.protect.wizard.step', { n: paso })} · {t(`sources.protect.wizard.s${paso}`)}</p>
+      <p className="flex items-center gap-2 text-sm text-fg-muted" aria-live="polite">{t('sources.protect.wizard.step', { n: paso })} · {t(`sources.protect.wizard.s${paso}`)}<AyudaNexo tema="politicas" formulario={formularioNexo} /></p>
       {guardar.error != null && <Alert tipo="error" referencia={mensajeDeError(guardar.error, t).referencia}>{mensajeDeError(guardar.error, t).texto}</Alert>}
       {parcial && <Alert tipo="info">{t('sources.protect.wizard.partial')}</Alert>}
 
@@ -84,7 +87,7 @@ export function AsistentePolitica({ fuente, politicas, editar, duplicar, puedePu
           <p className="text-xs text-fg-muted">{t('sources.protect.wizard.rejectVsHold')}</p>
           {admiteIa(f.accion) && (
             <fieldset className="space-y-2 rounded-lg border border-line p-3">
-              <legend className="flex items-center gap-2 px-1 text-sm font-medium">{t('sources.protect.ia.title')}<AyudaNexo tema="politicas" /></legend>
+              <legend className="flex items-center gap-2 px-1 text-sm font-medium">{t('sources.protect.ia.title')}</legend>
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-0.5" checked={f.usarIa} disabled={ocupado} onChange={(e) => set('usarIa', e.target.checked)} />
                 <span><span className="block font-medium">{t('sources.protect.ia.use')}</span><span className="block text-fg-muted">{t(`sources.protect.ia.help.${f.accion}`)}</span></span>

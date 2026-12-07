@@ -9747,6 +9747,153 @@
       ]
     },
     {
+      "name": "8l-2. Nexo contextual (S84; POST /api/ia/contexto/explicar; requiere IA_USAR y el permiso de la seccion; UNA explicacion en vivo, NO crea conversaciones; audita NEXO_EXPLICACION_CONTEXTUAL sin textos)",
+      "item": [
+        {
+          "name": "Explicar politica (estado provisional del formulario; requiere FUENTES_LEER)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ia/contexto/explicar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ia",
+                "contexto",
+                "explicar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"tema\": \"politicas\", \"idioma\": \"es\", \"formulario\": {\"accion\": \"RETENER\", \"casillaIaMarcada\": \"no\", \"iaAdmitidaParaEstaAccion\": \"si\", \"estado\": \"borrador sin guardar\"}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 (flujo) o error HTTP previo al primer fragmento', () => pm.expect([200, 400, 403, 429, 502, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  const lineas = pm.response.text().split('\\n').filter(l => l.trim() !== '');",
+                  "  pm.test('cada linea es JSON con un tipo conocido', () => lineas.forEach(l => pm.expect(['fragmento', 'latido', 'fin', 'error']).to.include(JSON.parse(l).tipo)));",
+                  "  pm.test('la ultima linea es fin o error', () => pm.expect(['fin', 'error']).to.include(JSON.parse(lineas[lineas.length - 1]).tipo));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Explicar detalle tecnico del correo ({{senalId}} de la organizacion de la sesion; requiere SENALES_LEER)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ia/contexto/explicar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ia",
+                "contexto",
+                "explicar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"tema\": \"correoTecnico\", \"tipoRecurso\": \"SENAL\", \"recursoId\": \"{{senalId}}\", \"idioma\": \"es\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 (flujo) o error HTTP previo al primer fragmento', () => pm.expect([200, 400, 403, 429, 502, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  const lineas = pm.response.text().split('\\n').filter(l => l.trim() !== '');",
+                  "  pm.test('cada linea es JSON con un tipo conocido', () => lineas.forEach(l => pm.expect(['fragmento', 'latido', 'fin', 'error']).to.include(JSON.parse(l).tipo)));",
+                  "  pm.test('la ultima linea es fin o error', () => pm.expect(['fin', 'error']).to.include(JSON.parse(lineas[lineas.length - 1]).tipo));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tema desconocido -> 400 TEMA_DESCONOCIDO",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ia/contexto/explicar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ia",
+                "contexto",
+                "explicar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"tema\": \"noExiste\", \"idioma\": \"es\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 TEMA_DESCONOCIDO', () => { pm.expect(pm.response.code).to.eql(400); pm.expect(pm.response.json().codigo).to.eql('TEMA_DESCONOCIDO'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "8m. Plataforma SUPERADMIN e invitaciones (V6 APLICADA en Incidesec_test el 2026-11-13 con aplicar-v6-v7.ps1, sin SUPERADMIN creado: el login no puede completarse hasta un bootstrap autorizado; solo responde con incidesec.plataforma.habilitada=true sobre una base con V6; sin ella, 404; cookie HttpOnly propia (estas solicitudes reactivan las cookies de Postman) + Origin permitido + cabecera X-Incidesec-Plataforma: 1; codigoTotp distinto en cada login; invitacionToken = el valor tras #t= del enlace del correo (Mailpit), a mano; sin secretos en la coleccion; preparada, NO ejecutada con Newman)",
       "item": [
     {
