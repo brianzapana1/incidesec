@@ -57,6 +57,7 @@ export function EvaluacionCorreoPanel({ senalId, puedeVerIncidente }: { senalId:
       {l?.explicacionEstado ? (
         <div className="rounded-lg border border-line p-3">
           <h3 className="font-medium">{t('mail.eval.nexo')}</h3>
+          {e.decididaAt && <p className="mt-1 text-xs text-fg-muted">{t('mail.eval.explainTime', { fecha: fechaHora(e.decididaAt), veredicto: e.veredicto ? t(`mail.eval.verdicts.${e.veredicto}`, { defaultValue: e.veredicto }) : t('common.none') })}</p>}
           {l.explicacionEstado === 'GENERADA' && l.explicacion ? (
             <div className="mt-1.5 space-y-2">
               <p className="whitespace-pre-wrap">{l.explicacion}</p>

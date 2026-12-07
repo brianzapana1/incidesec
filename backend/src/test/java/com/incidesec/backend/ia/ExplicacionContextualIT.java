@@ -106,6 +106,7 @@ class ExplicacionContextualIT extends IntegracionBase {
         assertTrue(prompt.contains("0FXS6UZVWBI0V3FQHSAI") && prompt.contains("proveedor@empresa.test") && prompt.contains("estado de relay: ENTREGADO"), prompt);
         assertTrue(prompt.contains("asunto: sin dato") && prompt.contains("No disponible"), "los campos ausentes se declaran ausentes");
         assertTrue(prompt.contains("basta que UNO"), "DMARC: SPF o DKIM alineado, no ambos");
+        assertTrue(prompt.contains("ordenes de liberacion/retencion posteriores") && prompt.contains("SECUENCIA TEMPORAL"), "la secuencia temporal llega al modelo");
         // la misma senal consultada desde OTRA organizacion: el servidor no revela nada
         Actor otra = actor(crearOrg(), Permisos.IA_USAR, Permisos.SENALES_LEER);
         StubLlm.reiniciar();

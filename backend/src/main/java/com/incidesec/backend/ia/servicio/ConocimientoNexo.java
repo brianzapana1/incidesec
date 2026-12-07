@@ -36,7 +36,10 @@ public final class ConocimientoNexo {
             Fecha (cuando el servidor registro el evento; se muestra en hora local); \
             SPF, DKIM y DMARC (ver autenticacion); Motor (version del servidor SMTP de IncideSec que proceso el mensaje); \
             Indicadores (simbolos tecnicos que el motor anota; p. ej. ISC_SIN_DATE significa que el mensaje llego sin cabecera Date, un dato de higiene que por si solo no demuestra maldad). \
-            Un campo vacio o «No disponible» no demuestra ausencia en el mensaje original.""";
+            Un campo vacio o «No disponible» no demuestra ausencia en el mensaje original. \
+            SECUENCIA TEMPORAL: la evaluacion del motor (categoria, veredicto, explicacion) es una FOTO del momento en que se decidio; despues pueden existir revision humana, ordenes de liberacion o retencion y la entrega final. \
+            Una evaluacion antigua de incertidumbre puede coexistir con un estado de relay ENTREGADO si hubo una liberacion posterior: explica la secuencia (evaluacion inicial, retencion o incertidumbre, revision, orden, liberacion, entrega) \
+            usando las fechas y ordenes de los datos, y no digas que el mensaje «no fue entregado» si el estado de relay actual es ENTREGADO.""";
 
     private static final Map<String, Tema> TEMAS = Map.ofEntries(
             Map.entry("procedencia", new Tema("SENALES_LEER", true, """

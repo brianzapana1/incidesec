@@ -255,6 +255,15 @@ public class ChatRepositorio {
             m.put("evaluacion del motor: motivos (codigos)", rs.getString("motivos"));
             m.put("version del motor", rs.getString("version_motor"));
         }, org, id);
+        // Secuencia temporal: la evaluacion es una foto del momento de la decision; la liberacion/retencion posterior son ordenes distintas. Sin esto el modelo mezclaba tiempos.
+        jdbc.query("SELECT to_char(decidida_at AT TIME ZONE 'America/La_Paz', 'DD/MM/YYYY HH24:MI:SS') AS d FROM evaluaciones_correo WHERE organizacion_id = ? AND senal_id = ? ORDER BY creada_at DESC LIMIT 1",
+                rs -> { m.put("evaluacion del motor: decidida (hora de Bolivia; es una foto de ESE momento)", rs.getString("d")); }, org, id);
+        String cola = m.get("cola");
+        if (cola != null) {
+            var ordenes = jdbc.queryForList("SELECT tipo || ' ' || estado || ' solicitada ' || to_char(solicitada_at AT TIME ZONE 'America/La_Paz', 'DD/MM/YYYY HH24:MI:SS') || coalesce(' resultado ' || resultado_codigo, '')"
+                    + " FROM ordenes_correo WHERE organizacion_id = ? AND smtp_queue_id = ? ORDER BY solicitada_at LIMIT 6", String.class, org, cola);
+            m.put("ordenes de liberacion/retencion posteriores (cronologico, hora de Bolivia)", ordenes.isEmpty() ? "ninguna" : String.join("; ", ordenes));
+        }
         return m;
     }
 
