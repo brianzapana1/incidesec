@@ -223,6 +223,29 @@ public class PerfilOrganizacionalService {
         return new ContenidoResponse(meta(m), respuestas);
     }
 
+    /**
+     * S98: contexto textual del perfil VIGENTE para la propuesta de Nexo sobre un riesgo: solo enunciados y opciones elegidas del banco (sin textos libres Q05/Q19/Q20),
+     * igual que la explicacion del perfil. Vacio si no hay perfil vigente o no se puede descifrar. No sale a la persona ni se audita como consulta de contenido.
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> contextoVigente(UUID org) {
+        if (!repo.existeTabla()) return Optional.empty();
+        var fila = repo.vigente(org);
+        if (fila.isEmpty()) return Optional.empty();
+        Meta m = fila.get();
+        var contenido = repo.contenido(org, m.id());
+        if (contenido.isEmpty()) return Optional.empty();
+        try {
+            byte[] claro = cifrado.descifrar(org, m.id(), PROPOSITO, Integer.toString(m.versionPerfil()), contenido.get().cifrado(), contenido.get().claveVersion());
+            PerfilRequest respuestas = JSON.readValue(claro, PerfilRequest.class);
+            var resumen = banco.resumen(respuestas);
+            return Optional.of(PerfilNexoService.contexto(resumen.dimensiones().stream().map(d -> new com.incidesec.backend.riesgos.perfil.ResumenPerfil.Dimension(d.dimension(), d.evaluable(), d.declarado())).toList(),
+                    PerfilRiesgoService.convertir(respuestas), resumen.orientaciones()));
+        } catch (CifradoCredenciales.Ilegible | JacksonException | ApiException e) {
+            return Optional.empty();
+        }
+    }
+
     /** Historico (vigente, borrador y reemplazados) SOLO con metadatos. */
     @Transactional(readOnly = true)
     public java.util.List<MetaResponse> historial(UsuarioAutenticado actor) {

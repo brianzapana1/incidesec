@@ -161,4 +161,83 @@ public class RegistroRiesgoRepositorio {
     public boolean evidenciaExiste(UUID org, UUID id) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM evidencias WHERE organizacion_id = ? AND id = ?)", Boolean.class, org, id));
     }
+
+    // ---- S98: selectores, informe consolidado e historial. Todo con organizacion_id; el cliente nunca envia un ID para "buscar": elige entre lo que el servidor le ofrece. ----
+
+    public record Responsable(UUID id, String nombre, String correo) {
+    }
+
+    public record EvidenciaRef(UUID id, String nombre, String estado, Instant creadaAt, UUID incidenteId, String incidenteCodigo) {
+    }
+
+    public record IncidenteRef(UUID id, String codigo, String titulo, String estado, String descripcion) {
+    }
+
+    public record Evento(Instant at, String accion, String entidad, UUID actorId, String actor, String detalle) {
+    }
+
+    /** Personas ACTIVAS de la organizacion de la sesion; busqueda por nombre o correo (sin comodines del cliente: se escapan). */
+    public List<Responsable> responsables(UUID org, String q, int limite) {
+        String patron = "%" + (q == null ? "" : q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")) + "%";
+        return jdbc.query("""
+                SELECT id, nombre, correo FROM usuarios
+                 WHERE organizacion_id = ? AND activo AND deleted_at IS NULL AND (nombre ILIKE ? OR correo ILIKE ?)
+                 ORDER BY nombre LIMIT ?
+                """, (rs, n) -> new Responsable(rs.getObject("id", UUID.class), rs.getString("nombre"), rs.getString("correo")), org, patron, patron, limite);
+    }
+
+    /** Evidencias VIGENTES o RETENIDAS de los incidentes vinculados al riesgo: son las unicas que pueden respaldar un control de ese riesgo. */
+    public List<EvidenciaRef> evidenciasDelRiesgo(UUID org, UUID riesgo) {
+        return jdbc.query("""
+                SELECT e.id, e.nombre_original, e.estado, e.creada_at, e.incidente_id, i.codigo
+                  FROM riesgo_incidente ri
+                  JOIN evidencias e ON e.organizacion_id = ri.organizacion_id AND e.incidente_id = ri.incidente_id
+                  JOIN incidentes i ON i.organizacion_id = e.organizacion_id AND i.id = e.incidente_id
+                 WHERE ri.organizacion_id = ? AND ri.riesgo_id = ? AND e.estado IN ('VIGENTE', 'RETENIDA')
+                 ORDER BY e.creada_at DESC
+                """, (rs, n) -> new EvidenciaRef(rs.getObject("id", UUID.class), rs.getString("nombre_original"), rs.getString("estado"), t(rs, "creada_at"),
+                rs.getObject("incidente_id", UUID.class), rs.getString("codigo")), org, riesgo);
+    }
+
+    public boolean evidenciaDelRiesgo(UUID org, UUID riesgo, UUID evidencia) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM riesgo_incidente ri JOIN evidencias e ON e.organizacion_id = ri.organizacion_id AND e.incidente_id = ri.incidente_id
+                                WHERE ri.organizacion_id = ? AND ri.riesgo_id = ? AND e.id = ? AND e.estado IN ('VIGENTE', 'RETENIDA'))
+                """, Boolean.class, org, riesgo, evidencia));
+    }
+
+    public List<IncidenteRef> incidentesDetalle(UUID org, UUID riesgo) {
+        return jdbc.query("""
+                SELECT i.id, i.codigo, i.titulo, i.estado, i.descripcion FROM riesgo_incidente ri
+                  JOIN incidentes i ON i.organizacion_id = ri.organizacion_id AND i.id = ri.incidente_id
+                 WHERE ri.organizacion_id = ? AND ri.riesgo_id = ? AND i.deleted_at IS NULL ORDER BY ri.vinculado_at DESC
+                """, (rs, n) -> new IncidenteRef(rs.getObject("id", UUID.class), rs.getString("codigo"), rs.getString("titulo"), rs.getString("estado"), rs.getString("descripcion")), org, riesgo);
+    }
+
+    public Optional<IncidenteRef> incidenteBasico(UUID org, UUID id) {
+        return jdbc.query("SELECT id, codigo, titulo, estado, descripcion FROM incidentes WHERE organizacion_id = ? AND id = ? AND deleted_at IS NULL",
+                (rs, n) -> new IncidenteRef(rs.getObject("id", UUID.class), rs.getString("codigo"), rs.getString("titulo"), rs.getString("estado"), rs.getString("descripcion")), org, id).stream().findFirst();
+    }
+
+    public String nombreUsuario(UUID org, UUID id) {
+        if (id == null) return null;
+        return jdbc.query("SELECT nombre FROM usuarios WHERE organizacion_id = ? AND id = ?", (rs, n) -> rs.getString(1), org, id).stream().findFirst().orElse(null);
+    }
+
+    public String nombreEvidencia(UUID org, UUID id) {
+        if (id == null) return null;
+        return jdbc.query("SELECT nombre_original FROM evidencias WHERE organizacion_id = ? AND id = ?", (rs, n) -> rs.getString(1), org, id).stream().findFirst().orElse(null);
+    }
+
+    /** Historial de auditoria del riesgo y de sus controles (mas reciente primero). El detalle es el JSON ya auditado (valores controlados). */
+    public List<Evento> historial(UUID org, UUID riesgo) {
+        return jdbc.query("""
+                SELECT a.creado_at, a.accion, a.entidad, a.actor_id, u.nombre AS actor, a.despues::text AS detalle
+                  FROM eventos_auditoria a LEFT JOIN usuarios u ON u.organizacion_id = a.organizacion_id AND u.id = a.actor_id
+                 WHERE a.organizacion_id = ? AND ((a.entidad = 'riesgo_registro' AND a.entidad_id = ?)
+                    OR (a.entidad = 'control_riesgo' AND a.entidad_id IN (SELECT c.id FROM controles_riesgo c WHERE c.organizacion_id = ? AND c.riesgo_id = ?)))
+                 ORDER BY a.creado_at DESC LIMIT 200
+                """, (rs, n) -> new Evento(t(rs, "creado_at"), rs.getString("accion"), rs.getString("entidad"), rs.getObject("actor_id", UUID.class), rs.getString("actor"), rs.getString("detalle")),
+                org, riesgo, org, riesgo);
+    }
 }

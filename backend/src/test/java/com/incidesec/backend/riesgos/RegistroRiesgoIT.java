@@ -53,6 +53,10 @@ class RegistroRiesgoIT extends IntegracionBase {
         }
     }
 
+    private String nombre(Persona p) {
+        return jdbc.queryForObject("SELECT nombre FROM usuarios WHERE id = ?", String.class, p.u().id());
+    }
+
     private ResultActions enviar(MockHttpServletRequestBuilder r, Persona p, Object cuerpo) throws Exception {
         r = r.header("Authorization", "Bearer " + p.token());
         if (cuerpo != null) r = r.contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(cuerpo));
@@ -113,6 +117,10 @@ class RegistroRiesgoIT extends IntegracionBase {
         UUID evidencia = UUID.randomUUID();
         jdbc.update("INSERT INTO evidencias (id, organizacion_id, incidente_id, subida_por, nombre_original, ruta_privada, tamano_bytes, sha256) VALUES (?,?,?,?,?,?,?,?)", evidencia, org.id(), inc,
                 autor.u().id(), "prueba-copia.txt", "privado/" + aleatorio(), 10, "e".repeat(64));
+        // integridad (S98): la evidencia debe ser de un incidente VINCULADO al riesgo; sin vinculo, 400 aunque exista en la organizacion
+        enviar(put(plan), autor, Map.of("estado", "IMPLEMENTADO", "evidenciaId", evidencia.toString())).andExpect(status().isBadRequest()).andExpect(jsonPath("$.codigo").value("EVIDENCIA_INVALIDA"));
+        enviar(get("/api/riesgos/registro/" + id + "/evidencias"), autor, null).andExpect(status().isForbidden()); // sin EVIDENCIAS_LEER no se listan evidencias
+        enviar(post("/api/riesgos/registro/" + id + "/incidentes/" + inc), autor, null).andExpect(status().isOk()).andExpect(jsonPath("$[0]").value(inc.toString()));
         enviar(put(plan), autor, Map.of("estado", "IMPLEMENTADO", "evidenciaId", evidencia.toString())).andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("IMPLEMENTADO"));
         enviar(put(plan), responsable, Map.of("estado", "VERIFICADO")).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("SEPARACION_DE_FUNCIONES"));
         enviar(put(plan), aprobador, Map.of("estado", "VERIFICADO")).andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("VERIFICADO"));
@@ -124,8 +132,7 @@ class RegistroRiesgoIT extends IntegracionBase {
                 .andExpect(jsonPath("$.residual.valor").value(6)).andExpect(jsonPath("$.residual.nivel").value("MEDIO")).andExpect(jsonPath("$.controlesVerificados").value(1));
         enviar(put("/api/riesgos/registro/" + id + "/objetivo"), autor, Map.of("probabilidad", 1, "impacto", 2)).andExpect(status().isOk()).andExpect(jsonPath("$.objetivo.valor").value(2));
 
-        // incidente vinculado; el de otra organizacion no existe para esta
-        enviar(post("/api/riesgos/registro/" + id + "/incidentes/" + inc), autor, null).andExpect(status().isOk()).andExpect(jsonPath("$[0]").value(inc.toString()));
+        // incidente ya vinculado arriba; el de otra organizacion no existe para esta
         OrgPrueba otra = crearOrg();
         modeloVigente(otra);
         Persona ajeno = persona(otra, permisos);
@@ -135,6 +142,26 @@ class RegistroRiesgoIT extends IntegracionBase {
         enviar(get("/api/riesgos/registro/" + id), ajeno, null).andExpect(status().isNotFound());
         enviar(put("/api/riesgos/registro/" + id + "/controles/" + cid + "/estado"), ajeno, Map.of("estado", "RECHAZADO")).andExpect(status().isNotFound());
         enviar(get("/api/riesgos/registro"), ajeno, null).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        // selectores (S98): personas activas de la propia organizacion, buscables; nunca las de otra
+        enviar(get("/api/riesgos/registro/responsables?q=" + nombre(responsable).substring(0, 4)), soloLee, null).andExpect(status().isOk()).andExpect(jsonPath("$[?(@.id=='" + responsable.u().id() + "')]").exists());
+        enviar(get("/api/riesgos/registro/responsables?q=" + nombre(ajeno).substring(0, 4)), soloLee, null).andExpect(status().isOk()).andExpect(jsonPath("$[?(@.id=='" + ajeno.u().id() + "')]").doesNotExist());
+        enviar(get("/api/riesgos/registro/responsables?q=%25"), soloLee, null).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0)); // el comodin del cliente se escapa
+        // informe consolidado: valoracion, controles con nombres, evidencias del incidente vinculado e historial de auditoria
+        enviar(get("/api/riesgos/registro/" + id + "/informe"), soloLee, null).andExpect(status().isOk()).andExpect(jsonPath("$.riesgo.inherente.valor").value(16))
+                .andExpect(jsonPath("$.riesgo.residual.valor").value(6)).andExpect(jsonPath("$.riesgo.objetivo.valor").value(2)).andExpect(jsonPath("$.aprobadoPorNombre").value(nombre(aprobador)))
+                .andExpect(jsonPath("$.controles[0].responsable").value(nombre(responsable))).andExpect(jsonPath("$.controles[0].evidencia").value("prueba-copia.txt"))
+                .andExpect(jsonPath("$.incidentes.length()").value(1)).andExpect(jsonPath("$.historial[?(@.accion=='RIESGO_APROBADO')]").exists())
+                .andExpect(jsonPath("$.historial[?(@.accion=='CONTROL_RIESGO_ESTADO')]").exists());
+        enviar(get("/api/riesgos/registro/" + id + "/informe"), ajeno, null).andExpect(status().isNotFound());
+        // el selector de evidencias (con EVIDENCIAS_LEER) lista solo la del incidente vinculado
+        Persona conEvidencias = persona(org, Permisos.RIESGOS_LEER, Permisos.EVIDENCIAS_LEER);
+        enviar(get("/api/riesgos/registro/" + id + "/evidencias"), conEvidencias, null).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].nombre").value("prueba-copia.txt"));
+        // propuesta de Nexo: permisos de IA e incidente, autorizacion expresa y aislamiento; sin modelo habilitado en la prueba no inventa nada
+        enviar(post("/api/riesgos/registro/propuesta-nexo"), autor, Map.of("incidenteId", inc.toString(), "autorizo", true, "idioma", "es")).andExpect(status().isForbidden()); // falta IA_USAR
+        Persona conIa = persona(org, Permisos.RIESGOS_EVALUAR, Permisos.IA_USAR, Permisos.INCIDENTES_LEER);
+        enviar(post("/api/riesgos/registro/propuesta-nexo"), conIa, Map.of("incidenteId", inc.toString(), "autorizo", false, "idioma", "es")).andExpect(status().isBadRequest());
+        Persona ajenoIa = persona(otra, Permisos.RIESGOS_EVALUAR, Permisos.IA_USAR, Permisos.INCIDENTES_LEER);
+        enviar(post("/api/riesgos/registro/propuesta-nexo"), ajenoIa, Map.of("incidenteId", inc.toString(), "autorizo", true, "idioma", "es")).andExpect(status().isNotFound());
         // detalle completo
         enviar(get("/api/riesgos/registro/" + id), soloLee, null).andExpect(status().isOk()).andExpect(jsonPath("$.controles.length()").value(1)).andExpect(jsonPath("$.incidentes.length()").value(1));
     }

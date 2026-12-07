@@ -21,7 +21,39 @@ public final class RegistroRiesgoDtos {
     }
 
     public record CrearRequest(@NotBlank @Size(max = 200) String titulo, @NotBlank @Size(max = 2000) String amenaza, @NotBlank @Size(max = 2000) String vulnerabilidad,
-            @NotBlank @Size(max = 2000) String consecuencia, @Min(1) @Max(5) int probabilidad, @Min(1) @Max(5) int impacto, @Size(max = 2000) String justificacion, UUID categoriaId) {
+            @NotBlank @Size(max = 2000) String consecuencia, @Min(1) @Max(5) int probabilidad, @Min(1) @Max(5) int impacto, @Size(max = 2000) String justificacion, UUID categoriaId, Boolean sugeridoPorNexo) {
+    }
+
+    // ---- S98: propuesta de Nexo, selectores e informe consolidado ----
+    public record PropuestaNexoRequest(@jakarta.validation.constraints.NotNull UUID incidenteId, boolean autorizo, @Pattern(regexp = "es|en") String idioma) {
+    }
+
+    public record ControlSugerido(String descripcion, String tipo) {
+    }
+
+    /** Sugerencia efimera de Nexo (no se guarda): la persona la revisa y la registra; el valor y el nivel los calcula el servidor. */
+    public record PropuestaNexoResponse(String titulo, String amenaza, String vulnerabilidad, String consecuencia, int probabilidad, int impacto, String justificacion,
+            List<ControlSugerido> controles, String modelo, String aviso) {
+    }
+
+    public record ResponsableResponse(UUID id, String nombre, String correo) {
+    }
+
+    public record EvidenciaResponse(UUID id, String nombre, String estado, Instant creadaAt, UUID incidenteId, String incidenteCodigo) {
+    }
+
+    public record IncidenteResumen(UUID id, String codigo, String titulo, String estado) {
+    }
+
+    public record ControlInforme(ControlResponse control, String responsable, String verificadoPorNombre, String evidencia) {
+    }
+
+    public record EventoHistorial(Instant at, String accion, String actor, String detalle) {
+    }
+
+    /** Informe consolidado: incidentes, valoracion inherente/residual/objetivo, controles con responsable y evidencia, aprobacion e historial. */
+    public record InformeResponse(RiesgoResponse riesgo, String creadoPorNombre, String aprobadoPorNombre, List<IncidenteResumen> incidentes, List<ControlInforme> controles,
+            List<EvidenciaResponse> evidencias, List<EventoHistorial> historial, Instant generadoAt) {
     }
 
     /** Probabilidad e impacto para el riesgo RESIDUAL u OBJETIVO. */

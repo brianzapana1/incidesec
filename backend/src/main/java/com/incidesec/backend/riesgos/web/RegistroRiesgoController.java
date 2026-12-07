@@ -16,12 +16,18 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.incidesec.backend.riesgos.servicio.PropuestaRiesgoNexoService;
 import com.incidesec.backend.riesgos.servicio.RegistroRiesgoService;
 import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.ControlEstadoRequest;
 import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.ControlRequest;
 import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.ControlResponse;
 import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.CrearRequest;
 import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.DetalleResponse;
+import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.EvidenciaResponse;
+import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.InformeResponse;
+import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.PropuestaNexoRequest;
+import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.PropuestaNexoResponse;
+import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.ResponsableResponse;
 import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.MotivoRequest;
 import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.RiesgoResponse;
 import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.ValorRequest;
@@ -39,9 +45,11 @@ import jakarta.validation.Valid;
 public class RegistroRiesgoController {
 
     private final RegistroRiesgoService servicio;
+    private final PropuestaRiesgoNexoService nexo;
 
-    public RegistroRiesgoController(RegistroRiesgoService servicio) {
+    public RegistroRiesgoController(RegistroRiesgoService servicio, PropuestaRiesgoNexoService nexo) {
         this.servicio = servicio;
+        this.nexo = nexo;
     }
 
     @GetMapping
@@ -105,5 +113,30 @@ public class RegistroRiesgoController {
     @PreAuthorize("hasAuthority('PERM_RIESGOS_EVALUAR')")
     public List<UUID> vincular(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id, @PathVariable UUID incidenteId) {
         return servicio.vincularIncidente(actor, id, incidenteId);
+    }
+
+    @GetMapping("/responsables")
+    @PreAuthorize("hasAuthority('PERM_RIESGOS_LEER')")
+    public List<ResponsableResponse> responsables(@AuthenticationPrincipal UsuarioAutenticado actor, @RequestParam(required = false) String q) {
+        return servicio.responsables(actor, q);
+    }
+
+    @GetMapping("/{id}/evidencias")
+    @PreAuthorize("hasAuthority('PERM_RIESGOS_LEER') and hasAuthority('PERM_EVIDENCIAS_LEER')")
+    public List<EvidenciaResponse> evidencias(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id) {
+        return servicio.evidencias(actor, id);
+    }
+
+    @GetMapping("/{id}/informe")
+    @PreAuthorize("hasAuthority('PERM_RIESGOS_LEER')")
+    public InformeResponse informe(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id) {
+        return servicio.informe(actor, id);
+    }
+
+    /** Sugerencia de Nexo (no se guarda). Exige permiso de IA y de lectura del incidente ademas de RIESGOS_EVALUAR. */
+    @PostMapping("/propuesta-nexo")
+    @PreAuthorize("hasAuthority('PERM_RIESGOS_EVALUAR') and hasAuthority('PERM_IA_USAR') and hasAuthority('PERM_INCIDENTES_LEER')")
+    public PropuestaNexoResponse propuestaNexo(@AuthenticationPrincipal UsuarioAutenticado actor, @Valid @RequestBody PropuestaNexoRequest req) {
+        return nexo.proponer(actor, req);
     }
 }

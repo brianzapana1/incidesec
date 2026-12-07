@@ -14,7 +14,13 @@ import com.incidesec.backend.riesgos.repositorio.RiesgoRepositorio;
 import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.ControlEstadoRequest;
 import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.ControlRequest;
 import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.ControlResponse;
+import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.ControlInforme;
 import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.CrearRequest;
+import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.EventoHistorial;
+import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.EvidenciaResponse;
+import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.IncidenteResumen;
+import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.InformeResponse;
+import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.ResponsableResponse;
 import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.DetalleResponse;
 import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.RiesgoResponse;
 import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.ValorRequest;
@@ -72,7 +78,7 @@ public class RegistroRiesgoService {
         UUID id;
         try {
             id = repo.insertar(org, codigo, req.titulo().strip(), req.amenaza().strip(), req.vulnerabilidad().strip(), req.consecuencia().strip(), req.categoriaId(), modelo[0], req.probabilidad(),
-                    req.impacto(), c.valor(), c.nivel(), "MANUAL", req.justificacion() == null || req.justificacion().isBlank() ? null : req.justificacion().strip(), actor.usuarioId());
+                    req.impacto(), c.valor(), c.nivel(), Boolean.TRUE.equals(req.sugeridoPorNexo()) ? "NEXO" : "MANUAL", req.justificacion() == null || req.justificacion().isBlank() ? null : req.justificacion().strip(), actor.usuarioId());
         } catch (DataIntegrityViolationException e) {
             throw new ApiException(HttpStatus.CONFLICT, "RIESGO_INVALIDO", "No se pudo registrar el riesgo (codigo repetido, categoria ajena o datos incoherentes).");
         }
@@ -166,7 +172,7 @@ public class RegistroRiesgoService {
         var fecha = req.fechaObjetivo() != null ? req.fechaObjetivo() : c.fechaObjetivo();
         UUID evidencia = req.evidenciaId() != null ? req.evidenciaId() : c.evidenciaId();
         if (req.responsableId() != null && !repo.usuarioActivo(org, req.responsableId())) throw new ApiException(HttpStatus.BAD_REQUEST, "RESPONSABLE_INVALIDO", "El responsable no es una persona activa de la organizacion.");
-        if (req.evidenciaId() != null && !repo.evidenciaExiste(org, req.evidenciaId())) throw new ApiException(HttpStatus.BAD_REQUEST, "EVIDENCIA_INVALIDA", "La evidencia no existe en la organizacion.");
+        if (req.evidenciaId() != null && !repo.evidenciaDelRiesgo(org, riesgoId, req.evidenciaId())) throw new ApiException(HttpStatus.BAD_REQUEST, "EVIDENCIA_INVALIDA", "La evidencia debe ser VIGENTE o RETENIDA y de un incidente vinculado a este riesgo.");
         if (Set.of("PLANIFICADO", "EN_CURSO", "IMPLEMENTADO", "VERIFICADO").contains(e) && (responsable == null || fecha == null)) {
             throw new ApiException(HttpStatus.CONFLICT, "PLAN_INCOMPLETO", "Un control planificado, en curso, implementado o verificado exige responsable y fecha objetivo.");
         }
@@ -194,5 +200,33 @@ public class RegistroRiesgoService {
             auditoria.registrarAtomico(org, actor.usuarioId(), "RIESGO_INCIDENTE_VINCULADO", "riesgo_registro", riesgoId, "INCIDENTE:" + incidenteId);
         }
         return repo.incidentes(org, riesgoId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ResponsableResponse> responsables(UsuarioAutenticado actor, String q) {
+        exigirDisponible();
+        return repo.responsables(actor.organizacionId(), q, 15).stream().map(r -> new ResponsableResponse(r.id(), r.nombre(), r.correo())).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<EvidenciaResponse> evidencias(UsuarioAutenticado actor, UUID riesgoId) {
+        exigirDisponible();
+        UUID org = actor.organizacionId();
+        existente(org, riesgoId);
+        return repo.evidenciasDelRiesgo(org, riesgoId).stream().map(e -> new EvidenciaResponse(e.id(), e.nombre(), e.estado(), e.creadaAt(), e.incidenteId(), e.incidenteCodigo())).toList();
+    }
+
+    /** Informe consolidado de UN riesgo (solo lectura): reutiliza el detalle y agrega nombres, evidencias e historial de auditoria. */
+    @Transactional(readOnly = true)
+    public InformeResponse informe(UsuarioAutenticado actor, UUID riesgoId) {
+        exigirDisponible();
+        UUID org = actor.organizacionId();
+        RiesgoResponse r = existente(org, riesgoId);
+        var controles = repo.controles(org, riesgoId).stream().map(c -> new ControlInforme(c, repo.nombreUsuario(org, c.responsableId()), repo.nombreUsuario(org, c.verificadoPor()),
+                repo.nombreEvidencia(org, c.evidenciaId()))).toList();
+        var incidentes = repo.incidentesDetalle(org, riesgoId).stream().map(i -> new IncidenteResumen(i.id(), i.codigo(), i.titulo(), i.estado())).toList();
+        var evidencias = repo.evidenciasDelRiesgo(org, riesgoId).stream().map(e -> new EvidenciaResponse(e.id(), e.nombre(), e.estado(), e.creadaAt(), e.incidenteId(), e.incidenteCodigo())).toList();
+        var historial = repo.historial(org, riesgoId).stream().map(e -> new EventoHistorial(e.at(), e.accion(), e.actor(), e.detalle())).toList();
+        return new InformeResponse(r, repo.nombreUsuario(org, r.creadoPor()), repo.nombreUsuario(org, r.aprobadoPor()), incidentes, controles, evidencias, historial, java.time.Instant.now());
     }
 }

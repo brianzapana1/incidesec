@@ -9917,6 +9917,205 @@
               }
             }
           ]
+        },
+        {
+          "name": "Responsables elegibles (personas activas de MI organizacion; q busca por nombre o correo)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/riesgos/registro/responsables?q=a",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "riesgos",
+                "registro",
+                "responsables"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 o 503 sin V13', () => pm.expect([200, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Evidencias elegibles del riesgo (solo de incidentes vinculados; exige EVIDENCIAS_LEER)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/riesgos/registro/{{riesgoId}}/evidencias",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "riesgos",
+                "registro",
+                "{{riesgoId}}",
+                "evidencias"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 403 o 404', () => pm.expect([200, 403, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Informe consolidado del riesgo (valoraciones, controles con nombres, evidencias, aprobacion e historial)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/riesgos/registro/{{riesgoId}}/informe",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "riesgos",
+                "registro",
+                "{{riesgoId}}",
+                "informe"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 o 404', () => pm.expect([200, 404]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) pm.test('trae historial', () => pm.expect(pm.response.json().historial).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sugerencia de Nexo para un riesgo (efimera: no guarda nada; exige RIESGOS_EVALUAR + IA_USAR + INCIDENTES_LEER y autorizo=true)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/riesgos/registro/propuesta-nexo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "riesgos",
+                "registro",
+                "propuesta-nexo"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"incidenteId\": \"{{incidenteId}}\", \"autorizo\": true, \"idioma\": \"es\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 400, 404, 502 o 503', () => pm.expect([200, 400, 404, 502, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) { const j = pm.response.json(); pm.test('P e I enteros 1 a 5; sin valor ni nivel', () => { pm.expect(j.probabilidad).to.be.within(1, 5); pm.expect(j.impacto).to.be.within(1, 5); pm.expect(j).to.not.have.property('valor'); pm.expect(j).to.not.have.property('nivel'); }); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vincular incidente al riesgo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/riesgos/registro/{{riesgoId}}/incidentes/{{incidenteId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "riesgos",
+                "registro",
+                "{{riesgoId}}",
+                "incidentes",
+                "{{incidenteId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 o 404', () => pm.expect([200, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },

@@ -76,4 +76,59 @@ describe('registro de riesgos (S97): contrato real del servidor', () => {
     expect(within(bloque).getByRole('button', { name: 'Aplicar' })).toBeDisabled()
     expect(screen.getByText('Copias')).toBeInTheDocument()
   })
+
+  it('Nexo sugiere P e I para un incidente, la persona revisa y el cuerpo enviado no trae valor ni nivel; origen sugerido', async () => {
+    let cuerpo: Record<string, unknown> | null = null
+    let propuestaPedida: Record<string, unknown> | null = null
+    const { usuario } = await entrar(['RIESGOS_LEER', 'RIESGOS_EVALUAR', 'IA_USAR', 'INCIDENTES_LEER'], {
+      'GET /api/riesgos/registro': () => respuesta(200, { contenido: [], pagina: 0, tamano: 7, total: 0 }),
+      'GET /api/incidentes': () => respuesta(200, { contenido: [{ id: 'i-1', codigo: 'INC-1', titulo: 'Ransomware en caja', estado: 'NUEVO' }], pagina: 0, tamano: 20, total: 1 }),
+      'POST /api/riesgos/registro/propuesta-nexo': (a) => { propuestaPedida = JSON.parse(a.init.body as string); return respuesta(200, { titulo: 'Cifrado del servidor', amenaza: 'Ransomware', vulnerabilidad: 'Sin copias', consecuencia: 'Perdida', probabilidad: 4, impacto: 5,
+        justificacion: 'Hay un solo servidor', controles: [{ descripcion: 'Copias fuera de linea', tipo: 'PREVENTIVO' }], modelo: 'qwen', aviso: 'x' }) },
+      'POST /api/riesgos/registro': (a) => { cuerpo = JSON.parse(a.init.body as string); return respuesta(201, riesgo({ id: 'r-9' })) },
+      'POST /api/riesgos/registro/r-9/incidentes/i-1': () => respuesta(200, ['i-1']),
+      'POST /api/riesgos/registro/r-9/controles': () => respuesta(201, {}),
+    })
+    await usuario.click(await screen.findByRole('button', { name: 'Proponer riesgo' }))
+    const f = screen.getByRole('form', { name: 'Proponer riesgo' })
+    await usuario.selectOptions(within(f).getByLabelText('Incidente relacionado (opcional)'), 'i-1')
+    await usuario.click(within(f).getByRole('button', { name: 'Pedir sugerencia a Nexo' }))
+    expect(await screen.findByText(/Nexo sugiere probabilidad 4 e impacto 5/)).toBeInTheDocument()
+    expect(propuestaPedida).toMatchObject({ incidenteId: 'i-1', autorizo: true })
+    expect(within(screen.getByRole('form', { name: 'Proponer riesgo' })).getByLabelText('Título')).toHaveValue('Cifrado del servidor') // precargado, editable
+    await usuario.click(within(screen.getByRole('form', { name: 'Proponer riesgo' })).getByRole('button', { name: 'Guardar propuesta' }))
+    await screen.findByText(/otra persona debe aprobarlo/)
+    expect(cuerpo).toMatchObject({ probabilidad: 4, impacto: 5, sugeridoPorNexo: true })
+    expect(cuerpo).not.toHaveProperty('valor')
+    expect(cuerpo).not.toHaveProperty('nivel')
+  })
+
+  it('el responsable y la evidencia se eligen de listas del servidor y el informe consolidado muestra nombres, no IDs', async () => {
+    const aprobado = riesgo({ estado: 'APROBADO', aprobadoAt: '2026-12-07T21:00:00Z', controles: 1, controlesVerificados: 0, residual: valor(2, 3, 'MEDIO') })
+    const control = { id: 'c-1', codigo: 'C-01', descripcion: 'Copias', tipo: 'PREVENTIVO', estado: 'PLANIFICADO', responsableId: 'u-2', fechaObjetivo: '2026-12-30', implementadoAt: null, verificadoAt: null, evidenciaId: null, origen: 'MANUAL' }
+    let cambio: Record<string, unknown> | null = null
+    const { usuario } = await entrar(['RIESGOS_LEER', 'RIESGOS_EVALUAR', 'EVIDENCIAS_LEER'], {
+      'GET /api/riesgos/registro': () => respuesta(200, { contenido: [aprobado], pagina: 0, tamano: 7, total: 1 }),
+      'GET /api/riesgos/registro/r-1': () => respuesta(200, { riesgo: aprobado, controles: [control], incidentes: ['i-1'] }),
+      'GET /api/riesgos/registro/responsables': () => respuesta(200, [{ id: 'u-2', nombre: 'Luis Rojas', correo: 'luis@lab.example' }]),
+      'GET /api/riesgos/registro/r-1/evidencias': () => respuesta(200, [{ id: 'e-1', nombre: 'copias.txt', estado: 'VIGENTE', creadaAt: '2026-12-07T20:00:00Z', incidenteId: 'i-1', incidenteCodigo: 'INC-1' }]),
+      'PUT /api/riesgos/registro/r-1/controles/c-1/estado': (a) => { cambio = JSON.parse(a.init.body as string); return respuesta(200, control) },
+      'GET /api/riesgos/registro/r-1/informe': () => respuesta(200, { riesgo: aprobado, creadoPorNombre: 'Ana Pérez', aprobadoPorNombre: 'Luis Rojas', incidentes: [{ id: 'i-1', codigo: 'INC-1', titulo: 'Ransomware', estado: 'NUEVO' }],
+        controles: [{ control, responsable: 'Luis Rojas', verificadoPorNombre: null, evidencia: 'copias.txt' }], evidencias: [], historial: [{ at: '2026-12-07T21:00:00Z', accion: 'RIESGO_APROBADO', actor: 'Luis Rojas', detalle: null }], generadoAt: '2026-12-07T22:00:00Z' }),
+    })
+    await usuario.click(await screen.findByRole('button', { name: 'Ver detalle' }))
+    await usuario.click(await screen.findByRole('button', { name: 'Cambiar estado' }))
+    await usuario.selectOptions(await screen.findByLabelText('Responsable'), 'u-2')
+    await usuario.selectOptions(await screen.findByLabelText('Evidencia'), 'e-1')
+    await usuario.selectOptions(screen.getByLabelText('Estado del control'), 'IMPLEMENTADO')
+    await usuario.click(within(screen.getByLabelText('Estado del control').closest('li')!).getByRole('button', { name: 'Aplicar' }))
+    await screen.findByText(/Control actualizado/)
+    expect(cambio).toMatchObject({ estado: 'IMPLEMENTADO', responsableId: 'u-2', evidenciaId: 'e-1' })
+    await usuario.click(screen.getByRole('button', { name: 'Informe consolidado' }))
+    const informe = await screen.findByRole('article', { name: 'Informe del riesgo' })
+    expect(within(informe).getByText(/Aprobado por Luis Rojas/)).toBeInTheDocument()
+    expect(within(informe).getByText(/Responsable: Luis Rojas/)).toBeInTheDocument()
+    expect(within(informe).getByText(/evidencia: copias.txt/)).toBeInTheDocument()
+    expect(within(informe).getByText(/RIESGO_APROBADO/)).toBeInTheDocument()
+  })
 })

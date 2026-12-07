@@ -7,7 +7,10 @@ import { fechaHora } from '@/shared/lib/format'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { NivelBadge } from '../components/NivelBadge'
-import { registroApi, type ControlRiesgo, type RiesgoRegistro, type Valor } from './registroApi'
+import { incidentsApi } from '@/features/incidents/api/incidentsApi'
+import { InformeRiesgo } from './InformeRiesgo'
+import { SelectorEvidencia, SelectorResponsable } from './Selectores'
+import { registroApi, registroExtra, type ControlRiesgo, type PropuestaNexo, type RiesgoRegistro, type Valor } from './registroApi'
 
 const POR_PAGINA = 7
 const campo = 'h-10 rounded-lg border border-line-strong bg-surface px-3 text-sm'
@@ -26,7 +29,7 @@ function Cadena({ v, etiqueta }: { v: Valor | null; etiqueta: string }) {
  * Un riesgo lo propone una persona y lo aprueba OTRA; el residual exige un control VERIFICADO con evidencia. Los permisos solo muestran u ocultan botones: decide el backend.
  */
 export function RegistroRiesgos() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { tienePermiso, perfil } = useAuth()
   const qc = useQueryClient()
   const puedeEscribir = tienePermiso('RIESGOS_EVALUAR')
@@ -34,6 +37,14 @@ export function RegistroRiesgos() {
   const [abierto, setAbierto] = useState<string | null>(null)
   const [nuevo, setNuevo] = useState(false)
   const [aviso, setAviso] = useState<string | null>(null)
+  const [informe, setInforme] = useState<string | null>(null)
+  const [incNexo, setIncNexo] = useState('')
+  const [sug, setSug] = useState<PropuestaNexo | null>(null)
+  const [marcados, setMarcados] = useState<number[]>([])
+  const puedeNexo = puedeEscribir && tienePermiso('IA_USAR') && tienePermiso('INCIDENTES_LEER')
+  const incidentes = useQuery({ queryKey: ['riesgos', 'registro', 'incidentes-elegibles'], queryFn: () => incidentsApi.listar({ pagina: 0, tamano: 20 }), enabled: puedeEscribir && tienePermiso('INCIDENTES_LEER'), retry: false })
+  const proponer = useMutation({ mutationFn: (id: string) => registroExtra.propuestaNexo(id, i18n.language.startsWith('en') ? 'en' : 'es'), onSuccess: (r) => { setSug(r); setMarcados(r.controles.map((_, n) => n)); setAviso(null) } })
+  const vincular = useMutation({ mutationFn: (a: { id: string; inc: string }) => registroExtra.vincular(a.id, a.inc), onSuccess: () => { setAviso(t('risk.registry.linked')); refrescar() } })
   const lista = useQuery({ queryKey: ['riesgos', 'registro', pagina], queryFn: () => registroApi.listar(pagina, POR_PAGINA), placeholderData: keepPreviousData, retry: false })
   const detalle = useQuery({ queryKey: ['riesgos', 'registro', 'detalle', abierto], queryFn: () => registroApi.detalle(abierto!), enabled: abierto !== null, retry: false })
   const refrescar = () => { void qc.invalidateQueries({ queryKey: ['riesgos', 'registro'] }) }
@@ -46,7 +57,7 @@ export function RegistroRiesgos() {
   const nuevoControl = mut((a: { id: string; descripcion: string; tipo: string }) => registroApi.crearControl(a.id, { descripcion: a.descripcion, tipo: a.tipo }), 'risk.registry.controlAdded')
   const estadoControl = mut((a: { id: string; cid: string; estado: string; responsableId?: string; fechaObjetivo?: string; evidenciaId?: string }) =>
     registroApi.estadoControl(a.id, a.cid, { estado: a.estado, responsableId: a.responsableId || undefined, fechaObjetivo: a.fechaObjetivo || undefined, evidenciaId: a.evidenciaId || undefined }), 'risk.registry.controlUpdated')
-  const fallo = crear.error ?? aprobar.error ?? rechazar.error ?? residual.error ?? objetivo.error ?? nuevoControl.error ?? estadoControl.error
+  const fallo = proponer.error ?? vincular.error ?? crear.error ?? aprobar.error ?? rechazar.error ?? residual.error ?? objetivo.error ?? nuevoControl.error ?? estadoControl.error
   const total = lista.data?.total ?? 0
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA))
 
@@ -56,7 +67,14 @@ export function RegistroRiesgos() {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
     crear.mutate({ titulo: String(f.get('titulo')), amenaza: String(f.get('amenaza')), vulnerabilidad: String(f.get('vulnerabilidad')), consecuencia: String(f.get('consecuencia')),
-      probabilidad: Number(f.get('probabilidad')), impacto: Number(f.get('impacto')), justificacion: String(f.get('justificacion') ?? '') || undefined }, { onSuccess: () => setNuevo(false) })
+      probabilidad: Number(f.get('probabilidad')), impacto: Number(f.get('impacto')), justificacion: String(f.get('justificacion') ?? '') || undefined, sugeridoPorNexo: sug !== null || undefined },
+    { onSuccess: async (nuevoRiesgo) => {
+      // la persona ya reviso la sugerencia: se vincula el incidente y se agregan como RECOMENDADOS (no reducen el riesgo) los controles que dejo marcados
+      const id = (nuevoRiesgo as RiesgoRegistro).id
+      if (incNexo) await registroExtra.vincular(id, incNexo).catch(() => undefined)
+      for (const n of marcados) { const c = sug?.controles[n]; if (c) await registroApi.crearControl(id, c).catch(() => undefined) }
+      setNuevo(false); setSug(null); setIncNexo(''); setMarcados([]); refrescar()
+    } })
   }
   const d = detalle.data
 
@@ -73,14 +91,34 @@ export function RegistroRiesgos() {
       {fallo && <Alert tipo="error" referencia={mensajeDeError(fallo, t).referencia}>{mensajeDeError(fallo, t).texto}</Alert>}
 
       {nuevo && (
-        <form onSubmit={enviar} className="grid gap-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-2" aria-label={t('risk.registry.new')}>
-          <label className="block text-sm font-medium sm:col-span-2">{t('risk.registry.f.title')}<input name="titulo" required maxLength={200} className={`${campo} mt-1 w-full`} /></label>
-          <label className="block text-sm font-medium">{t('risk.registry.f.threat')}<textarea name="amenaza" required maxLength={2000} className={`${area} mt-1`} /></label>
-          <label className="block text-sm font-medium">{t('risk.registry.f.vulnerability')}<textarea name="vulnerabilidad" required maxLength={2000} className={`${area} mt-1`} /></label>
-          <label className="block text-sm font-medium">{t('risk.registry.f.consequence')}<textarea name="consecuencia" required maxLength={2000} className={`${area} mt-1`} /></label>
-          <label className="block text-sm font-medium">{t('risk.registry.f.justification')}<textarea name="justificacion" maxLength={2000} className={`${area} mt-1`} /></label>
-          <label className="block text-sm font-medium">{t('risk.registry.f.probability')}<select name="probabilidad" defaultValue="3" className={`${campo} mt-1 w-full`}>{[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}</select></label>
-          <label className="block text-sm font-medium">{t('risk.registry.f.impact')}<select name="impacto" defaultValue="3" className={`${campo} mt-1 w-full`}>{[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}</select></label>
+        <form key={sug ? `${sug.titulo}-${sug.probabilidad}-${sug.impacto}` : 'manual'} onSubmit={enviar} className="grid gap-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-2" aria-label={t('risk.registry.new')}>
+          {puedeEscribir && tienePermiso('INCIDENTES_LEER') && (
+            <div className="space-y-2 rounded-lg border border-line p-3 sm:col-span-2">
+              <label className="block text-sm font-medium">{t('risk.registry.nexo.incident')}
+                <select aria-label={t('risk.registry.nexo.incident')} value={incNexo} onChange={(e) => setIncNexo(e.target.value)} className={`${campo} mt-1 w-full`}>
+                  <option value="">{t('risk.registry.nexo.noIncident')}</option>
+                  {incidentes.data?.contenido.map((i) => <option key={i.id} value={i.id}>{i.codigo} · {i.titulo}</option>)}
+                </select></label>
+              {puedeNexo && <div className="flex flex-wrap items-center gap-2"><Button type="button" variante="secondary" disabled={!incNexo} cargando={proponer.isPending} onClick={() => proponer.mutate(incNexo)}>{t('risk.registry.nexo.suggest')}</Button>
+                <span className="text-xs text-fg-muted">{t('risk.registry.nexo.consent')}</span></div>}
+              {sug && (
+                <div className="space-y-1 text-sm" role="status">
+                  <p className="font-medium">{t('risk.registry.nexo.title', { p: sug.probabilidad, i: sug.impacto })}</p>
+                  <p className="text-fg-muted">{sug.justificacion}</p>
+                  <p className="text-xs text-fg-muted">{t('risk.registry.nexo.review')}</p>
+                  {sug.controles.length > 0 && <fieldset className="space-y-1"><legend className="text-xs font-medium">{t('risk.registry.nexo.controls')}</legend>
+                    {sug.controles.map((c, n) => <label key={n} className="flex items-start gap-2 text-xs"><input type="checkbox" checked={marcados.includes(n)} onChange={(e) => setMarcados(e.target.checked ? [...marcados, n] : marcados.filter((x) => x !== n))} /> <span>{c.descripcion} · {t(`risk.registry.types.${c.tipo}`)}</span></label>)}</fieldset>}
+                </div>
+              )}
+            </div>
+          )}
+          <label className="block text-sm font-medium sm:col-span-2">{t('risk.registry.f.title')}<input name="titulo" required maxLength={200} defaultValue={sug?.titulo} className={`${campo} mt-1 w-full`} /></label>
+          <label className="block text-sm font-medium">{t('risk.registry.f.threat')}<textarea name="amenaza" required maxLength={2000} defaultValue={sug?.amenaza} className={`${area} mt-1`} /></label>
+          <label className="block text-sm font-medium">{t('risk.registry.f.vulnerability')}<textarea name="vulnerabilidad" required maxLength={2000} defaultValue={sug?.vulnerabilidad} className={`${area} mt-1`} /></label>
+          <label className="block text-sm font-medium">{t('risk.registry.f.consequence')}<textarea name="consecuencia" required maxLength={2000} defaultValue={sug?.consecuencia} className={`${area} mt-1`} /></label>
+          <label className="block text-sm font-medium">{t('risk.registry.f.justification')}<textarea name="justificacion" maxLength={2000} defaultValue={sug?.justificacion} className={`${area} mt-1`} /></label>
+          <label className="block text-sm font-medium">{t('risk.registry.f.probability')}<select name="probabilidad" defaultValue={String(sug?.probabilidad ?? 3)} className={`${campo} mt-1 w-full`}>{[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}</select></label>
+          <label className="block text-sm font-medium">{t('risk.registry.f.impact')}<select name="impacto" defaultValue={String(sug?.impacto ?? 3)} className={`${campo} mt-1 w-full`}>{[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}</select></label>
           <p className="text-xs text-fg-muted sm:col-span-2">{t('risk.registry.officialNote')}</p>
           <div className="sm:col-span-2"><Button type="submit" cargando={crear.isPending}>{t('risk.registry.save')}</Button></div>
         </form>
@@ -108,6 +146,11 @@ export function RegistroRiesgos() {
                   <dt className="text-fg-muted">{t('risk.registry.created')}</dt><dd>{fechaHora(d.riesgo.creadoAt)}{d.riesgo.aprobadoAt ? ` · ${t('risk.registry.approvedAt', { fecha: fechaHora(d.riesgo.aprobadoAt) })}` : ''}</dd>
                   <dt className="text-fg-muted">{t('risk.registry.incidents')}</dt><dd>{d.incidentes.length}</dd>
                 </dl>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button variante="secondary" className="h-8 px-2" aria-expanded={informe === r.id} onClick={() => setInforme(informe === r.id ? null : r.id)}>{informe === r.id ? t('risk.registry.report.hide') : t('risk.registry.report.show')}</Button>
+                  {puedeEscribir && incidentes.data && incidentes.data.contenido.length > 0 && <VincularIncidente opciones={incidentes.data.contenido} onVincular={(inc) => vincular.mutate({ id: r.id, inc })} />}
+                </div>
+                {informe === r.id && <InformeRiesgo id={r.id} />}
                 {puedeEscribir && r.estado === 'PROPUESTO' && (
                   <div className="flex flex-wrap items-center gap-2">
                     <Button disabled={r.creadoPor === perfil?.usuarioId} onClick={() => aprobar.mutate(r.id)}>{t('risk.registry.approve')}</Button>
@@ -118,7 +161,7 @@ export function RegistroRiesgos() {
                 <div className="space-y-2">
                   <h3 className="font-medium">{t('risk.registry.controlsTitle')}</h3>
                   {d.controles.length === 0 && <p className="text-fg-muted">{t('risk.registry.noControls')}</p>}
-                  <ul className="space-y-2">{d.controles.map((c: ControlRiesgo) => <Control key={c.id} c={c} riesgoId={r.id} puede={puedeEscribir} onCambiar={(a) => estadoControl.mutate({ id: r.id, cid: c.id, ...a })} />)}</ul>
+                  <ul className="space-y-2">{d.controles.map((c: ControlRiesgo) => <Control key={c.id} c={c} riesgoId={r.id} puede={puedeEscribir} evidencias={tienePermiso('EVIDENCIAS_LEER')} onCambiar={(a) => estadoControl.mutate({ id: r.id, cid: c.id, ...a })} />)}</ul>
                   {puedeEscribir && r.estado !== 'RECHAZADO' && r.estado !== 'OBSOLETO' && <NuevoControl onCrear={(descripcion, tipo) => nuevoControl.mutate({ id: r.id, descripcion, tipo })} />}
                 </div>
                 {puedeEscribir && r.estado === 'APROBADO' && (
@@ -177,7 +220,7 @@ function NuevoControl({ onCrear }: { onCrear: (descripcion: string, tipo: string
 
 const ESTADOS = ['RECOMENDADO', 'PLANIFICADO', 'EN_CURSO', 'IMPLEMENTADO', 'VERIFICADO', 'RECHAZADO']
 
-function Control({ c, puede, onCambiar }: { c: ControlRiesgo; riesgoId: string; puede: boolean; onCambiar: (a: { estado: string; responsableId?: string; fechaObjetivo?: string; evidenciaId?: string }) => void }) {
+function Control({ c, riesgoId, puede, evidencias, onCambiar }: { c: ControlRiesgo; riesgoId: string; puede: boolean; evidencias: boolean; onCambiar: (a: { estado: string; responsableId?: string; fechaObjetivo?: string; evidenciaId?: string }) => void }) {
   const { t } = useTranslation()
   const [editar, setEditar] = useState(false)
   const [estado, setEstado] = useState(c.estado)
@@ -195,12 +238,26 @@ function Control({ c, puede, onCambiar }: { c: ControlRiesgo; riesgoId: string; 
       {editar && (
         <div className="mt-2 grid gap-2 sm:grid-cols-4">
           <select aria-label={t('risk.registry.controlState')} value={estado} onChange={(e) => setEstado(e.target.value as ControlRiesgo['estado'])} className={campo}>{ESTADOS.map((x) => <option key={x} value={x}>{t(`risk.registry.controlStates.${x}`)}</option>)}</select>
-          <input aria-label={t('risk.registry.ownerId')} placeholder={t('risk.registry.ownerId')} value={resp} onChange={(e) => setResp(e.target.value)} className={campo} />
+          <SelectorResponsable valor={resp} onElegir={setResp} />
           <input aria-label={t('risk.registry.dueDateLabel')} type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className={campo} />
-          <input aria-label={t('risk.registry.evidenceId')} placeholder={t('risk.registry.evidenceId')} value={evid} onChange={(e) => setEvid(e.target.value)} className={campo} />
+          <SelectorEvidencia riesgoId={riesgoId} valor={evid} onElegir={setEvid} permitido={evidencias} />
           <div className="sm:col-span-4"><Button variante="secondary" onClick={() => { onCambiar({ estado, responsableId: resp.trim() || undefined, fechaObjetivo: fecha || undefined, evidenciaId: evid.trim() || undefined }); setEditar(false) }}>{t('risk.registry.apply')}</Button></div>
         </div>
       )}
     </li>
+  )
+}
+
+function VincularIncidente({ opciones, onVincular }: { opciones: { id: string; codigo: string; titulo: string }[]; onVincular: (id: string) => void }) {
+  const { t } = useTranslation()
+  const [inc, setInc] = useState('')
+  return (
+    <span className="flex items-center gap-1">
+      <select aria-label={t('risk.registry.linkIncident')} value={inc} onChange={(e) => setInc(e.target.value)} className={`${campo} h-8 text-xs`}>
+        <option value="">{t('risk.registry.linkIncident')}</option>
+        {opciones.map((i) => <option key={i.id} value={i.id}>{i.codigo} · {i.titulo}</option>)}
+      </select>
+      <Button variante="secondary" className="h-8 px-2" disabled={!inc} onClick={() => { onVincular(inc); setInc('') }}>{t('risk.registry.link')}</Button>
+    </span>
   )
 }
