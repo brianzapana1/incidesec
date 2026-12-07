@@ -1031,6 +1031,16 @@ public class ChatService {
             t.append("equipo de origen (agente Wazuh): ").append(n(s.agenteNombre())).append(" (id ").append(n(s.agenteId())).append(")\nregla Wazuh: ")
                     .append(n(s.reglaId())).append("; evento de Windows: ").append(n(s.eventoWindows())).append("; canal: ").append(n(s.canalWindows()))
                     .append("; amenaza informada por Defender: ").append(n(s.amenazaDefender())).append('\n');
+            String glosario = GlosarioWindows.evento(s.eventoWindows());
+            t.append("significado del evento de Windows (glosario revisado): ").append(glosario == null ? "no hay una descripcion revisada de este evento: no lo interprete, diga que no la tiene" : glosario).append('\n');
+            String sospecha = chats.nivelSospecha(org, id);
+            t.append("nivel de sospecha calculado por IncideSec (reglas explicables, NO es probabilidad de ataque): ").append(sospecha == null ? "sin dato" : sospecha)
+                    .append(". INFORMATIVA = actividad normal o de bajo interes; SOSPECHOSA = nivel Wazuh >= 10, evento sensible o varios fallos de acceso; ALTA = Defender con amenaza, regla de correlacion de fallos, "
+                            + "severidad >= 70 (nivel Wazuh >= 11) o 5 o mas fallos de acceso del mismo equipo y cuenta/origen\n");
+            String evaluada = chats.evaluacionAutomatica(org, id);
+            t.append("evaluacion del ciclo de incidentes automaticos: ").append(evaluada == null ? "aun no evaluada (o la automatizacion esta apagada para esta fuente)"
+                    : evaluada.startsWith("OMITIDA:SEVERIDAD_INSUFICIENTE") ? "evaluada y NO se creo incidente: la severidad no alcanza el criterio de alta sospecha y no hay evidencia tecnica fuerte"
+                    : evaluada.startsWith("OMITIDA") ? "evaluada y no se creo incidente (" + evaluada.substring(8) + ")" : "evaluada: " + evaluada).append('\n');
         }
         if ("CORREO".equals(s.fuenteTipo())) {
             t.append("correo: accion SMTP ").append(n(s.accionSmtp())).append("; accion Rspamd ").append(n(s.accionRspamd())).append("; SPF ").append(n(s.spf()))

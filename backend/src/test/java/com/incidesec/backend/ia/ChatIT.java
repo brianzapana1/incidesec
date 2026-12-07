@@ -799,6 +799,8 @@ class ChatIT extends IntegracionBase {
         String p = StubLlm.ultimoPrompt();
         assertTrue(p.contains("SENAL EN PANTALLA") && p.contains("equipo de origen (agente Wazuh): PC-CONTA-01 (id 001)") && p.contains("47 de 100 (nivel Wazuh 7 de 15)"), p);
         assertTrue(p.contains("(coincidencia exacta, no similitud semantica): 2 (2 con evento en las ultimas 24 horas"), p);
+        assertTrue(p.contains("nivel de sospecha calculado por IncideSec (reglas explicables, NO es probabilidad de ataque):") && p.contains("significado del evento de Windows (glosario revisado):"), p);
+        assertTrue(p.contains("evaluacion del ciclo de incidentes automaticos: aun no evaluada"), p);
         assertTrue(p.contains("incidentes asociados a esta senal:\n- [" + inc.codigo() + "]"), p);
         assertTrue(p.contains("descripcion: no consultada") && !p.contains("DESCRIPCION-RESERVADA"), "sin SENALES_LEER_CONTENIDO la descripcion no se lee");
         // con el permiso de contenido la descripcion llega y la respuesta queda ligada a ese permiso (se oculta si se revoca)

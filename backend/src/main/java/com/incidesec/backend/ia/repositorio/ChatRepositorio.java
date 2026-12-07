@@ -222,6 +222,19 @@ public class ChatRepositorio {
             String amenazaDefender, String accionSmtp, String accionRspamd, String spf, String dkim, String dmarc) {
     }
 
+    /** INFORMATIVA | SOSPECHOSA | ALTA de una senal Wazuh de ESTA organizacion (mismas reglas que la bandeja); null si no es Wazuh o no existe. */
+    public String nivelSospecha(UUID org, UUID id) {
+        var l = jdbc.queryForList("SELECT " + com.incidesec.backend.senales.repositorio.RelevanciaSql.nivel("s") + " FROM senales s WHERE s.organizacion_id = ? AND s.id = ? AND s.deleted_at IS NULL", String.class, org, id);
+        return l.isEmpty() ? null : l.get(0);
+    }
+
+    /** Resultado del ciclo de incidentes automaticos de Wazuh para la senal (auditoria WAZUH_AUTOMATIZACION_EVALUADA): "OMITIDA:SEVERIDAD_INSUFICIENTE", "CREADO", "AGRUPADO"...; null si aun no se evaluo. */
+    public String evaluacionAutomatica(UUID org, UUID id) {
+        var l = jdbc.queryForList("SELECT despues->>'resultado' || coalesce(':' || (despues->>'motivo'), '') FROM eventos_auditoria WHERE organizacion_id = ? AND entidad = 'senal' AND entidad_id = ?"
+                + " AND accion = 'WAZUH_AUTOMATIZACION_EVALUADA' ORDER BY creado_at DESC LIMIT 1", String.class, org, id);
+        return l.isEmpty() ? null : l.get(0);
+    }
+
     /** Vacio si la senal no existe, esta borrada o es de otra organizacion. contenido: SENALES_LEER_CONTENIDO (sin el, la descripcion no se lee). */
     public Optional<SenalEnPantalla> senal(UUID org, UUID id, boolean contenido) {
         return jdbc.query("""
