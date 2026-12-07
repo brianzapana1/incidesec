@@ -623,7 +623,7 @@ const en: Recursos = {
       endpointHelp: 'https URL without credentials, query or fragment (PULL sources only).', intervalHelp: '30 to 86400 s (PULL sources only).', configTitle: 'Non-secret configuration', required: 'Required field.' },
     types: { CORREO: 'Email', WAZUH: 'Wazuh', API: 'API' },
     modes: { PUSH: 'PUSH: the collector sends', PULL: 'PULL: IncideSec queries' },
-    config: { modalidad: 'Installation mode', dominio: 'Corporate domain', gatewayHost: 'Gateway name (MX target)', etiqueta: 'Label', gateway: 'Gateway', indice: 'Index', verificarTls: 'Verify TLS', version: 'Version', managerUrl: 'Wazuh Manager API URL', managerReferencia: 'Manager credential reference',
+    config: { perfil: 'Reception profile (PRIVADO = lab without public MX; PUBLICO = real MX)', modalidad: 'Installation mode', dominio: 'Corporate domain', gatewayHost: 'Gateway name (MX target)', etiqueta: 'Label', gateway: 'Gateway', indice: 'Index', verificarTls: 'Verify TLS', version: 'Version', managerUrl: 'Wazuh Manager API URL', managerReferencia: 'Manager credential reference',
       evaluacionObligatoria: 'Require both AI verdicts before delivering or releasing', incidentesAutomaticos: 'Create an automatic incident on block (BLOQUEAR only)',
       incidentesCreadoPor: 'Automatic incident owner (UUID of an active user)', incidentesCategoriaPhishing: 'Phishing category (UUID)', incidentesCategoriaMalware: 'Malware category (UUID)' },
     poll: 'Query now', pollRecover: 'Recover 24 h', pollRecoverHelp: 'Re-reads the last 24 h before the cursor (late alerts or from an agent approved later). Does not duplicate.',
@@ -660,7 +660,7 @@ const en: Recursos = {
           MANAGER_AUTENTICACION: 'Manager authentication', MANAGER_INFO: 'Manager identification', MANAGER_AGENTES: 'Visible agents query',
         },
         gateway: {
-          CONFIGURACION: 'Domain and gateway configured', DNS_MX: 'Domain MX record points to the gateway', CREDENCIAL_COLECTOR: 'Collector credential valid',
+          COMUNICACION_ACTUAL: 'Recent authenticated communication (last 10 min)', CONFIGURACION: 'Domain and gateway configured', DNS_MX: 'Domain MX record points to the gateway', CREDENCIAL_COLECTOR: 'Collector credential valid',
           FUENTE_ACTIVA: 'Source active', EVENTOS: 'Authentic events received',
         },
       },
@@ -687,7 +687,8 @@ const en: Recursos = {
         DEGRADADO: 'Degraded: no recent events. Management of existing incidents continues.',
       },
       dnsHelp: 'The MX of {{dominio}} must point to {{gateway}}. It is changed at the domain\'s DNS provider, not in IncideSec.',
-      mx: 'Published MX records: {{lista}}', noMx: 'No MX records were obtained.', lastEvent: 'Last event received: {{fecha}}', noEvents: 'No event has been received yet.',
+      mx: 'Published MX records: {{lista}}', noMx: 'No MX records were obtained.',
+      privateProfile: 'Private profile: {{dominio}} receives mail over a private channel (lab); no public MX is required or queried.', lastComm: 'Last authenticated gateway communication: {{fecha}}', noComm: 'No credential of this source has been used yet.', lastEvent: 'Last event received: {{fecha}}', noEvents: 'No event has been received yet.',
       recent_one: '{{count}} event in the last {{horas}} h', recent_other: '{{count}} events in the last {{horas}} h',
     },
     guide: {

@@ -112,7 +112,7 @@ public final class FuenteValidador {
             // dominio: dominio corporativo que recibe el correo; gatewayHost: nombre del gateway que debe figurar en sus registros MX.
             // F8 (doc 22): evaluacionObligatoria exige veredicto para liberar; incidentesAutomaticos + incidentesCreadoPor (usuario ACTIVO de la organizacion, UUID)
             // + incidentesCategoriaPhishing/Malware (UUID de categorias_incidente de la organizacion). Que el usuario y las categorias existan se comprueba al usarlos.
-            "CORREO", Map.of("gateway", Tipo.TEXTO, "dominio", Tipo.TEXTO, "gatewayHost", Tipo.TEXTO, "evaluacionObligatoria", Tipo.BOOLEANO,
+            "CORREO", Map.of("gateway", Tipo.TEXTO, "dominio", Tipo.TEXTO, "gatewayHost", Tipo.TEXTO, "perfil", Tipo.TEXTO, "evaluacionObligatoria", Tipo.BOOLEANO,
                     "incidentesAutomaticos", Tipo.BOOLEANO, "incidentesCreadoPor", Tipo.TEXTO, "incidentesCategoriaPhishing", Tipo.TEXTO,
                     "incidentesCategoriaMalware", Tipo.TEXTO),
             "API", Map.of("version", Tipo.TEXTO));
@@ -168,6 +168,8 @@ public final class FuenteValidador {
         }
         String minima = tipo.equals("WAZUH") ? n.path("incidentesSeveridadMinima").asString(null) : null;
         if (minima != null && !minima.matches("[0-9]{1,3}")) throw invalido("incidentesSeveridadMinima debe ser un entero de 0 a 100.");
+        String perfil = tipo.equals("CORREO") ? n.path("perfil").asString(null) : null; // PRIVADO: laboratorio sin MX publico; PUBLICO (por defecto): exige MX real
+        if (perfil != null && !Set.of("PRIVADO", "PUBLICO").contains(perfil)) throw invalido("El perfil debe ser PRIVADO o PUBLICO.");
         for (String k : List.of("dominio", "gatewayHost")) {
             String v = tipo.equals("CORREO") ? n.path(k).asString(null) : null;
             if (v != null && (v.length() > 253 || !DOMINIO.matcher(v).matches())) throw invalido("El campo " + k + " debe ser un nombre DNS en minusculas.");

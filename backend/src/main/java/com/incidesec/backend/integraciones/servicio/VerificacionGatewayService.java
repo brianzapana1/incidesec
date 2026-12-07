@@ -43,12 +43,14 @@ import tools.jackson.databind.JsonNode;
 public class VerificacionGatewayService {
 
     public record Resultado(String dominio, String gatewayHost, List<String> registrosMx, List<Paso> pasos, Instant ultimoEvento,
-            long eventosRecientes, int horasVentana, String estado) {
+            long eventosRecientes, int horasVentana, String estado, String perfil, Instant ultimaComunicacion) {
     }
 
     // shortcut: sin latido del colector, "operativo" = eventos en las ultimas 24 h; un dominio con poco correo se vera DEGRADADO. Con latido, usarlo.
     static final int VENTANA_HORAS = 24;
     static final int MAX_MX = 20;
+    /** Latido: una credencial de la fuente usada en los ultimos 10 minutos prueba que el gateway esta comunicado AHORA, aunque no haya correo reciente. */
+    static final Duration LATIDO = Duration.ofMinutes(10);
 
     private final FuenteRepositorio fuentes;
     private final CredencialFuenteRepositorio credenciales;
@@ -80,14 +82,19 @@ public class VerificacionGatewayService {
         JsonNode cfg = VinculacionWazuh.leer(f.configuracion());
         String dominio = valido(cfg.path("dominio").asString(null));
         String gateway = valido(cfg.path("gatewayHost").asString(null));
+        // Perfil PRIVADO (laboratorio, p. ej. laboratorio-a.test): el correo llega por un canal privado y NO hay MX publico que comprobar; solo exige el dominio. PUBLICO (por defecto): dominio, gateway y MX real.
+        boolean privado = "PRIVADO".equals(cfg.path("perfil").asString(null));
         List<Paso> pasos = new ArrayList<>();
-        boolean configurada = dominio != null && gateway != null;
-        pasos.add(new Paso("CONFIGURACION", configurada ? "OK" : "FALLO", configurada ? null : "FALTAN_DOMINIO_O_GATEWAY"));
+        boolean configurada = privado ? dominio != null : dominio != null && gateway != null;
+        pasos.add(new Paso("CONFIGURACION", configurada ? "OK" : "FALLO", configurada ? null : privado ? "FALTA_DOMINIO" : "FALTAN_DOMINIO_O_GATEWAY"));
 
         List<String> registros = List.of();
         boolean dnsOk = false;
         if (!configurada) {
             pasos.add(new Paso("DNS_MX", "OMITIDO", null));
+        } else if (privado) {
+            dnsOk = true;
+            pasos.add(new Paso("DNS_MX", "OMITIDO", "PERFIL_PRIVADO_SIN_MX_PUBLICO"));
         } else {
             List<String> r = mx.apply(dominio);
             if (r == null) {
@@ -108,14 +115,18 @@ public class VerificacionGatewayService {
         boolean reciente = a.recientes() > 0;
         pasos.add(new Paso("EVENTOS", reciente ? "OK" : "FALLO", reciente ? null : a.ultimoEvento() == null ? "SIN_EVENTOS" : "SIN_EVENTOS_RECIENTES"));
 
+        Instant comunicacion = credenciales.ultimoUsoAutenticado(org, f.id());
+        boolean latido = comunicacion != null && comunicacion.isAfter(ahora.minus(LATIDO));
+        pasos.add(new Paso("COMUNICACION_ACTUAL", latido ? "OK" : "FALLO", latido ? null : comunicacion == null ? "SIN_USO_DE_CREDENCIAL" : "SIN_COMUNICACION_RECIENTE"));
+
         String estado;
         if (!configurada || !credencial || !f.activa()) estado = "PENDIENTE_CONFIGURACION";
         else if (!dnsOk) estado = "DNS_NO_VALIDO";
-        else if (a.ultimoEvento() == null) estado = "ESPERANDO_EVENTOS";
-        else estado = reciente ? "OPERATIVO" : "DEGRADADO";
+        else if (a.ultimoEvento() == null && !latido) estado = "ESPERANDO_EVENTOS";
+        else estado = reciente || latido ? "OPERATIVO" : "DEGRADADO";
 
         auditoria.registrar(org, actor.usuarioId(), "GATEWAY_VERIFICACION", "fuente_integracion", f.id(), "ESTADO:" + estado);
-        return new Resultado(dominio, gateway, registros, List.copyOf(pasos), a.ultimoEvento(), a.recientes(), VENTANA_HORAS, estado);
+        return new Resultado(dominio, gateway, registros, List.copyOf(pasos), a.ultimoEvento(), a.recientes(), VENTANA_HORAS, estado, privado ? "PRIVADO" : "PUBLICO", comunicacion);
     }
 
     private static String valido(String v) {

@@ -13,7 +13,7 @@ export const CONFIG_POR_TIPO: Record<TipoFuenteConfig, { clave: string; booleano
   // dominio y gatewayHost: el asistente del gateway comprueba que el MX publico del dominio apunte al gateway (solo lectura).
   // F8 (doc 22 §7): evaluacionObligatoria = nada se libera sin veredicto; incidentesAutomaticos exige incidentesCreadoPor (UUID de un usuario activo)
   // y las categorias de phishing/malware (UUID); los valida el backend al usarlos.
-  CORREO: [{ clave: 'dominio' }, { clave: 'gatewayHost' }, { clave: 'gateway' }, { clave: 'etiqueta' }, { clave: 'evaluacionObligatoria', booleano: true },
+  CORREO: [{ clave: 'perfil', opciones: ['PRIVADO', 'PUBLICO'] }, { clave: 'dominio' }, { clave: 'gatewayHost' }, { clave: 'gateway' }, { clave: 'etiqueta' }, { clave: 'evaluacionObligatoria', booleano: true },
     { clave: 'incidentesAutomaticos', booleano: true }, { clave: 'incidentesCreadoPor' }, { clave: 'incidentesCategoriaPhishing' }, { clave: 'incidentesCategoriaMalware' }],
   // modalidad: COMPARTIDA (por defecto, la asigna el operador) o DEDICADA (instalacion propia, se verifica). Ver VinculacionWazuh.
   WAZUH: [{ clave: 'modalidad', opciones: ['COMPARTIDA', 'DEDICADA'] }, { clave: 'indice' }, { clave: 'managerUrl' }, { clave: 'managerReferencia' }, { clave: 'etiqueta' }],
@@ -220,6 +220,10 @@ export type EstadoGateway = 'PENDIENTE_CONFIGURACION' | 'DNS_NO_VALIDO' | 'ESPER
 export interface VerificacionGateway {
   dominio: string | null
   gatewayHost: string | null
+  /** PRIVADO = laboratorio sin MX publico; PUBLICO = exige MX real. */
+  perfil?: 'PRIVADO' | 'PUBLICO'
+  /** Ultimo uso autenticado de una credencial de la fuente (latido del gateway). */
+  ultimaComunicacion?: string | null
   registrosMx: string[]
   pasos: Paso[]
   ultimoEvento: string | null

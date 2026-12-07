@@ -88,6 +88,36 @@ class VerificacionGatewayServiceTest {
     }
 
     @Test
+    void perfilPrivadoNoExigeMxPublicoNiGatewayYDistingueLatidoDeEventoHistorico() {
+        String privada = "{\"perfil\":\"PRIVADO\",\"dominio\":\"laboratorio-a.test\"}";
+        mx.set(null); // sin DNS: en el perfil privado no se consulta ni importa
+        when(credenciales.contarVigentes(org, id, "INGESTA")).thenReturn(1);
+        when(ingestas.actividad(eq(org), eq(id), any())).thenReturn(new Actividad(ahora.minusSeconds(3 * 86400), 0));
+        fuente("CORREO", privada, true);
+        var r = s.verificar(actor, id);
+        assertEquals("PRIVADO", r.perfil());
+        assertEquals("OK", r.pasos().stream().filter(p -> p.paso().equals("CONFIGURACION")).findFirst().orElseThrow().estado());
+        assertEquals("PERFIL_PRIVADO_SIN_MX_PUBLICO", r.pasos().stream().filter(p -> p.paso().equals("DNS_MX")).findFirst().orElseThrow().codigo());
+        assertEquals("DEGRADADO", r.estado(), "evento historico (3 dias) y sin latido: no se marca sano");
+        // latido: una credencial usada hace 41 s prueba que el gateway esta comunicado AHORA aunque no haya correo reciente
+        when(credenciales.ultimoUsoAutenticado(org, id)).thenReturn(ahora.minusSeconds(41));
+        var v = s.verificar(actor, id);
+        assertEquals("OPERATIVO", v.estado());
+        assertEquals("OK", v.pasos().stream().filter(p -> p.paso().equals("COMUNICACION_ACTUAL")).findFirst().orElseThrow().estado());
+        // un latido viejo no basta
+        when(credenciales.ultimoUsoAutenticado(org, id)).thenReturn(ahora.minusSeconds(3600));
+        assertEquals("DEGRADADO", s.verificar(actor, id).estado());
+        // el mismo dominio .test en perfil PUBLICO (por defecto) sigue exigiendo gateway y MX
+        fuente("CORREO", "{\"dominio\":\"laboratorio-a.test\"}", true);
+        assertEquals("PENDIENTE_CONFIGURACION", estado());
+        // el perfil privado tampoco funciona sin dominio
+        fuente("CORREO", "{\"perfil\":\"PRIVADO\"}", true);
+        var sin = s.verificar(actor, id);
+        assertEquals("PENDIENTE_CONFIGURACION", sin.estado());
+        assertEquals("FALTA_DOMINIO", sin.pasos().stream().filter(p -> p.paso().equals("CONFIGURACION")).findFirst().orElseThrow().codigo());
+    }
+
+    @Test
     void soloFuentesDeCorreoYDeLaOrganizacion() {
         fuente("WAZUH", "{}", true);
         assertEquals("FUENTE_NO_VERIFICABLE", assertThrows(ApiException.class, () -> s.verificar(actor, id)).getCodigo());

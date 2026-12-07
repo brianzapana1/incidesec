@@ -67,6 +67,13 @@ public class CredencialFuenteRepositorio {
                 """, Integer.class, org, fuenteId, ambito);
     }
 
+    /** Ultimo uso autenticado de cualquier credencial ACTIVA de la fuente (latido del gateway: el SMTP consulta politicas y ordenes con su clave); null si nunca se uso. */
+    public Instant ultimoUsoAutenticado(UUID org, UUID fuenteId) {
+        return jdbc.queryForObject("""
+                SELECT max(ultimo_uso_at) FROM credenciales_fuente WHERE organizacion_id = ? AND fuente_id = ? AND estado = 'ACTIVA'
+                """, (rs, n) -> { var t = rs.getObject(1, OffsetDateTime.class); return t == null ? null : t.toInstant(); }, org, fuenteId);
+    }
+
     public List<Fila> listar(UUID org, UUID fuenteId) {
         return jdbc.query(SELECT + " WHERE organizacion_id = ? AND fuente_id = ? ORDER BY creada_at DESC", MAPA, org, fuenteId);
     }

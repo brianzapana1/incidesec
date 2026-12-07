@@ -621,7 +621,7 @@ const es = {
       endpointHelp: 'URL https sin credenciales, consulta ni fragmento (solo fuentes PULL).', intervalHelp: '30 a 86400 s (solo fuentes PULL).', configTitle: 'Configuración no secreta', required: 'Campo obligatorio.' },
     types: { CORREO: 'Correo electrónico', WAZUH: 'Wazuh', API: 'API' },
     modes: { PUSH: 'PUSH: el colector envía', PULL: 'PULL: IncideSec consulta' },
-    config: { modalidad: 'Modalidad de la instalación', dominio: 'Dominio corporativo', gatewayHost: 'Nombre del gateway (destino del MX)', etiqueta: 'Etiqueta', gateway: 'Gateway', indice: 'Índice', verificarTls: 'Verificar TLS', version: 'Versión', managerUrl: 'URL del Wazuh Manager API', managerReferencia: 'Referencia de la credencial del Manager',
+    config: { perfil: 'Perfil de recepción (PRIVADO = laboratorio sin MX público; PUBLICO = MX real)', modalidad: 'Modalidad de la instalación', dominio: 'Dominio corporativo', gatewayHost: 'Nombre del gateway (destino del MX)', etiqueta: 'Etiqueta', gateway: 'Gateway', indice: 'Índice', verificarTls: 'Verificar TLS', version: 'Versión', managerUrl: 'URL del Wazuh Manager API', managerReferencia: 'Referencia de la credencial del Manager',
       evaluacionObligatoria: 'Exigir el veredicto de la evaluación automática antes de entregar o liberar', incidentesAutomaticos: 'Crear incidente automático al bloquear (solo BLOQUEAR)',
       incidentesCreadoPor: 'Responsable del incidente automático (UUID de un usuario activo)', incidentesCategoriaPhishing: 'Categoría para phishing (UUID)', incidentesCategoriaMalware: 'Categoría para malware (UUID)' },
     poll: 'Consultar ahora', pollRecover: 'Recuperar 24 h', pollRecoverHelp: 'Vuelve a leer las últimas 24 h antes del cursor (alertas tardías o de un agente aprobado después). No duplica.',
@@ -659,7 +659,7 @@ const es = {
         },
         gateway: {
           CONFIGURACION: 'Dominio y gateway configurados', DNS_MX: 'Registro MX del dominio apunta al gateway', CREDENCIAL_COLECTOR: 'Credencial del colector vigente',
-          FUENTE_ACTIVA: 'Fuente activa', EVENTOS: 'Eventos auténticos recibidos',
+          FUENTE_ACTIVA: 'Fuente activa', EVENTOS: 'Eventos auténticos recibidos', COMUNICACION_ACTUAL: 'Comunicación autenticada reciente (últimos 10 min)',
         },
       },
       link: {
@@ -685,7 +685,8 @@ const es = {
         DEGRADADO: 'Degradado: no llegan eventos recientes. La gestión de incidentes existentes continúa.',
       },
       dnsHelp: 'El MX de {{dominio}} debe apuntar a {{gateway}}. El cambio se hace en el proveedor DNS del dominio, no en IncideSec.',
-      mx: 'Registros MX publicados: {{lista}}', noMx: 'No se obtuvieron registros MX.', lastEvent: 'Último evento recibido: {{fecha}}', noEvents: 'Aún no se recibió ningún evento.',
+      mx: 'Registros MX publicados: {{lista}}', noMx: 'No se obtuvieron registros MX.',
+      privateProfile: 'Perfil privado: {{dominio}} recibe correo por un canal privado (laboratorio); no se exige ni se consulta un MX público.', lastComm: 'Última comunicación autenticada del gateway: {{fecha}}', noComm: 'Ninguna credencial de la fuente se ha usado todavía.', lastEvent: 'Último evento recibido: {{fecha}}', noEvents: 'Aún no se recibió ningún evento.',
       recent_one: '{{count}} evento en las últimas {{horas}} h', recent_other: '{{count}} eventos en las últimas {{horas}} h',
     },
     guide: {

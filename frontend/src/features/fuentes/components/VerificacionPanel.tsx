@@ -92,8 +92,15 @@ export function PanelGateway({ nombre, r }: { nombre: string; r: VerificacionGat
       </Alert>
       <Pasos pasos={r.pasos} grupo="gateway" />
       <div className="space-y-1 text-sm text-fg-muted">
-        {r.dominio && r.gatewayHost && <p>{t('sources.gateway.dnsHelp', { dominio: r.dominio, gateway: r.gatewayHost })}</p>}
-        <p>{r.registrosMx.length > 0 ? t('sources.gateway.mx', { lista: r.registrosMx.join(', ') }) : t('sources.gateway.noMx')}</p>
+        {r.perfil === 'PRIVADO' ? (
+          <p>{t('sources.gateway.privateProfile', { dominio: r.dominio ?? '—' })}{r.gatewayHost ? ` (${r.gatewayHost})` : ''}</p>
+        ) : (
+          <>
+            {r.dominio && r.gatewayHost && <p>{t('sources.gateway.dnsHelp', { dominio: r.dominio, gateway: r.gatewayHost })}</p>}
+            <p>{r.registrosMx.length > 0 ? t('sources.gateway.mx', { lista: r.registrosMx.join(', ') }) : t('sources.gateway.noMx')}</p>
+          </>
+        )}
+        <p>{r.ultimaComunicacion ? t('sources.gateway.lastComm', { fecha: fechaHora(r.ultimaComunicacion) }) : t('sources.gateway.noComm')}</p>
         <p>{r.ultimoEvento ? t('sources.gateway.lastEvent', { fecha: fechaHora(r.ultimoEvento) }) : t('sources.gateway.noEvents')}</p>
         <p>{t('sources.gateway.recent', { count: r.eventosRecientes, horas: r.horasVentana })}</p>
       </div>
