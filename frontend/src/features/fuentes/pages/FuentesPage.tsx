@@ -7,6 +7,8 @@ import { mensajeDeError } from '@/shared/lib/errores'
 import { Capacidades } from '@/features/shell/components/Capacidades'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
+import { AjustesSondeoDialog } from '../components/AjustesSondeoDialog'
+import { ProximaConsulta } from '../components/ProximaConsulta'
 import { CredencialesDialog } from '../components/CredencialesDialog'
 import { CredencialesGatewayDialog } from '../components/CredencialesGatewayDialog'
 import { FuenteFormDialog } from '../components/FuenteFormDialog'
@@ -27,6 +29,7 @@ export default function FuentesPage() {
   const [credenciales, setCredenciales] = useState<Fuente | null>(null)
   const [politicas, setPoliticas] = useState<Fuente | null>(null)
   const [clavesGw, setClavesGw] = useState<Fuente | null>(null)
+  const [ajustes, setAjustes] = useState<Fuente | null>(null)
   const [falloAccion, setFalloAccion] = useState<unknown>(null)
   const capacidades = useCapacidades()
   const sondear = useSondear()
@@ -141,7 +144,7 @@ export default function FuentesPage() {
                   <td className="px-4 py-3 font-mono text-xs">{f.clave}</td>
                   <td className="max-w-xs truncate px-4 py-3" title={f.nombre}>{f.nombre}</td>
                   <td className="whitespace-nowrap px-4 py-3">{f.modo}{f.intervaloSegundos ? ` · ${f.intervaloSegundos} s` : ''}</td>
-                  <td className="px-4 py-3">{f.tieneReferenciaSecreto ? t('sources.hasSecret') : t('sources.noSecret')}</td>
+                  <td className="px-4 py-3">{f.tieneReferenciaSecreto ? t('sources.hasSecret') : f.credencialIndexerRegistrada ? t('sources.encryptedCred') : t('sources.noSecret')}</td>
                   <td className="px-4 py-3">
                     <span className={f.activa ? 'inline-flex items-center gap-1.5 font-medium text-ok' : 'inline-flex items-center gap-1.5 font-medium text-fg-muted'}>
                       {f.activa ? <CheckCircle2 className="size-4" aria-hidden /> : <MinusCircle className="size-4" aria-hidden />}
@@ -149,6 +152,13 @@ export default function FuentesPage() {
                     </span>
                     {f.activa && f.tipo === 'WAZUH' && f.modo === 'PULL' && capacidades.data && !pullHabilitado && (
                       <span className="mt-0.5 block text-xs text-fg-muted">{t('sources.pollOff')}</span>
+                    )}
+                    {f.activa && f.tipo === 'WAZUH' && f.modo === 'PULL' && f.intervaloSegundos != null && (
+                      <>
+                        <span className="mt-0.5 block text-xs text-fg-muted">{t('sources.adjust.everyAuto', { s: f.intervaloSegundos })}</span>
+                        <ProximaConsulta ultimo={f.ultimoSondeoOk ? f.ultimoSondeoAt : null} intervalo={f.intervaloSegundos} />
+                        <span className="mt-0.5 block text-xs text-fg-muted">{f.configuracion.incidentesAutomaticos === true ? t('sources.adjust.autoOn') : t('sources.adjust.autoOff')}</span>
+                      </>
                     )}
                     {f.ultimoSondeoAt && (
                       <span className="mt-0.5 block text-xs text-fg-muted">
@@ -197,6 +207,7 @@ export default function FuentesPage() {
                         )}
                         {f.tipo === 'WAZUH' && f.modo === 'PULL' && (
                           <>
+                            <Button variante="secondary" aria-label={`${t('sources.adjust.action')}: ${f.clave}`} disabled={pendiente} onClick={() => setAjustes(f)}>{t('sources.adjust.action')}</Button>
                             <Button variante="secondary" aria-label={`${t('sources.poll')}: ${f.clave}`} disabled={!pullHabilitado || !f.activa || pendiente}
                               title={!pullHabilitado ? t('sources.pollDisabled') : !f.activa ? t('sources.pollInactive') : undefined} onClick={() => void consultar(f)}>
                               <RefreshCw className="size-4" aria-hidden />{t('sources.poll')}
@@ -230,6 +241,7 @@ export default function FuentesPage() {
         </ul>
       </section>
 
+      {ajustes && <AjustesSondeoDialog fuente={ajustes} alCerrar={() => setAjustes(null)} />}
       {credenciales && <CredencialesDialog fuente={credenciales} alCerrar={() => setCredenciales(null)} />}
       {clavesGw && <CredencialesGatewayDialog fuente={clavesGw} puedeGestionar={tienePermiso('FUENTES_GESTIONAR')} puedePublicar={tienePermiso('CORREO_POLITICAS_PUBLICAR')}
         puedeAprobar={tienePermiso('CORREO_LIBERAR_APROBAR')} alCerrar={() => setClavesGw(null)} />}

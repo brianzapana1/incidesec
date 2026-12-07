@@ -146,9 +146,32 @@ describe('fuentes de integración', () => {
       expect(await screen.findByText(/120 señales nuevas \(1 recuperadas del solape\), 3 ya existentes y 1 rechazadas, en 2 página/)).toBeInTheDocument()
       expect(screen.getByText('Estado de 2 agente(s) aprobado(s) actualizado desde el Wazuh Manager.')).toBeInTheDocument()
       expect(screen.getByText('Quedan alertas por leer: vuelva a consultar para continuar.')).toBeInTheDocument()
-      expect(screen.getByText(/no crean incidentes ni cambian el riesgo/)).toBeInTheDocument()
+      expect(screen.getByText(/Nunca confirma un ataque ni cambia el riesgo/)).toBeInTheDocument()
       expect(api.cuenta('POST /api/integraciones/fuentes/f-1/sondear')).toBe(1)
       expect(api.llamadas.find((l) => l.clave === 'POST /api/integraciones/fuentes/f-1/sondear')!.url.search).toBe('')
+    })
+
+    it('ajustes de consulta: muestra el automatismo, valida el intervalo y envia PATCH sin pasar por la edicion completa', async () => {
+      const { api, usuario } = await entrar(GESTOR, {
+        'GET /api/integraciones/fuentes': () => respuesta(200, [fuente({ activa: true, intervaloSegundos: 3600, ultimoSondeoAt: '2030-01-01T10:00:00Z', ultimoSondeoOk: true })]),
+        'GET /api/integraciones/fuentes/capacidades': () => respuesta(200, { wazuhPullHabilitado: true }),
+        'PATCH /api/integraciones/fuentes/f-1/sondeo': () => respuesta(200, fuente({ activa: true, intervaloSegundos: 60, configuracion: { incidentesAutomaticos: true } })),
+      })
+      expect(await screen.findByText('Consulta automática cada 3600 s')).toBeInTheDocument()
+      expect(screen.getByText('Incidentes automáticos: desactivados')).toBeInTheDocument()
+      await usuario.click(await screen.findByRole('button', { name: 'Ajustes de consulta: wz-lab' }))
+      const campo = await screen.findByLabelText(/Intervalo/)
+      await usuario.clear(campo)
+      await usuario.type(campo, '10')
+      await usuario.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+      expect(api.cuenta('PATCH /api/integraciones/fuentes/f-1/sondeo')).toBe(0) // fuera de rango: no se envia
+      await usuario.clear(campo)
+      await usuario.type(campo, '60')
+      await usuario.click(screen.getByRole('checkbox'))
+      await usuario.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+      await waitFor(() => expect(api.cuenta('PATCH /api/integraciones/fuentes/f-1/sondeo')).toBe(1))
+      expect(api.cuenta('PUT /api/integraciones/fuentes/f-1')).toBe(0)
+      expect(JSON.parse(api.llamadas.find((l) => l.clave === 'PATCH /api/integraciones/fuentes/f-1/sondeo')!.init.body as string)).toEqual({ intervaloSegundos: 60, incidentesAutomaticos: true, severidadMinima: 70 })
     })
 
     it('recuperar 24 h envia el parametro y un fallo de Wazuh se muestra traducido, sin exito falso', async () => {

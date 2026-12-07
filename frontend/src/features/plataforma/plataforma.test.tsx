@@ -1,6 +1,6 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { montar, respuesta, simularApi } from '@/test/helpers'
 
 // Mocks de fetch con el contrato de PlataformaController: NO prueban Spring Boot ni la base (eso es PlataformaBdTemporalIT).
@@ -126,5 +126,31 @@ describe('plataforma SUPERADMIN (/plataforma)', () => {
     expect(await screen.findByText('Permisos sincronizados: 2 agregado(s) al administrador.')).toBeInTheDocument()
     expect(cabecera(api, 'POST /api/plataforma/organizaciones/o-9/sincronizar-permisos')).toBe('1')
     expect(screen.queryByText(/CORREO_RETENER/)).toBeNull() // la interfaz no lista contenido ni codigos: solo el conteo
+  })
+
+  it('confirmar propiedad Wazuh: dialogo propio (no window.confirm) con los datos de la instalacion, casilla obligatoria y un solo POST', async () => {
+    const nativo = vi.spyOn(window, 'confirm')
+    const api = simularApi({
+      'GET /api/plataforma/auth/yo': () => respuesta(200, { correo: 'op@incidesec.example', nombre: 'Operador' }),
+      'GET /api/plataforma/organizaciones': () => respuesta(200, []),
+      'GET /api/plataforma/wazuh/dedicadas': () => respuesta(200, [{ fuenteId: 'f-1', organizacionId: 'o-1', organizacion: 'Laboratorio A', fuente: 'wazuh-local', modalidad: 'DEDICADA', activa: true,
+        instancia: '127.0.0.1:9200', clusterUuid: 'q_Uk9_4hQSmAcRbMTbTyqQ', verificadaAt: '2026-12-06T23:38:00Z', confirmada: false }]),
+      'POST /api/plataforma/wazuh/fuentes/f-1/confirmar': () => new Response(null, { status: 204 }),
+    })
+    const usuario = userEvent.setup()
+    await montar('/plataforma')
+    await usuario.click(await screen.findByRole('button', { name: 'Confirmar propiedad' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Confirmar propiedad de la instalación' })
+    expect(within(dialogo).getByText('Laboratorio A')).toBeInTheDocument()
+    expect(within(dialogo).getByText('127.0.0.1:9200')).toBeInTheDocument()
+    expect(within(dialogo).getByText(/no aprueba ningún agente automáticamente/)).toBeInTheDocument()
+    const confirmar = within(dialogo).getByRole('button', { name: 'Confirmar propiedad' })
+    expect(confirmar).toBeDisabled() // sin la casilla no se envia
+    await usuario.click(within(dialogo).getByRole('checkbox'))
+    await usuario.click(confirmar)
+    await waitFor(() => expect(api.cuenta('POST /api/plataforma/wazuh/fuentes/f-1/confirmar')).toBe(1))
+    expect(cuerpo(api, 'POST /api/plataforma/wazuh/fuentes/f-1/confirmar')).toEqual({ instancia: '127.0.0.1:9200', clusterUuid: 'q_Uk9_4hQSmAcRbMTbTyqQ' })
+    expect(nativo).not.toHaveBeenCalled()
+    nativo.mockRestore()
   })
 })

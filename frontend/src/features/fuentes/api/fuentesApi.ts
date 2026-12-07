@@ -9,6 +9,9 @@ export const fuentesApi = {
   listar: () => peticion<Fuente[]>(base),
   crear: (d: CrearFuente) => peticion<Fuente>(base, { metodo: 'POST', cuerpo: d }),
   actualizar: (id: string, d: ActualizarFuente) => peticion<Fuente>(ruta(id), { metodo: 'PUT', cuerpo: d }),
+  /** Intervalo del sondeo automatico e incidentes automaticos (Wazuh); no descarta la confirmacion ni las credenciales y vale con la fuente activa. */
+  ajustarSondeo: (id: string, d: { intervaloSegundos: number; incidentesAutomaticos: boolean; severidadMinima?: number }) =>
+    peticion<Fuente>(`${ruta(id)}/sondeo`, { metodo: 'PATCH', cuerpo: d }),
   activar: (id: string) => peticion<Fuente>(`${ruta(id)}/activar`, { metodo: 'POST' }),
   desactivar: (id: string) => peticion<Fuente>(`${ruta(id)}/desactivar`, { metodo: 'POST' }),
   capacidades: () => peticion<Capacidades>(`${base}/capacidades`),

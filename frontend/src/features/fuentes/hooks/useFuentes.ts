@@ -12,6 +12,7 @@ function useMut<A, R>(fn: (a: A) => Promise<R>) {
 
 export const useCrearFuente = () => useMut((d: CrearFuente) => fuentesApi.crear(d))
 export const useActualizarFuente = () => useMut((v: { id: string; datos: ActualizarFuente }) => fuentesApi.actualizar(v.id, v.datos))
+export const useAjustarSondeo = () => useMut((v: { id: string; datos: { intervaloSegundos: number; incidentesAutomaticos: boolean; severidadMinima?: number } }) => fuentesApi.ajustarSondeo(v.id, v.datos))
 export const useActivarFuente = () => useMut((id: string) => fuentesApi.activar(id))
 export const useDesactivarFuente = () => useMut((id: string) => fuentesApi.desactivar(id))
 

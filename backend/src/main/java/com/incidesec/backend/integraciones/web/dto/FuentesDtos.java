@@ -35,10 +35,20 @@ public final class FuentesDtos {
             Integer intervaloSegundos) {
     }
 
-    /** ultimoSondeoAt / ultimoSondeoOk: ultimo intento de consulta a Wazuh (manual o automatico) y si termino bien; null si nunca se consulto. */
+    /**
+     * Ajustes de la consulta automatica de una fuente WAZUH PULL (sin tocar credenciales, confirmacion ni cursor): intervalo 30..86400 s e incidentes
+     * automaticos por alta sospecha; severidadMinima (0..100) opcional. El responsable del incidente automatico es quien activa la opcion.
+     */
+    public record AjustesSondeoRequest(@NotNull Integer intervaloSegundos, @NotNull Boolean incidentesAutomaticos, @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(100) Integer severidadMinima) {
+    }
+
+    /**
+     * ultimoSondeoAt / ultimoSondeoOk: ultimo intento de consulta a Wazuh (manual o automatico) y si termino bien; null si nunca se consulto.
+     * credencialIndexerRegistrada (solo WAZUH; null en otros tipos): hay una credencial de servicio del Indexer cifrada y activa (V7); distinta de la referencia externa del operador.
+     */
     public record FuenteResponse(UUID id, String tipo, String clave, String nombre, String modo, String endpointPublico,
             JsonNode configuracion, boolean tieneReferenciaSecreto, boolean activa, Integer intervaloSegundos,
-            Instant creadaAt, Instant updatedAt, Instant ultimoSondeoAt, Boolean ultimoSondeoOk) {
+            Instant creadaAt, Instant updatedAt, Instant ultimoSondeoAt, Boolean ultimoSondeoOk, Boolean credencialIndexerRegistrada) {
     }
 
     /** Resultado de un sondeo PULL de Wazuh: conteos, si quedan paginas y el estado de la sincronizacion de agentes. Sin cursores ni datos. */

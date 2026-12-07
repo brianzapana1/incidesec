@@ -3,6 +3,7 @@ package com.incidesec.backend.integraciones;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -152,6 +153,34 @@ class FuentesIT extends IntegracionBase {
             assertTrue(jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = ? AND entidad_id = ?",
                     Integer.class, g.org().id(), accion, UUID.fromString(id)) >= 1, accion);
         }
+    }
+
+    @Test
+    void ajustarSondeoConservaConfirmacionYNoExigeDesactivar() throws Exception {
+        Gestor g = completo();
+        String id = crear(g, wazuh("aj-" + aleatorio()));
+        // simula la prueba de acceso que escribe el servidor: el ajuste NO debe borrarla (a diferencia de la edicion completa)
+        jdbc.update("UPDATE fuentes_integracion SET configuracion_no_secreta = configuracion_no_secreta || '{\"confirmacion\":{\"instancia\":\"x\"}}'::jsonb WHERE id = ?", UUID.fromString(id));
+        enviar(patch("/api/integraciones/fuentes/" + id + "/sondeo"), g.token(), Map.of("intervaloSegundos", 120, "incidentesAutomaticos", true, "severidadMinima", 60))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.intervaloSegundos").value(120))
+                .andExpect(jsonPath("$.configuracion.incidentesAutomaticos").value(true))
+                .andExpect(jsonPath("$.configuracion.incidentesCreadoPor").value(g.usuario().id().toString()))
+                .andExpect(jsonPath("$.configuracion.incidentesSeveridadMinima").value("60"))
+                .andExpect(jsonPath("$.configuracion.confirmacion.instancia").value("x"))
+                .andExpect(jsonPath("$.configuracion.indice").value("wazuh-alerts-*"));
+        enviar(patch("/api/integraciones/fuentes/" + id + "/sondeo"), g.token(), Map.of("intervaloSegundos", 10, "incidentesAutomaticos", false)).andExpect(status().isBadRequest());
+        enviar(patch("/api/integraciones/fuentes/" + id + "/sondeo"), g.token(), Map.of("intervaloSegundos", 300, "incidentesAutomaticos", false))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.configuracion.incidentesAutomaticos").value(false));
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'FUENTE_SONDEO_AJUSTADO' AND entidad_id = ?",
+                Integer.class, g.org().id(), UUID.fromString(id)));
+        Map<String, Object> correo = new HashMap<>();
+        correo.put("tipo", "CORREO");
+        correo.put("clave", "c-" + aleatorio());
+        correo.put("nombre", "Colector");
+        correo.put("modo", "PUSH");
+        enviar(patch("/api/integraciones/fuentes/" + crear(g, correo) + "/sondeo"), g.token(), Map.of("intervaloSegundos", 120, "incidentesAutomaticos", false)).andExpect(status().isConflict());
+        Gestor soloLeer = gestor(g.org(), Permisos.FUENTES_LEER);
+        enviar(patch("/api/integraciones/fuentes/" + id + "/sondeo"), soloLeer.token(), Map.of("intervaloSegundos", 120, "incidentesAutomaticos", false)).andExpect(status().isForbidden());
     }
 
     @Test

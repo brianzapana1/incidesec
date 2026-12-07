@@ -96,6 +96,31 @@ public class FuenteService {
         return aRespuesta(org, repo.porId(org, id).orElseThrow());
     }
 
+    /**
+     * Ajusta la consulta automatica de una fuente WAZUH PULL (activa o no) sin pasar por la edicion completa, que descartaria la confirmacion de propiedad y la
+     * verificacion. Activar los incidentes automaticos fija como responsable a quien lo activa (usuario ACTIVO de la organizacion); desactivarlos conserva la clave.
+     */
+    @Transactional
+    public FuenteResponse ajustarSondeo(UsuarioAutenticado actor, UUID id, com.incidesec.backend.integraciones.web.dto.FuentesDtos.AjustesSondeoRequest req) {
+        UUID org = actor.organizacionId();
+        Fila f = repo.bloquear(org, id).orElseThrow(() -> ApiException.noEncontrado("Fuente"));
+        if (!f.tipo().equals("WAZUH") || !f.modo().equals("PULL")) {
+            throw new ApiException(HttpStatus.CONFLICT, "FUENTE_NO_SONDEABLE", "Solo una fuente WAZUH en modo PULL tiene consulta automatica.");
+        }
+        int intervalo = FuenteValidador.intervalo("PULL", req.intervaloSegundos());
+        var parcial = JSON.createObjectNode().put("incidentesAutomaticos", req.incidentesAutomaticos());
+        if (req.incidentesAutomaticos()) {
+            if (actor.usuarioId() == null) throw new ApiException(HttpStatus.FORBIDDEN, "SIN_USUARIO", "Los incidentes automaticos exigen un usuario responsable.");
+            parcial.put("incidentesCreadoPor", actor.usuarioId().toString());
+        }
+        if (req.severidadMinima() != null) parcial.put("incidentesSeveridadMinima", req.severidadMinima().toString());
+        FuenteValidador.configuracion("WAZUH", parcial, JSON.writeValueAsString(parcial));
+        repo.ajustarSondeo(org, id, intervalo, JSON.writeValueAsString(parcial));
+        auditoria.registrarAtomico(org, actor.usuarioId(), "FUENTE_SONDEO_AJUSTADO", ENTIDAD, id,
+                "INTERVALO:" + intervalo + ",INCIDENTES_AUTOMATICOS:" + (req.incidentesAutomaticos() ? "SI" : "NO"));
+        return aRespuesta(org, repo.porId(org, id).orElseThrow());
+    }
+
     @Transactional
     public FuenteResponse activar(UsuarioAutenticado actor, UUID id) {
         UUID org = actor.organizacionId();
@@ -149,6 +174,7 @@ public class FuenteService {
         var sondeo = f.tipo().equals("WAZUH") ? repo.ultimoSondeo(org, f.id()).orElse(null) : null;
         return new FuenteResponse(f.id(), f.tipo(), f.clave(), f.nombre(), f.modo(), f.endpointPublico(), cfg,
                 f.referenciaSecreto() != null, f.activa(), f.intervaloSegundos(), f.creadaAt(), f.updatedAt(),
-                sondeo == null ? null : sondeo.cuando(), sondeo == null ? null : sondeo.ok());
+                sondeo == null ? null : sondeo.cuando(), sondeo == null ? null : sondeo.ok(),
+                f.tipo().equals("WAZUH") && credenciales != null && credenciales.disponible() ? Boolean.valueOf(credenciales.activa(org, f.id(), "INDEXER").isPresent()) : null);
     }
 }

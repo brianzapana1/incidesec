@@ -10908,6 +10908,50 @@
       ]
     },
     {
+      "name": "8n-2. Ajustes de la consulta automatica Wazuh (PATCH /api/integraciones/fuentes/{id}/sondeo; FUENTES_GESTIONAR; intervalo 30..86400 s e incidentes automaticos; funciona con la fuente activa y conserva confirmacion, verificacion y credenciales; 409 si no es WAZUH PULL; preparada, NO ejecutada con Newman)",
+      "item": [
+        {
+          "name": "Ajustar sondeo (200 con la fuente; 400 intervalo fuera de rango; 409 FUENTE_NO_SONDEABLE; 403 sin FUENTES_GESTIONAR)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"intervaloSegundos\": 60, \"incidentesAutomaticos\": true, \"severidadMinima\": 70}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/integraciones/fuentes/{{fuenteId}}/sondeo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "integraciones",
+                "fuentes",
+                "{{fuenteId}}",
+                "sondeo"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "8o. Asistente de verificacion de fuentes (Wazuh y gateway de correo; solo lectura; requiere FUENTES_GESTIONAR; fuenteId de 8h y fuenteCorreoId a mano; preparada, NO ejecutada con Newman)",
       "item": [
         {

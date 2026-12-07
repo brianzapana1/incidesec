@@ -37,6 +37,8 @@ function Obtener-EntornoBackendEscenario([Parameter(Mandatory)][string]$Dir, [Pa
     if (Test-Path $wzc) {
         $wc = Get-Content $wzc -Raw | ConvertFrom-Json
         $e.INCIDESEC_WAZUH_TRUSTSTORE_PASSWORD = A-TextoDpapi (Join-Path (Split-Path $wzc) 'truststore.dpapi')
+        # El ciclo de incidentes automaticos solo actua sobre fuentes con incidentesAutomaticos=true (ajuste explicito en Conexiones); sin esa marca no toca nada.
+        $e.INCIDESEC_WAZUH_INCIDENTES_AUTOMATICOS_HABILITADO = 'true'
         $e.INCIDESEC_WAZUH_PULL_HABILITADO = 'true'; $e.INCIDESEC_WAZUH_TRUSTSTORE = [string]$wc.truststore
         $e.INCIDESEC_SALIENTES_LOOPBACK = "$($wc.nombreIndexer):9200,$($wc.nombreApi):55000"
         Write-Host "   Wazuh local: destino administrado $($wc.nombreIndexer):9200 y $($wc.nombreApi):55000 con truststore verificado"

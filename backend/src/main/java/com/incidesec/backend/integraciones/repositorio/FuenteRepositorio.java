@@ -124,6 +124,14 @@ public class FuenteRepositorio {
                 """, nombre, modo, endpoint, cfgJson, referenciaSecreto, intervalo, org, id);
     }
 
+    /** Ajuste de la consulta automatica: solo intervalo y las claves de incidentes automaticos (fusion jsonb); conserva verificacion, confirmacion y el resto. */
+    public void ajustarSondeo(UUID org, UUID id, int intervalo, String parcialJson) {
+        jdbc.update("""
+                UPDATE fuentes_integracion SET intervalo_segundos = ?, configuracion_no_secreta = configuracion_no_secreta || ?::jsonb, updated_at = now()
+                 WHERE organizacion_id = ? AND id = ? AND deleted_at IS NULL
+                """, intervalo, parcialJson, org, id);
+    }
+
     /**
      * Fuentes WAZUH (de cualquier organizacion y modalidad, activas o no) con prueba de acceso o confirmacion: lo que el SUPERADMIN necesita
      * para decidir la propiedad de cada instancia. Solo metadatos tecnicos, sin contenido de las empresas.

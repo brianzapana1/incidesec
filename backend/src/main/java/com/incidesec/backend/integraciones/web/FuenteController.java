@@ -87,6 +87,14 @@ public class FuenteController {
         return servicio.actualizar(actor, id, req);
     }
 
+    /** Intervalo del sondeo automatico e incidentes automaticos de una fuente Wazuh, tambien con la fuente ACTIVA y sin perder confirmacion ni credenciales. */
+    @org.springframework.web.bind.annotation.PatchMapping("/{id}/sondeo")
+    @PreAuthorize("hasAuthority('PERM_FUENTES_GESTIONAR')")
+    public FuenteResponse ajustarSondeo(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id,
+            @Valid @RequestBody com.incidesec.backend.integraciones.web.dto.FuentesDtos.AjustesSondeoRequest req) {
+        return servicio.ajustarSondeo(actor, id, req);
+    }
+
     @PostMapping("/{id}/activar")
     @PreAuthorize("hasAuthority('PERM_FUENTES_GESTIONAR')")
     public FuenteResponse activar(@AuthenticationPrincipal UsuarioAutenticado actor, @PathVariable UUID id) {

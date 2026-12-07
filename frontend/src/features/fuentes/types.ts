@@ -118,6 +118,8 @@ export interface Fuente {
   /** Ultimo intento de consulta a Wazuh (manual o automatico); null si nunca se consulto. */
   ultimoSondeoAt: string | null
   ultimoSondeoOk: boolean | null
+  /** Solo WAZUH: hay credencial del Indexer cifrada y activa (V7), distinta de la referencia externa. Ausente en backends anteriores. */
+  credencialIndexerRegistrada?: boolean | null
 }
 
 export interface CrearFuente {
