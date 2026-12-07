@@ -170,7 +170,8 @@ public class DashboardService {
         Seccion<Wazuh> waz = !senales ? Seccion.sinPermiso() : proteger("wazuh", () -> {
             var ag = repo.agentes(org);
             return new Wazuh(repo.wazuhAlertasPeriodo(org, p.desde(), p.hasta()), repo.wazuhPendientes(org), repo.wazuhUltimaSincronizacion(org), repo.wazuhPorSeveridad(org, p.desde(), p.hasta()),
-                    serie(p, repo.wazuhPorCubo(org, p.desde(), p.hasta(), u, z), Map.of(), Map.of(), Map.of()), ag, ag.values().stream().mapToLong(Long::longValue).sum());
+                    serie(p, repo.wazuhPorCubo(org, p.desde(), p.hasta(), u, z), Map.of(), Map.of(), Map.of()), ag, ag.values().stream().mapToLong(Long::longValue).sum(),
+                    repo.wazuhPorSospecha(org, p.desde(), p.hasta()), repo.wazuhIncidentesDerivados(org, p.desde(), p.hasta()));
         });
 
         List<Pendiente> atencion = new ArrayList<>();

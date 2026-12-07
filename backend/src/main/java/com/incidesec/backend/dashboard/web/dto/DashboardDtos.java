@@ -58,8 +58,12 @@ public final class DashboardDtos {
     public record Riesgos(Map<String, Long> porNivel, List<Celda> celdas, long sinEvaluar, long evaluadosPeriodo, String modelo) {
     }
 
-    /** serie: a = alertas. Severidad tecnica 0-100 por tramos tal como llega (sin renombrarla). */
-    public record Wazuh(long alertasPeriodo, long pendientesRevision, Instant ultimaSincronizacion, Map<String, Long> porSeveridad, List<Punto> serie, Map<String, Long> agentes, long agentesTotal) {
+    /**
+     * serie: a = alertas. Severidad tecnica 0-100 por tramos tal como llega (sin renombrarla). alertasPeriodo incluye TODAS las alertas autorizadas (informativas tambien); porSospecha las separa
+     * en INFORMATIVA / SOSPECHOSA / ALTA (reglas explicables, no probabilidad de ataque); pendientesRevision solo cuenta las SOSPECHOSA o ALTA aun PENDIENTES; incidentesDerivados = incidentes abiertos en el periodo cuya primera senal es Wazuh.
+     */
+    public record Wazuh(long alertasPeriodo, long pendientesRevision, Instant ultimaSincronizacion, Map<String, Long> porSeveridad, List<Punto> serie, Map<String, Long> agentes, long agentesTotal,
+            Map<String, Long> porSospecha, long incidentesDerivados) {
     }
 
     /** ambito: PERSONAL (asignado a quien consulta) u ORGANIZACION. cantidad null = la consulta fallo. */

@@ -608,7 +608,7 @@ class ChatIT extends IntegracionBase {
         JsonNode r = json(preguntarEn(a, conv, "¿Qué ocurre en esta página?", Map.of("tipo", "INCIDENTES", "pagina", 0)).andExpect(status().isCreated()));
         String prompt = StubLlm.ultimoPrompt();
         assertTrue(prompt.contains("PANTALLA ACTUAL (la informa la interfaz; no autoriza nada): Bandeja de incidentes"), prompt);
-        assertTrue(prompt.contains("VISIBLES en esta pagina: 20 de un TOTAL de 22"), "20 por pagina, igual que la bandeja");
+        assertTrue(prompt.contains("VISIBLES en esta pagina: 7 de un TOTAL de 22"), "7 por pagina, igual que la bandeja de incidentes");
         assertFalse(prompt.contains("SECRETO-DE-B") || prompt.contains(ajeno.codigo()));
         assertEquals("Qué ocurre en esta página", r.path("pregunta").isMissingNode() ? "" : jdbc.queryForObject(
                 "SELECT titulo FROM conversaciones_ia WHERE id = ?::uuid", String.class, conv), "titulo determinista de la primera pregunta");

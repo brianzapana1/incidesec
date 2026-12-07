@@ -9,7 +9,7 @@ import { Button } from '@/shared/ui/Button'
 import { EstadoSenalBadge } from '../components/EstadoSenalBadge'
 import { tituloSenal } from '../lib/tituloSenal'
 import { TAMANO_SENALES, useSenales } from '../hooks/useSenales'
-import { ESTADOS_SENAL, ORIGENES, type FiltroSenales } from '../types'
+import { ESTADOS_SENAL, NIVELES_SOSPECHA, ORIGENES, type FiltroSenales } from '../types'
 
 const campo = 'h-10 rounded-lg border border-line-strong bg-surface px-3 text-sm'
 const fechaValida = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '')
@@ -21,31 +21,33 @@ export default function SenalesPage() {
   const q = (params.get('q') ?? '').slice(0, 100)
   const origen = ORIGENES.includes(params.get('origen') as never) ? (params.get('origen') as string) : ''
   const estado = ESTADOS_SENAL.includes(params.get('estado') as never) ? (params.get('estado') as string) : ''
+  const sospecha = NIVELES_SOSPECHA.includes(params.get('sospecha') as never) ? (params.get('sospecha') as string) : ''
   const desde = fechaValida(params.get('desde'))
   const hasta = fechaValida(params.get('hasta'))
   const pagina = Math.min(1000, Math.max(0, Math.trunc(Number(params.get('pagina'))) || 0))
 
   const filtro: FiltroSenales = {
-    q: q || undefined, fuenteTipo: origen || undefined, estado: estado || undefined,
+    q: q || undefined, fuenteTipo: origen || undefined, estado: estado || undefined, sospecha: sospecha || undefined,
     desde: desde ? `${desde}T00:00:00Z` : undefined, hasta: hasta ? `${hasta}T23:59:59Z` : undefined,
-    pagina, tamano: TAMANO_SENALES, relevancia: 'RELEVANTES', // el trafico rutinario no se consulta desde la interfaz
+    pagina, tamano: TAMANO_SENALES, relevancia: 'RELEVANTES', // el filtro de trafico rutinario es solo del correo: toda alerta Wazuh autorizada se lista
   }
   const { data, isPending, isError, error, refetch, isFetching, dataUpdatedAt } = useSenales(filtro)
 
   // Borrador del formulario: solo se aplica al enviar (no consulta en cada tecla).
-  const [b, setB] = useState({ q, origen, estado, desde, hasta })
+  const [b, setB] = useState({ q, origen, estado, desde, hasta, sospecha })
   const aplicar = (e: FormEvent) => {
     e.preventDefault()
     const n: Record<string, string> = {}
     if (b.q.trim()) n.q = b.q.trim().slice(0, 100)
     if (b.origen) n.origen = b.origen
     if (b.estado) n.estado = b.estado
+    if (b.sospecha) n.sospecha = b.sospecha
     if (b.desde) n.desde = b.desde
     if (b.hasta) n.hasta = b.hasta
     setParams(n)
   }
-  const limpiar = () => { setB({ q: '', origen: '', estado: '', desde: '', hasta: '' }); setParams({}) }
-  const hayFiltro = Boolean(q || origen || estado || desde || hasta)
+  const limpiar = () => { setB({ q: '', origen: '', estado: '', desde: '', hasta: '', sospecha: '' }); setParams({}) }
+  const hayFiltro = Boolean(q || origen || estado || sospecha || desde || hasta)
   const irA = (p: number) => { const n = new URLSearchParams(params); n.set('pagina', String(p)); setParams(n) }
   const paginas = data ? Math.max(1, Math.ceil(data.total / TAMANO_SENALES)) : 1
 
@@ -80,6 +82,13 @@ export default function SenalesPage() {
           </select>
         </div>
         <div className="space-y-1.5">
+          <label htmlFor="f-sospecha" className="block text-sm font-medium">{t('senales.suspicion')}</label>
+          <select id="f-sospecha" value={b.sospecha} onChange={(e) => setB({ ...b, sospecha: e.target.value })} className={`${campo} w-full`}>
+            <option value="">{t('senales.allSuspicion')}</option>
+            {NIVELES_SOSPECHA.map((n) => <option key={n} value={n}>{t(`senales.suspicionLevels.${n}`)}</option>)}
+          </select>
+        </div>
+        <div className="space-y-1.5">
           <label htmlFor="f-desde" className="block text-sm font-medium">{t('senales.dateFrom')}</label>
           <input id="f-desde" type="date" value={b.desde} onChange={(e) => setB({ ...b, desde: e.target.value })} className={`${campo} w-full`} />
         </div>
@@ -90,7 +99,7 @@ export default function SenalesPage() {
         <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-4">
           <Button type="submit">{t('senales.apply')}</Button>
           <Button type="button" variante="secondary" onClick={limpiar} disabled={!hayFiltro && !b.q && !b.origen && !b.estado}>{t('senales.clear')}</Button>
-          {data && <span className="ml-2 text-sm text-fg-muted" aria-live="polite">{t('senales.results', { count: data.total })}</span>}
+          {data && <span className="ml-2 text-sm text-fg-muted" aria-live="polite">{t('senales.results', { count: data.total })} · {t('senales.shown', { from: data.total === 0 ? 0 : pagina * TAMANO_SENALES + 1, to: pagina * TAMANO_SENALES + data.contenido.length })}</span>}
         </div>
       </form>
 
@@ -117,7 +126,7 @@ export default function SenalesPage() {
                 <th scope="col" className="px-4 py-3 font-medium">{t('senales.colTitle')}</th>
                 <th scope="col" className="px-4 py-3 font-medium">{t('senales.colOrigin')}</th>
                 <th scope="col" className="px-4 py-3 font-medium">{t('senales.colEvent')}</th>
-                <th scope="col" className="px-4 py-3 font-medium">{t('senales.colSeverity')}</th>
+                <th scope="col" className="px-4 py-3 font-medium">{t('senales.colSuspicion')}</th>
                 <th scope="col" className="px-4 py-3 font-medium">{t('senales.colState')}</th>
                 <th scope="col" className="px-4 py-3 font-medium">{t('senales.colLinks')}</th>
               </tr>
@@ -128,7 +137,7 @@ export default function SenalesPage() {
                   <td className="max-w-md truncate px-4 py-3"><Link to={`/senales/${s.id}`} className="text-accent hover:underline">{tituloSenal(s.titulo, s.fuenteTipo, t)}</Link>{!s.relevante && <span className="ml-2 rounded border border-line px-1.5 py-0.5 text-xs text-fg-muted">{t('senales.routine')}</span>}</td>
                   <td className="whitespace-nowrap px-4 py-3">{t(`senales.types.${s.fuenteTipo}`, { defaultValue: s.fuenteTipo })} <span className="font-mono text-xs text-fg-muted">{s.fuenteClave}</span></td>
                   <td className="whitespace-nowrap px-4 py-3 text-fg-muted">{fechaHora(s.fechaEvento)}</td>
-                  <td className="px-4 py-3">{s.severidadTecnica ?? t('common.none')}</td>
+                  <td className="px-4 py-3">{s.sospecha ? <span className={`rounded border px-1.5 py-0.5 text-xs font-medium ${s.sospecha === 'ALTA' ? 'border-danger text-danger' : s.sospecha === 'SOSPECHOSA' ? 'border-warn text-warn' : 'border-line text-fg-muted'}`}>{t(`senales.suspicionLevels.${s.sospecha}`)}</span> : <span className="text-fg-muted">{t('common.none')}</span>}</td>
                   <td className="px-4 py-3"><EstadoSenalBadge estado={s.estado} /></td>
                   <td className="px-4 py-3">{s.asociaciones}</td>
                 </tr>

@@ -213,7 +213,7 @@ class SenalesIT extends IntegracionBase {
         Op sinContenido = op(org, Permisos.SENALES_LEER);
         String tag = aleatorio();
         UUID relevante = senal(org, "WAZUH", "w-" + tag, "Alerta " + tag + " alta", 80, "PENDIENTE", "2026-11-05T10:00:00Z");
-        UUID rutina = senal(org, "WAZUH", "w2-" + tag, "Alerta " + tag + " baja", 20, "PENDIENTE", "2026-11-05T11:00:00Z");
+        UUID rutina = senal(org, "CORREO", "gw-" + tag, "Correo " + tag + " rutinario", 20, "PENDIENTE", "2026-11-05T11:00:00Z"); // el filtro rutinario es solo del correo
         // sin SENALES_LEER_CONTENIDO: solo lo relevante; pedir lo rutinario es 403 y su detalle, el mismo 404 que una senal inexistente (controlado en el backend, no en la interfaz)
         enviar(get("/api/senales?q=" + tag), sinContenido.token(), null).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.contenido[0].relevante").value(true));
         enviar(get("/api/senales?q=" + tag + "&relevancia=TODAS"), sinContenido.token(), null).andExpect(status().isForbidden());
@@ -234,6 +234,29 @@ class SenalesIT extends IntegracionBase {
         // una persona que la revisa la vuelve parte del trabajo: ya no es rutina
         enviar(post("/api/senales/" + rutina + "/revisar"), completo.token(), Map.of()).andExpect(status().isOk());
         enviar(get("/api/senales?q=" + tag), sinContenido.token(), null).andExpect(jsonPath("$.total").value(2));
+    }
+
+    @Test
+    void todaAlertaWazuhEsVisibleSinPermisoDeContenidoYSeClasificaPorSospecha() throws Exception {
+        OrgPrueba org = crearOrg();
+        Op sinContenido = op(org, Permisos.SENALES_LEER);
+        String tag = aleatorio();
+        UUID info = senal(org, "WAZUH", "w-" + tag, "Wazuh " + tag + " inicio de sesion", 20, "PENDIENTE", "2026-11-05T11:00:00Z");
+        UUID alta = senal(org, "WAZUH", "w-" + tag, "Wazuh " + tag + " Defender", 80, "PENDIENTE", "2026-11-05T10:00:00Z");
+        UUID correo = senal(org, "CORREO", "gw-" + tag, "Correo " + tag + " rutinario", 20, "PENDIENTE", "2026-11-05T09:00:00Z");
+        // la alerta informativa de Wazuh se lista y se abre sin permiso de contenido; el correo rutinario no
+        enviar(get("/api/senales?q=" + tag), sinContenido.token(), null).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2));
+        enviar(get("/api/senales/" + info), sinContenido.token(), null).andExpect(status().isOk());
+        enviar(get("/api/senales/" + correo), sinContenido.token(), null).andExpect(status().isNotFound());
+        enviar(get("/api/senales?q=" + tag + "&fuenteTipo=WAZUH&sospecha=INFORMATIVA"), sinContenido.token(), null).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.contenido[0].sospecha").value("INFORMATIVA")).andExpect(jsonPath("$.contenido[0].relevante").value(true));
+        enviar(get("/api/senales?q=" + tag + "&sospecha=ALTA"), sinContenido.token(), null).andExpect(jsonPath("$.total").value(0)); // sin extension Wazuh no hay criterios tecnicos de ALTA
+        enviar(get("/api/senales?sospecha=XX"), sinContenido.token(), null).andExpect(status().isBadRequest());
+        // con la extension tecnica (Defender con amenaza) la misma alerta es ALTA y la informativa sigue informativa
+        jdbc.update("INSERT INTO senales_wazuh (organizacion_id, senal_id, wazuh_agent_id, wazuh_rule_id, wazuh_rule_level, defender_amenaza) VALUES (?, ?, '001', '62123', 12, 'Virus:DOS/EICAR_Test_File')", org.id(), alta);
+        jdbc.update("INSERT INTO senales_wazuh (organizacion_id, senal_id, wazuh_agent_id, wazuh_rule_id, wazuh_rule_level, windows_event_id) VALUES (?, ?, '001', '67022', 3, '4624')", org.id(), info);
+        enviar(get("/api/senales?q=" + tag + "&sospecha=ALTA"), sinContenido.token(), null).andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.contenido[0].id").value(alta.toString()));
+        enviar(get("/api/senales?q=" + tag + "&sospecha=INFORMATIVA"), sinContenido.token(), null).andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.contenido[0].id").value(info.toString()));
     }
 
     @Test

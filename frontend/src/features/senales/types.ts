@@ -4,6 +4,8 @@ export type TipoFuente = 'CORREO' | 'WAZUH' | 'API' | 'MANUAL'
 
 export const ESTADOS_SENAL: EstadoSenal[] = ['PENDIENTE', 'REVISADA', 'DESCARTADA', 'FALSO_POSITIVO', 'ASOCIADA']
 export const ORIGENES: TipoFuente[] = ['CORREO', 'WAZUH', 'API', 'MANUAL']
+export type NivelSospecha = 'INFORMATIVA' | 'SOSPECHOSA' | 'ALTA'
+export const NIVELES_SOSPECHA: NivelSospecha[] = ['INFORMATIVA', 'SOSPECHOSA', 'ALTA']
 
 export interface Pagina<T> { contenido: T[]; pagina: number; tamano: number; total: number }
 
@@ -19,6 +21,8 @@ export interface SenalResumen {
   asociaciones: number
   /** Criterio relevancia-senales-v1 del servidor: false = trafico rutinario (solo visible con SENALES_LEER_CONTENIDO). */
   relevante: boolean
+  /** Solo Wazuh: INFORMATIVA | SOSPECHOSA | ALTA (reglas explicables del servidor; no es una probabilidad de ataque). null en otros origenes o en un backend anterior. */
+  sospecha?: NivelSospecha | null
 }
 
 export interface Asociacion {
@@ -58,6 +62,7 @@ export interface SenalDetalle {
 
 export interface FiltroSenales {
   q?: string
+  sospecha?: string
   fuenteTipo?: string
   estado?: string
   desde?: string

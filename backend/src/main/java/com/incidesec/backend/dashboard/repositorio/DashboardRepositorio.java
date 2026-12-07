@@ -243,7 +243,8 @@ public class DashboardRepositorio {
     }
 
     public long wazuhPendientes(UUID org) {
-        return n("SELECT count(*) FROM senales WHERE organizacion_id = ? AND deleted_at IS NULL AND fuente_tipo = 'WAZUH' AND estado = 'PENDIENTE'", org);
+        // una alerta informativa nueva no es una tarea: solo cuentan las SOSPECHOSA o ALTA que siguen PENDIENTES
+        return n("SELECT count(*) FROM senales s WHERE s.organizacion_id = ? AND s.deleted_at IS NULL AND s.fuente_tipo = 'WAZUH' AND s.estado = 'PENDIENTE' AND (" + com.incidesec.backend.senales.repositorio.RelevanciaSql.nivel("s") + ") <> 'INFORMATIVA'", org);
     }
 
     public Instant wazuhUltimaSincronizacion(UUID org) {
@@ -254,6 +255,18 @@ public class DashboardRepositorio {
     public Map<String, Long> wazuhPorSeveridad(UUID org, Instant d, Instant h) {
         return mapa("SELECT CASE WHEN severidad_tecnica IS NULL THEN 'SIN_DATO' WHEN severidad_tecnica < 40 THEN '0-39' WHEN severidad_tecnica < 70 THEN '40-69' ELSE '70-100' END AS tramo, count(*)"
                 + " FROM senales WHERE organizacion_id = ? AND deleted_at IS NULL AND fuente_tipo = 'WAZUH' AND fecha_evento >= ? AND fecha_evento < ? GROUP BY 1 ORDER BY 1", org, ts(d), ts(h));
+    }
+
+    public Map<String, Long> wazuhPorSospecha(UUID org, Instant d, Instant h) {
+        Map<String, Long> m = new LinkedHashMap<>(Map.of("INFORMATIVA", 0L, "SOSPECHOSA", 0L, "ALTA", 0L));
+        m.putAll(mapa("SELECT " + com.incidesec.backend.senales.repositorio.RelevanciaSql.nivel("s") + " AS nivel, count(*) FROM senales s WHERE s.organizacion_id = ? AND s.deleted_at IS NULL AND s.fuente_tipo = 'WAZUH'"
+                + " AND s.fecha_evento >= ? AND s.fecha_evento < ? GROUP BY 1", org, ts(d), ts(h)));
+        return m;
+    }
+
+    public long wazuhIncidentesDerivados(UUID org, Instant d, Instant h) {
+        return n("SELECT count(*) FROM incidentes i WHERE i.organizacion_id = ? AND i.deleted_at IS NULL AND i.abierto_at >= ? AND i.abierto_at < ? AND (SELECT min(s.fuente_tipo) FROM incidente_senal x JOIN senales s"
+                + " ON s.organizacion_id = x.organizacion_id AND s.id = x.senal_id WHERE x.organizacion_id = i.organizacion_id AND x.incidente_id = i.id) = 'WAZUH'", org, ts(d), ts(h));
     }
 
     public Map<String, Long> wazuhPorCubo(UUID org, Instant d, Instant h, String unidad, String zona) {

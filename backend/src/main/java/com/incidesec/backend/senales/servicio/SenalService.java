@@ -69,7 +69,7 @@ public class SenalService {
 
     @Transactional
     public PaginaResponse<SenalResumen> listar(UsuarioAutenticado actor, String fuenteTipo, String fuenteClave, String estado, Instant desde,
-            Instant hasta, Integer severidadMin, Integer severidadMax, String q, Integer pagina, Integer tamano, boolean verContenido, String relevancia, String motivo) {
+            Instant hasta, Integer severidadMin, Integer severidadMax, String q, Integer pagina, Integer tamano, boolean verContenido, String relevancia, String motivo, String sospecha) {
         String tipo = fuenteTipo == null || fuenteTipo.isBlank() ? null : fuenteTipo.trim().toUpperCase(java.util.Locale.ROOT);
         if (tipo != null && !TIPOS.contains(tipo)) throw filtroInvalido("Tipo de fuente no valido.");
         String est = estado == null || estado.isBlank() ? null : estado.trim().toUpperCase(java.util.Locale.ROOT);
@@ -93,7 +93,9 @@ public class SenalService {
         if (rel.equals("TODAS") && (finalidad.length() < 10 || finalidad.length() > 300 || finalidad.chars().anyMatch(Character::isISOControl))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "MOTIVO_REQUERIDO", "Indique la finalidad operativa (10 a 300 caracteres) para consultar el trafico rutinario.");
         }
-        Filtro f = new Filtro(tipo, clave, est, desde, hasta, severidadMin, severidadMax, texto == null ? null : escaparLike(texto), !verContenido, rel.equals("RELEVANTES"));
+        String sosp = sospecha == null || sospecha.isBlank() ? null : sospecha.trim().toUpperCase(java.util.Locale.ROOT);
+        if (sosp != null && !Set.of("INFORMATIVA", "SOSPECHOSA", "ALTA").contains(sosp)) throw filtroInvalido("Nivel de sospecha no valido (INFORMATIVA, SOSPECHOSA o ALTA).");
+        Filtro f = new Filtro(tipo, clave, est, desde, hasta, severidadMin, severidadMax, texto == null ? null : escaparLike(texto), !verContenido, rel.equals("RELEVANTES"), sosp);
         UUID org = actor.organizacionId();
         long total = repo.contar(org, f);
         if (rel.equals("TODAS")) {

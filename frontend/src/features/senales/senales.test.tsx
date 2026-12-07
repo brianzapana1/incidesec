@@ -35,6 +35,21 @@ async function entrar(permisos: string[], extra: Rutas, ruta: string) {
 }
 
 describe('bandeja de señales', () => {
+  it('muestra todas las alertas Wazuh con su nivel de sospecha, sin la columna de severidad, y filtra por sospecha en el servidor', async () => {
+    const { api, usuario } = await entrar(BASE, { 'GET /api/senales': () => respuesta(200, { ...pagina([
+      resumen({ id: 'w-1', fuenteTipo: 'WAZUH', fuenteClave: 'wazuh-local', titulo: 'Wazuh regla 67022: Non network or service local logon.', sospecha: 'INFORMATIVA' }),
+      resumen({ id: 'w-2', fuenteTipo: 'WAZUH', fuenteClave: 'wazuh-local', titulo: 'Wazuh regla 62123: Defender', sospecha: 'ALTA' })]), total: 339 }) }, '/senales')
+    await screen.findAllByRole('link', { name: /Wazuh regla/ })
+    const filas = screen.getAllByRole('row')
+    expect(within(filas[1]).getByText('Informativa')).toBeInTheDocument()
+    expect(within(filas[2]).getByText('Alta sospecha')).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Severidad técnica' })).not.toBeInTheDocument()
+    expect(screen.getByText((_, el) => el?.getAttribute('aria-live') === 'polite' && (el.textContent ?? '').includes('339 señales') && (el.textContent ?? '').includes('mostrando 1 a 2'))).toBeInTheDocument() // total real y cantidad visible
+    await usuario.selectOptions(screen.getByLabelText('Sospecha'), 'ALTA')
+    await usuario.click(screen.getByRole('button', { name: 'Aplicar filtros' }))
+    await waitFor(() => expect(api.llamadas.filter((l) => l.clave === 'GET /api/senales').at(-1)!.url.searchParams.get('sospecha')).toBe('ALTA'))
+  })
+
   it('lista señales reales de la API y envia los filtros como parametros (sin organizacion)', async () => {
     const { api, usuario } = await entrar(BASE, { 'GET /api/senales': () => respuesta(200, pagina([resumen()])) }, '/senales')
     expect(await screen.findByRole('link', { name: 'Correo SINTETICO rechazado' })).toBeInTheDocument()

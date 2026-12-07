@@ -59,6 +59,9 @@ export interface Wazuh {
   serie: Punto[]
   agentes: Record<string, number>
   agentesTotal: number
+  /** INFORMATIVA / SOSPECHOSA / ALTA del periodo (reglas explicables; las informativas no son amenazas). Ausente en un backend anterior. */
+  porSospecha?: Record<string, number>
+  incidentesDerivados?: number
 }
 
 export interface Pendiente { codigo: string; ambito: 'PERSONAL' | 'ORGANIZACION'; cantidad: number | null; ruta: string }

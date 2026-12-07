@@ -26,7 +26,7 @@ public class SenalRepositorio {
 
     /** Criterios de la bandeja; los nulos no filtran. texto ya viene escapado para LIKE ... ESCAPE '\'. */
     public record Filtro(String fuenteTipo, String fuenteClave, String estado, Instant desde, Instant hasta, Integer severidadMin,
-            Integer severidadMax, String texto, boolean soloTitulo, boolean soloRelevantes) {
+            Integer severidadMax, String texto, boolean soloTitulo, boolean soloRelevantes, String sospecha) {
     }
 
     public record Fila(UUID id, String estado) {
@@ -39,11 +39,11 @@ public class SenalRepositorio {
     private static final String RESUMEN = """
             SELECT s.id, s.fuente_tipo, s.fuente_clave, s.titulo, s.fecha_evento, s.recibida_at, s.severidad_tecnica, s.estado,
                    (SELECT count(*) FROM incidente_senal i JOIN incidentes inc ON inc.organizacion_id = i.organizacion_id AND inc.id = i.incidente_id AND inc.deleted_at IS NULL WHERE i.organizacion_id = s.organizacion_id AND i.senal_id = s.id) AS asociaciones,
-                   """ + RelevanciaSql.expresion("s") + " AS relevante FROM senales s ";
+                   """ + RelevanciaSql.visible("s") + " AS relevante, " + RelevanciaSql.nivel("s") + " AS sospecha FROM senales s ";
 
     private static final RowMapper<SenalResumen> MAPA_RESUMEN = (rs, n) -> new SenalResumen(rs.getObject("id", UUID.class), rs.getString("fuente_tipo"),
             rs.getString("fuente_clave"), rs.getString("titulo"), instante(rs, "fecha_evento"), instante(rs, "recibida_at"),
-            (Integer) rs.getObject("severidad_tecnica"), rs.getString("estado"), rs.getInt("asociaciones"), rs.getBoolean("relevante"));
+            (Integer) rs.getObject("severidad_tecnica"), rs.getString("estado"), rs.getInt("asociaciones"), rs.getBoolean("relevante"), rs.getString("sospecha"));
 
     private final JdbcTemplate jdbc;
 
@@ -56,7 +56,8 @@ public class SenalRepositorio {
     }
 
     private static void condiciones(Filtro f, StringBuilder sql, List<Object> p) {
-        if (f.soloRelevantes()) sql.append(" AND ").append(RelevanciaSql.expresion("s"));
+        if (f.soloRelevantes()) sql.append(" AND ").append(RelevanciaSql.visible("s"));
+        if (f.sospecha() != null) { sql.append(" AND (").append(RelevanciaSql.nivel("s")).append(") = ?"); p.add(f.sospecha()); }
         if (f.fuenteTipo() != null) { sql.append(" AND s.fuente_tipo = ?"); p.add(f.fuenteTipo()); }
         if (f.fuenteClave() != null) { sql.append(" AND s.fuente_clave = ?"); p.add(f.fuenteClave()); }
         if (f.estado() != null) { sql.append(" AND s.estado = ?"); p.add(f.estado()); }
@@ -99,7 +100,7 @@ public class SenalRepositorio {
 
     /** Criterio relevancia-senales-v1 de una senal (la rutinaria solo la ve quien tiene SENALES_LEER_CONTENIDO). */
     public boolean esRelevante(UUID org, UUID id) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT " + RelevanciaSql.expresion("s") + " FROM senales s WHERE s.organizacion_id = ? AND s.id = ? AND s.deleted_at IS NULL", Boolean.class, org, id));
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT " + RelevanciaSql.visible("s") + " FROM senales s WHERE s.organizacion_id = ? AND s.id = ? AND s.deleted_at IS NULL", Boolean.class, org, id));
     }
 
     public Optional<SenalResumen> resumen(UUID org, UUID id) {

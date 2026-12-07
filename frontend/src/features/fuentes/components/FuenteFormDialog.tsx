@@ -45,7 +45,10 @@ export function FuenteFormDialog({ fuente, alCerrar, alGuardar }: { fuente?: Fue
   const enviar = async (e: FormEvent) => {
     e.preventDefault()
     setIntento(true)
-    if ((!fuente && errClave) || errNombre || errIntervalo) return
+    // intento aun es false en este render: se valida sin depender de el (si no, el primer envio con datos invalidos pasaba)
+    const claveMal = !fuente && !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(clave)
+    const intervaloMal = pull && !(Number(intervalo) >= 30 && Number(intervalo) <= 86400)
+    if (claveMal || !nombre.trim() || intervaloMal) return
     setFallo(null)
     const cfg: Record<string, string | boolean> = {}
     for (const c of CONFIG_POR_TIPO[tipo]) {

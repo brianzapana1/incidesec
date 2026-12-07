@@ -29,7 +29,7 @@ public final class SenalDtos {
     }
 
     public record SenalResumen(UUID id, String fuenteTipo, String fuenteClave, String titulo, Instant fechaEvento, Instant recibidaAt,
-            Integer severidadTecnica, String estado, int asociaciones, boolean relevante) {
+            Integer severidadTecnica, String estado, int asociaciones, boolean relevante, String sospecha) {
     }
 
     public record Asociacion(UUID incidenteId, String incidenteCodigo, String incidenteTitulo, String incidenteEstado, UUID vinculadaPor,

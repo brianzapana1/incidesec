@@ -5,6 +5,9 @@ package com.incidesec.backend.senales.repositorio;
  * merece atencion del personal de seguridad; el resto es trafico rutinario que solo queda como trazabilidad tecnica restringida (se lista unicamente con
  * SENALES_LEER_CONTENIDO) y sigue contando en los agregados exactos del dashboard. Una senal relevante NO es un incidente.
  *
+ * <p>2026-12-06 (decision del propietario): este filtro de trafico rutinario es SOLO del correo. Toda alerta de Wazuh de un agente autorizado es visible ({@link #visible});
+ * la clausula de Wazuh de abajo ya no oculta nada: define el nivel SOSPECHOSA ({@link #wazuhSospechosa}) y {@link #wazuhAlta} el de ALTA sospecha.
+ *
  * <p>Determinista y explicable; se evalua en la base para no traer ruido a memoria. Relevante si cumple CUALQUIERA:
  * <ul>
  *   <li>Una persona ya la trato (estado distinto de PENDIENTE), esta asociada a un incidente o es manual/API (nunca se oculta lo que alguien registro).</li>
@@ -39,10 +42,53 @@ public final class RelevanciaSql {
     private RelevanciaSql() {
     }
 
-    /** Expresion booleana SQL para la tabla {@code senales} con el alias dado (sin parametros). */
-    public static String expresion(String s) {
-        String w = "w";
+    /** Nivel de regla de Wazuh desde el que la alerta es de ALTA sospecha (nivel 12 = severidad 80). */
+    public static final int NIVEL_MUY_ALTO = 12;
+
+    /** Fallos de autenticacion del mismo agente y cuenta/origen en la ventana: la condicion «hay al menos {@code minimo}» para la alerta {@code w} de la senal {@code s}. */
+    private static String fallos(String s, String w, int minimo) {
         String w2 = "w2";
+        return "(" + FALLO_AUTH.formatted(w, w) + " AND (SELECT count(*) FROM senales_wazuh " + w2 + " JOIN senales s2 ON s2.organizacion_id = " + w2 + ".organizacion_id AND s2.id = " + w2 + ".senal_id"
+                + " WHERE " + w2 + ".organizacion_id = " + w + ".organizacion_id AND " + w2 + ".wazuh_agent_id IS NOT DISTINCT FROM " + w + ".wazuh_agent_id AND " + FALLO_AUTH.formatted(w2, w2) + MISMA_FUENTE_DE_FALLOS
+                + " AND s2.deleted_at IS NULL AND s2.fecha_evento BETWEEN " + s + ".fecha_evento - interval '" + VENTANA_MIN + " minutes' AND " + s + ".fecha_evento + interval '" + VENTANA_MIN + " minutes') >= " + minimo + ")";
+    }
+
+    /** Wazuh SOSPECHOSA (o peor): lo que antes definia la relevancia de una alerta de Wazuh. SCA/CIS (19000-19999) es cumplimiento y nunca. */
+    public static String wazuhSospechosa(String s) {
+        String w = "w";
+        return "(" + s + ".fuente_tipo = 'WAZUH' AND NOT EXISTS (SELECT 1 FROM senales_wazuh x WHERE x.organizacion_id = " + s + ".organizacion_id AND x.senal_id = " + s + ".id) AND COALESCE(" + s + ".severidad_tecnica, 0) >= " + SEVERIDAD_ALTA + ")"
+                + " OR (" + s + ".fuente_tipo = 'WAZUH' AND EXISTS (SELECT 1 FROM senales_wazuh " + w + " WHERE " + w + ".organizacion_id = " + s + ".organizacion_id AND " + w + ".senal_id = " + s + ".id"
+                + " AND COALESCE(" + w + ".wazuh_rule_id, '') !~ '^19[0-9]{3}$'"
+                + " AND (COALESCE(" + w + ".wazuh_rule_level, 0) >= " + NIVEL_ALTO + " OR COALESCE(" + s + ".severidad_tecnica, 0) >= " + SEVERIDAD_ALTA
+                + " OR " + w + ".defender_amenaza IS NOT NULL"
+                + " OR " + w + ".windows_event_id IN (" + EVENTOS_SENSIBLES + ")"
+                + " OR " + fallos(s, w, FALLOS_RELEVANTES) + ")))";
+    }
+
+    /** Wazuh de ALTA sospecha: Defender con amenaza, regla de correlacion de fallos, nivel >= 12 o cinco o mas fallos de autenticacion (mismos criterios tecnicos del incidente automatico). */
+    public static String wazuhAlta(String s) {
+        String w = "w";
+        return "(" + s + ".fuente_tipo = 'WAZUH' AND EXISTS (SELECT 1 FROM senales_wazuh " + w + " WHERE " + w + ".organizacion_id = " + s + ".organizacion_id AND " + w + ".senal_id = " + s + ".id"
+                + " AND COALESCE(" + w + ".wazuh_rule_id, '') !~ '^19[0-9]{3}$'"
+                + " AND (" + w + ".defender_amenaza IS NOT NULL OR " + w + ".wazuh_rule_id = '60204' OR COALESCE(" + w + ".wazuh_rule_level, 0) >= " + NIVEL_MUY_ALTO
+                + " OR " + fallos(s, w, 5) + ")))";
+    }
+
+    /** INFORMATIVA | SOSPECHOSA | ALTA para una senal de Wazuh; NULL para cualquier otro origen. Es una clasificacion explicable por reglas, no una probabilidad de ataque. */
+    public static String nivel(String s) {
+        return "CASE WHEN " + s + ".fuente_tipo <> 'WAZUH' THEN NULL WHEN " + wazuhAlta(s) + " THEN 'ALTA' WHEN " + wazuhSospechosa(s) + " THEN 'SOSPECHOSA' ELSE 'INFORMATIVA' END";
+    }
+
+    /**
+     * Visible en la bandeja: TODA alerta de Wazuh de un agente autorizado (decision del propietario, 2026-12-06: el filtro de trafico rutinario es solo para el correo) mas lo
+     * que {@link #expresion} considera relevante en los demas origenes. Visible NO es atencion pendiente ni incidente.
+     */
+    public static String visible(String s) {
+        return "(" + s + ".fuente_tipo = 'WAZUH' OR " + expresion(s) + ")";
+    }
+
+    /** Expresion booleana SQL para la tabla {@code senales} con el alias dado (sin parametros): la senal MERECE ATENCION (no es trafico rutinario). */
+    public static String expresion(String s) {
         return "(" + s + ".estado <> 'PENDIENTE'"
                 + " OR " + s + ".fuente_tipo IN ('MANUAL','API')"
                 + " OR EXISTS (SELECT 1 FROM incidente_senal i WHERE i.organizacion_id = " + s + ".organizacion_id AND i.senal_id = " + s + ".id)"
@@ -51,15 +97,7 @@ public final class RelevanciaSql {
                 + " OR EXISTS (SELECT 1 FROM ordenes_correo o WHERE o.organizacion_id = c.organizacion_id AND o.senal_id = c.senal_id)"
                 + " OR EXISTS (SELECT 1 FROM evaluaciones_correo ev WHERE ev.organizacion_id = c.organizacion_id AND ev.fuente_id = c.fuente_id AND ev.smtp_queue_id = c.smtp_queue_id"
                 + " AND (ev.estado = 'INCIERTA' OR ev.veredicto IN ('BLOQUEAR','RETENER_LIBERABLE','RETENER_NO_LIBERABLE'))))))"
-                + " OR (" + s + ".fuente_tipo = 'WAZUH' AND NOT EXISTS (SELECT 1 FROM senales_wazuh x WHERE x.organizacion_id = " + s + ".organizacion_id AND x.senal_id = " + s + ".id) AND COALESCE(" + s + ".severidad_tecnica, 0) >= " + SEVERIDAD_ALTA + ")"
-                + " OR (" + s + ".fuente_tipo = 'WAZUH' AND EXISTS (SELECT 1 FROM senales_wazuh " + w + " WHERE " + w + ".organizacion_id = " + s + ".organizacion_id AND " + w + ".senal_id = " + s + ".id"
-                + " AND COALESCE(" + w + ".wazuh_rule_id, '') !~ '^19[0-9]{3}$'"
-                + " AND (COALESCE(" + w + ".wazuh_rule_level, 0) >= " + NIVEL_ALTO + " OR COALESCE(" + s + ".severidad_tecnica, 0) >= " + SEVERIDAD_ALTA
-                + " OR " + w + ".defender_amenaza IS NOT NULL"
-                + " OR " + w + ".windows_event_id IN (" + EVENTOS_SENSIBLES + ")"
-                + " OR (" + FALLO_AUTH.formatted(w, w) + " AND (SELECT count(*) FROM senales_wazuh " + w2 + " JOIN senales s2 ON s2.organizacion_id = " + w2 + ".organizacion_id AND s2.id = " + w2 + ".senal_id"
-                + " WHERE " + w2 + ".organizacion_id = " + w + ".organizacion_id AND " + w2 + ".wazuh_agent_id IS NOT DISTINCT FROM " + w + ".wazuh_agent_id AND " + FALLO_AUTH.formatted(w2, w2) + MISMA_FUENTE_DE_FALLOS
-                + " AND s2.deleted_at IS NULL AND s2.fecha_evento BETWEEN " + s + ".fecha_evento - interval '" + VENTANA_MIN + " minutes' AND " + s + ".fecha_evento + interval '" + VENTANA_MIN + " minutes') >= " + FALLOS_RELEVANTES + "))))"
+                + " OR " + wazuhSospechosa(s)
                 + ")";
     }
 }

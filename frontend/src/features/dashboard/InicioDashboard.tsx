@@ -283,6 +283,14 @@ function SeccionWazuh({ s, granularidad, className }: { s: Seccion<Wazuh>; granu
           </div>
           <SerieLineas titulo={t('dash.wazuh.series')} puntos={w.serie} unidad={t(granularidad === 'HORA' ? 'dash.perHour' : 'dash.perDay')}
             series={[{ clave: 'a', nombre: t('dash.wazuh.k.alerts'), trazo: 'stroke-accent', punto: 'bg-accent' }]} />
+          {w.porSospecha && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Indicador titulo={t('dash.wazuh.suspicion.INFORMATIVA')} valor={w.porSospecha.INFORMATIVA ?? 0} />
+              <Indicador titulo={t('dash.wazuh.suspicion.SOSPECHOSA')} valor={w.porSospecha.SOSPECHOSA ?? 0} />
+              <Indicador titulo={t('dash.wazuh.suspicion.ALTA')} valor={w.porSospecha.ALTA ?? 0} />
+              <Indicador titulo={t('dash.wazuh.k.incidents')} valor={w.incidentesDerivados ?? 0} />
+            </div>
+          )}
           <div className="grid gap-5 lg:grid-cols-2">
             <Donut titulo={t('dash.wazuh.bySeverity')} datos={w.porSeveridad} etiqueta={(k) => (k === 'SIN_DATO' ? t('dash.noSeverity') : t('dash.wazuh.severityRange', { rango: k }))} />
             <Distribucion titulo={t('dash.wazuh.agentsTitle')} datos={w.agentes} etiqueta={(k) => k} />

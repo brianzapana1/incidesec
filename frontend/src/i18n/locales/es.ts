@@ -158,6 +158,7 @@ const es = {
     ORGANIZACION_PENDIENTE: 'La organización todavía no fue activada por su administrador inicial.',
     WAZUH_PULL_DESHABILITADO: 'La consulta a Wazuh no está habilitada en este servidor.',
     FUENTE_NO_SONDEABLE: 'Solo se consulta una fuente Wazuh en modo PULL, activa y con endpoint.',
+    SIN_USUARIO: 'Los incidentes automáticos exigen un usuario responsable: inicie sesión con una cuenta de la organización.',
     CREDENCIALES_SALIENTES_NO_DISPONIBLE: 'El registro de credenciales de servicio no está habilitado en este servidor.',
     CREDENCIAL_INVALIDA: 'Los datos de la credencial no son válidos.',
     FUENTE_SIN_DESTINO: 'Configure primero la URL de ese servicio en la fuente.',
@@ -508,8 +509,8 @@ const es = {
     origin: { CORREO: 'Correo', WAZUH: 'Wazuh', MANUAL: 'Registro manual' },
     risk: { title: 'Riesgos', notRecorded: 'El sistema aún no registra riesgo residual, riesgo objetivo, controles ni planes por incidente; por eso no se muestran.',
       k: { unrated: 'Abiertos sin evaluar', ratedPeriod: 'Evaluaciones del periodo', model: 'Modelo vigente' }, h: { unrated: 'Incidentes abiertos que todavía no tienen evaluación de riesgo.' }, byLevel: 'Riesgos por nivel (evaluación vigente)' },
-    wazuh: { title: 'Wazuh', note: 'Solo cuenta las señales de Wazuh ya importadas. La severidad se muestra por tramos de la escala técnica 0–100 tal como llega.', k: { alerts: 'Alertas importadas', pending: 'Pendientes de revisión', agents: 'Agentes registrados', lastSync: 'Última recepción' },
-      h: { pending: 'Señales de Wazuh que nadie ha revisado todavía.' }, never: 'Sin datos', series: 'Evolución de alertas', bySeverity: 'Alertas por severidad', severityRange: 'Severidad {{rango}}', agentsTitle: 'Agentes (vinculación / conexión)' },
+    wazuh: { title: 'Wazuh', note: 'Cuenta todas las alertas de Wazuh importadas de los agentes autorizados: la mayoría son informativas y no son amenazas. La sospecha se calcula con reglas explicables; la severidad se muestra por tramos de la escala técnica 0–100 tal como llega.', suspicion: { INFORMATIVA: 'Informativas', SOSPECHOSA: 'Sospechosas', ALTA: 'Alta sospecha' }, k: { incidents: 'Incidentes derivados', alerts: 'Alertas importadas', pending: 'Pendientes de revisión', agents: 'Agentes registrados', lastSync: 'Última recepción' },
+      h: { pending: 'Señales de Wazuh sospechosas o de alta sospecha que nadie ha revisado todavía; las informativas no cuentan.' }, never: 'Sin datos', series: 'Evolución de alertas', bySeverity: 'Alertas por severidad', severityRange: 'Severidad {{rango}}', agentsTitle: 'Agentes (vinculación / conexión)' },
   },
   risk: {
     consolidated: {
@@ -564,11 +565,12 @@ const es = {
     priorities: { MEDIA: 'Media', ALTA: 'Alta', CRITICA: 'Crítica' },
   },
   senales: {
-    title: 'Señales', subtitle: 'Hechos técnicos recibidos de las fuentes. Una señal no es un incidente: asociarla a uno es una decisión humana.',
+    title: 'Señales', subtitle: 'Hechos técnicos recibidos de las fuentes. Una señal por sí sola no es un incidente confirmado: IncideSec puede registrar automáticamente un incidente cuando hay alta sospecha, siempre pendiente de revisión humana, y asociar una señal a un incidente es una decisión humana. De Wazuh se muestran todas las alertas de los agentes autorizados; del correo, solo lo que merece atención.',
     search: 'Buscar', searchHelp: 'Título, identificador de cola; con permiso de contenido también descripción, asunto, remitente y Message-ID (máx. 100 caracteres)', mailTitle: { received: 'Correo recibido: decisión técnica inicial «{{action}}» (aún no es una entrega)', delivery: 'Correo: evento de entrega al buzón («{{action}}»)', actions: { ENTREGAR: 'entregar', ADVERTIR: 'entregar con advertencia', RETENER: 'retener', RECHAZAR: 'rechazar', DIFERIR: 'diferir', DESCARTAR: 'descartar', DESCONOCIDA: 'sin acción' } }, purpose: 'Finalidad operativa', purposeHelp: 'Obligatoria (10 a 300 caracteres) para ver tráfico rutinario: queda registrada en la auditoría con su usuario y filtros. «Ver contenido» no autoriza a revisar todos los correos.', includeRoutine: 'Incluir tráfico rutinario', includeRoutineHelp: 'Correos entregados con normalidad y alertas sin relevancia: trazabilidad técnica restringida.', routine: 'Rutina', origin: 'Origen', allOrigins: 'Todos', state: 'Estado', allStates: 'Todos',
     dateFrom: 'Desde', dateTo: 'Hasta', severityMin: 'Severidad mín.', severityMax: 'Severidad máx.', apply: 'Aplicar filtros', clear: 'Limpiar',
     loadError: 'No se pudieron cargar las señales.', emptyTitle: 'Aún no hay señales', emptyText: 'Aparecerán cuando una fuente autorizada envíe eventos. No se muestran datos de ejemplo.',
     emptyFiltered: 'Ninguna señal coincide con los filtros.', results_one: '{{count}} señal', results_other: '{{count}} señales',
+    suspicion: 'Sospecha', allSuspicion: 'Todas', colSuspicion: 'Sospecha', suspicionLevels: { INFORMATIVA: 'Informativa', SOSPECHOSA: 'Sospechosa', ALTA: 'Alta sospecha' }, shown: 'mostrando {{from}} a {{to}}',
     pageOf: 'Página {{page}} de {{total}}', prev: 'Anterior', next: 'Siguiente', pagination: 'Paginación',
     colTitle: 'Título', colOrigin: 'Origen', colEvent: 'Evento', colSeverity: 'Severidad técnica', colState: 'Estado', colLinks: 'Incidentes',
     states: { PENDIENTE: 'Pendiente', REVISADA: 'Revisada', DESCARTADA: 'Descartada', FALSO_POSITIVO: 'Falso positivo', ASOCIADA: 'Asociada' },

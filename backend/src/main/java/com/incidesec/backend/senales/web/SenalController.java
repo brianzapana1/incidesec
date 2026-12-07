@@ -52,8 +52,8 @@ public class SenalController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant hasta,
             @RequestParam(required = false) Integer severidadMin, @RequestParam(required = false) Integer severidadMax,
             @RequestParam(required = false) String q, @RequestParam(required = false) Integer pagina, @RequestParam(required = false) Integer tamano,
-            @RequestParam(required = false) String relevancia, @RequestParam(required = false) String motivo, org.springframework.security.core.Authentication auth) {
-        return servicio.listar(actor, fuenteTipo, fuenteClave, estado, desde, hasta, severidadMin, severidadMax, q, pagina, tamano, tiene(auth, "PERM_SENALES_LEER_CONTENIDO"), relevancia, motivo);
+            @RequestParam(required = false) String relevancia, @RequestParam(required = false) String motivo, @RequestParam(required = false) String sospecha, org.springframework.security.core.Authentication auth) {
+        return servicio.listar(actor, fuenteTipo, fuenteClave, estado, desde, hasta, severidadMin, severidadMax, q, pagina, tamano, tiene(auth, "PERM_SENALES_LEER_CONTENIDO"), relevancia, motivo, sospecha);
     }
 
     @GetMapping("/senales/{id}")
