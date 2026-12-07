@@ -33,6 +33,8 @@ export interface CondicionesPolitica {
   dmarc?: string[]
   adjuntosSha256?: string[]
   puntuacionMinima?: number
+  /** Politica asistida por IA: la evalua IncideSec tras la clasificacion (NO el gateway). Niveles NORMAL | SOSPECHOSO | ALTA. */
+  sospechaIa?: string[]
 }
 export interface PoliticaCorreo {
   id: string

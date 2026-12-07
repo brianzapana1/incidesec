@@ -128,6 +128,13 @@ public class PoliticaCorreoService {
         }
         String config = PoliticaCorreoValidador.configuracion(id, p.codigo(), p.version(), p.prioridad(), p.accion(), true, PoliticaCorreoValidador.leer(p.condiciones()));
         String hash = sha256(config);
+        if (esIa(p)) {
+            // Politica asistida por IA: la evalua IncideSec tras la clasificacion de IA 1 (EvaluacionCorreoProgramado), NO el gateway. No se envia al gateway: sin sus condiciones
+            // de IA el Lua la trataria como una regla general. Queda aplicada de inmediato; cualquier edicion la devuelve a BORRADOR hasta publicarla otra vez.
+            repo.fijarEstado(org, id, "APLICADA", true, hash, true);
+            auditoria.registrarAtomico(org, actor.usuarioId(), "CORREO_POLITICA_IA_PUBLICADA", ENTIDAD, id, "CODIGO:" + p.codigo() + ",VERSION:" + p.version());
+            return respuesta(politica(org, fuenteId, id));
+        }
         UUID d = repo.solicitar(org, id, actor.usuarioId(), "PUBLICAR", config, p.hash(), hash);
         repo.fijarEstado(org, id, "PENDIENTE", true, hash, false);
         auditoria.registrarAtomico(org, actor.usuarioId(), "CORREO_POLITICA_PUBLICACION_SOLICITADA", ENTIDAD, id, "DESPLIEGUE:" + d + ",VERSION:" + p.version());
@@ -162,6 +169,10 @@ public class PoliticaCorreoService {
 
     // ---------------------------------------------------------------- simulacion y conflictos (solo IncideSec; no toca el gateway)
 
+    static boolean esIa(Politica p) {
+        return PoliticaCorreoValidador.usaIa(PoliticaCorreoValidador.leer(p.condiciones()));
+    }
+
     private static PoliticaCorreoSimulador.Regla regla(Politica p) {
         return new PoliticaCorreoSimulador.Regla(p.codigo(), p.prioridad(), p.accion(), PoliticaCorreoValidador.leer(p.condiciones()));
     }
@@ -193,11 +204,16 @@ public class PoliticaCorreoService {
             String accion = PoliticaCorreoValidador.accion(c.accion());
             var cond = PoliticaCorreoValidador.condiciones(c.condiciones());
             PoliticaCorreoValidador.coherente(accion, cond);
+            if (PoliticaCorreoValidador.usaIa(cond)) throw PoliticaCorreoValidador.invalida("La simulacion no evalua condiciones de IA: dependen de la clasificacion de cada mensaje real.");
             codigoCandidata = c.codigo() == null || c.codigo().isBlank() ? "CANDIDATA" : PoliticaCorreoValidador.codigo(c.codigo());
             reglas.add(new PoliticaCorreoSimulador.Regla(codigoCandidata, PoliticaCorreoValidador.prioridad(c.prioridad()), accion, cond));
         }
         for (Politica p : repo.listar(org, fuenteId)) {
             if (!p.activaDeseada() || p.codigo().equals(codigoCandidata)) continue;
+            if (esIa(p)) { // el simulador ignoraria sus condiciones de IA y la daria por coincidente con cualquier mensaje
+                avisos.add("POLITICA_IA_NO_SIMULADA:" + p.codigo());
+                continue;
+            }
             reglas.add(regla(p));
             if (!sincronizacion(p).equals("SINCRONIZADA")) avisos.add("NO_SINCRONIZADA:" + p.codigo());
         }
@@ -213,7 +229,7 @@ public class PoliticaCorreoService {
     @Transactional(readOnly = true)
     public List<ConflictoPolitica> conflictos(UsuarioAutenticado actor, UUID fuenteId) {
         fuenteCorreo(actor.organizacionId(), fuenteId);
-        var reglas = repo.listar(actor.organizacionId(), fuenteId).stream().filter(p -> !p.estado().equals("INACTIVA")).map(PoliticaCorreoService::regla).toList();
+        var reglas = repo.listar(actor.organizacionId(), fuenteId).stream().filter(p -> !p.estado().equals("INACTIVA") && !esIa(p)).map(PoliticaCorreoService::regla).toList();
         return PoliticaCorreoSimulador.conflictos(reglas).stream().map(x -> new ConflictoPolitica(x.tipo(), x.codigo(), x.conOtra())).toList();
     }
 
@@ -222,6 +238,7 @@ public class PoliticaCorreoService {
      * SINCRONIZADA (la version actual es la vigente en el gateway) o DESINCRONIZADA (el gateway aplica otra version, p. ej. tras editar sin publicar).
      */
     static String sincronizacion(Politica p) {
+        if (esIa(p)) return p.estado().equals("APLICADA") ? "SINCRONIZADA" : !p.activaDeseada() ? "NO_APLICADA" : "DESINCRONIZADA"; // sin gateway: lo aplicado es lo publicado
         if (p.estado().equals("PENDIENTE") || p.estado().equals("ERROR")) return p.estado();
         if (p.versionVigente() == null || p.estado().equals("INACTIVA")) return "NO_APLICADA";
         return p.estado().equals("APLICADA") && p.versionVigente() == p.version() ? "SINCRONIZADA" : "DESINCRONIZADA";

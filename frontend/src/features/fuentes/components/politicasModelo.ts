@@ -18,6 +18,10 @@ export interface FormPolitica {
   prioridadManual: boolean
   nombre: string
   nombreManual: boolean
+  /** Utilizar la clasificacion asistida por IA (solo RETENER o ENTREGAR): la aplica IncideSec, no el gateway. */
+  usarIa: boolean
+  sospechosos: boolean
+  altos: boolean
 }
 
 export const RESULTADOS_AUTENTICACION = ['PASS', 'FAIL', 'SOFTFAIL', 'NEUTRAL', 'NONE', 'TEMPERROR', 'PERMERROR']
@@ -27,8 +31,10 @@ const PREFIJO_CODIGO: Record<AccionPolitica, string> = { RETENER: 'retener', REC
 
 export const formularioVacio = (accion: AccionPolitica = 'RETENER'): FormPolitica => ({
   accion, remitentes: '', destinos: '', simbolos: '', puntuacion: '', spf: '', dkim: '', dmarc: '',
-  prioridad: String(PRIORIDAD_DEFECTO[accion]), prioridadManual: false, nombre: '', nombreManual: false,
+  prioridad: String(PRIORIDAD_DEFECTO[accion]), prioridadManual: false, nombre: '', nombreManual: false, usarIa: false, sospechosos: true, altos: true,
 })
+
+export const admiteIa = (a: AccionPolitica) => a === 'RETENER' || a === 'ENTREGAR'
 
 export const lista = (s: string) => [...new Set(s.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean))]
 
@@ -40,6 +46,13 @@ export const exigeDmarcPass = (f: Pick<FormPolitica, 'accion' | 'remitentes'>) =
 
 export function condiciones(f: FormPolitica): CondicionesPolitica {
   const c: CondicionesPolitica = {}
+  if (f.usarIa && admiteIa(f.accion)) {
+    // IncideSec solo comprueba sospecha, remitentes y DMARC despues de IA 1: lo demas (destinos, simbolos, SPF/DKIM, puntuacion) no se envia, para no aplicar la regla a medias.
+    c.sospechaIa = f.accion === 'ENTREGAR' ? ['NORMAL'] : [...(f.sospechosos ? ['SOSPECHOSO'] : []), ...(f.altos ? ['ALTA'] : [])]
+    if (lista(f.remitentes).length) c.remitentes = lista(f.remitentes).map(normalizarRemitente)
+    if (f.accion === 'ENTREGAR') c.dmarc = ['PASS']
+    return c
+  }
   if (lista(f.remitentes).length) c.remitentes = lista(f.remitentes).map(normalizarRemitente)
   if (lista(f.destinos).length) c.dominiosDestino = lista(f.destinos).map((d) => d.toLowerCase().replace(/^@/, ''))
   if (lista(f.simbolos).length) c.simbolos = lista(f.simbolos).map((s) => s.toUpperCase())
@@ -51,7 +64,11 @@ export function condiciones(f: FormPolitica): CondicionesPolitica {
   return c
 }
 
-export const tieneCriterios = (f: FormPolitica) => Object.keys(condiciones(f)).length > 0
+export const tieneCriterios = (f: FormPolitica) => {
+  const c = condiciones(f)
+  if (f.usarIa && admiteIa(f.accion)) return (c.sospechaIa?.length ?? 0) > 0 && (f.accion !== 'ENTREGAR' || !!c.remitentes)
+  return Object.keys(c).length > 0
+}
 
 export function aFormulario(p: PoliticaCorreo): FormPolitica {
   const c = p.condiciones
@@ -59,6 +76,7 @@ export function aFormulario(p: PoliticaCorreo): FormPolitica {
     accion: p.accion, remitentes: (c.remitentes ?? []).join(', '), destinos: (c.dominiosDestino ?? []).join(', '), simbolos: (c.simbolos ?? []).join(', '),
     puntuacion: c.puntuacionMinima == null ? '' : String(c.puntuacionMinima), spf: c.spf?.[0] ?? '', dkim: c.dkim?.[0] ?? '', dmarc: c.dmarc?.[0] ?? '',
     prioridad: String(p.prioridad), prioridadManual: true, nombre: p.nombre, nombreManual: true,
+    usarIa: !!c.sospechaIa, sospechosos: !c.sospechaIa || c.sospechaIa.includes('SOSPECHOSO'), altos: !c.sospechaIa || c.sospechaIa.includes('ALTA'),
   }
 }
 

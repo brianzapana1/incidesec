@@ -117,17 +117,21 @@ class EvaluacionCorreoV2IT extends IntegracionBase {
     }
 
     private UUID enviar(String claveIngesta, String cola, String asunto) throws Exception {
+        return enviar(claveIngesta, cola, asunto, "a@b.test", List.of("ISC_URL"));
+    }
+
+    private UUID enviar(String claveIngesta, String cola, String asunto, String remitente, List<String> indicadores) throws Exception {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("smtpQueueId", cola);
         m.put("sha256", (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "").substring(0, 64));
-        m.put("remitente", "a@b.test");
+        m.put("remitente", remitente);
         m.put("destinatarios", List.of("d@lab.invalid"));
         m.put("asunto", asunto);
         m.put("texto", "texto sintetico del correo");
         m.put("urls", List.of("http://ejemplo.invalid/x"));
         m.put("adjuntos", List.of());
         m.put("autenticacion", Map.of("spf", "PASS", "dkim", "NONE", "dmarc", "PASS"));
-        m.put("indicadores", List.of("ISC_URL"));
+        m.put("indicadores", indicadores);
         m.put("accionPolitica", "ENTREGAR");
         m.put("versionPolitica", "local");
         m.put("truncado", false);
@@ -198,6 +202,46 @@ class EvaluacionCorreoV2IT extends IntegracionBase {
         assertEquals("ENTREGAR", col(id, "veredicto"));
         assertTrue(Boolean.parseBoolean(col(id, "jsonb_exists(entrada, 'texto')::text")));
         assertTrue(Boolean.parseBoolean(col(id, "(proximo_intento_at > now())::text"))); // espera antes de reintentar
+    }
+
+    @Test
+    void politicaIaPublicadaRetieneUnLegitimoSospechosoDelRemitenteYSoloEse() throws Exception {
+        OrgPrueba org = crearOrg();
+        Usuario admin = usuario(org, Permisos.SENALES_LEER, Permisos.FUENTES_GESTIONAR, Permisos.CORREO_LIBERAR_APROBAR, Permisos.CORREO_POLITICAS_GESTIONAR, Permisos.CORREO_POLITICAS_PUBLICAR);
+        UUID f = fuente(org);
+        String ingesta = clave(admin, f, "INGESTA");
+        nexoResponde();
+        // sin politica: un legitimo con enlace a IP (SOSPECHOSO) se entrega
+        String c0 = cola();
+        UUID e0 = enviar(ingesta, c0, "LEG hola", "ventas@proveedor.bo", List.of("ISC_URL_IP"));
+        assertEquals("DECIDIDA", decidir(org, f, e0, c0));
+        assertEquals("ENTREGAR", col(e0, "veredicto"));
+        // politica de IA publicada: retener sospechosos de @proveedor.bo
+        String pid = JSON.readTree(web(post("/api/integraciones/fuentes/" + f + "/politicas-correo"), admin, Map.of("codigo", "ia-prov", "nombre", "Retener sospechosos del proveedor",
+                "prioridad", 10, "accion", "RETENER", "condiciones", Map.of("sospechaIa", List.of("SOSPECHOSO", "ALTA"), "remitentes", List.of("@proveedor.bo"))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asString();
+        web(post("/api/integraciones/fuentes/" + f + "/politicas-correo/" + pid + "/publicar"), admin, null).andExpect(status().isOk());
+        String c1 = cola();
+        UUID e1 = enviar(ingesta, c1, "LEG hola", "Ventas <ventas@proveedor.bo>", List.of("ISC_URL_IP"));
+        assertEquals("DECIDIDA", decidir(org, f, e1, c1));
+        assertEquals("RETENER_LIBERABLE", col(e1, "veredicto"));
+        assertEquals("LEGITIMO", col(e1, "categoria"));
+        assertTrue(col(e1, "motivos::text").contains("POLITICA_IA_RETENER:ia-prov"));
+        // otro remitente o sin sospecha: se entrega como siempre
+        String c2 = cola();
+        UUID e2 = enviar(ingesta, c2, "LEG hola", "otro@dominio.bo", List.of("ISC_URL_IP"));
+        assertEquals("DECIDIDA", decidir(org, f, e2, c2));
+        assertEquals("ENTREGAR", col(e2, "veredicto"));
+        String c3 = cola();
+        UUID e3 = enviar(ingesta, c3, "LEG hola", "ventas@proveedor.bo", List.of("ISC_URL"));
+        assertEquals("DECIDIDA", decidir(org, f, e3, c3));
+        assertEquals("ENTREGAR", col(e3, "veredicto"));
+        // la desactivan: vuelve a entregarse
+        web(post("/api/integraciones/fuentes/" + f + "/politicas-correo/" + pid + "/desactivar"), admin, null).andExpect(status().isOk());
+        String c4 = cola();
+        UUID e4 = enviar(ingesta, c4, "LEG hola", "ventas@proveedor.bo", List.of("ISC_URL_IP"));
+        assertEquals("DECIDIDA", decidir(org, f, e4, c4));
+        assertEquals("ENTREGAR", col(e4, "veredicto"));
     }
 
     @Test

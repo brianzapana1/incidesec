@@ -9,7 +9,7 @@ import { fuentesApi } from '../api/fuentesApi'
 import { ACCIONES_POLITICA, type AccionPolitica, type CandidataSimulacion, type Fuente, type PoliticaCorreo } from '../types'
 import { Modal } from './Modal'
 import {
-  PRIORIDAD_DEFECTO, RESULTADOS_AUTENTICACION, aFormulario, condiciones, exigeDmarcPass, formularioVacio, generarCodigo, sujeto, tieneCriterios, type FormPolitica,
+  PRIORIDAD_DEFECTO, RESULTADOS_AUTENTICACION, admiteIa, aFormulario, condiciones, exigeDmarcPass, formularioVacio, generarCodigo, lista, sujeto, tieneCriterios, type FormPolitica,
 } from './politicasModelo'
 
 const select = 'h-11 w-full rounded-lg border border-line-strong bg-surface px-3 text-[15px]'
@@ -40,7 +40,8 @@ export function AsistentePolitica({ fuente, politicas, editar, duplicar, puedePu
   const cond = condiciones(f)
   const prioridadValida = Number.isInteger(Number(prioridad)) && Number(prioridad) >= 1 && Number(prioridad) <= 100000
   const antes = politicas.filter((p) => p.id !== editar?.id && p.estado !== 'INACTIVA' && p.prioridad <= Number(prioridad)).sort((a, b) => a.prioridad - b.prioridad)
-  const candidata: CandidataSimulacion | undefined = tieneCriterios(f) && prioridadValida
+  // la simulacion no evalua condiciones de IA (dependen de la clasificacion de cada mensaje real): el servidor la rechazaria
+  const candidata: CandidataSimulacion | undefined = tieneCriterios(f) && prioridadValida && !f.usarIa
     ? { codigo: editar?.codigo, prioridad: Number(prioridad), accion: f.accion, condiciones: cond } : undefined
 
   const guardar = useMutation({
@@ -88,9 +89,26 @@ export function AsistentePolitica({ fuente, politicas, editar, duplicar, puedePu
           <Field etiqueta={t('sources.protect.wizard.senders')} value={f.remitentes} ayuda={t('sources.protect.wizard.sendersHelp')} disabled={ocupado}
             placeholder="empresa.com, persona@gmail.com" onChange={(e) => set('remitentes', e.target.value)} />
           {exigeDmarcPass(f) && <Alert tipo="info">{t('sources.protect.wizard.dmarcAuto')}</Alert>}
-          <Field etiqueta={t('sources.protect.wizard.recipients')} value={f.destinos} ayuda={t('sources.protect.wizard.recipientsHelp')} disabled={ocupado}
-            placeholder="mayecy.com" onChange={(e) => set('destinos', e.target.value)} />
-          <fieldset className="space-y-1.5">
+          {admiteIa(f.accion) && (
+            <fieldset className="space-y-2 rounded-lg border border-line p-3">
+              <legend className="px-1 text-sm font-medium">{t('sources.protect.ia.title')}</legend>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-0.5" checked={f.usarIa} disabled={ocupado} onChange={(e) => set('usarIa', e.target.checked)} />
+                <span><span className="block font-medium">{t('sources.protect.ia.use')}</span><span className="block text-fg-muted">{t(`sources.protect.ia.help.${f.accion}`)}</span></span>
+              </label>
+              {f.usarIa && f.accion === 'RETENER' && (
+                <div className="space-y-1 pl-6 text-sm">
+                  <label className="flex items-center gap-2"><input type="checkbox" checked={f.sospechosos} disabled={ocupado} onChange={(e) => set('sospechosos', e.target.checked)} />{t('sources.protect.ia.levels.SOSPECHOSO')}</label>
+                  <label className="flex items-center gap-2"><input type="checkbox" checked={f.altos} disabled={ocupado} onChange={(e) => set('altos', e.target.checked)} />{t('sources.protect.ia.levels.ALTA')}</label>
+                </div>
+              )}
+              {f.usarIa && <p className="text-xs text-fg-muted">{t('sources.protect.ia.scope')}</p>}
+              {f.usarIa && f.accion === 'ENTREGAR' && lista(f.remitentes).length === 0 && <p role="status" className="text-sm text-warn">{t('sources.protect.ia.needSenders')}</p>}
+            </fieldset>
+          )}
+          {!f.usarIa && <Field etiqueta={t('sources.protect.wizard.recipients')} value={f.destinos} ayuda={t('sources.protect.wizard.recipientsHelp')} disabled={ocupado}
+            placeholder="mayecy.com" onChange={(e) => set('destinos', e.target.value)} />}
+          {!f.usarIa && <fieldset className="space-y-1.5">
             <legend className="text-sm font-medium">{t('sources.protect.wizard.risk')}</legend>
             <p className="text-xs text-fg-muted">{t('sources.protect.wizard.riskHelp')}</p>
             {AUTENTICACION.map((k) => (
@@ -99,10 +117,10 @@ export function AsistentePolitica({ fuente, politicas, editar, duplicar, puedePu
                 {t(`sources.protect.wizard.riskFail.${k}`)}
               </label>
             ))}
-          </fieldset>
+          </fieldset>}
           {!tieneCriterios(f) && <p role="status" className="text-sm text-warn">{t('sources.protect.wizard.needCriteria')}</p>}
 
-          <details className="rounded-lg border border-line px-3 py-2">
+          {!f.usarIa && <details className="rounded-lg border border-line px-3 py-2">
             <summary className="cursor-pointer text-sm font-medium">{t('sources.protect.wizard.advanced')}</summary>
             <p className="mt-2 text-xs text-fg-muted">{t('sources.protect.wizard.advancedHelp')}</p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -130,7 +148,7 @@ export function AsistentePolitica({ fuente, politicas, editar, duplicar, puedePu
               ))}
             </div>
             <p className="mt-3 text-xs text-fg-muted">{t('sources.protect.wizard.engineHelp')}</p>
-          </details>
+          </details>}
         </div>
       )}
 
@@ -143,6 +161,7 @@ export function AsistentePolitica({ fuente, politicas, editar, duplicar, puedePu
             <p>{t(`sources.protect.wizard.sumAction.${f.accion}`)}</p>
             <ul className="list-disc pl-5 text-fg-muted">
               {cond.remitentes && <li>{t('sources.protect.criteria.senders', { v: cond.remitentes.join(', ') })}</li>}
+              {cond.sospechaIa && <li>{t('sources.protect.criteria.ia', { v: cond.sospechaIa.map((n) => t(`sources.protect.ia.levelName.${n}`)).join(', ') })}</li>}
               {cond.dominiosDestino && <li>{t('sources.protect.criteria.recipients', { v: cond.dominiosDestino.join(', ') })}</li>}
               {cond.simbolos && <li>{t('sources.protect.criteria.symbols', { v: cond.simbolos.join(', ') })}</li>}
               {cond.puntuacionMinima != null && <li>{t('sources.protect.criteria.score', { v: cond.puntuacionMinima })}</li>}

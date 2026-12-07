@@ -737,12 +737,12 @@ const en: Recursos = {
         other: 'Gateway code: {{codigo}}', retryHint: 'Fix the cause on the gateway and press “Retry publication”: a new request is created for the same policy.' },
       actionName: { RETENER: 'Hold', RECHAZAR: 'Block (reject)', ADVERTIR: 'Warn', ENTREGAR: 'Allow (deliver)', DIFERIR: 'Defer (retry)' },
       actionDesc: {
-        RETENER: 'Keeps the message under review, without delivering it to the mailbox. Releasing it later needs another person’s approval.',
+        RETENER: 'Keeps the message under review, without delivering it to the mailbox. Releasing it needs a release permission: anyone with “Approve and release message” can release releasable messages directly; others request it and another person approves.',
         RECHAZAR: 'Rejects the message immediately: the sender gets an error and the message is not stored.',
         ADVERTIR: 'Delivers the message, but it is marked with a warning header.',
         ENTREGAR: 'Delivers the message without applying any action from this policy. Meant for trusted senders.' },
       effect: {
-        RETENER: 'Matching messages will be held for review and will not reach the mailbox until another person authorizes their release.',
+        RETENER: 'Matching messages will be held for review and will not reach the mailbox until a person with direct release permission releases them or another person approves the requested release.',
         RECHAZAR: 'Matching messages will be rejected immediately and cannot be recovered.',
         ADVERTIR: 'Matching messages will be delivered with a warning header.',
         ENTREGAR: 'Matching messages will be delivered with no action from this policy, even if other indicators find them suspicious. It never overrides a mandatory block. Use it only for trusted senders.',
@@ -750,7 +750,18 @@ const en: Recursos = {
       confirm: { activateTitle: 'Enable “{{nombre}}”', deactivateTitle: 'Disable “{{nombre}}”', publishTitle: 'Publish “{{nombre}}”',
         activate: '“{{nombre}}” will be sent to the gateway. It stays “Pending synchronization” until the server confirms it applied it.',
         deactivate: 'The gateway will be asked to remove “{{nombre}}”. Until it confirms, the server keeps applying the current version.' },
-      criteria: { senders: 'Senders: {{v}}', recipients: 'Recipients (domains): {{v}}', symbols: 'Technical indicators: {{v}}', score: 'Score from {{v}} (Rspamd scale, earlier connection)',
+      ia: {
+        title: 'AI-assisted classification', use: 'Use AI-assisted classification',
+        help: {
+          RETENER: 'Checked: the policy is evaluated after the AI classifies the message and holds legitimate messages with the chosen suspicion. Unchecked: the policy acts only on the technical criteria below.',
+          ENTREGAR: 'Checked: delivers a message the AI could not classify only if the sender is the one listed, suspicion is normal and DMARC passes. Unchecked: acts only on the technical criteria below.',
+        },
+        levels: { SOSPECHOSO: 'Medium suspicion (25 to 59 points)', ALTA: 'High suspicion (60 points or more)' },
+        levelName: { NORMAL: 'normal', SOSPECHOSO: 'medium', ALTA: 'high' },
+        scope: 'IncideSec applies it, not the gateway. It never softens a mandatory block, a dangerous attachment or a message the AI classifies as spam or phishing. It only accepts senders and DMARC as extra conditions and cannot be simulated: it depends on each real message. Editing it returns it to draft until published again.',
+        needSenders: 'To deliver with AI, list the trusted senders: without them the policy would cover all mail.',
+      },
+      criteria: { ia: 'AI-assisted classification: suspicion {{v}}', senders: 'Senders: {{v}}', recipients: 'Recipients (domains): {{v}}', symbols: 'Technical indicators: {{v}}', score: 'Score from {{v}} (Rspamd scale, earlier connection)',
         spf: 'SPF: {{v}}', dkim: 'DKIM: {{v}}', dmarc: 'DMARC: {{v}}', attachments: '{{n}} attachment(s) by fingerprint' },
       wizard: {
         title: 'Create policy', editTitle: 'Edit policy', step: 'Step {{n}} of 3', s1: 'What do you want to do?', s2: 'Which messages does it apply to?', s3: 'Name and summary',

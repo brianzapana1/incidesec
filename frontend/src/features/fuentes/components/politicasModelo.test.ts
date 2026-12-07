@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PRIORIDAD_DEFECTO, condiciones, formularioVacio, generarCodigo } from './politicasModelo'
+import { PRIORIDAD_DEFECTO, condiciones, formularioVacio, generarCodigo, tieneCriterios } from './politicasModelo'
 
 const CODIGO = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/ // mismo patron que PoliticaCorreoValidador.CODIGO
 
@@ -27,5 +27,17 @@ describe('modelo del asistente de politicas', () => {
     expect(condiciones(f)).toEqual({ remitentes: ['@empresa.com', 'socio@empresa.com'], dominiosDestino: ['mayecy.com'], dmarc: ['PASS'] })
     expect(condiciones(formularioVacio())).toEqual({})
     expect(condiciones({ ...formularioVacio(), spf: 'FAIL', puntuacion: '5.5' })).toEqual({ spf: ['FAIL'], puntuacionMinima: 5.5 })
+  })
+
+  it('politica asistida por IA: solo envia sospecha, remitentes y DMARC; ENTREGAR exige remitentes y fija NORMAL + DMARC PASS; no se mezcla con criterios del gateway', () => {
+    const retener = { ...formularioVacio('RETENER'), usarIa: true, destinos: 'mayecy.com', simbolos: 'GTUBE', spf: 'FAIL', remitentes: 'Proveedor.bo' }
+    expect(condiciones(retener)).toEqual({ sospechaIa: ['SOSPECHOSO', 'ALTA'], remitentes: ['@proveedor.bo'] }) // lo del gateway no viaja: la regla no se aplicaria a medias
+    expect(condiciones({ ...retener, altos: false }).sospechaIa).toEqual(['SOSPECHOSO'])
+    expect(tieneCriterios({ ...retener, sospechosos: false, altos: false })).toBe(false) // sin niveles retendria nada util
+    const entregar = { ...formularioVacio('ENTREGAR'), usarIa: true }
+    expect(tieneCriterios(entregar)).toBe(false) // sin remitentes abarcaria todo el correo
+    expect(condiciones({ ...entregar, remitentes: 'socio.bo' })).toEqual({ sospechaIa: ['NORMAL'], remitentes: ['@socio.bo'], dmarc: ['PASS'] })
+    // otras acciones ignoran la opcion
+    expect(condiciones({ ...formularioVacio('RECHAZAR'), usarIa: true, spf: 'FAIL' })).toEqual({ spf: ['FAIL'] })
   })
 })

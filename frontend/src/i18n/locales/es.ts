@@ -735,12 +735,12 @@ const es = {
         other: 'Código del gateway: {{codigo}}', retryHint: 'Corrija la causa en el gateway y pulse «Reintentar publicación»: se crea una nueva solicitud sobre la misma política.' },
       actionName: { RETENER: 'Retener', RECHAZAR: 'Bloquear (rechazar)', ADVERTIR: 'Advertir', ENTREGAR: 'Permitir (entregar)', DIFERIR: 'Diferir (reintento)' },
       actionDesc: {
-        RETENER: 'Deja el mensaje en revisión, sin entregarlo al buzón. Liberarlo después exige la aprobación de otra persona.',
+        RETENER: 'Deja el mensaje en revisión, sin entregarlo al buzón. Para liberarlo hace falta un permiso de liberación: quien tenga «Aprobar y liberar correo» puede liberar los mensajes liberables directamente; los demás lo solicitan y lo aprueba otra persona.',
         RECHAZAR: 'Rechaza el mensaje de inmediato: el remitente recibe un error y el mensaje no se guarda.',
         ADVERTIR: 'Entrega el mensaje, pero queda marcado con una cabecera de advertencia.',
         ENTREGAR: 'Entrega el mensaje sin aplicarle ninguna acción de esta política. Pensado para remitentes de confianza.' },
       effect: {
-        RETENER: 'Los mensajes que coincidan quedarán retenidos para revisión y no llegarán al buzón hasta que otra persona autorice liberarlos.',
+        RETENER: 'Los mensajes que coincidan quedarán retenidos para revisión y no llegarán al buzón hasta que una persona con permiso de liberación directa los libere o la aprobación de otra persona autorice la liberación solicitada.',
         RECHAZAR: 'Los mensajes que coincidan serán rechazados al instante y no se podrán recuperar.',
         ADVERTIR: 'Los mensajes que coincidan se entregarán con una cabecera de advertencia.',
         ENTREGAR: 'Los mensajes que coincidan se entregarán sin acción de esta política, aunque otros indicadores los consideren sospechosos. Nunca anula un bloqueo obligatorio. Úselo solo con remitentes de confianza.',
@@ -748,7 +748,18 @@ const es = {
       confirm: { activateTitle: 'Activar «{{nombre}}»', deactivateTitle: 'Desactivar «{{nombre}}»', publishTitle: 'Publicar «{{nombre}}»',
         activate: 'Se enviará «{{nombre}}» al gateway. Quedará «Pendiente de sincronización» hasta que el servidor confirme que la aplicó.',
         deactivate: 'Se pedirá al gateway que retire «{{nombre}}». Hasta que lo confirme, el servidor sigue aplicando la versión actual.' },
-      criteria: { senders: 'Remitentes: {{v}}', recipients: 'Destinatarios (dominios): {{v}}', symbols: 'Indicadores técnicos: {{v}}', score: 'Puntuación desde {{v}} (escala Rspamd, conexión anterior)',
+      ia: {
+        title: 'Clasificación asistida por IA', use: 'Utilizar la clasificación asistida por IA',
+        help: {
+          RETENER: 'Marcada: la política se evalúa después de que la IA clasifique el mensaje y retiene los mensajes legítimos con la sospecha elegida. Desmarcada: la política actúa solo con los criterios técnicos de abajo.',
+          ENTREGAR: 'Marcada: entrega un mensaje que la IA no pudo clasificar solo si el remitente es el indicado, la sospecha es normal y pasa DMARC. Desmarcada: actúa solo con los criterios técnicos de abajo.',
+        },
+        levels: { SOSPECHOSO: 'Sospecha media (25 a 59 puntos)', ALTA: 'Sospecha alta (60 puntos o más)' },
+        levelName: { NORMAL: 'normal', SOSPECHOSO: 'media', ALTA: 'alta' },
+        scope: 'La aplica IncideSec, no el gateway. Nunca suaviza un bloqueo obligatorio, un adjunto peligroso ni un mensaje que la IA clasifique como spam o phishing. Solo admite remitentes y DMARC como condiciones adicionales y no se puede simular: depende de cada mensaje real. Editarla la devuelve a borrador hasta publicarla otra vez.',
+        needSenders: 'Para entregar con IA indique los remitentes de confianza: sin ellos la política abarcaría todo el correo.',
+      },
+      criteria: { ia: 'Clasificación asistida por IA: sospecha {{v}}', senders: 'Remitentes: {{v}}', recipients: 'Destinatarios (dominios): {{v}}', symbols: 'Indicadores técnicos: {{v}}', score: 'Puntuación desde {{v}} (escala Rspamd, conexión anterior)',
         spf: 'SPF: {{v}}', dkim: 'DKIM: {{v}}', dmarc: 'DMARC: {{v}}', attachments: '{{n}} adjunto(s) por huella' },
       wizard: {
         title: 'Crear política', editTitle: 'Editar política', step: 'Paso {{n}} de 3', s1: '¿Qué quiere hacer?', s2: '¿A qué mensajes se aplicará?', s3: 'Nombre y resumen',

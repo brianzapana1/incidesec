@@ -2,6 +2,7 @@ package com.incidesec.backend.integraciones.servicio;
 
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -302,7 +303,7 @@ public class EvaluacionCorreoProgramado {
         MotorCorreo.Resultado r = MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(isc, entrada.path("autenticacion").path("dmarc").asString(null),
                 entrada.path("accionPolitica").asString(""), entrada.path("truncado").asBoolean(false),
                 c == null ? null : new MotorCorreo.Clasificador(c.categoria(), c.abstencion(), c.validado()), fallo, permitirNoValidado,
-                candidata(c), entregarIncertidumbreBaja));
+                candidata(c), entregarIncertidumbreBaja, entrada.path("remitente").asString(""), reglasIa(t.organizacionId(), t.fuenteId())));
         if (r.tipo() == MotorCorreo.Tipo.REINTENTAR) {
             int fallos = t.intentos() + 1;
             if (fallos > MAX_REINTENTOS) {
@@ -314,6 +315,33 @@ public class EvaluacionCorreoProgramado {
         }
         cerrar(t, senal, r.tipo() == MotorCorreo.Tipo.DECIDIDA ? "DECIDIDA" : "INCIERTA", c, null, r, t.intentos(), MotorCorreoV2.VERSION, true);
         if (r.tipo() == MotorCorreo.Tipo.DECIDIDA && "BLOQUEAR".equals(r.veredicto())) crearIncidente(t, senal, r);
+    }
+
+    /**
+     * Politicas de la fuente asistidas por IA, PUBLICADAS y vigentes (APLICADA y activas): el gateway no las conoce, las aplica este motor. Ordenadas por prioridad.
+     * Una fila ilegible se omite (nunca se aplica a medias).
+     */
+    List<MotorCorreoV2.ReglaIa> reglasIa(UUID org, UUID fuente) {
+        List<MotorCorreoV2.ReglaIa> r = new java.util.ArrayList<>();
+        jdbc.query("""
+                SELECT codigo, prioridad, accion_deseada, condiciones::text FROM politicas_correo
+                 WHERE organizacion_id = ? AND fuente_id = ? AND deleted_at IS NULL AND activa_deseada AND estado_aplicacion = 'APLICADA' AND condiciones -> 'sospechaIa' IS NOT NULL
+                 ORDER BY prioridad, lower(codigo)
+                """, rs -> {
+            try {
+                JsonNode c = JSON.readTree(rs.getString(4));
+                r.add(new MotorCorreoV2.ReglaIa(rs.getString(1), rs.getInt(2), rs.getString(3), conjunto(c.path("sospechaIa")), conjunto(c.path("remitentes")), conjunto(c.path("dmarc"))));
+            } catch (RuntimeException e) {
+                LOG.warn("Politica de IA {} omitida: condiciones ilegibles", rs.getString(1));
+            }
+        }, org, fuente);
+        return List.copyOf(r);
+    }
+
+    private static Set<String> conjunto(JsonNode n) {
+        Set<String> s = new HashSet<>();
+        n.forEach(x -> s.add(x.asString("")));
+        return Set.copyOf(s);
     }
 
     /** Clase con mayor puntaje del clasificador (candidata cuando se abstiene); null si no hay puntajes. No es una decision ni una probabilidad. */

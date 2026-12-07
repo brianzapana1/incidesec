@@ -103,4 +103,48 @@ class MotorCorreoV2Test {
         // v2 NO recibe la categoria de Nexo: la misma clasificacion de IA 1 se entrega
         assertEquals("ENTREGAR", ev(ia1("LEGITIMO"), null, "ENTREGAR", "PASS", false, false).veredicto());
     }
+
+    // ---- politicas asistidas por IA (sospechaIa): las aplica IncideSec, nunca suavizan un bloqueo ni una clase SPAM/PHISHING
+
+    private static MotorCorreoV2.ReglaIa regla(String accion, Set<String> niveles, Set<String> remitentes, Set<String> dmarc) {
+        return new MotorCorreoV2.ReglaIa("POL1", 10, accion, niveles, remitentes, dmarc);
+    }
+
+    private static Resultado conIa(Clasificador c, String dmarc, String remitente, MotorCorreoV2.ReglaIa regla, String candidata, String... isc) {
+        return MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(Set.of(isc), dmarc, "ENTREGAR", false, c, null, true, candidata, false, remitente, java.util.List.of(regla)));
+    }
+
+    @Test
+    void politicaIaRetenerRetieneUnLegitimoSospechosoSoloSiElNivelYElRemitenteCoinciden() {
+        var r = regla("RETENER", Set.of("SOSPECHOSO", "ALTA"), Set.of("@proveedor.bo"), Set.of());
+        // enlace con IP (25 puntos) = SOSPECHOSO: IA 1 dice LEGITIMO pero la politica de la organizacion lo retiene
+        Resultado x = conIa(ia1("LEGITIMO"), "PASS", "Ventas <ventas@proveedor.bo>", r, null, "ISC_URL_IP");
+        assertEquals("RETENER_LIBERABLE", x.veredicto());
+        assertEquals("LEGITIMO", x.categoria());
+        assertEquals(java.util.List.of("POLITICA_IA_RETENER:POL1"), x.motivos());
+        assertEquals("ENTREGAR", conIa(ia1("LEGITIMO"), "PASS", "otro@dominio.bo", r, null, "ISC_URL_IP").veredicto()); // otro remitente: no aplica
+        assertEquals("ENTREGAR", conIa(ia1("LEGITIMO"), "PASS", "ventas@proveedor.bo", r, null).veredicto()); // sospecha NORMAL: no aplica
+    }
+
+    @Test
+    void politicaIaNuncaSuavizaUnBloqueoNiUnaClaseSpamPhishing() {
+        var r = regla("ENTREGAR", Set.of("NORMAL"), Set.of("@proveedor.bo"), Set.of("PASS"));
+        assertEquals("BLOQUEAR", conIa(ia1("PHISHING"), "PASS", "a@proveedor.bo", r, null).veredicto());
+        assertEquals("RETENER_NO_LIBERABLE", conIa(ia1("SPAM"), "PASS", "a@proveedor.bo", r, null).veredicto());
+        assertEquals("BLOQUEAR", conIa(ia1("LEGITIMO"), "PASS", "a@proveedor.bo", r, null, "ISC_ADJUNTO_EJECUTABLE").veredicto()); // evidencia tecnica: ni IA 1 ni la politica la rebajan
+    }
+
+    @Test
+    void politicaIaEntregarSoloAplicaALaAbstencionConCandidataLegitimaSospechaNormalYDmarcPass() {
+        var r = regla("ENTREGAR", Set.of("NORMAL"), Set.of("@proveedor.bo"), Set.of("PASS"));
+        var abst = new Clasificador(null, true, true);
+        Resultado x = conIa(abst, "PASS", "ventas@proveedor.bo", r, "LEGITIMO");
+        assertEquals("ENTREGAR", x.veredicto());
+        assertEquals(java.util.List.of("ABSTENCION", "POLITICA_IA_ENTREGAR:POL1"), x.motivos());
+        assertEquals(Tipo.INCIERTA, conIa(abst, "PASS", "otro@dominio.bo", r, "LEGITIMO").tipo()); // remitente fuera de la politica
+        assertEquals(Tipo.INCIERTA, conIa(abst, "PASS", "ventas@proveedor.bo", r, "SPAM").tipo()); // la candidata no es LEGITIMO
+        assertEquals(Tipo.INCIERTA, conIa(abst, "PASS", "ventas@proveedor.bo", r, "LEGITIMO", "ISC_URL_IP").tipo()); // sospecha SOSPECHOSO
+        assertEquals(Tipo.INCIERTA, conIa(abst, "FAIL", "ventas@proveedor.bo", r, "LEGITIMO").tipo()); // DMARC FAIL
+        assertEquals(Tipo.INCIERTA, conIa(abst, "NONE", "ventas@proveedor.bo", r, "LEGITIMO").tipo()); // DMARC NONE no es PASS
+    }
 }

@@ -119,6 +119,36 @@ class PoliticasCorreoIT extends IntegracionBase {
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("AMBITO_INVALIDO"));
     }
 
+    @Test
+    void politicaAsistidaPorIaSeAplicaEnIncideSecSinPasarPorElGatewayYNoSeSimula() throws Exception {
+        OrgPrueba org = crearOrg();
+        Admin a = admin(org);
+        UUID f = fuente(org, "CORREO");
+        String politicas = clave(a, f, "POLITICAS");
+        Map<String, Object> ia = Map.of("codigo", "ia-" + aleatorio(), "nombre", "Retener sospechosos del proveedor", "prioridad", 20, "accion", "RETENER",
+                "condiciones", Map.of("sospechaIa", java.util.List.of("SOSPECHOSO", "ALTA"), "remitentes", java.util.List.of("@proveedor.bo")));
+        String pid = cuerpo(web(post("/api/integraciones/fuentes/" + f + "/politicas-correo"), a, ia).andExpect(status().isCreated())).get("id").asString();
+        // sin sospecha NORMAL ni condiciones que solo el gateway entiende: se rechaza al crear
+        web(post("/api/integraciones/fuentes/" + f + "/politicas-correo"), a, Map.of("codigo", "mala", "nombre", "x", "prioridad", 5, "accion", "RETENER",
+                "condiciones", Map.of("sospechaIa", java.util.List.of("NORMAL")))).andExpect(status().isBadRequest());
+        web(post("/api/integraciones/fuentes/" + f + "/politicas-correo"), a, Map.of("codigo", "mala2", "nombre", "x", "prioridad", 5, "accion", "RETENER",
+                "condiciones", Map.of("sospechaIa", java.util.List.of("ALTA"), "simbolos", java.util.List.of("GTUBE")))).andExpect(status().isBadRequest());
+        // publicar: aplicada de inmediato, SIN despliegue para el gateway (que no la conoce)
+        web(post("/api/integraciones/fuentes/" + f + "/politicas-correo/" + pid + "/publicar"), a, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("APLICADA")).andExpect(jsonPath("$.sincronizacion").value("SINCRONIZADA"));
+        gw(get("/api/ingesta/correo/politicas"), politicas, null).andExpect(status().isOk()).andExpect(jsonPath("$.despliegues.length()").value(0));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM despliegues_politica_correo WHERE organizacion_id = ? AND politica_id = ?", Integer.class, org.id(), UUID.fromString(pid)));
+        // el simulador no la evalua (ignoraria sospechaIa y la daria por coincidente con todo): avisa
+        web(post("/api/integraciones/fuentes/" + f + "/politicas-correo/simular"), a, Map.of("mensaje", Map.of("destinatarios", java.util.List.of("x@ventas.lab.invalid"), "remitente", "a@proveedor.bo")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.accionResultante").value("SIN_POLITICA")).andExpect(jsonPath("$.advertencias[0]").value("POLITICA_IA_NO_SIMULADA:" + ia.get("codigo")));
+        // editarla la devuelve a BORRADOR: deja de aplicarse hasta publicarla de nuevo
+        web(put("/api/integraciones/fuentes/" + f + "/politicas-correo/" + pid), a, Map.of("nombre", "Retener sospechosos v2", "prioridad", 20, "accion", "RETENER",
+                "condiciones", Map.of("sospechaIa", java.util.List.of("ALTA")))).andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("BORRADOR"));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM politicas_correo WHERE organizacion_id = ? AND id = ? AND estado_aplicacion = 'APLICADA'", Integer.class, org.id(), UUID.fromString(pid)));
+        // desactivar una IA no necesita gateway
+        web(post("/api/integraciones/fuentes/" + f + "/politicas-correo/" + pid + "/desactivar"), a, null).andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("INACTIVA"));
+    }
+
     private static JsonNode cuerpo(ResultActions r) throws Exception {
         return JSON.readTree(r.andReturn().getResponse().getContentAsString());
     }

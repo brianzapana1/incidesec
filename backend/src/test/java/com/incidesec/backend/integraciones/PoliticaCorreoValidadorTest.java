@@ -73,4 +73,24 @@ class PoliticaCorreoValidadorTest {
                 + "\"prioridad\": 10, \"politicaId\": \"00000000-0000-0000-0000-000000000001\", \"condiciones\": {\"simbolos\": [\"GTUBE\"]}}"));
         assertEquals("{\"puntuacionMinima\":7.500}", PoliticaCorreoValidador.canonica("{\"puntuacionMinima\": 7.500}")); // el decimal no se reescribe
     }
+
+    @Test
+    void politicaAsistidaPorIaSoloRetieneOEntregaConCondicionesAcotadas() {
+        var retener = PoliticaCorreoValidador.condiciones(JSON.readTree("{\"sospechaIa\":[\"ALTA\",\"SOSPECHOSO\"]}"));
+        assertEquals("[\"ALTA\",\"SOSPECHOSO\"]", retener.path("sospechaIa").toString());
+        PoliticaCorreoValidador.coherente("RETENER", retener);
+        assertEquals(true, PoliticaCorreoValidador.usaIa(retener));
+        // NORMAL + RETENER retendria todo el correo; otras acciones no tienen sentido tras la clasificacion
+        assertThrows(ApiException.class, () -> PoliticaCorreoValidador.coherente("RETENER", PoliticaCorreoValidador.condiciones(JSON.readTree("{\"sospechaIa\":[\"NORMAL\"]}"))));
+        assertThrows(ApiException.class, () -> PoliticaCorreoValidador.coherente("RECHAZAR", retener));
+        assertThrows(ApiException.class, () -> PoliticaCorreoValidador.coherente("ADVERTIR", retener));
+        // una condicion que el gateway evaluaria y IncideSec no: se rechaza en vez de aplicarse a medias
+        assertThrows(ApiException.class, () -> PoliticaCorreoValidador.coherente("RETENER", PoliticaCorreoValidador.condiciones(JSON.readTree("{\"sospechaIa\":[\"ALTA\"],\"dominiosDestino\":[\"a.bo\"]}"))));
+        assertEquals("POLITICA_CORREO_INVALIDA", error("{\"sospechaIa\":[\"MUCHA\"]}"));
+        // entregar con IA: NORMAL, remitentes concretos y DMARC PASS
+        PoliticaCorreoValidador.coherente("ENTREGAR", PoliticaCorreoValidador.condiciones(JSON.readTree("{\"sospechaIa\":[\"NORMAL\"],\"remitentes\":[\"@socio.bo\"],\"dmarc\":[\"PASS\"]}")));
+        assertThrows(ApiException.class, () -> PoliticaCorreoValidador.coherente("ENTREGAR", PoliticaCorreoValidador.condiciones(JSON.readTree("{\"sospechaIa\":[\"NORMAL\"]}"))));
+        assertThrows(ApiException.class, () -> PoliticaCorreoValidador.coherente("ENTREGAR", PoliticaCorreoValidador.condiciones(JSON.readTree("{\"sospechaIa\":[\"NORMAL\",\"ALTA\"],\"remitentes\":[\"@socio.bo\"],\"dmarc\":[\"PASS\"]}"))));
+        assertEquals(false, PoliticaCorreoValidador.usaIa(PoliticaCorreoValidador.condiciones(JSON.readTree("{\"simbolos\":[\"GTUBE\"]}"))));
+    }
 }

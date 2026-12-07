@@ -37,12 +37,23 @@ public final class PoliticaCorreoValidador {
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private static final Set<String> RESULTADOS = CorreoNormalizador.RESULTADOS;
 
+    /** Condicion de IA (la evalua IncideSec despues de IA 1, NO el gateway): niveles de sospecha. */
+    public static final String SOSPECHA_IA = "sospechaIa";
+    private static final Set<String> NIVELES_IA = Set.of("NORMAL", "SOSPECHOSO", "ALTA");
+    /** Lo unico que IncideSec puede comprobar por si mismo junto a la sospecha: una politica de IA con otra condicion se rechazaria (no se aplicaria a medias). */
+    private static final Set<String> CLAVES_IA = Set.of(SOSPECHA_IA, "remitentes", "dmarc");
+
     private static final Map<String, UnaryOperator<String>> LISTAS = Map.of(
             "dominiosDestino", v -> valida(v.toLowerCase(Locale.ROOT), FuenteValidador.DOMINIO, 253),
             "remitentes", v -> valida(v.toLowerCase(Locale.ROOT), REMITENTE, 320),
             "simbolos", v -> valida(v.toUpperCase(Locale.ROOT), SIMBOLO, 100),
             "spf", v -> resultado(v), "dkim", v -> resultado(v), "dmarc", v -> resultado(v),
-            "adjuntosSha256", v -> valida(v.toLowerCase(Locale.ROOT), SHA256, 64));
+            "adjuntosSha256", v -> valida(v.toLowerCase(Locale.ROOT), SHA256, 64),
+            SOSPECHA_IA, v -> {
+                String n = v.toUpperCase(Locale.ROOT);
+                if (!NIVELES_IA.contains(n)) throw invalida("Nivel de sospecha no valido (NORMAL, SOSPECHOSO o ALTA).");
+                return n;
+            });
 
     private PoliticaCorreoValidador() {
     }
@@ -136,10 +147,38 @@ public final class PoliticaCorreoValidador {
      * ENTREGAR fuerza "no action" y salta el filtro: el remitente del sobre SMTP lo elige quien envia, asi que una lista blanca por
      * remitente exige ademas DMARC PASS (auditoria 2026-11-16, ALTO-4).
      */
+    public static boolean usaIa(JsonNode condiciones) {
+        return condiciones != null && condiciones.has(SOSPECHA_IA);
+    }
+
     public static void coherente(String accion, JsonNode condiciones) {
+        if (usaIa(condiciones)) coherenteIa(accion, condiciones);
         if (accion.equals("ENTREGAR") && condiciones.has("remitentes")) {
             JsonNode d = condiciones.path("dmarc");
             if (d.size() != 1 || !d.get(0).asString().equals("PASS")) throw invalida("Entregar por remitente exige DMARC PASS.");
+        }
+    }
+
+    /**
+     * Politica asistida por IA: solo RETENER (sospecha SOSPECHOSO o ALTA) o ENTREGAR (solo NORMAL, acotada a remitentes concretos con DMARC PASS: entrega de
+     * un mensaje que IA 1 no pudo clasificar). Nunca endurece una condicion a medias ni afecta a todo el correo: NORMAL + RETENER retendria todo.
+     * No puede suavizar un BLOQUEAR ni una clase SPAM/PHISHING: el motor solo la aplica a mensajes LEGITIMO o en abstencion.
+     */
+    private static void coherenteIa(String accion, JsonNode condiciones) {
+        for (Map.Entry<String, JsonNode> e : condiciones.properties()) {
+            if (!CLAVES_IA.contains(e.getKey())) throw invalida("Una politica asistida por IA solo admite las condiciones sospechaIa, remitentes y dmarc.");
+        }
+        Set<String> niveles = new TreeSet<>();
+        condiciones.path(SOSPECHA_IA).forEach(x -> niveles.add(x.asString()));
+        if (accion.equals("RETENER")) {
+            if (niveles.contains("NORMAL")) throw invalida("Retener por sospecha exige niveles SOSPECHOSO o ALTA: NORMAL retendria todo el correo.");
+        } else if (accion.equals("ENTREGAR")) {
+            JsonNode d = condiciones.path("dmarc");
+            if (!niveles.equals(Set.of("NORMAL")) || !condiciones.has("remitentes") || d.size() != 1 || !d.get(0).asString().equals("PASS")) {
+                throw invalida("Entregar con IA exige sospecha NORMAL, remitentes concretos y DMARC PASS.");
+            }
+        } else {
+            throw invalida("Una politica asistida por IA solo puede retener o entregar.");
         }
     }
 

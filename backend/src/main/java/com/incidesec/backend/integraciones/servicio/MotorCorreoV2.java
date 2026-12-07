@@ -28,14 +28,44 @@ public final class MotorCorreoV2 {
      * indicadores = ISC_* del servidor SMTP; dmarc (null = sin dato); accionPolitica; truncado; clasificador = respuesta de IA 1 (null si no respondio);
      * falloClasificador = SALIDA_INVALIDA u otro codigo cuando IA 1 fallo (null = sin fallo).
      */
+    /**
+     * Politica de la organizacion asistida por IA (condicion sospechaIa), ya PUBLICADA y evaluada aqui, no en el gateway. accion: RETENER (sobre un mensaje LEGITIMO con
+     * sospecha SOSPECHOSO/ALTA) o ENTREGAR (sobre una abstencion con sospecha NORMAL). remitentes/dmarc vacios = sin esa condicion. Nunca suaviza un BLOQUEAR ni SPAM/PHISHING.
+     */
+    public record ReglaIa(String codigo, int prioridad, String accion, Set<String> niveles, Set<String> remitentes, Set<String> dmarc) {
+    }
+
     public record Entrada(Set<String> indicadores, String dmarc, String accionPolitica, boolean truncado, Clasificador clasificador, String falloClasificador,
-            boolean permitirModeloNoValidado, String candidata, boolean entregarIncertidumbreBaja) {
+            boolean permitirModeloNoValidado, String candidata, boolean entregarIncertidumbreBaja, String remitente, List<ReglaIa> reglasIa) {
+
+        /** Sin politicas de IA ni remitente. */
+        public Entrada(Set<String> indicadores, String dmarc, String accionPolitica, boolean truncado, Clasificador clasificador, String falloClasificador,
+                boolean permitirModeloNoValidado, String candidata, boolean entregarIncertidumbreBaja) {
+            this(indicadores, dmarc, accionPolitica, truncado, clasificador, falloClasificador, permitirModeloNoValidado, candidata, entregarIncertidumbreBaja, null, List.of());
+        }
 
         /** Sin politica de entrega por incertidumbre: la abstencion siempre queda INCIERTA (comportamiento original). */
         public Entrada(Set<String> indicadores, String dmarc, String accionPolitica, boolean truncado, Clasificador clasificador, String falloClasificador,
                 boolean permitirModeloNoValidado) {
             this(indicadores, dmarc, accionPolitica, truncado, clasificador, falloClasificador, permitirModeloNoValidado, null, false);
         }
+    }
+
+    /** Direccion del remitente en minusculas: acepta "Nombre <a@b.c>" y devuelve a@b.c. */
+    static String direccion(String remitente) {
+        if (remitente == null) return "";
+        String r = remitente.strip();
+        int a = r.lastIndexOf('<'), b = r.lastIndexOf('>');
+        if (a >= 0 && b > a) r = r.substring(a + 1, b);
+        return r.strip().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** Primera politica de IA (por prioridad) con esa accion cuyas condiciones cumple el mensaje; las listas son O dentro de cada una y Y entre ellas. */
+    static java.util.Optional<ReglaIa> reglaIa(Entrada e, SospechaCorreo.Nivel nivel, String accion) {
+        String dir = direccion(e.remitente());
+        return e.reglasIa().stream().filter(r -> r.accion().equals(accion) && r.niveles().contains(nivel.name())
+                && (r.remitentes().isEmpty() || r.remitentes().stream().anyMatch(x -> x.startsWith("@") ? dir.endsWith(x) : dir.equals(x)))
+                && (r.dmarc().isEmpty() || (e.dmarc() != null && r.dmarc().contains(e.dmarc())))).findFirst();
     }
 
     private static Resultado decide(String categoria, String veredicto, String... motivos) {
@@ -66,9 +96,10 @@ public final class MotorCorreoV2 {
         //    o advertencia. La falta de IA, el analisis incompleto, el truncado y la politica no sincronizada (451 antes de recibir) nunca llegan a esta rama.
         if (c.abstencion() || c.categoria() == null) {
             SospechaCorreo.Resultado sp = SospechaCorreo.calcular(e.indicadores(), e.dmarc(), null);
-            if (e.entregarIncertidumbreBaja() && "LEGITIMO".equals(e.candidata()) && sp.nivel() == SospechaCorreo.Nivel.NORMAL
-                    && "ENTREGAR".equals(e.accionPolitica()) && !"FAIL".equals(e.dmarc())) {
-                return new Resultado(Tipo.DECIDIDA, "LEGITIMO", "ENTREGAR", List.of("ABSTENCION", "ENTREGA_POR_INCERTIDUMBRE_SOSPECHA_BAJA"));
+            if ("LEGITIMO".equals(e.candidata()) && sp.nivel() == SospechaCorreo.Nivel.NORMAL && "ENTREGAR".equals(e.accionPolitica()) && !"FAIL".equals(e.dmarc())) {
+                var ia = reglaIa(e, sp.nivel(), "ENTREGAR");
+                if (ia.isPresent()) return new Resultado(Tipo.DECIDIDA, "LEGITIMO", "ENTREGAR", List.of("ABSTENCION", "POLITICA_IA_ENTREGAR:" + ia.get().codigo()));
+                if (e.entregarIncertidumbreBaja()) return new Resultado(Tipo.DECIDIDA, "LEGITIMO", "ENTREGAR", List.of("ABSTENCION", "ENTREGA_POR_INCERTIDUMBRE_SOSPECHA_BAJA"));
             }
             return sp.nivel() == SospechaCorreo.Nivel.NORMAL ? incierta("ABSTENCION")
                     : new Resultado(Tipo.INCIERTA, "INCIERTO", null, List.of("ABSTENCION", "SOSPECHA_" + sp.nivel().name()));
@@ -87,6 +118,8 @@ public final class MotorCorreoV2 {
                     if (dmarc) m.add("DMARC_FAIL");
                     return new Resultado(Tipo.DECIDIDA, "LEGITIMO", "RETENER_LIBERABLE", List.copyOf(m));
                 }
+                var ia = reglaIa(e, SospechaCorreo.calcular(e.indicadores(), e.dmarc(), "LEGITIMO").nivel(), "RETENER");
+                if (ia.isPresent()) return new Resultado(Tipo.DECIDIDA, "LEGITIMO", "RETENER_LIBERABLE", List.of("POLITICA_IA_RETENER:" + ia.get().codigo()));
                 return decide("LEGITIMO", "ENTREGAR", "IA1_LEGITIMO");
             default:
                 return incierta("SALIDA_INVALIDA"); // categoria fuera del contrato: nunca se interpreta

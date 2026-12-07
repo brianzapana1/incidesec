@@ -81,6 +81,7 @@ export function PoliticasCorreoPanel({ fuente, puedeGestionar, puedePublicar }: 
     const c = p.condiciones
     return [
       c.remitentes && t('sources.protect.criteria.senders', { v: c.remitentes.join(', ') }),
+      c.sospechaIa && t('sources.protect.criteria.ia', { v: c.sospechaIa.map((n) => t(`sources.protect.ia.levelName.${n}`)).join(', ') }),
       c.dominiosDestino && t('sources.protect.criteria.recipients', { v: c.dominiosDestino.join(', ') }),
       c.simbolos && t('sources.protect.criteria.symbols', { v: c.simbolos.join(', ') }),
       c.puntuacionMinima != null && t('sources.protect.criteria.score', { v: c.puntuacionMinima }),
