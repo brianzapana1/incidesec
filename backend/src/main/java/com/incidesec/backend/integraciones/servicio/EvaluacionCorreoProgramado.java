@@ -81,6 +81,9 @@ public class EvaluacionCorreoProgramado {
     private final boolean permitirNoValidado;
     /** Politica explicita del operador (por defecto apagada): entregar un correo que IA 1 no pudo clasificar solo si su sospecha es NORMAL y la clase candidata es LEGITIMO. */
     private final boolean entregarIncertidumbreBaja;
+    /** Requiere V14 aplicada en la base: ver MotorCorreoV2.evaluar. Por defecto apagado. */
+    @Value("${incidesec.correo.evaluacion.retencion-por-politica-decide:false}")
+    private boolean decidirRetencionPorPolitica;
     private final int esperaSenalSegundos;
     private final int esperaSenalMaxMinutos;
     private final int arrendamientoSegundos;
@@ -303,7 +306,7 @@ public class EvaluacionCorreoProgramado {
         MotorCorreo.Resultado r = MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(isc, entrada.path("autenticacion").path("dmarc").asString(null),
                 entrada.path("accionPolitica").asString(""), entrada.path("truncado").asBoolean(false),
                 c == null ? null : new MotorCorreo.Clasificador(c.categoria(), c.abstencion(), c.validado()), fallo, permitirNoValidado,
-                candidata(c), entregarIncertidumbreBaja, entrada.path("remitente").asString(""), reglasIa(t.organizacionId(), t.fuenteId())));
+                candidata(c), entregarIncertidumbreBaja, entrada.path("remitente").asString(""), reglasIa(t.organizacionId(), t.fuenteId())), decidirRetencionPorPolitica);
         if (r.tipo() == MotorCorreo.Tipo.REINTENTAR) {
             int fallos = t.intentos() + 1;
             if (fallos > MAX_REINTENTOS) {

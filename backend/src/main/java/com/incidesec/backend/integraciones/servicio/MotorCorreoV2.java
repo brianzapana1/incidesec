@@ -76,7 +76,16 @@ public final class MotorCorreoV2 {
         return new Resultado(Tipo.INCIERTA, "INCIERTO", null, List.of(motivo));
     }
 
+    /** Sin V14: la abstencion con politica RETENER queda INCIERTA (retenida, liberable, motivo POLITICA_RETENER). */
     public static Resultado evaluar(Entrada e) {
+        return evaluar(e, false);
+    }
+
+    /**
+     * @param decidirRetencionPorPolitica true SOLO si la base tiene V14 (evaluaciones_correo_check3 ampliada): la abstencion con politica RETENER queda DECIDIDA / INCIERTO / RETENER_LIBERABLE
+     *        (categoria sin falsear, abstencion conservada). Propiedad incidesec.correo.evaluacion.retencion-por-politica-decide (por defecto false: sin V14 el INSERT violaria la restriccion).
+     */
+    public static Resultado evaluar(Entrada e, boolean decidirRetencionPorPolitica) {
         // 1. evidencia tecnica de bloqueo: ni IA 1 ni su fallo la rebajan
         if (e.indicadores().stream().anyMatch(MotorCorreo.ADJUNTO_PELIGROSO::contains)) {
             return decide("MALWARE_INDICIO", "BLOQUEAR", "TECNICO_ADJUNTO_PELIGROSO");
@@ -100,7 +109,8 @@ public final class MotorCorreoV2 {
             // un veredicto RETENER_LIBERABLE con categoria LEGITIMO, por eso el resultado queda INCIERTA SIN veredicto pero con el motivo POLITICA_RETENER: sigue retenido, es liberable por una persona
             // autorizada y la interfaz y Nexo lo presentan como «retenido por politica», no como «sin decision». Una politica de ENTREGAR o ADVERTIR no es concluyente (nunca ablanda la incertidumbre).
             if ("RETENER".equals(e.accionPolitica())) {
-                return new Resultado(Tipo.INCIERTA, "INCIERTO", null, List.of("ABSTENCION", "POLITICA_RETENER"));
+                return decidirRetencionPorPolitica ? new Resultado(Tipo.DECIDIDA, "INCIERTO", "RETENER_LIBERABLE", List.of("ABSTENCION", "POLITICA_RETENER"))
+                        : new Resultado(Tipo.INCIERTA, "INCIERTO", null, List.of("ABSTENCION", "POLITICA_RETENER"));
             }
             SospechaCorreo.Resultado sp = SospechaCorreo.calcular(e.indicadores(), e.dmarc(), null);
             if ("LEGITIMO".equals(e.candidata()) && sp.nivel() == SospechaCorreo.Nivel.NORMAL && "ENTREGAR".equals(e.accionPolitica()) && !"FAIL".equals(e.dmarc())) {

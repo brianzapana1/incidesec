@@ -534,6 +534,17 @@ describe('notificacion -> registro exacto (resaltado de fila)', () => {
 })
 
 describe('IA 1 abstenida + politica de retener (S96)', () => {
+  it('con V14 (DECIDIDA / INCIERTO / RETENER_LIBERABLE) la tarjeta tambien dice «Retenido por politica» y conserva Solicitar liberacion', async () => {
+    await entrar(['SENALES_LEER', 'CORREO_LIBERAR_SOLICITAR'], {
+      'GET /api/correo/retenidos': () => respuesta(200, [retenido({ evaluacionVeredicto: 'RETENER_LIBERABLE', evaluacionCategoria: 'INCIERTO', liberable: true, evaluacionMotivos: ['ABSTENCION', 'POLITICA_RETENER'] })]),
+      'GET /api/correo/ordenes': () => respuesta(200, []),
+    })
+    expect(await screen.findByText(/coincide con una política de correo configurada por su organización/)).toBeInTheDocument()
+    expect(screen.getAllByText('Retenido por política').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/El clasificador no tuvo certeza/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Solicitar liberación' })).toBeInTheDocument() // los botones de liberacion no cambian
+  })
+
   it('la tarjeta explica que la politica retiene aunque la IA no tuviera certeza (no «sin decision»)', async () => {
     await entrar(['SENALES_LEER'], {
       'GET /api/correo/retenidos': () => respuesta(200, [retenido({ evaluacionVeredicto: null, evaluacionCategoria: 'INCIERTO', liberable: true, evaluacionMotivos: ['ABSTENCION', 'POLITICA_RETENER'] })]),

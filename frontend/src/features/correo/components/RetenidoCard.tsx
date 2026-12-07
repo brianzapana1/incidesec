@@ -42,7 +42,7 @@ interface Props {
 export function RetenidoCard({ r, elementoId, resaltado, orden, estadoSolicitud, puedeSolicitar, puedeDelegar, tieneDirecto, puedeAprobar, puedeVerContenido, miId, yaPedida, onLiberar, onDelegar, onVer }: Props) {
   const { t } = useTranslation()
   const isc = leerMotivoTecnico(r.motivoTecnico)
-  const porPolitica = (r.evaluacionMotivos ?? []).includes('POLITICA_RETENER') && r.evaluacionVeredicto == null
+  const porPolitica = (r.evaluacionMotivos ?? []).includes('POLITICA_RETENER') && r.evaluacionCategoria === 'INCIERTO'
   // con una politica concluyente la causa principal es la politica; la abstencion de la IA queda en «Evaluacion automatica» y en los detalles tecnicos
   const motivos = (r.evaluacionMotivos ?? []).filter((m) => !(porPolitica && m === 'ABSTENCION')).map((m) => t(`mail.motives.${m}`, { defaultValue: m }))
   const puedeOfrecerLiberar = puedeSolicitar && !r.entregaConfirmada && !yaPedida && r.liberable !== false

@@ -30,7 +30,7 @@ export function estadoDeRetenido(r: RetenidoCorreo, fase: FaseLiberacion | null)
   if (fase === 'PENDIENTE_APROBACION') return { estado: 'SOLICITUD_PENDIENTE', entregado: false }
   if (r.evaluacionVeredicto === 'BLOQUEAR' || r.evaluacionVeredicto === 'RETENER_NO_LIBERABLE') return { estado: 'BLOQUEADO', entregado: false }
   // retenido por una POLITICA concluyente (IA 1 pudo haberse abstenido): la causa principal es la politica, no la incertidumbre de la IA
-  if (r.evaluacionVeredicto == null && r.evaluacionCategoria === 'INCIERTO' && r.liberable && (r.evaluacionMotivos ?? []).includes('POLITICA_RETENER')) return { estado: 'RETENIDO_POLITICA', entregado: false }
+  if (r.evaluacionCategoria === 'INCIERTO' && (r.evaluacionVeredicto == null || r.evaluacionVeredicto === 'RETENER_LIBERABLE') && r.liberable && (r.evaluacionMotivos ?? []).includes('POLITICA_RETENER')) return { estado: 'RETENIDO_POLITICA', entregado: false } // sin V14 (sin veredicto) o con V14 (RETENER_LIBERABLE)
   // evaluacion INCIERTA (IA 1 sin certeza) que una persona autorizada puede resolver: no se entrega sola ni se presenta como ataque
   if (r.evaluacionVeredicto == null && r.evaluacionCategoria === 'INCIERTO' && r.liberable) return { estado: 'INCIERTA_REVISION', entregado: false }
   // sin veredicto y el servidor dice que no se puede liberar = evaluacion aun sin decidir (nunca se presenta como aprobada)

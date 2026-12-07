@@ -71,6 +71,15 @@ class MotorCorreoV2Test {
         assertEquals(java.util.List.of("ABSTENCION", "POLITICA_RETENER"), r.motivos()); // el motivo de la politica distingue «retenido por politica» de «sin decision»
         // tambien cuando la clase candidata existe pero IA 1 se abstuvo
         assertEquals(java.util.List.of("ABSTENCION", "POLITICA_RETENER"), ev(new Clasificador("LEGITIMO", true, true), null, "RETENER", "PASS", false, false).motivos());
+        // con V14 aplicada (propiedad activada) la misma situacion queda DECIDIDA / INCIERTO / RETENER_LIBERABLE sin falsear la categoria ni quitar la abstencion
+        Resultado v14 = MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(Set.of(), "NONE", "RETENER", false, new Clasificador(null, true, true), null, false), true);
+        assertEquals(Tipo.DECIDIDA, v14.tipo());
+        assertEquals("INCIERTO", v14.categoria());
+        assertEquals("RETENER_LIBERABLE", v14.veredicto());
+        assertEquals(java.util.List.of("ABSTENCION", "POLITICA_RETENER"), v14.motivos());
+        // la propiedad NO relaja nada mas: sin politica de retener sigue INCIERTA y un adjunto peligroso sigue bloqueando
+        assertEquals(Tipo.INCIERTA, MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(Set.of(), "NONE", "ENTREGAR", false, new Clasificador(null, true, true), null, false), true).tipo());
+        assertEquals("BLOQUEAR", MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(Set.of("ISC_ADJUNTO_EJECUTABLE"), "NONE", "RETENER", false, new Clasificador(null, true, true), null, false), true).veredicto());
         // sin la politica el motivo es solo la abstencion
         assertEquals(java.util.List.of("ABSTENCION"), ev(new Clasificador(null, true, true), null, "ENTREGAR", "NONE", false, false).motivos());
         // matriz: IA 1 decide con politica Retener -> la politica retiene siempre; SPAM y PHISHING conservan su tratamiento mas estricto
