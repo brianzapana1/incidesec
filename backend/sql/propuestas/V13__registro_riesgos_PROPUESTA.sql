@@ -13,6 +13,7 @@
 -- Auditoria: eventos_auditoria existente (RIESGO_REGISTRADO, RIESGO_APROBADO, CONTROL_ACTUALIZADO...); sin tabla nueva.
 -- Efecto previsto sobre BD actual (50 tablas / 613 columnas / 131 FK / 162 indices / 33 triggers / 13 funciones / 37 permisos):
 --   tablas 50 -> 53 | columnas 613 -> 669 (+56: 32 + 19 + 5) | FK 131 -> 149 (+18) | indices 162 -> 176 (+14: 13 + uq_evidencias_organizacion_id) | triggers 33 -> 34 | funciones 13 -> 14 | permisos 37 -> 39.
+BEGIN;
 SET LOCAL lock_timeout = '10s';
 
 CREATE TABLE public.riesgos_registro (
@@ -148,3 +149,4 @@ CREATE TRIGGER trg_riesgos_registro_residual BEFORE INSERT OR UPDATE ON public.r
 
 -- Permisos nuevos (datos, por script al estilo conceder_permisos_*.sql, no en este DDL): RIESGOS_REGISTRO_GESTIONAR (crear/editar, aceptar o editar propuestas de Nexo,
 -- gestionar controles) y RIESGOS_REGISTRO_APROBAR (aprobar el riesgo y verificar controles; distinto del responsable). Lectura: RIESGOS_LEER existente.
+COMMIT;
