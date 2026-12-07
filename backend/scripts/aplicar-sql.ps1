@@ -57,6 +57,8 @@ try {
     if ($LASTEXITCODE -ne 0 -or -not $lista) { throw 'pg_restore --list no pudo leer el respaldo.' }
     Write-Host "   $($r.Name): $($r.Length) bytes, $(@($lista | Where-Object { $_ -and $_ -notmatch '^;' }).Count) entradas legibles"
 
+    # S97: ninguna migracion se ejecuta fuera de UNA transaccion (un ensayo sin BEGIN no se revierte: ver V12+V13, 2026-12-07). Exige exactamente un BEGIN; y un COMMIT; al final.
+    if ([regex]::Matches($texto, '(?m)^BEGIN;\s*$').Count -ne 1 -or [regex]::Matches($texto, '(?m)^COMMIT;\s*$').Count -ne 1) { throw 'El SQL debe tener exactamente un BEGIN; y un COMMIT; (todo dentro de una transaccion).' }
     Paso '4. Estado previo'
     $consulta = @"
 SELECT (SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE') AS tablas,
