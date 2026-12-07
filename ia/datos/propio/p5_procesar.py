@@ -2,6 +2,7 @@
 
   python p5_procesar.py calcular hoja_revisor1.csv hoja_revisor2.csv corpus_revision.csv salida.json
   python p5_procesar.py r03      hoja_revisor1.csv hoja_revisor2.csv corpus_revision.csv carpeta_salida [--semilla 20261207]
+  python p5_procesar.py r03analizar hoja_revisor1.csv hoja_revisor2.csv corpus_revision.csv carpeta_r03 (con hoja_R03_COMPLETADA.csv y r03_manifiesto_NO_ENTREGAR.json)
 
 `calcular` valida (ids unicos y coincidentes, texto/idioma coincidentes con el corpus, etiquetas permitidas) y calcula acuerdo, kappa de Cohen global y por categoria (uno contra el resto) ANTES
 de cualquier arbitraje, sobre las 150 filas (principal) y excluyendo las filas que alguno marco `dudoso=SI` (sensibilidad). Informa tambien indicadores de INDEPENDENCIA (coincidencias exactas de
@@ -127,9 +128,56 @@ def r03(h1, h2, corpus, carpeta, semilla):
     return 0
 
 
+def r03analizar(h1, h2, corpus, carpeta):
+    """Resultado formal del tercer revisor: acuerdo con el consenso R01=R02 en las 45 filas y POR SEPARADO en la muestra del 10 % de acuerdos y en los casos dudosos; discrepancias (solo ids)."""
+    err = validar(h1, h2, corpus)
+    if err:
+        print("VALIDACION FALLIDA:\n- " + "\n- ".join(err[:20]))
+        return 1
+    d = Path(carpeta)
+    r3 = _leer(d / "hoja_R03_COMPLETADA.csv")
+    man = json.loads((d / "r03_manifiesto_NO_ENTREGAR.json").read_text(encoding="utf-8"))
+    p1, p2, pc = {r["id_ejemplo"]: r for r in h1}, {r["id_ejemplo"]: r for r in h2}, {r["id_ejemplo"]: r for r in corpus}
+    ids3 = [r["id_ejemplo"] for r in r3]
+    err3 = []
+    if len(set(ids3)) != len(ids3) or set(ids3) != set(man["muestra_10pct_de_acuerdos"]) | set(man["dudosos"]) | set(man["desacuerdos"]):
+        err3.append("los ids de R03 no coinciden con el manifiesto")
+    err3 += [f"{r['id_ejemplo']}: etiqueta no permitida «{r['etiqueta']}»" for r in r3 if r["etiqueta"].strip() not in CLASES]
+    err3 += [f"{r['id_ejemplo']}: texto o idioma distinto del corpus" for r in r3 if r["texto"] != pc[r["id_ejemplo"]]["texto"] or r["idioma"] != pc[r["id_ejemplo"]]["idioma"]]
+    if err3:
+        print("VALIDACION R03 FALLIDA:\n- " + "\n- ".join(err3[:20]))
+        return 1
+    q3 = {r["id_ejemplo"]: r for r in r3}
+    muestra, dudosos = set(man["muestra_10pct_de_acuerdos"]), set(man["dudosos"])
+
+    def bloque(ids):
+        ids = sorted(ids)
+        ok = sum(q3[i]["etiqueta"].strip() == p1[i]["etiqueta"].strip() for i in ids)
+        return {"n": len(ids), "coinciden_con_R01_R02": ok, "acuerdo": round(ok / len(ids), 4) if ids else None}
+    disc = sorted(i for i in ids3 if q3[i]["etiqueta"].strip() != p1[i]["etiqueta"].strip())
+    e3 = [q3[i]["etiqueta"].strip() for i in sorted(ids3)]
+    ec = [p1[i]["etiqueta"].strip() for i in sorted(ids3)]
+    po, pe, k = kappa(e3, ec, CLASES)
+    res = {
+        "n": len(ids3), "idiomas": dict(Counter(q3[i]["idioma"] for i in ids3)), "R03": dict(Counter(e3)),
+        "dudoso_SI_R03": sum(q3[i]["dudoso"].strip().upper() == "SI" for i in ids3), "notas_no_vacias": sum(bool(q3[i]["notas"].strip()) for i in ids3),
+        "todas_45": bloque(ids3), "muestra_10pct_de_acuerdos": bloque(muestra), "casos_dudosos_de_R01_R02": bloque(dudosos), "solapes": len(muestra & dudosos),
+        "kappa_R03_vs_consenso_45_informativo": round(k, 4),
+        "discrepancias": [{"id": i, "consenso_R01_R02": p1[i]["etiqueta"].strip(), "R03": q3[i]["etiqueta"].strip(), "en_muestra_10pct": i in muestra, "marcado_dudoso_por_R01_R02": i in dudosos,
+                           "R03_dudoso": q3[i]["dudoso"].strip().upper() == "SI"} for i in disc],
+        "dudoso_SI_R03_en_muestra": sum(q3[i]["dudoso"].strip().upper() == "SI" for i in muestra),
+        "sha256": {"hoja_R03_COMPLETADA.csv": _sha(d / "hoja_R03_COMPLETADA.csv")},
+        "nota": "los desacuerdos NO se resuelven automaticamente hacia ninguna categoria: R03 contradice un consenso 2-1; el caso queda DISPUTADO y se informa; el 42/45 mezcla dos poblaciones distintas y no es el resultado de la muestra de 15",
+    }
+    (d / "p5_r03_resultado.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(json.dumps({k: v for k, v in res.items() if k != "discrepancias"}, ensure_ascii=False, indent=1))
+    print("discrepancias:", json.dumps(res["discrepancias"], ensure_ascii=False))
+    return 0
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("accion", choices=("calcular", "r03"))
+    p.add_argument("accion", choices=("calcular", "r03", "r03analizar"))
     p.add_argument("hoja1")
     p.add_argument("hoja2")
     p.add_argument("corpus")
@@ -144,6 +192,8 @@ def main():
             r["sha256"] = {"hoja_R01": _sha(a.hoja1), "hoja_R02": _sha(a.hoja2), "corpus_revision": _sha(a.corpus)}
             Path(a.salida).write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
         return rc
+    if a.accion == "r03analizar":
+        return r03analizar(h1, h2, c, a.salida)
     return r03(h1, h2, c, a.salida, a.semilla)
 
 
