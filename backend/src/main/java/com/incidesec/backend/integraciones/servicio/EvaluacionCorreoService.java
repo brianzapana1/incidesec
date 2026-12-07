@@ -213,7 +213,7 @@ public class EvaluacionCorreoService {
     }
 
     /** Motivos de una evaluacion INCIERTA que una persona autorizada puede resolver (sin evidencia tecnica de ataque; ENTRADA_INCOMPLETA queda fuera). */
-    static final java.util.Set<String> MOTIVOS_REVISABLES = java.util.Set.of("ABSTENCION", "IA_NO_DISPONIBLE", "SALIDA_INVALIDA", "SENAL_AUSENTE", "MODELO_NO_VALIDADO",
+    static final java.util.Set<String> MOTIVOS_REVISABLES = java.util.Set.of("ABSTENCION", "POLITICA_RETENER", "IA_NO_DISPONIBLE", "SALIDA_INVALIDA", "SENAL_AUSENTE", "MODELO_NO_VALIDADO",
             "SOSPECHA_SOSPECHOSO", "SOSPECHA_ALTA");
 
     /**

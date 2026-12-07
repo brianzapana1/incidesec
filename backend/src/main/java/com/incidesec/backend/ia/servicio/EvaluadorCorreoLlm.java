@@ -169,7 +169,8 @@ public class EvaluadorCorreoLlm {
      */
     static String contextoDecision(JsonNode entrada, Decision d) {
         StringBuilder sb = new StringBuilder("DECISION DE INCIDESEC (hecho; no la discutas ni la cambies):\n");
-        sb.append("- Estado: ").append("INCIERTA".equals(d.estado()) ? "SIN DECISION por falta de certeza (el mensaje no se entrega solo ni es un ataque; queda en Correo retenido como Incierta: requiere revision y una persona autorizada decide si se libera)" : "DECIDIDA").append('\n');
+        boolean retenidaPorPolitica = "INCIERTA".equals(d.estado()) && d.motivos().contains("ABSTENCION") && d.motivos().contains("POLITICA_RETENER");
+        sb.append("- Estado: ").append(retenidaPorPolitica ? "RETENIDO por la politica de la organizacion para revision humana (la categoria del mensaje sigue incierta porque la IA no tuvo certeza; no es un ataque confirmado; una persona autorizada decide si se libera)\n" : "INCIERTA".equals(d.estado()) ? "SIN DECISION por falta de certeza (el mensaje no se entrega solo ni es un ataque; queda en Correo retenido como Incierta: requiere revision y una persona autorizada decide si se libera)" : "DECIDIDA").append('\n');
         sb.append("- Categoria asignada: ").append(d.categoria() == null ? "ninguna" : d.categoria()).append('\n');
         sb.append("- Accion operativa: ").append(d.veredicto() == null ? "ninguna (queda en revision humana)" : d.veredicto()).append('\n');
         sb.append("- MOTIVO DETERMINANTE (es la UNICA causa de la accion operativa; presentalo como la causa):\n");
@@ -178,6 +179,11 @@ public class EvaluadorCorreoLlm {
         }
         for (String m : d.motivos()) {
             sb.append("  * ").append(m).append(": ").append(FRASES_MOTIVO.getOrDefault(m, "motivo registrado por IncideSec")).append('\n');
+        }
+        if (d.motivos().contains("ABSTENCION") && d.motivos().contains("POLITICA_RETENER")) {
+            sb.append("- PRECEDENCIA (explicala con estas ideas): la inteligencia artificial NO pudo determinar con suficiente certeza la categoria del mensaje (sigue siendo incierta); ")
+                    .append("sin embargo la politica de la organizacion establece que estos mensajes deben retenerse, y por eso el motor determinista decidio retenerlo para revision humana. ")
+                    .append("La causa de la retencion es la politica, no un ataque confirmado ni una clasificacion de la IA. No digas que falta una decision: la decision es retener.\n");
         }
         sb.append("- Clasificador estadistico (IA 1): ").append(d.ia1Categoria() == null ? "se abstuvo o no estuvo disponible" : "categoria " + d.ia1Categoria())
                 .append(" (contexto: solo es causa si figura arriba como motivo determinante)\n");

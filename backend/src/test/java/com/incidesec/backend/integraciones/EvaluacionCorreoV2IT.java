@@ -121,6 +121,10 @@ class EvaluacionCorreoV2IT extends IntegracionBase {
     }
 
     private UUID enviar(String claveIngesta, String cola, String asunto, String remitente, List<String> indicadores) throws Exception {
+        return enviar(claveIngesta, cola, asunto, remitente, indicadores, "ENTREGAR");
+    }
+
+    private UUID enviar(String claveIngesta, String cola, String asunto, String remitente, List<String> indicadores, String accionPolitica) throws Exception {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("smtpQueueId", cola);
         m.put("sha256", (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "").substring(0, 64));
@@ -132,7 +136,7 @@ class EvaluacionCorreoV2IT extends IntegracionBase {
         m.put("adjuntos", List.of());
         m.put("autenticacion", Map.of("spf", "PASS", "dkim", "NONE", "dmarc", "PASS"));
         m.put("indicadores", indicadores);
-        m.put("accionPolitica", "ENTREGAR");
+        m.put("accionPolitica", accionPolitica);
         m.put("versionPolitica", "local");
         m.put("truncado", false);
         m.put("fechaAceptacion", java.time.Instant.now().toString());
@@ -151,7 +155,7 @@ class EvaluacionCorreoV2IT extends IntegracionBase {
             String estado = jdbc.queryForObject("SELECT estado FROM evaluaciones_correo WHERE id = ?", String.class, id);
             if (!estado.equals("PENDIENTE") && !estado.equals("EN_PROCESO")) return estado;
         }
-        throw new AssertionError("la evaluacion no se decidio");
+        throw new AssertionError("la evaluacion no se decidio: " + jdbc.queryForMap("SELECT estado, intentos, proximo_intento_at > now() AS futura, senal_id IS NOT NULL AS con_senal, motivos::text AS m FROM evaluaciones_correo WHERE id = ?", id));
     }
 
     private void crearSenalCorreo(OrgPrueba org, UUID fuente, String cola) {
@@ -348,6 +352,30 @@ class EvaluacionCorreoV2IT extends IntegracionBase {
         }
         for (UUID id : ids) assertEquals("GENERADA", col(id, "resultado_llm->>'explicacion_estado'"));
         for (int n = 0; n < 6; n++) assertEquals(1, llamadas.get("LEG " + marca + " " + n).get(), "cada explicacion se genera exactamente una vez"); // FOR UPDATE SKIP LOCKED
+    }
+
+    /** S96: con IA 1 abstenida y una politica fija de RETENER, el correo queda retenido POR LA POLITICA (motivo POLITICA_RETENER), liberable, con la categoria sin falsear. */
+    @Test
+    void abstencionDeIa1ConPoliticaRetenerQuedaRetenidoPorPoliticaSinFalsearLaCategoria() throws Exception {
+        OrgPrueba org = crearOrg();
+        Usuario admin = usuario(org, Permisos.SENALES_LEER, Permisos.FUENTES_GESTIONAR, Permisos.CORREO_LIBERAR_APROBAR);
+        UUID f = fuente(org);
+        clave(admin, f, "ORDENES");
+        String ingesta = clave(admin, f, "INGESTA");
+        nexoResponde();
+        String cola = cola(), colaSinPolitica = cola();
+        UUID con = enviar(ingesta, cola, "ABS dudoso con politica", "proveedor@empresa-externa.test", List.of(), "RETENER");
+        UUID sin = enviar(ingesta, colaSinPolitica, "ABS dudoso sin politica");
+        assertEquals("INCIERTA", decidir(org, f, con, cola));
+        assertEquals("INCIERTO", col(con, "categoria"), "la categoria no se falsea");
+        assertNull(col(con, "veredicto"));
+        assertTrue(col(con, "motivos::text").contains("ABSTENCION") && col(con, "motivos::text").contains("POLITICA_RETENER"), col(con, "motivos::text"));
+        assertTrue(Boolean.TRUE.equals(jdbc.queryForObject("SELECT true FROM evaluaciones_correo WHERE id = ?", Boolean.class, con)));
+        // sin politica de retener la abstencion es solo ABSTENCION
+        assertEquals("INCIERTA", decidir(org, f, sin, colaSinPolitica));
+        assertEquals("[\"ABSTENCION\"]", col(sin, "motivos"));
+        // no dejar explicaciones vencidas en la base compartida: otras pruebas toman «la siguiente» pendiente
+        jdbc.update("UPDATE evaluaciones_correo SET proximo_intento_at = now() + interval '1 hour' WHERE id IN (?, ?)", con, sin);
     }
 
     @Test

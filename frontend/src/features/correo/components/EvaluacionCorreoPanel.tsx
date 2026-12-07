@@ -28,7 +28,7 @@ export function EvaluacionCorreoPanel({ senalId, puedeVerIncidente }: { senalId:
       <p className="text-fg-muted">{t(e.versionMotor === 'motor-correo-v1' ? 'mail.eval.noteV1' : 'mail.eval.note')}</p>
       {e.modeloValidado !== true && <Alert tipo="info">{t('mail.eval.notValidated')}</Alert>}
       <dl className="space-y-1.5">
-        <Fila k={t('mail.eval.verdict')}><VeredictoBadge veredicto={e.veredicto} /></Fila>
+        <Fila k={t('mail.eval.verdict')}><VeredictoBadge veredicto={e.veredicto} porPolitica={!e.veredicto && e.motivos.includes('POLITICA_RETENER')} /></Fila>
         <Fila k={t('mail.eval.category')}>{cat(e.categoria)}</Fila>
         <Fila k={t('mail.eval.state')}>{t(`mail.eval.states.${e.estado}`, { defaultValue: e.estado })}</Fila>
         <Fila k={t('mail.eval.reasons')}>

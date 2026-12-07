@@ -216,6 +216,16 @@ class EvaluadorCorreoLlmTest {
     }
 
     @Test
+    void conAbstencionYPoliticaRetenerElContextoExplicaLaPrecedenciaSinDecirQueFaltaDecision() {
+        var d = new EvaluadorCorreoLlm.Decision("INCIERTA", "INCIERTO", null, java.util.List.of("ABSTENCION", "POLITICA_RETENER"), null);
+        String ctx = EvaluadorCorreoLlm.contextoDecision(entradaPoliticaRetener(), d);
+        assertTrue(ctx.contains("PRECEDENCIA") && ctx.contains("NO pudo determinar") && ctx.contains("politica de la organizacion establece que estos mensajes deben retenerse"), ctx);
+        assertTrue(ctx.contains("la decision es retener") && ctx.contains("RETENIDO por la politica") && !ctx.contains("SIN DECISION"), ctx);
+        // sin la combinacion no aparece
+        assertFalse(EvaluadorCorreoLlm.contextoDecision(entradaPoliticaRetener(), RETENIDA_POR_POLITICA).contains("PRECEDENCIA"));
+    }
+
+    @Test
     void motivoDesconocidoSeMuestraSinInventarSuSignificado() {
         var d = new EvaluadorCorreoLlm.Decision("DECIDIDA", "LEGITIMO", "ENTREGAR", java.util.List.of("MOTIVO_NUEVO_X"), "LEGITIMO");
         String ctx = EvaluadorCorreoLlm.contextoDecision(entradaPoliticaRetener(), d);

@@ -52,13 +52,39 @@ class MotorCorreoV2Test {
 
     @Test
     void ia1AbstencionNoEntregaNuncaEsIncierta() {
-        for (String accion : new String[] { "ENTREGAR", "ADVERTIR", "RETENER" }) {
+        for (String accion : new String[] { "ENTREGAR", "ADVERTIR" }) {
             Resultado r = ev(new Clasificador(null, true, true), null, accion, "PASS", false, false);
             assertEquals(Tipo.INCIERTA, r.tipo(), accion);
             assertEquals(null, r.veredicto());
             assertEquals(java.util.List.of("ABSTENCION"), r.motivos());
         }
         assertEquals(Tipo.INCIERTA, ev(new Clasificador("LEGITIMO", true, true), null, "ENTREGAR", "PASS", false, false).tipo()); // abstencion manda sobre la clase
+    }
+
+    /** S96: una politica fija concluyente de RETENER decide el tratamiento aunque IA 1 se abstenga; la categoria y la abstencion NO se falsean. */
+    @Test
+    void politicaRetenerConcluyenteDecideElTratamientoConAbstencionSinFalsearLaCategoria() {
+        Resultado r = ev(new Clasificador(null, true, true), null, "RETENER", "NONE", false, false);
+        assertEquals(Tipo.INCIERTA, r.tipo()); // el esquema solo admite RETENER_LIBERABLE con categoria LEGITIMO: no se falsea la categoria
+        assertEquals("INCIERTO", r.categoria());
+        assertEquals(null, r.veredicto());
+        assertEquals(java.util.List.of("ABSTENCION", "POLITICA_RETENER"), r.motivos()); // el motivo de la politica distingue «retenido por politica» de «sin decision»
+        // tambien cuando la clase candidata existe pero IA 1 se abstuvo
+        assertEquals(java.util.List.of("ABSTENCION", "POLITICA_RETENER"), ev(new Clasificador("LEGITIMO", true, true), null, "RETENER", "PASS", false, false).motivos());
+        // sin la politica el motivo es solo la abstencion
+        assertEquals(java.util.List.of("ABSTENCION"), ev(new Clasificador(null, true, true), null, "ENTREGAR", "NONE", false, false).motivos());
+        // matriz: IA 1 decide con politica Retener -> la politica retiene siempre; SPAM y PHISHING conservan su tratamiento mas estricto
+        assertEquals("RETENER_LIBERABLE", ev(ia1("LEGITIMO"), null, "RETENER", "PASS", false, false).veredicto());
+        assertEquals("RETENER_NO_LIBERABLE", ev(ia1("SPAM"), null, "RETENER", "PASS", false, false).veredicto());
+        assertEquals("BLOQUEAR", ev(ia1("PHISHING"), null, "RETENER", "PASS", false, false).veredicto());
+        // sin politica de retener la abstencion sigue INCIERTA (no se entrega, resoluble por una persona)
+        assertEquals(Tipo.INCIERTA, ev(new Clasificador(null, true, true), null, "ENTREGAR", "PASS", false, false).tipo());
+        // lo que precede a la abstencion nunca lo rebaja una politica: adjunto peligroso, IA caida, modelo no validado, entrada incompleta, truncado
+        assertEquals("BLOQUEAR", ev(new Clasificador(null, true, true), null, "RETENER", "PASS", false, false, "ISC_ADJUNTO_EJECUTABLE").veredicto());
+        assertEquals(java.util.List.of("ENTRADA_INCOMPLETA"), ev(new Clasificador(null, true, true), null, "RETENER", "PASS", false, false, "ISC_MIME_MALFORMADO").motivos());
+        assertEquals(Tipo.REINTENTAR, ev(null, null, "RETENER", "PASS", false, false).tipo());
+        assertEquals(Tipo.INCIERTA, ev(new Clasificador(null, true, false), null, "RETENER", "PASS", false, false).tipo()); // modelo no validado sin permiso de laboratorio
+        assertEquals(Tipo.INCIERTA, ev(new Clasificador(null, true, true), null, "RETENER", "PASS", true, false).tipo()); // truncado
     }
 
     @Test

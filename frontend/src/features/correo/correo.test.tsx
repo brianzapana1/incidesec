@@ -518,3 +518,14 @@ describe('notificacion -> registro exacto (resaltado de fila)', () => {
     await vi.waitFor(() => expect(document.querySelectorAll('.fila-resaltada')).toHaveLength(0), { timeout: 3500 })
   })
 })
+
+describe('IA 1 abstenida + politica de retener (S96)', () => {
+  it('la tarjeta explica que la politica retiene aunque la IA no tuviera certeza (no «sin decision»)', async () => {
+    await entrar(['SENALES_LEER'], {
+      'GET /api/correo/retenidos': () => respuesta(200, [retenido({ evaluacionVeredicto: null, evaluacionCategoria: 'INCIERTO', liberable: true, evaluacionMotivos: ['ABSTENCION', 'POLITICA_RETENER'] })]),
+      'GET /api/correo/ordenes': () => respuesta(200, []),
+    })
+    expect(await screen.findByText(/exige retener los mensajes de este remitente/)).toBeInTheDocument()
+    expect(screen.queryByText(/no se entrega solo ni se considera/)).toBeNull()
+  })
+})

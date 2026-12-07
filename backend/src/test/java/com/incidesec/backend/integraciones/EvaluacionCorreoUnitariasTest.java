@@ -146,6 +146,7 @@ class EvaluacionCorreoUnitariasTest {
     void incertidumbrePorFaltaDeCertezaLaResuelveUnaPersonaPeroNuncaSeEntregaSola() {
         for (boolean obligatoria : new boolean[] { false, true }) {
             assertNull(EvaluacionCorreoService.bloqueo(obligatoria, incierta("[\"ABSTENCION\"]")));
+            assertNull(EvaluacionCorreoService.bloqueo(obligatoria, incierta("[\"ABSTENCION\",\"POLITICA_RETENER\"]"))); // retenido por politica: liberable
             assertNull(EvaluacionCorreoService.bloqueo(obligatoria, incierta("[\"IA_NO_DISPONIBLE\"]")));
             assertEquals("NO_LIBERABLE", EvaluacionCorreoService.bloqueo(obligatoria, incierta("[\"ENTRADA_INCOMPLETA\"]")));
             assertEquals("NO_LIBERABLE", EvaluacionCorreoService.bloqueo(obligatoria, incierta("[\"ABSTENCION\",\"ENTRADA_INCOMPLETA\"]")));

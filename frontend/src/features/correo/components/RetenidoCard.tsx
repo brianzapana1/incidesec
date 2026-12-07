@@ -47,7 +47,7 @@ export function RetenidoCard({ r, elementoId, resaltado, orden, estadoSolicitud,
   const esPropia = orden?.solicitadaPor != null && orden.solicitadaPor === miId
   const esperaAprobacion = orden?.tipo === 'LIBERAR' && orden.estado === 'SOLICITADA'
   const visible = estadoDeRetenido(r, orden ? faseLiberacion(orden) : null)
-  const detalleEstado = t(`mail.state.detail.${visible.estado}${visible.estado === 'LIBERADO' ? (visible.entregado ? '_ENTREGADO' : '_PENDIENTE') : ''}`, { defaultValue: '' })
+  const detalleEstado = t(`mail.state.detail.${visible.estado === 'INCIERTA_REVISION' && (r.evaluacionMotivos ?? []).includes('POLITICA_RETENER') ? 'INCIERTA_POLITICA' : visible.estado}${visible.estado === 'LIBERADO' ? (visible.entregado ? '_ENTREGADO' : '_PENDIENTE') : ''}`, { defaultValue: '' })
   return (
     <li id={elementoId} className={clsx('min-w-0 rounded-xl border p-4', claseTarjeta(visible), resaltado && 'fila-resaltada')} data-estado-tarjeta={visible.estado}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">

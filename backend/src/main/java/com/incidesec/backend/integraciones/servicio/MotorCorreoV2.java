@@ -95,6 +95,13 @@ public final class MotorCorreoV2 {
         //    completo y sin indicador critico): clase candidata LEGITIMO, sospecha NORMAL sin puntos por la abstencion, sin DMARC FAIL y sin politica de retencion
         //    o advertencia. La falta de IA, el analisis incompleto, el truncado y la politica no sincronizada (451 antes de recibir) nunca llegan a esta rama.
         if (c.abstencion() || c.categoria() == null) {
+            // Politica FIJA concluyente de retener (se evalua en el gateway sobre el remitente/dominio, sin depender de la clase): el mensaje YA esta retenido por la politica aunque IA 1 no pueda
+            // decidir la CATEGORIA. La categoria sigue siendo INCIERTO y la abstencion se conserva (no se fuerza LEGITIMO/SPAM/PHISHING). El esquema actual (evaluaciones_correo_check3) solo admite
+            // un veredicto RETENER_LIBERABLE con categoria LEGITIMO, por eso el resultado queda INCIERTA SIN veredicto pero con el motivo POLITICA_RETENER: sigue retenido, es liberable por una persona
+            // autorizada y la interfaz y Nexo lo presentan como «retenido por politica», no como «sin decision». Una politica de ENTREGAR o ADVERTIR no es concluyente (nunca ablanda la incertidumbre).
+            if ("RETENER".equals(e.accionPolitica())) {
+                return new Resultado(Tipo.INCIERTA, "INCIERTO", null, List.of("ABSTENCION", "POLITICA_RETENER"));
+            }
             SospechaCorreo.Resultado sp = SospechaCorreo.calcular(e.indicadores(), e.dmarc(), null);
             if ("LEGITIMO".equals(e.candidata()) && sp.nivel() == SospechaCorreo.Nivel.NORMAL && "ENTREGAR".equals(e.accionPolitica()) && !"FAIL".equals(e.dmarc())) {
                 var ia = reglaIa(e, sp.nivel(), "ENTREGAR");
