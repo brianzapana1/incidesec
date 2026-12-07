@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AyudaNexo } from '@/features/ia/components/AyudaNexo'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/features/auth/state/authContext'
@@ -87,7 +88,7 @@ export default function RetenidosPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t('mail.title')}</h1>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">{t('mail.title')}<AyudaNexo tema="correoRetenido" /></h1>
           <p className="mt-1 text-fg-muted">{t('mail.subtitle')}</p>
         </div>
         <Button variante="secondary" onClick={refrescar} cargando={retenidos.isFetching || ordenes.isFetching}>{t('mail.refresh')}</Button>
@@ -123,7 +124,7 @@ export default function RetenidosPage() {
       </section>
 
       <section aria-labelledby="or-titulo" className="space-y-2">
-        <h2 id="or-titulo" className="text-lg font-semibold">{t('mail.orders')}</h2>
+        <h2 id="or-titulo" className="flex items-center gap-2 text-lg font-semibold">{t('mail.orders')}<AyudaNexo tema="liberaciones" /></h2>
         <p className="text-sm text-fg-muted">{t('mail.ordersHelp')}</p>
         {ordenes.data?.length === 0 && <p className="text-sm text-fg-muted">{t('mail.noOrders')}</p>}
         <ul className="space-y-2 text-sm">

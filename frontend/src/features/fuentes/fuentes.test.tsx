@@ -171,7 +171,7 @@ describe('fuentes de integración', () => {
       await usuario.click(screen.getByRole('button', { name: 'Guardar cambios' }))
       await waitFor(() => expect(api.cuenta('PATCH /api/integraciones/fuentes/f-1/sondeo')).toBe(1))
       expect(api.cuenta('PUT /api/integraciones/fuentes/f-1')).toBe(0)
-      expect(JSON.parse(api.llamadas.find((l) => l.clave === 'PATCH /api/integraciones/fuentes/f-1/sondeo')!.init.body as string)).toEqual({ intervaloSegundos: 60, incidentesAutomaticos: true, severidadMinima: 70 })
+      expect(JSON.parse(api.llamadas.find((l) => l.clave === 'PATCH /api/integraciones/fuentes/f-1/sondeo')!.init.body as string)).toEqual({ intervaloSegundos: 60, incidentesAutomaticos: true })
     })
 
     it('recuperar 24 h envia el parametro y un fallo de Wazuh se muestra traducido, sin exito falso', async () => {

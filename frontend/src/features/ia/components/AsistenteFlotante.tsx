@@ -7,6 +7,7 @@ import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { useEstadoChat } from '../hooks/useChat'
 import { EVENTO_PREGUNTAR_NEXO } from '../lib/preguntarNexo'
+import { TextoEscrito } from './TextoEscrito'
 import { usePaginaActual } from '../hooks/usePaginaActual'
 import { HiloChat } from './HiloChat'
 import { NexoIcono } from './NexoIcono'
@@ -31,6 +32,7 @@ export function AsistenteFlotante() {
 function Panel() {
   const { t } = useTranslation()
   const [abierto, setAbierto] = useState(false)
+  const [encima, setEncima] = useState(false) // cursor o foco sobre el boton: solo anima la etiqueta, no consulta al modelo
   const [sesion, setSesion] = useState(0)
   const [creada, setCreada] = useState<string | null>(null)
   const [montado, setMontado] = useState(false)
@@ -119,11 +121,11 @@ function Panel() {
           )}
         </section>
       )}
-      <div className="group relative">
+      <div className="group relative" onMouseEnter={() => setEncima(true)} onMouseLeave={() => setEncima(false)} onFocus={() => setEncima(true)} onBlur={() => setEncima(false)}>
         {!abierto && (
           <span role="tooltip" id={`${idPanel}-ayuda`}
             className="pointer-events-none absolute bottom-1/2 right-full mr-3 max-w-0 translate-y-1/2 overflow-hidden whitespace-nowrap rounded-full border border-line bg-surface px-0 py-2 text-sm font-semibold text-fg opacity-0 shadow-md transition-[max-width,opacity,padding] duration-300 ease-out group-hover:max-w-64 group-hover:px-4 group-hover:opacity-100 group-focus-within:max-w-64 group-focus-within:px-4 group-focus-within:opacity-100 motion-reduce:transition-none">
-            {t('chat.floating.tooltip')}
+            <TextoEscrito texto={t('chat.floating.tooltip')} activo={encima} />
           </span>
         )}
         <button

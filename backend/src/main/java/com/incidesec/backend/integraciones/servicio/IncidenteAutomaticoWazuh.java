@@ -57,7 +57,8 @@ public class IncidenteAutomaticoWazuh {
     private static final Logger LOG = LoggerFactory.getLogger(IncidenteAutomaticoWazuh.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
     static final String CRITERIO = "wazuh-incidente-automatico-1";
-    static final int SEVERIDAD_MINIMA_POR_DEFECTO = 70;
+    /** Criterio comun de ALTA sospecha: el mismo que muestra la bandeja (RelevanciaSql.SEVERIDAD_ALTA_SOSPECHA = nivel Wazuh >= 11). */
+    static final int SEVERIDAD_MINIMA_POR_DEFECTO = RelevanciaSql.SEVERIDAD_ALTA_SOSPECHA;
     private static final Set<String> CATEGORIAS = Set.of("PHISHING", "MALWARE", "ACCESO_NO_AUTORIZADO", "USO_INDEBIDO_DE_DATOS", "VULNERABILIDAD_CONFIGURACION");
     private static final int MAX_TEXTO = 4000;
 

@@ -129,6 +129,9 @@ class WazuhNormalizadorTest {
         assertEquals("NIVEL_INVALIDO", codigo(con("rule.level", "-1")));
         assertEquals("NIVEL_INVALIDO", codigo(con("rule.level", "\"alto\"")));
         assertEquals(15, norm(con("rule.level", "\"15\"")).nivel());
+        // escala documentada: severidad = round(nivel * 100 / 15); el umbral comun de ALTA sospecha (70) cae entre el nivel 10 (67) y el 11 (73)
+        int[][] esperado = { { 3, 20 }, { 4, 27 }, { 5, 33 }, { 10, 67 }, { 11, 73 }, { 12, 80 }, { 15, 100 } };
+        for (int[] e : esperado) assertEquals(e[1], norm(con("rule.level", Integer.toString(e[0]))).severidadTecnica(), "nivel " + e[0]);
         assertNull(norm(con("rule.level", null)).severidadTecnica());
         assertEquals("AGENTE_INVALIDO", codigo(con("agent.id", null)));
         assertEquals("AGENTE_INVALIDO", codigo(con("agent.id", "\"" + "9".repeat(101) + "\"")));

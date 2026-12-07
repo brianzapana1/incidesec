@@ -1,4 +1,5 @@
 import { ClipboardList, FileText, Gauge } from 'lucide-react'
+import { AyudaNexo } from '@/features/ia/components/AyudaNexo'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/features/auth/state/authContext'
@@ -33,7 +34,7 @@ export default function RiesgosPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{t('risk.title')}</h1>
+        <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">{t('risk.title')}<AyudaNexo tema="riesgos" /></h1>
         <p className="mt-1 text-fg-muted">{t('risk.subtitle')}</p>
         <div className="mt-4 flex flex-wrap gap-3">
           <Link to="/riesgos/consolidado" className="inline-flex h-10 items-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg hover:brightness-110"><FileText className="size-4" aria-hidden />{t('risk.consolidated.title')}</Link>
@@ -66,7 +67,7 @@ export default function RiesgosPage() {
 
       {!noConfigurado && matriz.data && (
         <section aria-labelledby="matriz-titulo" className="space-y-3">
-          <h2 id="matriz-titulo" className="font-semibold">{t('risk.matrix.title')}</h2>
+          <h2 id="matriz-titulo" className="flex items-center gap-2 font-semibold">{t('risk.matrix.title')}<AyudaNexo tema="matriz" /></h2>
           <MatrizRiesgo celdas={matriz.data.celdas} />
         </section>
       )}

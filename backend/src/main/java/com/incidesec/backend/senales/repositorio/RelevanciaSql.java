@@ -42,8 +42,8 @@ public final class RelevanciaSql {
     private RelevanciaSql() {
     }
 
-    /** Nivel de regla de Wazuh desde el que la alerta es de ALTA sospecha (nivel 12 = severidad 80). */
-    public static final int NIVEL_MUY_ALTO = 12;
+    /** Severidad normalizada (round(nivel*100/15)) desde la que una alerta Wazuh es de ALTA sospecha: nivel 11 = 73; el nivel 10 = 67 queda SOSPECHOSA. Es tambien el umbral por defecto del incidente automatico. */
+    public static final int SEVERIDAD_ALTA_SOSPECHA = 70;
 
     /** Fallos de autenticacion del mismo agente y cuenta/origen en la ventana: la condicion «hay al menos {@code minimo}» para la alerta {@code w} de la senal {@code s}. */
     private static String fallos(String s, String w, int minimo) {
@@ -65,12 +65,12 @@ public final class RelevanciaSql {
                 + " OR " + fallos(s, w, FALLOS_RELEVANTES) + ")))";
     }
 
-    /** Wazuh de ALTA sospecha: Defender con amenaza, regla de correlacion de fallos, nivel >= 12 o cinco o mas fallos de autenticacion (mismos criterios tecnicos del incidente automatico). */
+    /** Wazuh de ALTA sospecha: Defender con amenaza, regla de correlacion de fallos, severidad >= 70 (nivel >= 11) o cinco o mas fallos de autenticacion (mismos criterios tecnicos del incidente automatico). */
     public static String wazuhAlta(String s) {
         String w = "w";
         return "(" + s + ".fuente_tipo = 'WAZUH' AND EXISTS (SELECT 1 FROM senales_wazuh " + w + " WHERE " + w + ".organizacion_id = " + s + ".organizacion_id AND " + w + ".senal_id = " + s + ".id"
                 + " AND COALESCE(" + w + ".wazuh_rule_id, '') !~ '^19[0-9]{3}$'"
-                + " AND (" + w + ".defender_amenaza IS NOT NULL OR " + w + ".wazuh_rule_id = '60204' OR COALESCE(" + w + ".wazuh_rule_level, 0) >= " + NIVEL_MUY_ALTO
+                + " AND (" + w + ".defender_amenaza IS NOT NULL OR " + w + ".wazuh_rule_id = '60204' OR COALESCE(" + s + ".severidad_tecnica, 0) >= " + SEVERIDAD_ALTA_SOSPECHA
                 + " OR " + fallos(s, w, 5) + ")))";
     }
 

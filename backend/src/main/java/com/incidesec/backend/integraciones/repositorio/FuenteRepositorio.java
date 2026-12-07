@@ -124,10 +124,10 @@ public class FuenteRepositorio {
                 """, nombre, modo, endpoint, cfgJson, referenciaSecreto, intervalo, org, id);
     }
 
-    /** Ajuste de la consulta automatica: solo intervalo y las claves de incidentes automaticos (fusion jsonb); conserva verificacion, confirmacion y el resto. */
+    /** Ajuste de la consulta automatica: solo intervalo y las claves de incidentes automaticos (fusion jsonb); conserva verificacion, confirmacion y el resto. Sin umbral explicito se retira el anterior: rige el criterio comun de alta sospecha. */
     public void ajustarSondeo(UUID org, UUID id, int intervalo, String parcialJson) {
         jdbc.update("""
-                UPDATE fuentes_integracion SET intervalo_segundos = ?, configuracion_no_secreta = configuracion_no_secreta || ?::jsonb, updated_at = now()
+                UPDATE fuentes_integracion SET intervalo_segundos = ?, configuracion_no_secreta = (configuracion_no_secreta - 'incidentesSeveridadMinima') || ?::jsonb, updated_at = now()
                  WHERE organizacion_id = ? AND id = ? AND deleted_at IS NULL
                 """, intervalo, parcialJson, org, id);
     }

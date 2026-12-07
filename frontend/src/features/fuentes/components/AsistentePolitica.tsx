@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AyudaNexo } from '@/features/ia/components/AyudaNexo'
 import { useMutation } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { mensajeDeError } from '@/shared/lib/errores'
@@ -81,17 +82,9 @@ export function AsistentePolitica({ fuente, politicas, editar, duplicar, puedePu
             ))}
           </div>
           <p className="text-xs text-fg-muted">{t('sources.protect.wizard.rejectVsHold')}</p>
-        </fieldset>
-      )}
-
-      {paso === 2 && (
-        <div className="space-y-4">
-          <Field etiqueta={t('sources.protect.wizard.senders')} value={f.remitentes} ayuda={t('sources.protect.wizard.sendersHelp')} disabled={ocupado}
-            placeholder="empresa.com, persona@gmail.com" onChange={(e) => set('remitentes', e.target.value)} />
-          {exigeDmarcPass(f) && <Alert tipo="info">{t('sources.protect.wizard.dmarcAuto')}</Alert>}
           {admiteIa(f.accion) && (
             <fieldset className="space-y-2 rounded-lg border border-line p-3">
-              <legend className="px-1 text-sm font-medium">{t('sources.protect.ia.title')}</legend>
+              <legend className="flex items-center gap-2 px-1 text-sm font-medium">{t('sources.protect.ia.title')}<AyudaNexo tema="politicas" /></legend>
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-0.5" checked={f.usarIa} disabled={ocupado} onChange={(e) => set('usarIa', e.target.checked)} />
                 <span><span className="block font-medium">{t('sources.protect.ia.use')}</span><span className="block text-fg-muted">{t(`sources.protect.ia.help.${f.accion}`)}</span></span>
@@ -106,6 +99,15 @@ export function AsistentePolitica({ fuente, politicas, editar, duplicar, puedePu
               {f.usarIa && f.accion === 'ENTREGAR' && lista(f.remitentes).length === 0 && <p role="status" className="text-sm text-warn">{t('sources.protect.ia.needSenders')}</p>}
             </fieldset>
           )}
+        </fieldset>
+      )}
+
+      {paso === 2 && (
+        <div className="space-y-4">
+          <Field etiqueta={t('sources.protect.wizard.senders')} value={f.remitentes} ayuda={t('sources.protect.wizard.sendersHelp')} disabled={ocupado}
+            placeholder="empresa.com, persona@gmail.com" onChange={(e) => set('remitentes', e.target.value)} />
+          {f.usarIa && admiteIa(f.accion) && <Alert tipo="info">{t('sources.protect.ia.step2')}</Alert>}
+          {exigeDmarcPass(f) && <Alert tipo="info">{t('sources.protect.wizard.dmarcAuto')}</Alert>}
           {!f.usarIa && <Field etiqueta={t('sources.protect.wizard.recipients')} value={f.destinos} ayuda={t('sources.protect.wizard.recipientsHelp')} disabled={ocupado}
             placeholder="mayecy.com" onChange={(e) => set('destinos', e.target.value)} />}
           {!f.usarIa && <fieldset className="space-y-1.5">

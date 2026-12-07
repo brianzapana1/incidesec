@@ -98,7 +98,7 @@ public final class WazuhNormalizador {
         String docId = indexerDocumentoId == null || indexerDocumentoId.isBlank() ? null : indexerDocumentoId.strip();
         if (docId != null && (docId.length() > 512 || CONTROL.matcher(docId).matches())) throw no("CAMPO_INVALIDO");
 
-        Integer severidad = nivel == null ? null : Math.round(nivel * 100f / 15f);
+        Integer severidad = nivel == null ? null : Math.min(100, Math.round(nivel * 100f / 15f)); // escala 0-100 de reglas hasta nivel 15; una regla propia de nivel 16 se recorta a 100 (nunca fuera de rango)
         String titulo = recortar("Wazuh regla " + reglaId + (descRegla == null ? "" : ": " + descRegla), NormalizadorSenal.MAX_TITULO);
         StringBuilder d = new StringBuilder();
         d.append("Regla Wazuh: ").append(reglaId).append(nivel == null ? "" : " (nivel " + nivel + ")").append('\n');

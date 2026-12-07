@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { AyudaNexo } from '@/features/ia/components/AyudaNexo'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/features/auth/state/authContext'
 import { useFuentes, useVerificarWazuh } from '@/features/fuentes/hooks/useFuentes'
@@ -66,7 +67,7 @@ export default function AgentesPage() {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">{t('agents.title')}</h1>
+        <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">{t('agents.title')}<AyudaNexo tema="agentes" /></h1>
         <p className="mt-1 text-fg-muted">{t('agents.subtitle')}</p>
       </header>
       <Alert>{t('agents.notConnected')}</Alert>

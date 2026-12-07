@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AyudaNexo } from '@/features/ia/components/AyudaNexo'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { fechaHora } from '@/shared/lib/format'
@@ -49,7 +50,7 @@ export default function AuditPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{t('admin.audit.title')}</h1>
+        <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">{t('admin.audit.title')}<AyudaNexo tema="auditoria" /></h1>
         <p className="mt-1 text-fg-muted">{t('admin.audit.subtitle')}</p>
       </div>
 
