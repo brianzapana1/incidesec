@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.incidesec.backend.integraciones.servicio.OrdenCorreoService;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.DecisionRequest;
+import com.incidesec.backend.seguridad.web.dto.Dtos.PaginaResponse;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.LiberarRequest;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.MotivoOrdenRequest;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.OrdenResponse;
@@ -56,6 +57,14 @@ public class OrdenCorreoController {
     public List<OrdenResponse> ordenes(@AuthenticationPrincipal UsuarioAutenticado actor, @RequestParam(required = false) UUID senalId,
             @RequestParam(required = false) String estado) {
         return senalId != null ? servicio.deSenal(actor, senalId) : servicio.listar(actor, estado);
+    }
+
+    /** Ordenes paginadas desde la base (7 por pagina por defecto). {@code contiene} = id de una orden: devuelve la pagina que la contiene. */
+    @GetMapping("/ordenes/pagina")
+    @PreAuthorize("hasAuthority('PERM_SENALES_LEER')")
+    public PaginaResponse<OrdenResponse> ordenesPagina(@AuthenticationPrincipal UsuarioAutenticado actor, @RequestParam(required = false) Integer pagina,
+            @RequestParam(required = false) Integer tamano, @RequestParam(required = false) UUID contiene) {
+        return servicio.pagina(actor, pagina, tamano, contiene);
     }
 
     @PostMapping("/senales/{senalId}/liberar")

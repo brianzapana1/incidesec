@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react'
 import { AyudaNexo } from '@/features/ia/components/AyudaNexo'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useAuth } from '@/features/auth/state/authContext'
 import { fechaHora } from '@/shared/lib/format'
 import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
@@ -20,28 +19,23 @@ const fechaValida = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? 
 export default function SenalesPage() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
-  const { tienePermiso } = useAuth()
-  const puedeRutina = tienePermiso('SENALES_LEER_CONTENIDO')
   const q = (params.get('q') ?? '').slice(0, 100)
   const origen = ORIGENES.includes(params.get('origen') as never) ? (params.get('origen') as string) : ''
   const estado = ESTADOS_SENAL.includes(params.get('estado') as never) ? (params.get('estado') as string) : ''
   const sospecha = NIVELES_SOSPECHA.includes(params.get('sospecha') as never) ? (params.get('sospecha') as string) : ''
   const desde = fechaValida(params.get('desde'))
   const hasta = fechaValida(params.get('hasta'))
-  // Trafico rutinario (p. ej. correo legitimo entregado): solo con SENALES_LEER_CONTENIDO y una finalidad de 10-300 caracteres; el servidor la audita.
-  const motivo = (params.get('motivo') ?? '').trim().slice(0, 300)
-  const rutina = puedeRutina && params.get('rutina') === '1' && motivo.length >= 10
   const pagina = Math.min(1000, Math.max(0, Math.trunc(Number(params.get('pagina'))) || 0))
 
   const filtro: FiltroSenales = {
     q: q || undefined, fuenteTipo: origen || undefined, estado: estado || undefined, sospecha: sospecha || undefined,
     desde: desde ? `${desde}T00:00:00Z` : undefined, hasta: hasta ? `${hasta}T23:59:59Z` : undefined,
-    pagina, tamano: TAMANO_SENALES, relevancia: rutina ? 'TODAS' : 'RELEVANTES', motivo: rutina ? motivo : undefined, // el filtro de trafico rutinario es solo del correo: toda alerta Wazuh autorizada se lista
+    pagina, tamano: TAMANO_SENALES, relevancia: 'RELEVANTES', // privacidad (S97): el correo normal entregado NUNCA se lista, ni con permisos; toda alerta Wazuh autorizada si
   }
   const { data, isPending, isError, error, refetch, isFetching, dataUpdatedAt } = useSenales(filtro)
 
   // Borrador del formulario: solo se aplica al enviar (no consulta en cada tecla).
-  const [b, setB] = useState({ q, origen, estado, desde, hasta, sospecha, rutina: rutina || params.get('rutina') === '1', motivo })
+  const [b, setB] = useState({ q, origen, estado, desde, hasta, sospecha })
   const aplicar = (e: FormEvent) => {
     e.preventDefault()
     const n: Record<string, string> = {}
@@ -51,10 +45,9 @@ export default function SenalesPage() {
     if (b.sospecha) n.sospecha = b.sospecha
     if (b.desde) n.desde = b.desde
     if (b.hasta) n.hasta = b.hasta
-    if (puedeRutina && b.rutina && b.motivo.trim().length >= 10) { n.rutina = '1'; n.motivo = b.motivo.trim().slice(0, 300) }
     setParams(n)
   }
-  const limpiar = () => { setB({ q: '', origen: '', estado: '', desde: '', hasta: '', sospecha: '', rutina: false, motivo: '' }); setParams({}) }
+  const limpiar = () => { setB({ q: '', origen: '', estado: '', desde: '', hasta: '', sospecha: '' }); setParams({}) }
   const hayFiltro = Boolean(q || origen || estado || sospecha || desde || hasta)
   const irA = (p: number) => { const n = new URLSearchParams(params); n.set('pagina', String(p)); setParams(n) }
   const paginas = data ? Math.max(1, Math.ceil(data.total / TAMANO_SENALES)) : 1
@@ -104,18 +97,7 @@ export default function SenalesPage() {
           <label htmlFor="f-hasta" className="block text-sm font-medium">{t('senales.dateTo')}</label>
           <input id="f-hasta" type="date" value={b.hasta} onChange={(e) => setB({ ...b, hasta: e.target.value })} className={`${campo} w-full`} />
         </div>
-        {puedeRutina && (
-          <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
-            <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={b.rutina} onChange={(e) => setB({ ...b, rutina: e.target.checked })} />{t('senales.routineQuery.label')}</label>
-            {b.rutina && (
-              <div className="space-y-1">
-                <input id="f-motivo" aria-label={t('senales.routineQuery.purpose')} placeholder={t('senales.routineQuery.purpose')} maxLength={300} value={b.motivo} onChange={(e) => setB({ ...b, motivo: e.target.value })} className={`${campo} w-full`} />
-                <p className="text-xs text-fg-muted">{b.motivo.trim().length < 10 ? t('senales.routineQuery.needPurpose') : t('senales.routineQuery.audited')}</p>
-              </div>
-            )}
-            {!b.rutina && <p className="text-xs text-fg-muted">{t('senales.routineQuery.help')}</p>}
-          </div>
-        )}
+        <p className="text-xs text-fg-muted sm:col-span-2 lg:col-span-4">{t('senales.privacyNote')}</p>
         <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-4">
           <Button type="submit">{t('senales.apply')}</Button>
           <Button type="button" variante="secondary" onClick={limpiar} disabled={!hayFiltro && !b.q && !b.origen && !b.estado}>{t('senales.clear')}</Button>

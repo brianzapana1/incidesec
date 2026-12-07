@@ -19,6 +19,7 @@ import com.incidesec.backend.integraciones.repositorio.OrdenCorreoRepositorio.Po
 import com.incidesec.backend.integraciones.repositorio.OrdenCorreoRepositorio.Retenido;
 import com.incidesec.backend.integraciones.servicio.AutenticadorColector.ContextoColector;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.OrdenGateway;
+import com.incidesec.backend.seguridad.web.dto.Dtos.PaginaResponse;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.OrdenResponse;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.PendientesOrdenes;
 import com.incidesec.backend.integraciones.web.dto.OrdenesCorreoDtos.PoliticaLiberacionResponse;
@@ -266,6 +267,19 @@ public class OrdenCorreoService {
         UUID org = actor.organizacionId();
         if (!repo.existeMensaje(org, senalId)) throw ApiException.noEncontrado("Senal");
         return repo.deSenal(org, senalId).stream().map(o -> respuesta(org, o)).toList();
+    }
+
+    /** Pagina REAL de ordenes (7 por defecto, maximo 50). Con {@code contiene} devuelve la pagina donde esta esa orden (para una notificacion); si no existe en la organizacion, la pagina pedida. */
+    @Transactional(readOnly = true)
+    public PaginaResponse<OrdenResponse> pagina(UsuarioAutenticado actor, Integer pagina, Integer tamano, UUID contiene) {
+        UUID org = actor.organizacionId();
+        int t = tamano == null ? 7 : Math.min(50, Math.max(1, tamano));
+        int p = pagina == null ? 0 : Math.max(0, Math.min(pagina, 100_000));
+        if (contiene != null) {
+            long pos = repo.posicion(org, contiene);
+            if (pos >= 0) p = (int) (pos / t);
+        }
+        return new PaginaResponse<>(repo.pagina(org, t, (long) p * t).stream().map(o -> respuesta(org, o)).toList(), p, t, repo.contar(org));
     }
 
     @Transactional(readOnly = true)

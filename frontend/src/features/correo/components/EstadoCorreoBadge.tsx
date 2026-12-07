@@ -7,6 +7,7 @@ import type { EstadoCorreo } from '../lib/estadoCorreo'
 const ESTILO: Record<EstadoCorreo, { icono: LucideIcon; clase: string }> = {
   ENTREGADO: { icono: CircleCheck, clase: 'border-ok/50 bg-ok/10 text-ok' },
   RETENIDO: { icono: CirclePause, clase: 'border-warn/50 bg-warn/10 text-warn' },
+  RETENIDO_POLITICA: { icono: CirclePause, clase: 'border-warn/50 bg-warn/10 text-warn' },
   SOLICITUD_PENDIENTE: { icono: UserCheck, clase: 'border-dashed border-warn bg-warn/15 text-warn' },
   LIBERACION_AUTORIZADA: { icono: Send, clase: 'border-dashed border-accent bg-accent/10 text-accent' },
   LIBERADO: { icono: LockOpen, clase: 'border-accent/50 bg-accent/10 text-accent' },

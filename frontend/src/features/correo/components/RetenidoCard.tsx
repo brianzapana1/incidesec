@@ -42,12 +42,14 @@ interface Props {
 export function RetenidoCard({ r, elementoId, resaltado, orden, estadoSolicitud, puedeSolicitar, puedeDelegar, tieneDirecto, puedeAprobar, puedeVerContenido, miId, yaPedida, onLiberar, onDelegar, onVer }: Props) {
   const { t } = useTranslation()
   const isc = leerMotivoTecnico(r.motivoTecnico)
-  const motivos = (r.evaluacionMotivos ?? []).map((m) => t(`mail.motives.${m}`, { defaultValue: m }))
+  const porPolitica = (r.evaluacionMotivos ?? []).includes('POLITICA_RETENER') && r.evaluacionVeredicto == null
+  // con una politica concluyente la causa principal es la politica; la abstencion de la IA queda en «Evaluacion automatica» y en los detalles tecnicos
+  const motivos = (r.evaluacionMotivos ?? []).filter((m) => !(porPolitica && m === 'ABSTENCION')).map((m) => t(`mail.motives.${m}`, { defaultValue: m }))
   const puedeOfrecerLiberar = puedeSolicitar && !r.entregaConfirmada && !yaPedida && r.liberable !== false
   const esPropia = orden?.solicitadaPor != null && orden.solicitadaPor === miId
   const esperaAprobacion = orden?.tipo === 'LIBERAR' && orden.estado === 'SOLICITADA'
   const visible = estadoDeRetenido(r, orden ? faseLiberacion(orden) : null)
-  const detalleEstado = t(`mail.state.detail.${visible.estado === 'INCIERTA_REVISION' && (r.evaluacionMotivos ?? []).includes('POLITICA_RETENER') ? 'INCIERTA_POLITICA' : visible.estado}${visible.estado === 'LIBERADO' ? (visible.entregado ? '_ENTREGADO' : '_PENDIENTE') : ''}`, { defaultValue: '' })
+  const detalleEstado = t(`mail.state.detail.${visible.estado}${visible.estado === 'LIBERADO' ? (visible.entregado ? '_ENTREGADO' : '_PENDIENTE') : ''}`, { defaultValue: '' })
   return (
     <li id={elementoId} className={clsx('min-w-0 rounded-xl border p-4', claseTarjeta(visible), resaltado && 'fila-resaltada')} data-estado-tarjeta={visible.estado}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
@@ -74,8 +76,8 @@ export function RetenidoCard({ r, elementoId, resaltado, orden, estadoSolicitud,
         </dd>
         <dt className="text-fg-muted">{t('mail.classification')}</dt>
         <dd>
-          {r.evaluacionCategoria ? t(`mail.eval.categories.${r.evaluacionCategoria}`, { defaultValue: r.evaluacionCategoria }) : '—'}
-          {' '}<VeredictoBadge veredicto={r.evaluacionVeredicto} />
+          {porPolitica ? null : r.evaluacionCategoria ? <>{t(`mail.eval.categories.${r.evaluacionCategoria}`, { defaultValue: r.evaluacionCategoria })}{' '}</> : <>—{' '}</>}
+          <VeredictoBadge veredicto={r.evaluacionVeredicto} porPolitica={porPolitica} />
         </dd>
         <dt className="text-fg-muted">{t('mail.retentionReason')}</dt>
         <dd className="break-words">{motivos.length > 0 ? motivos.join(' ') : '—'}</dd>

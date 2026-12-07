@@ -1,3 +1,4 @@
+import { keepPreviousData } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { useResaltado } from '@/shared/hooks/useResaltado'
@@ -20,6 +21,8 @@ type Accion = { tipo: 'liberar'; r: RetenidoCorreo } | { tipo: 'delegar'; r: Ret
 
 /** Cinco mensajes por pagina; la lista completa sigue cargada (no se oculta ninguno). */
 const POR_PAGINA = 5
+/** Ordenes por pagina (paginacion REAL en el servidor; mas recientes primero). */
+const POR_PAGINA_ORDENES = 7
 const COLOR = { ok: 'text-ok', warn: 'text-warn', danger: 'text-danger', neutro: 'text-fg' } as const
 
 /**
@@ -39,10 +42,16 @@ export default function RetenidosPage() {
   const loc = useLocation()
   const { id: resaltadoId, resaltar } = useResaltado(2000)
   const [noDisponible, setNoDisponible] = useState(false)
+  const [paginaOrd, setPaginaOrd] = useState(0)
   const ordenes = useQuery({
     queryKey: ['correo', 'ordenes'], queryFn: () => correoApi.ordenes(),
     // 4 s con algo en curso (aprobar, ejecutar, entregar); 20 s en reposo para ver mensajes nuevos
     refetchInterval: (q) => (q.state.data?.some((o) => faseAbierta(faseLiberacion(o))) ? 4000 : 20000),
+  })
+  // Lista de ORDENES que se muestra: pagina del servidor (7). La consulta de arriba (hasta 100) solo sirve para asociar cada tarjeta con su orden y para el refresco.
+  const ordenesPag = useQuery({
+    queryKey: ['correo', 'ordenes-pagina', paginaOrd], queryFn: () => correoApi.ordenesPagina(paginaOrd, POR_PAGINA_ORDENES), placeholderData: keepPreviousData,
+    refetchInterval: () => (ordenes.data?.some((o) => faseAbierta(faseLiberacion(o))) ? 4000 : 20000),
   })
   const retenidos = useQuery({
     queryKey: ['correo', 'retenidos'], queryFn: correoApi.retenidos,
@@ -67,13 +76,21 @@ export default function RetenidosPage() {
   useEffect(() => {
     if (!idSenal && !idOrden) return
     if (!retenidos.data || !ordenes.data) return
-    const datos = retenidos.data, ords = ordenes.data
+    const datos = retenidos.data
     const f = window.setTimeout(() => { // fuera del cuerpo del efecto: sincroniza la URL con el estado de la pantalla
       let clave: string | null = null
       if (idSenal) {
         const i = datos.findIndex((r) => r.senalId === idSenal)
         if (i >= 0) { setPagina(Math.floor(i / POR_PAGINA) + 1); clave = `retenido-${idSenal}` }
-      } else if (idOrden && ords.some((o) => o.id === idOrden)) clave = `orden-${idOrden}`
+      } else if (idOrden) { // la orden puede estar en cualquier pagina: el servidor devuelve la pagina que la contiene (una orden ajena o inexistente no se revela)
+        void correoApi.ordenesPagina(0, POR_PAGINA_ORDENES, idOrden).then((r) => {
+          const hay = r.contenido.some((o) => o.id === idOrden)
+          if (hay) { setPaginaOrd(r.pagina); resaltar(`orden-${idOrden}`) }
+          setNoDisponible(!hay)
+        }).catch(() => setNoDisponible(true))
+        setParams({}, { replace: true })
+        return
+      }
       setNoDisponible(clave === null)
       if (clave) resaltar(clave)
       setParams({}, { replace: true })
@@ -157,19 +174,20 @@ export default function RetenidosPage() {
       <section aria-labelledby="or-titulo" className="space-y-2">
         <h2 id="or-titulo" className="flex items-center gap-2 text-lg font-semibold">{t('mail.orders')}<AyudaNexo tema="liberaciones" /></h2>
         <p className="text-sm text-fg-muted">{t('mail.ordersHelp')}</p>
-        {ordenes.data?.length === 0 && <p className="text-sm text-fg-muted">{t('mail.noOrders')}</p>}
+        {ordenesPag.data?.total === 0 && <p className="text-sm text-fg-muted">{t('mail.noOrders')}</p>}
         <ul className="space-y-2 text-sm">
-          {ordenes.data?.map((o) => (
+          {ordenesPag.data?.contenido.map((o) => (
             <li key={o.id} id={`orden-${o.id}`} className={`flex flex-wrap items-start justify-between gap-2 rounded-lg border border-line px-3 py-2${resaltadoId === `orden-${o.id}` ? ' fila-resaltada' : ''}`}>
-              <span className="min-w-0 break-words">
+              <span className="min-w-0 flex-1 break-words">
                 <span className="font-medium">{t(`mail.types.${o.tipo}`)}</span>{' · '}<span className="font-mono text-xs">{o.smtpQueueId}</span>{' · '}
                 {fase(o)}
                 <span className="block text-xs text-fg-muted">
-                  {t('mail.requestedAt', { fecha: fechaHora(o.solicitadaAt) })} · {o.motivo}
+                  {o.motivo}
                   {o.resultadoCodigo ? ` · ${t('mail.result', { codigo: o.resultadoCodigo })}` : ''}
                   {o.motivoDecision ? ` · ${o.motivoDecision}` : ''}
                 </span>
               </span>
+              <time dateTime={o.solicitadaAt} className="order-last ml-auto shrink-0 whitespace-nowrap text-right text-xs text-fg-muted sm:order-none" title={t('mail.requestedAt', { fecha: fechaHora(o.solicitadaAt, true) })}>{fechaHora(o.solicitadaAt)}</time>
               {puedeCancelar(o) && (
                 <Button variante="danger" className="h-8 px-2" aria-label={t('mail.cancelOrderFor', { cola: o.smtpQueueId })}
                   onClick={() => { setAviso(null); setAccion({ tipo: 'cancelar', o }) }}>{t('mail.cancelOrder')}</Button>
@@ -183,6 +201,19 @@ export default function RetenidosPage() {
             </li>
           ))}
         </ul>
+        {ordenesPag.data && ordenesPag.data.total > POR_PAGINA_ORDENES && (() => {
+          const total = ordenesPag.data.total, paginas = Math.max(1, Math.ceil(total / POR_PAGINA_ORDENES)), actual = Math.min(ordenesPag.data.pagina, paginas - 1)
+          const desdeO = actual * POR_PAGINA_ORDENES + 1, hastaO = Math.min(total, desdeO + POR_PAGINA_ORDENES - 1)
+          return (
+            <nav aria-label={t('mail.ordersPager', { desde: desdeO, hasta: hastaO, total })} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="text-fg-muted">{t('mail.pager.range', { desde: desdeO, hasta: hastaO, total })} · {t('mail.pager.page', { n: actual + 1, total: paginas })}</span>
+              <span className="flex gap-2">
+                <Button variante="secondary" className="h-8 px-2" disabled={actual <= 0} onClick={() => setPaginaOrd(actual - 1)}>{t('mail.pager.prev')}</Button>
+                <Button variante="secondary" className="h-8 px-2" disabled={actual >= paginas - 1} onClick={() => setPaginaOrd(actual + 1)}>{t('mail.pager.next')}</Button>
+              </span>
+            </nav>
+          )
+        })()}
       </section>
 
       {accion && (

@@ -14,8 +14,22 @@ const orden = (extra = {}) => ({
   entregaConfirmada: false, ...extra,
 })
 
+/** La lista de ordenes ahora se pagina en el SERVIDOR: si la prueba solo simula la lista completa, se deriva de ella la ruta paginada (7 por pagina, ?contiene= devuelve la pagina que la contiene). */
+function conPaginaDeOrdenes(extra: Rutas): Rutas {
+  const base = extra['GET /api/correo/ordenes']
+  if (!base || extra['GET /api/correo/ordenes/pagina']) return extra
+  return { ...extra, 'GET /api/correo/ordenes/pagina': async (a) => {
+    const lista = (await (await base(a)).json()) as { id: string }[]
+    const t = Number(a.url.searchParams.get('tamano') ?? 7)
+    let p = Number(a.url.searchParams.get('pagina') ?? 0)
+    const c = a.url.searchParams.get('contiene')
+    if (c) { const i = lista.findIndex((o) => o.id === c); if (i >= 0) p = Math.floor(i / t) }
+    return respuesta(200, { contenido: lista.slice(p * t, (p + 1) * t), pagina: p, tamano: t, total: lista.length })
+  } }
+}
+
 async function entrar(permisos: string[], extra: Rutas) {
-  const api = simularApi({ 'POST /api/auth/login': () => respuesta(200, LOGIN_OK), 'GET /api/auth/me': () => respuesta(200, perfilDe(permisos)), ...extra })
+  const api = simularApi({ 'POST /api/auth/login': () => respuesta(200, LOGIN_OK), 'GET /api/auth/me': () => respuesta(200, perfilDe(permisos)), ...conPaginaDeOrdenes(extra) })
   const usuario = userEvent.setup()
   const vista = await montar('/login')
   await usuario.type(screen.getByLabelText('Dominio de la organización'), 'lab.example')
@@ -525,7 +539,37 @@ describe('IA 1 abstenida + politica de retener (S96)', () => {
       'GET /api/correo/retenidos': () => respuesta(200, [retenido({ evaluacionVeredicto: null, evaluacionCategoria: 'INCIERTO', liberable: true, evaluacionMotivos: ['ABSTENCION', 'POLITICA_RETENER'] })]),
       'GET /api/correo/ordenes': () => respuesta(200, []),
     })
-    expect(await screen.findByText(/exige retener los mensajes de este remitente/)).toBeInTheDocument()
+    expect(await screen.findByText(/coincide con una política de correo configurada por su organización/)).toBeInTheDocument()
+    expect(screen.getAllByText('Retenido por política').length).toBeGreaterThan(0)
     expect(screen.queryByText(/no se entrega solo ni se considera/)).toBeNull()
+    expect(screen.queryByText(/El clasificador no tuvo certeza/)).toBeNull() // la abstencion queda en Evaluacion automatica, no como causa principal
+    expect(screen.queryByText(/Sin veredicto/)).toBeNull()
+  })
+})
+
+describe('ordenes: paginacion de 7 desde el servidor y fecha a la derecha (S97)', () => {
+  const doce = Array.from({ length: 12 }, (_, i) => orden({ id: `o-${i + 1}`, senalId: `s-${i + 1}`, smtpQueueId: `COLAORD${String(i + 1).padStart(2, '0')}`, solicitadaAt: `2026-12-07T20:${String(59 - i).padStart(2, '0')}:00Z` }))
+  const rutas = { 'GET /api/correo/retenidos': () => respuesta(200, []), 'GET /api/correo/ordenes': () => respuesta(200, doce) }
+
+  it('muestra 7 por pagina, el total y navega a la segunda; la hora sale en 12 h con AM/PM a la derecha', async () => {
+    const { usuario, api } = await entrar(['SENALES_LEER'], rutas)
+    expect(await screen.findByText('COLAORD01')).toBeInTheDocument()
+    expect(screen.queryByText('COLAORD08')).toBeNull()
+    expect(screen.getByText(/Mostrando 1–7 de 12/)).toBeInTheDocument()
+    expect(document.querySelectorAll('li time').length).toBe(7)
+    expect(document.querySelector('li time')!.textContent).toBe('7 dic 2026, 04:59 PM')
+    await usuario.click(screen.getAllByRole('button', { name: 'Siguiente' }).at(-1)!)
+    expect(await screen.findByText('COLAORD08')).toBeInTheDocument()
+    expect(screen.queryByText('COLAORD01')).toBeNull()
+    expect(screen.getByText(/Mostrando 8–12 de 12/)).toBeInTheDocument()
+    expect(api.llamadas.some((l) => l.clave === 'GET /api/correo/ordenes/pagina' && l.url.searchParams.get('pagina') === '1')).toBe(true) // paginacion real, no recorte en React
+  })
+
+  it('una notificacion ?orden= lleva a la pagina que contiene la orden y la resalta', async () => {
+    const { router } = await entrar(['SENALES_LEER'], rutas)
+    await screen.findByText('COLAORD01')
+    await router.navigate('/correo/retenidos?orden=o-10')
+    expect(await screen.findByText('COLAORD10')).toBeInTheDocument()
+    await vi.waitFor(() => expect(document.getElementById('orden-o-10')).toHaveClass('fila-resaltada'))
   })
 })

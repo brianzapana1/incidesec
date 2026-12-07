@@ -206,33 +206,27 @@ class SenalesIT extends IntegracionBase {
         enviar(get("/api/senales?pagina=1001"), o.token(), null).andExpect(status().isBadRequest());
     }
 
+    /** S97: el correo rutinario NO se puede ver por ningun camino (lista, busqueda ni detalle por id), ni con SENALES_LEER_CONTENIDO ni declarando una finalidad. */
     @Test
-    void soloLasRelevantesSeListanYElTraficoRutinarioExigeLeerContenido() throws Exception {
+    void elCorreoRutinarioNuncaSeListaNiSeAbrePorId() throws Exception {
         OrgPrueba org = crearOrg();
         Op completo = completo(org);
         Op sinContenido = op(org, Permisos.SENALES_LEER);
         String tag = aleatorio();
         UUID relevante = senal(org, "WAZUH", "w-" + tag, "Alerta " + tag + " alta", 80, "PENDIENTE", "2026-11-05T10:00:00Z");
-        UUID rutina = senal(org, "CORREO", "gw-" + tag, "Correo " + tag + " rutinario", 20, "PENDIENTE", "2026-11-05T11:00:00Z"); // el filtro rutinario es solo del correo
-        // sin SENALES_LEER_CONTENIDO: solo lo relevante; pedir lo rutinario es 403 y su detalle, el mismo 404 que una senal inexistente (controlado en el backend, no en la interfaz)
-        enviar(get("/api/senales?q=" + tag), sinContenido.token(), null).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.contenido[0].relevante").value(true));
-        enviar(get("/api/senales?q=" + tag + "&relevancia=TODAS"), sinContenido.token(), null).andExpect(status().isForbidden());
-        enviar(get("/api/senales/" + rutina), sinContenido.token(), null).andExpect(status().isNotFound());
-        enviar(get("/api/senales/" + relevante), sinContenido.token(), null).andExpect(status().isOk());
-        // con contenido se puede ver todo como trazabilidad tecnica, y la rutinaria queda marcada
-        // pero NO sin declarar la finalidad: Ver contenido no es una licencia general
-        enviar(get("/api/senales?q=" + tag + "&relevancia=TODAS"), completo.token(), null).andExpect(status().isBadRequest()).andExpect(jsonPath("$.codigo").value("MOTIVO_REQUERIDO"));
-        enviar(get("/api/senales?q=" + tag + "&relevancia=TODAS&motivo=corto"), completo.token(), null).andExpect(status().isBadRequest());
-        enviar(get("/api/senales?q=" + tag + "&relevancia=TODAS&motivo=Revision operativa de trafico rutinario"), completo.token(), null).andExpect(jsonPath("$.total").value(2));
-        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'SENALES_RUTINA_CONSULTADA' AND despues->>'finalidad' = 'Revision operativa de trafico rutinario' AND despues->>'busqueda' = 'si'", Integer.class, org.id()));
-        enviar(get("/api/senales?q=" + tag), completo.token(), null).andExpect(jsonPath("$.total").value(1));
-        enviar(get("/api/senales/" + rutina), completo.token(), null).andExpect(status().isOk());
-        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'SENAL_RUTINA_LEIDA' AND entidad_id = ?::uuid", Integer.class, org.id(), rutina.toString()), "leer una senal rutinaria queda auditado");
-        enviar(get("/api/senales/" + relevante), completo.token(), null).andExpect(status().isOk());
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'SENAL_RUTINA_LEIDA' AND entidad_id = ?::uuid", Integer.class, org.id(), relevante.toString()), "lo relevante no se audita como rutina");
+        UUID rutina = senal(org, "CORREO", "gw-" + tag, "Correo " + tag + " rutinario", 20, "PENDIENTE", "2026-11-05T11:00:00Z");
+        for (Op o : new Op[] { sinContenido, completo }) {
+            enviar(get("/api/senales?q=" + tag), o.token(), null).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.contenido[0].relevante").value(true));
+            enviar(get("/api/senales?q=" + tag + "&relevancia=TODAS"), o.token(), null).andExpect(status().isBadRequest()).andExpect(jsonPath("$.codigo").value("RELEVANCIA_NO_DISPONIBLE"));
+            enviar(get("/api/senales?q=" + tag + "&relevancia=TODAS&motivo=Revision operativa de trafico rutinario"), o.token(), null).andExpect(status().isBadRequest());
+            enviar(get("/api/senales/" + rutina), o.token(), null).andExpect(status().isNotFound());
+            enviar(get("/api/senales/" + relevante), o.token(), null).andExpect(status().isOk());
+        }
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion IN ('SENAL_RUTINA_LEIDA','SENALES_RUTINA_CONSULTADA')", Integer.class, org.id()));
         enviar(get("/api/senales?relevancia=otra"), completo.token(), null).andExpect(status().isBadRequest());
-        // una persona que la revisa la vuelve parte del trabajo: ya no es rutina
-        enviar(post("/api/senales/" + rutina + "/revisar"), completo.token(), Map.of()).andExpect(status().isOk());
+        // una persona que la revisa la vuelve parte del trabajo (decision humana explicita sobre ese registro): deja de ser rutina
+        // (el correo rutinario no se abre por id, asi que se trata la senal por el camino que ya la volvio relevante: estado distinto de PENDIENTE)
+        jdbc.update("UPDATE senales SET estado = 'REVISADA' WHERE id = ?", rutina);
         enviar(get("/api/senales?q=" + tag), sinContenido.token(), null).andExpect(jsonPath("$.total").value(2));
     }
 

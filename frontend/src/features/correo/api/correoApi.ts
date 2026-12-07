@@ -9,6 +9,8 @@ export const correoApi = {
   /** 404 si la senal no tiene evaluacion (o es de otra organizacion). */
   evaluacion: (senalId: string) => peticion<EvaluacionCorreo>(`/api/correo/senales/${ruta(senalId)}/evaluacion`),
   ordenes: (senalId?: string) => peticion<OrdenCorreo[]>('/api/correo/ordenes', { query: senalId ? { senalId } : {} }),
+  /** Ordenes paginadas en el servidor (7 por pagina). `contiene` = id de una orden: devuelve la pagina que la contiene. */
+  ordenesPagina: (pagina: number, tamano = 7, contiene?: string) => peticion<{ contenido: OrdenCorreo[]; pagina: number; tamano: number; total: number }>('/api/correo/ordenes/pagina', { query: { pagina, tamano, ...(contiene ? { contiene } : {}) } }),
   liberar: (senalId: string, motivo: string, delegar = false) => peticion<OrdenCorreo>(`/api/correo/senales/${ruta(senalId)}/liberar`, { metodo: 'POST', cuerpo: delegar ? { motivo, delegar: true } : { motivo } }),
   retener: (senalId: string, motivo: string) => peticion<OrdenCorreo>(`/api/correo/senales/${ruta(senalId)}/retener`, { metodo: 'POST', cuerpo: { motivo } }),
   aprobar: (id: string, motivo: string) => peticion<OrdenCorreo>(`/api/correo/ordenes/${ruta(id)}/aprobar`, { metodo: 'POST', cuerpo: motivo ? { motivo } : {} }),

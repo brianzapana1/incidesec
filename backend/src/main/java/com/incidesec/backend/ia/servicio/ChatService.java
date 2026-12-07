@@ -1106,7 +1106,7 @@ public class ChatService {
 
     /** Hora de Bolivia legible: el modelo no recibe instantes UTC (los habria presentado como hora local). */
     static String hora(java.time.Instant i) {
-        return i == null ? "sin dato" : java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss").format(i.atZone(java.time.ZoneId.of("America/La_Paz"))) + " (hora de Bolivia)";
+        return i == null ? "sin dato" : java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy hh:mm:ss a", java.util.Locale.ENGLISH).format(i.atZone(java.time.ZoneId.of("America/La_Paz"))) + " (hora de Bolivia)";
     }
 
     private static String n(String s) {

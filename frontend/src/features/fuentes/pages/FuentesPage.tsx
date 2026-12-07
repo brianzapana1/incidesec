@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/features/auth/state/authContext'
 import { fechaHora } from '@/shared/lib/format'
 import { mensajeDeError } from '@/shared/lib/errores'
-import { Capacidades } from '@/features/shell/components/Capacidades'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { AjustesSondeoDialog } from '../components/AjustesSondeoDialog'
@@ -92,7 +91,6 @@ export default function FuentesPage() {
         )}
       </div>
 
-      <Capacidades />
 
       {aviso && <Alert tipo="ok">{aviso}</Alert>}
       {sondear.isPending && <p className="text-fg-muted" role="status">{t('sources.polling')}</p>}

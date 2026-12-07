@@ -239,7 +239,7 @@ public class ChatRepositorio {
             m.put("codigo SMTP", rs.getObject("codigo_respuesta_smtp") == null ? null : String.valueOf(rs.getInt("codigo_respuesta_smtp")));
             m.put("motivo tecnico", rs.getString("motivo_tecnico"));
             m.put("referencia de log", rs.getString("referencia_log"));
-            m.put("registrado (hora de Bolivia)", t(rs, "registrada_at") == null ? null : java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss").format(t(rs, "registrada_at").atZone(java.time.ZoneId.of("America/La_Paz"))));
+            m.put("registrado (hora de Bolivia)", t(rs, "registrada_at") == null ? null : java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy hh:mm:ss a", java.util.Locale.ENGLISH).format(t(rs, "registrada_at").atZone(java.time.ZoneId.of("America/La_Paz"))));
             String sim = rs.getString("simbolos");
             m.put("simbolos tecnicos del motor", sim == null || sim.equals("[]") ? null : sim);
             return m;
@@ -256,11 +256,11 @@ public class ChatRepositorio {
             m.put("version del motor", rs.getString("version_motor"));
         }, org, id);
         // Secuencia temporal: la evaluacion es una foto del momento de la decision; la liberacion/retencion posterior son ordenes distintas. Sin esto el modelo mezclaba tiempos.
-        jdbc.query("SELECT to_char(decidida_at AT TIME ZONE 'America/La_Paz', 'DD/MM/YYYY HH24:MI:SS') AS d FROM evaluaciones_correo WHERE organizacion_id = ? AND senal_id = ? ORDER BY creada_at DESC LIMIT 1",
+        jdbc.query("SELECT to_char(decidida_at AT TIME ZONE 'America/La_Paz', 'DD/MM/YYYY HH12:MI:SS AM') AS d FROM evaluaciones_correo WHERE organizacion_id = ? AND senal_id = ? ORDER BY creada_at DESC LIMIT 1",
                 rs -> { m.put("evaluacion del motor: decidida (hora de Bolivia; es una foto de ESE momento)", rs.getString("d")); }, org, id);
         String cola = m.get("cola");
         if (cola != null) {
-            var ordenes = jdbc.queryForList("SELECT tipo || ' ' || estado || ' solicitada ' || to_char(solicitada_at AT TIME ZONE 'America/La_Paz', 'DD/MM/YYYY HH24:MI:SS') || coalesce(' resultado ' || resultado_codigo, '')"
+            var ordenes = jdbc.queryForList("SELECT tipo || ' ' || estado || ' solicitada ' || to_char(solicitada_at AT TIME ZONE 'America/La_Paz', 'DD/MM/YYYY HH12:MI:SS AM') || coalesce(' resultado ' || resultado_codigo, '')"
                     + " FROM ordenes_correo WHERE organizacion_id = ? AND smtp_queue_id = ? ORDER BY solicitada_at LIMIT 6", String.class, org, cola);
             m.put("ordenes de liberacion/retencion posteriores (cronologico, hora de Bolivia)", ordenes.isEmpty() ? "ninguna" : String.join("; ", ordenes));
         }
@@ -290,11 +290,11 @@ public class ChatRepositorio {
                   FROM senales s
                   LEFT JOIN senales_wazuh w ON w.organizacion_id = s.organizacion_id AND w.senal_id = s.id
                   LEFT JOIN senales_correo c ON c.organizacion_id = s.organizacion_id AND c.senal_id = s.id
-                 WHERE s.organizacion_id = ? AND s.id = ? AND s.deleted_at IS NULL AND (?::boolean OR (""" + com.incidesec.backend.senales.repositorio.RelevanciaSql.visible("s") + "))", (rs, n) -> new SenalEnPantalla(rs.getString("fuente_tipo"), rs.getString("fuente_clave"), rs.getString("titulo"), rs.getString("descripcion"),
+                 WHERE s.organizacion_id = ? AND s.id = ? AND s.deleted_at IS NULL AND (""" + com.incidesec.backend.senales.repositorio.RelevanciaSql.visible("s") + ")", (rs, n) -> new SenalEnPantalla(rs.getString("fuente_tipo"), rs.getString("fuente_clave"), rs.getString("titulo"), rs.getString("descripcion"),
                 (Integer) rs.getObject("severidad_tecnica"), rs.getString("estado"), t(rs, "fecha_evento"), t(rs, "recibida_at"), rs.getString("wazuh_rule_id"),
                 (Integer) rs.getObject("wazuh_rule_level"), rs.getString("wazuh_agent_id"), rs.getString("wazuh_agent_name"), rs.getString("windows_event_id"),
                 rs.getString("windows_channel"), rs.getString("defender_amenaza"), rs.getString("accion_smtp"), rs.getString("accion_rspamd"),
-                rs.getString("resultado_spf"), rs.getString("resultado_dkim"), rs.getString("resultado_dmarc")), contenido, org, id, contenido).stream().findFirst();
+                rs.getString("resultado_spf"), rs.getString("resultado_dkim"), rs.getString("resultado_dmarc")), contenido, org, id).stream().findFirst();
     }
 
     public record Repeticion(int total, int ultimas24h, Instant primera, Instant ultima) {

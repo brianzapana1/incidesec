@@ -43,6 +43,12 @@ class DashboardIT extends IntegracionBase {
 
     private Persona persona(OrgPrueba org, String... permisos) throws Exception {
         UsuarioPrueba u = crearUsuario(org, crearRol(org, "D", permisos));
+        // Con V12 aplicada, evaluar riesgos exige un cuestionario finalizado: fixture minimo (igual que RiesgosIT; la logica real se prueba en PerfilOrganizacionalIT).
+        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT to_regclass('public.perfiles_riesgo') IS NOT NULL", Boolean.class))) {
+            jdbc.update("INSERT INTO perfiles_riesgo (organizacion_id, version_perfil, version_banco, estado, version_consentimiento, consentimiento_at, consentimiento_por, respuestas_cifradas,"
+                    + " clave_version, creado_por, actualizado_por, finalizado_at, finalizado_por) VALUES (?, 1, 'fixture', 'FINALIZADO', 'fixture', now(), ?, ?, 'fixture', ?, ?, now(), ?)"
+                    + " ON CONFLICT DO NOTHING", org.id(), u.id(), new byte[40], u.id(), u.id(), u.id());
+        }
         return new Persona(u, token(u));
     }
 

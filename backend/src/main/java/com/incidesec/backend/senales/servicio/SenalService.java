@@ -85,29 +85,14 @@ public class SenalService {
         if (texto != null && (texto.length() > 100 || texto.chars().anyMatch(Character::isISOControl))) throw filtroInvalido("Texto de busqueda invalido (maximo 100 caracteres).");
         int[] pt = pagina(pagina, tamano);
         String rel = relevancia == null || relevancia.isBlank() ? "RELEVANTES" : relevancia.trim().toUpperCase(java.util.Locale.ROOT);
-        if (!Set.of("RELEVANTES", "TODAS").contains(rel)) throw filtroInvalido("Relevancia no valida (RELEVANTES o TODAS).");
-        // el trafico rutinario es trazabilidad tecnica restringida: solo con SENALES_LEER_CONTENIDO (minimizacion de datos, backend; no es un filtro de la interfaz)
-        if (rel.equals("TODAS") && !verContenido) throw new ApiException(HttpStatus.FORBIDDEN, "ACCESO_DENEGADO", "Ver las senales rutinarias exige el permiso de lectura de contenido.");
-        // Ver contenido NO es una licencia general: consultar el trafico rutinario exige declarar la finalidad operativa y queda auditado (quien, cuando, para que y con que filtros).
-        String finalidad = motivo == null ? "" : motivo.strip();
-        if (rel.equals("TODAS") && (finalidad.length() < 10 || finalidad.length() > 300 || finalidad.chars().anyMatch(Character::isISOControl))) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "MOTIVO_REQUERIDO", "Indique la finalidad operativa (10 a 300 caracteres) para consultar el trafico rutinario.");
-        }
+        // Privacidad (S97): IncideSec NO es una herramienta de vigilancia de buzones. El correo legitimo entregado normalmente (rutinario) no se lista NUNCA, ni siquiera con permisos ni
+        // con una «finalidad»: no existe opcion para verlo. Toda alerta de Wazuh autorizada ya es visible (decision 2026-12-06); lo demas solo si es relevante.
+        if (!rel.equals("RELEVANTES")) throw new ApiException(HttpStatus.BAD_REQUEST, "RELEVANCIA_NO_DISPONIBLE", "El correo rutinario no se lista: solo senales relevantes y alertas de Wazuh.");
         String sosp = sospecha == null || sospecha.isBlank() ? null : sospecha.trim().toUpperCase(java.util.Locale.ROOT);
         if (sosp != null && !Set.of("INFORMATIVA", "SOSPECHOSA", "ALTA").contains(sosp)) throw filtroInvalido("Nivel de sospecha no valido (INFORMATIVA, SOSPECHOSA o ALTA).");
-        Filtro f = new Filtro(tipo, clave, est, desde, hasta, severidadMin, severidadMax, texto == null ? null : escaparLike(texto), !verContenido, rel.equals("RELEVANTES"), sosp);
+        Filtro f = new Filtro(tipo, clave, est, desde, hasta, severidadMin, severidadMax, texto == null ? null : escaparLike(texto), !verContenido, true, sosp);
         UUID org = actor.organizacionId();
         long total = repo.contar(org, f);
-        if (rel.equals("TODAS")) {
-            Map<String, String> det = new java.util.LinkedHashMap<>();
-            det.put("finalidad", finalidad);
-            det.put("criterio", com.incidesec.backend.senales.repositorio.RelevanciaSql.VERSION);
-            det.put("resultados", Long.toString(total));
-            if (tipo != null) det.put("origen", tipo);
-            if (est != null) det.put("estado", est);
-            if (texto != null) det.put("busqueda", "si"); // el texto buscado no se copia a la auditoria
-            auditoria.registrarDetalle(org, actor.usuarioId(), "SENALES_RUTINA_CONSULTADA", "organizacion", org, det);
-        }
         return new PaginaResponse<>(repo.buscar(org, f, pt[0], pt[1]), pt[0], pt[1], total);
     }
 
@@ -115,10 +100,8 @@ public class SenalService {
     public SenalDetalle detalle(UsuarioAutenticado actor, UUID id, boolean verIncidentes, boolean verContenido) {
         UUID org = actor.organizacionId();
         Cabecera c = repo.cabecera(org, id).orElseThrow(() -> ApiException.noEncontrado("Senal"));
-        if (!repo.esRelevante(org, id)) { // rutinaria: sin contenido, el mismo 404 que una inexistente; con contenido, se permite y QUEDA AUDITADO
-            if (!verContenido) throw ApiException.noEncontrado("Senal");
-            auditoria.registrarDetalle(org, actor.usuarioId(), "SENAL_RUTINA_LEIDA", ENTIDAD, id, Map.of("criterio", com.incidesec.backend.senales.repositorio.RelevanciaSql.VERSION));
-        }
+        // correo rutinario: el mismo 404 que una senal inexistente, con o sin permiso de contenido (no hay acceso directo por id a la correspondencia normal)
+        if (!repo.esRelevante(org, id)) throw ApiException.noEncontrado("Senal");
         return new SenalDetalle(c.id(), c.fuenteTipo(), c.fuenteClave(), verContenido ? c.identificadorExterno() : null, c.titulo(), verContenido ? c.descripcion() : null, c.fechaEvento(), c.recibidaAt(),
                 c.severidadTecnica(), c.estado(), c.hashOrigen(), verContenido ? json(c.payload()) : null, json(repo.extensionCorreo(org, id, verContenido)), json(repo.extensionWazuh(org, id, verContenido)),
                 repo.adjuntos(org, id, verContenido), limitar(repo.asociaciones(org, id), verIncidentes), repo.historial(org, id));

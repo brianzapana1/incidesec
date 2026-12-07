@@ -115,6 +115,40 @@ class OrdenesCorreoIT extends IntegracionBase {
                 .andExpect(jsonPath("$[0].politica").value("POLITICA lab-hold:3 ACCION_SOLICITADA")).andExpect(jsonPath("$[0].entregaConfirmada").value(false));
     }
 
+    /** S97: las ordenes se paginan en el SERVIDOR (7 por pagina), mas recientes primero, orden estable, con localizacion de una orden y sin revelar las de otra organizacion. */
+    @Test
+    void ordenesPaginadasDesdeElServidor() throws Exception {
+        OrgPrueba org = crearOrg();
+        Usuario u = usuario(org, Permisos.SENALES_LEER, Permisos.CORREO_LIBERAR_SOLICITAR);
+        UUID f = fuente(org);
+        List<String> ids = new java.util.ArrayList<>();
+        for (int i = 0; i < 9; i++) {
+            UUID senal = mensaje(org, f, cola(), "RETENER", Instant.now().minusSeconds(600));
+            ids.add(cuerpo(web(post("/api/correo/senales/" + senal + "/liberar"), u, Map.of("motivo", "orden " + i)).andExpect(status().isCreated())).get("id").asString());
+            Thread.sleep(15); // solicitada_at distinto
+        }
+        JsonNode p0 = cuerpo(web(get("/api/correo/ordenes/pagina"), u, null).andExpect(status().isOk()));
+        assertEquals(7, p0.get("contenido").size());
+        assertEquals(9, p0.get("total").asInt());
+        assertEquals(7, p0.get("tamano").asInt());
+        assertEquals(ids.get(8), p0.get("contenido").get(0).get("id").asString(), "la mas reciente primero");
+        JsonNode p1 = cuerpo(web(get("/api/correo/ordenes/pagina").param("pagina", "1"), u, null).andExpect(status().isOk()));
+        assertEquals(2, p1.get("contenido").size());
+        assertEquals(ids.get(0), p1.get("contenido").get(1).get("id").asString(), "la mas antigua al final de la ultima pagina");
+        assertEquals(0, cuerpo(web(get("/api/correo/ordenes/pagina").param("pagina", "5"), u, null)).get("contenido").size(), "pagina vacia");
+        // localizar una orden: devuelve la pagina que la contiene
+        JsonNode c = cuerpo(web(get("/api/correo/ordenes/pagina").param("contiene", ids.get(0)), u, null).andExpect(status().isOk()));
+        assertEquals(1, c.get("pagina").asInt());
+        // una orden de otra organizacion no se localiza: pagina pedida, sin revelar nada
+        OrgPrueba otra = crearOrg();
+        Usuario v = usuario(otra, Permisos.SENALES_LEER);
+        JsonNode ajena = cuerpo(web(get("/api/correo/ordenes/pagina").param("contiene", ids.get(0)), v, null).andExpect(status().isOk()));
+        assertEquals(0, ajena.get("total").asInt());
+        assertEquals(0, ajena.get("contenido").size());
+        // tamano acotado
+        assertEquals(50, cuerpo(web(get("/api/correo/ordenes/pagina").param("tamano", "999"), u, null)).get("tamano").asInt());
+    }
+
     @Test
     void liberacionConCuatroOjosGatewayResultadoYEntregaConfirmada() throws Exception {
         OrgPrueba org = crearOrg();

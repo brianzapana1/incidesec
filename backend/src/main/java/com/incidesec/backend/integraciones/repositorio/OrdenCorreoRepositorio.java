@@ -247,6 +247,24 @@ public class OrdenCorreoRepositorio {
         return jdbc.query(SELECT + " WHERE organizacion_id = ? AND senal_id = ? ORDER BY solicitada_at DESC, id LIMIT 50", MAPA, org, senalId);
     }
 
+    /** Pagina de ordenes, mas recientes primero; el desempate por id hace el orden ESTABLE aunque dos ordenes tengan la misma fecha. */
+    public List<Orden> pagina(UUID org, int limite, long desplazamiento) {
+        return jdbc.query(SELECT + " WHERE organizacion_id = ? ORDER BY solicitada_at DESC, id LIMIT ? OFFSET ?", MAPA, org, limite, desplazamiento);
+    }
+
+    public long contar(UUID org) {
+        return jdbc.queryForObject("SELECT count(*) FROM ordenes_correo WHERE organizacion_id = ?", Long.class, org);
+    }
+
+    /** Posicion (desde 0) de una orden en el orden de la lista; -1 si no existe en ESA organizacion (una orden ajena no se revela). */
+    public long posicion(UUID org, UUID id) {
+        return jdbc.queryForObject("""
+                SELECT CASE WHEN o.id IS NULL THEN -1 ELSE (SELECT count(*) FROM ordenes_correo x WHERE x.organizacion_id = ?
+                          AND (x.solicitada_at > o.solicitada_at OR (x.solicitada_at = o.solicitada_at AND x.id < o.id))) END
+                  FROM (SELECT 1) d LEFT JOIN ordenes_correo o ON o.organizacion_id = ? AND o.id = ?
+                """, Long.class, org, org, id);
+    }
+
     public List<Orden> listar(UUID org, String estado, int limite) {
         return jdbc.query(SELECT + " WHERE organizacion_id = ? AND (?::text IS NULL OR estado = ?) ORDER BY solicitada_at DESC, id LIMIT ?",
                 MAPA, org, estado, estado, limite);
