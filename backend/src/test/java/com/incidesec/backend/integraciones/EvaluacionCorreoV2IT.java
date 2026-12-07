@@ -378,6 +378,38 @@ class EvaluacionCorreoV2IT extends IntegracionBase {
         jdbc.update("UPDATE evaluaciones_correo SET proximo_intento_at = now() + interval '1 hour' WHERE id IN (?, ?)", con, sin);
     }
 
+    /**
+     * S98 (V14): con la propiedad retencion-por-politica-decide=true Y V14 aplicada, la abstencion de IA 1 con politica RETENER queda DECIDIDA / RETENER_LIBERABLE con la categoria INCIERTO
+     * (sin falsearla) y los motivos ABSTENCION + POLITICA_RETENER. Sin V14 la base lo rechaza (check3): la prueba se omite. La propiedad se restablece al terminar.
+     */
+    @Test
+    void conV14LaAbstencionConPoliticaRetenerQuedaDecididaYLiberableSinFalsearLaCategoria() throws Exception {
+        String def = jdbc.queryForObject("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'evaluaciones_correo_check3'", String.class);
+        Assumptions.assumeTrue(def != null && def.contains("POLITICA_RETENER"), "V14 no esta aplicada en esta base");
+        org.springframework.test.util.ReflectionTestUtils.setField(programado, "decidirRetencionPorPolitica", true);
+        try {
+            OrgPrueba org = crearOrg();
+            Usuario admin = usuario(org, Permisos.SENALES_LEER, Permisos.FUENTES_GESTIONAR, Permisos.CORREO_LIBERAR_APROBAR);
+            UUID f = fuente(org);
+            clave(admin, f, "ORDENES");
+            String ingesta = clave(admin, f, "INGESTA");
+            nexoResponde();
+            String cola = cola(), colaSin = cola();
+            UUID con = enviar(ingesta, cola, "ABS dudoso con politica", "proveedor@empresa-externa.test", List.of(), "RETENER");
+            UUID sin = enviar(ingesta, colaSin, "ABS dudoso sin politica");
+            assertEquals("DECIDIDA", decidir(org, f, con, cola));
+            assertEquals("INCIERTO", col(con, "categoria"), "la categoria no se falsea");
+            assertEquals("RETENER_LIBERABLE", col(con, "veredicto"));
+            assertTrue(col(con, "motivos::text").contains("ABSTENCION") && col(con, "motivos::text").contains("POLITICA_RETENER"), col(con, "motivos::text"));
+            // sin politica de retener la abstencion sigue siendo INCIERTA, sin veredicto
+            assertEquals("INCIERTA", decidir(org, f, sin, colaSin));
+            assertNull(col(sin, "veredicto"));
+            jdbc.update("UPDATE evaluaciones_correo SET proximo_intento_at = now() + interval '1 hour' WHERE id IN (?, ?)", con, sin);
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(programado, "decidirRetencionPorPolitica", false);
+        }
+    }
+
     @Test
     void abstencionDeIa1EsIncierta_SinVeredictoNiEntregaYElEstadoLoDistingue() throws Exception {
         OrgPrueba org = crearOrg();
