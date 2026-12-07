@@ -1,0 +1,17 @@
+# Unidad systemd DE USUARIO (sin root) para el SMTP Java de IncideSec. PROPUESTA, NO INSTALADA: ver README.md de esta carpeta.
+# Type=oneshot + RemainAfterExit: operar-smtp.sh iniciar lanza java en segundo plano (nohup, pid guardado) y NO duplica si ya vive o si el puerto ya escucha; detener usa el mismo script.
+# Las claves (INGESTA, POLITICAS, ORDENES) las lee operar-smtp.sh de ~/.config/incidesec/smtp/ (permisos restringidos): no hay secretos en esta unidad.
+[Unit]
+Description=SMTP Java de IncideSec (127.0.0.1:2530, cola durable y Maildir)
+After=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=%h/proyectos/incidesec
+ExecStart=/usr/bin/bash %h/proyectos/incidesec/escenarios/01-local/ubuntu/smtp.sh iniciar
+ExecStop=/usr/bin/bash %h/proyectos/incidesec/escenarios/01-local/ubuntu/smtp.sh detener
+TimeoutStartSec=90
+
+[Install]
+WantedBy=default.target
