@@ -2,6 +2,7 @@ import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { AuthContext } from '@/features/auth/state/authContext'
+import { ApiError } from '@/shared/api/http'
 import { contextualApi } from '../api/contextualApi'
 import { cacheNexo, claveCacheNexo } from '../lib/cacheNexo'
 import { NexoIcono } from './NexoIcono'
@@ -51,7 +52,17 @@ export function AyudaNexo({ tema, tipoRecurso, recursoId, formulario, datos }: {
     const campos = datos ? Object.keys(datos).slice(0, 40).map((k) => ({ clave: k, etiqueta: t(`senales.fields.${k}`, { defaultValue: k }) })) : undefined
     const clave = claveCacheNexo({ usuarioId: auth?.perfil?.usuarioId, organizacionId: auth?.perfil?.organizacionId, permisos: auth?.perfil?.permisos, idioma, tema, tipoRecurso, recursoId, formulario, datos })
     const guardada = cacheNexo.leer(clave) // misma seccion y mismos datos en esta sesion: se muestra la explicacion ya generada, sin volver a consultar al modelo
-    if (guardada) { control.current = null; setTexto(guardada); setEstado('listo'); return }
+    if (guardada) {
+      control.current = null; setTexto(guardada); setEstado('listo')
+      // Revalida en el servidor (permisos vigentes y recurso existente) y audita la reutilizacion; si ya no corresponde, la cache se descarta y se genera de nuevo.
+      const c = new AbortController()
+      control.current = c
+      contextualApi.reutilizada({ tema, tipoRecurso, recursoId, idioma, formulario, campos }).catch((e) => {
+        if (control.current !== c) return
+        if (e instanceof ApiError && (e.status === 403 || e.status === 404 || e.status === 400)) { cacheNexo.limpiar(); generar() }
+      })
+      return
+    }
     const c = new AbortController()
     control.current = c
     setTexto('')

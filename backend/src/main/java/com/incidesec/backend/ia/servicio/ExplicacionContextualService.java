@@ -110,6 +110,24 @@ public class ExplicacionContextualService {
         }
     }
 
+    /**
+     * Reutilizacion de una explicacion ya generada y guardada en el NAVEGADOR (cache de sesion): el servidor NO vuelve a ejecutar el modelo; solo REVALIDA que la persona conserva la sesion, IA_USAR, el permiso
+     * de la seccion y que el recurso sigue existiendo en su organizacion, y audita el acceso como REUTILIZADA (distinto de GENERADA). Si ya no corresponde, 403/404 y el cliente descarta la cache.
+     */
+    public void reutilizar(UsuarioAutenticado actor, Set<String> permisos, ContextualDtos.ExplicarRequest req) {
+        ConocimientoNexo.Tema tema = ConocimientoNexo.tema(req.tema());
+        if (tema == null) throw new ApiException(HttpStatus.BAD_REQUEST, "TEMA_DESCONOCIDO", "No hay una explicacion disponible para esa seccion.");
+        if (!permisos.contains(Permisos.IA_USAR) || (tema.permiso() != null && !permisos.contains(tema.permiso()))) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "SIN_PERMISO", "No tiene permiso para consultar esa seccion.");
+        }
+        String tipo = req.tipoRecurso() == null ? "SENAL" : req.tipoRecurso();
+        if (tema.recurso() && req.recursoId() != null && "SENAL".equals(tipo)) {
+            if (!permisos.contains(Permisos.SENALES_LEER)) throw new ApiException(HttpStatus.FORBIDDEN, "SIN_PERMISO", "No tiene permiso para consultar esa seccion.");
+            senales.asociaciones(actor, req.recursoId(), false); // 404 si no existe en SU organizacion
+        }
+        auditar(actor, req, tipo, "REUTILIZADA", null, UUID.randomUUID(), 0, null);
+    }
+
     /** Datos autorizados del recurso (releidos con la organizacion y los permisos de la sesion; nunca los que envie el cliente). */
     private String datos(UsuarioAutenticado actor, Set<String> permisos, ConocimientoNexo.Tema tema, ContextualDtos.ExplicarRequest req, String tipo, boolean en) {
         if (!tema.recurso() || req.recursoId() == null) return "";

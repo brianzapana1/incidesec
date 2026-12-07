@@ -98,6 +98,34 @@ class ExplicacionContextualIT extends IntegracionBase {
     }
 
     @Test
+    void reutilizacionDeLaCacheDelNavegador_revalidaPermisosYRecurso_yAuditaSinEjecutarElModelo() throws Exception {
+        OrgPrueba org = crearOrg();
+        Actor a = actor(org, Permisos.IA_USAR, Permisos.SENALES_LEER);
+        UUID senal = senalCorreo(a, "REUTIL0001");
+        Map<String, Object> cuerpo = Map.of("tema", "procedencia", "tipoRecurso", "SENAL", "recursoId", senal.toString(), "idioma", "es");
+        long conv = conversaciones(a);
+        StubLlm.reiniciar();
+        mvc.perform(post("/api/ia/contexto/reutilizada").header("Authorization", "Bearer " + a.token()).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(cuerpo)))
+                .andExpect(status().isNoContent());
+        assertEquals(0, StubLlm.solicitudes(), "reutilizar NO ejecuta el modelo");
+        assertEquals(1L, (long) jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'NEXO_EXPLICACION_CONTEXTUAL' AND despues::text LIKE '%REUTILIZADA%'", Long.class, a.u().orgId()));
+        assertEquals(0L, (long) jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND despues::text LIKE '%GENERADA%'", Long.class, a.u().orgId()), "no se registra como generacion");
+        assertEquals(conv, conversaciones(a));
+        // la misma senal desde OTRA organizacion: 404 y sin auditoria de reutilizacion
+        Actor otro = actor(crearOrg(), Permisos.IA_USAR, Permisos.SENALES_LEER);
+        mvc.perform(post("/api/ia/contexto/reutilizada").header("Authorization", "Bearer " + otro.token()).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(cuerpo)))
+                .andExpect(status().isNotFound());
+        assertEquals(0L, (long) jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion = 'NEXO_EXPLICACION_CONTEXTUAL'", Long.class, otro.u().orgId()));
+        // permiso de la seccion retirado: 403
+        Actor sinSenales = actor(org, Permisos.IA_USAR);
+        mvc.perform(post("/api/ia/contexto/reutilizada").header("Authorization", "Bearer " + sinSenales.token()).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(cuerpo)))
+                .andExpect(status().isForbidden());
+        // tema desconocido: 400
+        mvc.perform(post("/api/ia/contexto/reutilizada").header("Authorization", "Bearer " + a.token()).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(Map.of("tema", "inexistente", "idioma", "es"))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void detalleTecnicoDelCorreo_usaLosDatosDeLaOrganizacionDeLaSesion() throws Exception {
         Actor a = actor(crearOrg(), Permisos.IA_USAR, Permisos.SENALES_LEER);
         UUID senal = senalCorreo(a, "0FXS6UZVWBI0V3FQHSAI");

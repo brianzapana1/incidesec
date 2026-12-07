@@ -59,6 +59,10 @@ final class StubLlm {
     }
 
     /** Texto completo (system + user) de la ultima peticion recibida. */
+    static int solicitudes() {
+        return RECIBIDOS.size();
+    }
+
     static String ultimoPrompt() {
         JsonNode r = RECIBIDOS.get(RECIBIDOS.size() - 1);
         StringBuilder s = new StringBuilder();

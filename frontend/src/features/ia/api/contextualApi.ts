@@ -1,4 +1,4 @@
-import { ApiError, flujo } from '@/shared/api/http'
+import { ApiError, flujo, peticion } from '@/shared/api/http'
 
 export interface SolicitudContextual {
   tema: string
@@ -16,6 +16,8 @@ export interface SolicitudContextual {
  * texto final verificado por el servidor. Abortar la senal detiene la generacion en el servidor. No crea conversaciones ni guarda mensajes.
  */
 export const contextualApi = {
+  /** Avisa al servidor de que se mostrara una explicacion de la cache de sesion: revalida permisos/recurso y audita la reutilizacion (no ejecuta el modelo). 403/404 = la cache ya no vale. */
+  reutilizada: (cuerpo: SolicitudContextual) => peticion<void>('/api/ia/contexto/reutilizada', { metodo: 'POST', cuerpo }),
   explicar: async (cuerpo: SolicitudContextual, alFragmento: (texto: string) => void, signal: AbortSignal) => {
     let final: string | undefined
     let error: ApiError | undefined

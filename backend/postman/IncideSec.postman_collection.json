@@ -9750,6 +9750,50 @@
       "name": "8l-2. Nexo contextual (S84; POST /api/ia/contexto/explicar; requiere IA_USAR y el permiso de la seccion; UNA explicacion en vivo, NO crea conversaciones; audita NEXO_EXPLICACION_CONTEXTUAL sin textos)",
       "item": [
         {
+          "name": "Reutilizacion de explicacion en cache del navegador (S95; revalida IA_USAR, permiso de la seccion y recurso de SU organizacion; audita REUTILIZADA; NO ejecuta el modelo; 204 / 400 / 403 / 404)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ia/contexto/reutilizada",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ia",
+                "contexto",
+                "reutilizada"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"tema\": \"procedencia\", \"tipoRecurso\": \"SENAL\", \"recursoId\": \"{{senalId}}\", \"idioma\": \"es\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 si sigue autorizado; 400/403/404 si la cache ya no corresponde', () => pm.expect([204, 400, 403, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Explicar seccion POR CAMPOS (S91; campos = clave y titulo en el orden visible; los VALORES los relee el servidor; marcadores @@N internos, el texto final trae titulos **Campo - valor** y **En resumen**; requiere SENALES_LEER)",
           "request": {
             "method": "POST",

@@ -108,6 +108,7 @@ describe('cache temporal de explicaciones (S91)', () => {
   it('el segundo clic con los mismos datos reutiliza el texto completo y no consulta al modelo; cambiar los datos regenera; una generacion cancelada no se guarda', async () => {
     cacheNexo.limpiar()
     const c = flujoControlado()
+    const reut = vi.spyOn(contextualApi, 'reutilizada').mockResolvedValue(undefined)
     const usuario = userEvent.setup()
     const { rerender } = render(<AyudaNexo tema="datosOriginales" tipoRecurso="SENAL" recursoId={ID} datos={{ spf: 'NONE', fase: 'FILTRADO' }} />)
     const boton = () => screen.getByRole('button', { name: /Ayuda de Nexo/ })
@@ -124,6 +125,7 @@ describe('cache temporal de explicaciones (S91)', () => {
     await usuario.click(boton()) // cerrar
     await usuario.click(boton()) // reabrir: reutiliza
     expect(c.llamadas).toBe(2)
+    expect(reut).toHaveBeenCalledTimes(1) // la reutilizacion se revalida y audita en el servidor (sin ejecutar el modelo)
     expect(screen.getByRole('dialog', { name: /Nexo te explica/ })).toHaveTextContent('completo')
     await usuario.click(boton())
     rerender(<AyudaNexo tema="datosOriginales" tipoRecurso="SENAL" recursoId={ID} datos={{ spf: 'PASS', fase: 'FILTRADO' }} />) // cambian los datos
@@ -133,6 +135,24 @@ describe('cache temporal de explicaciones (S91)', () => {
     await usuario.click(boton())
     await usuario.click(boton())
     expect(c.llamadas).toBe(4)
+  })
+
+  it('si el servidor rechaza la reutilizacion (permiso retirado o registro inexistente) la cache se descarta y se genera de nuevo', async () => {
+    cacheNexo.limpiar()
+    const c = flujoControlado()
+    const reut = vi.spyOn(contextualApi, 'reutilizada').mockResolvedValueOnce(undefined).mockRejectedValueOnce(new ApiError(403, 'SIN_PERMISO', ''))
+    const usuario = userEvent.setup()
+    render(<AyudaNexo tema="procedencia" tipoRecurso="SENAL" recursoId="33333333-3333-3333-3333-333333333333" datos={{ hashOrigen: 'b'.repeat(64) }} />)
+    const boton = () => screen.getByRole('button', { name: /Ayuda de Nexo/ })
+    await usuario.click(boton())
+    await act(async () => { c.fin!('**Huella — b** explicacion') })
+    await usuario.click(boton())
+    await usuario.click(boton()) // 1.a reutilizacion: autorizada
+    expect(c.llamadas).toBe(1)
+    await usuario.click(boton())
+    await usuario.click(boton()) // 2.a: el servidor responde 403 -> se descarta y se vuelve a generar
+    await waitFor(() => expect(c.llamadas).toBe(2))
+    expect(reut).toHaveBeenCalledTimes(2)
   })
 
   it('no guarda errores: tras un fallo, reabrir vuelve a consultar', async () => {

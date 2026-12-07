@@ -74,6 +74,14 @@ public class ExplicacionContextualController {
         }
     }
 
+    /** El navegador va a mostrar una explicacion guardada en su cache de sesion: revalida permisos y recurso y audita la reutilizacion, sin ejecutar el modelo. */
+    @PostMapping("/reutilizada")
+    @PreAuthorize("hasAuthority('PERM_IA_USAR')")
+    public org.springframework.http.ResponseEntity<Void> reutilizada(@AuthenticationPrincipal UsuarioAutenticado actor, Authentication auth, @Valid @RequestBody ContextualDtos.ExplicarRequest req) {
+        servicio.reutilizar(actor, permisos(auth), req);
+        return org.springframework.http.ResponseEntity.noContent().build();
+    }
+
     private void evento(HttpServletResponse res, boolean[] abierto, Map<String, Object> e) {
         try {
             if (!abierto[0]) {
