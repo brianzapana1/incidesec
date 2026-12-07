@@ -125,7 +125,7 @@ class WazuhNormalizadorTest {
         assertEquals("ALERTA_INVALIDA", assertThrows(Rechazo.class, () -> WazuhNormalizador.normalizar(null, null, RELOJ)).codigo());
         assertEquals("ALERTA_INVALIDA", assertThrows(Rechazo.class, () -> WazuhNormalizador.normalizar(JSON.readTree("[1]"), null, RELOJ)).codigo());
         assertEquals("REGLA_INVALIDA", codigo(con("rule.id", null)));
-        assertEquals("NIVEL_INVALIDO", codigo(con("rule.level", "16")));
+        assertEquals("NIVEL_INVALIDO", codigo(con("rule.level", "17")));
         assertEquals("NIVEL_INVALIDO", codigo(con("rule.level", "-1")));
         assertEquals("NIVEL_INVALIDO", codigo(con("rule.level", "\"alto\"")));
         assertEquals(15, norm(con("rule.level", "\"15\"")).nivel());
@@ -133,6 +133,11 @@ class WazuhNormalizadorTest {
         int[][] esperado = { { 3, 20 }, { 4, 27 }, { 5, 33 }, { 10, 67 }, { 11, 73 }, { 12, 80 }, { 15, 100 } };
         for (int[] e : esperado) assertEquals(e[1], norm(con("rule.level", Integer.toString(e[0]))).severidadTecnica(), "nivel " + e[0]);
         assertNull(norm(con("rule.level", null)).severidadTecnica());
+        // nivel 16 (reservado por Wazuh a reglas personalizadas): no se descarta; severidad 100 y columna 15 (CHECK 0-15), nivel real en la descripcion
+        var l16 = norm(con("rule.level", "16"));
+        assertEquals(100, l16.severidadTecnica());
+        assertEquals(15, l16.nivel());
+        assertTrue(l16.descripcion().contains("(nivel 16)"));
         assertEquals("AGENTE_INVALIDO", codigo(con("agent.id", null)));
         assertEquals("AGENTE_INVALIDO", codigo(con("agent.id", "\"" + "9".repeat(101) + "\"")));
         assertEquals("FECHA_INVALIDA", codigo(con("timestamp", null)));

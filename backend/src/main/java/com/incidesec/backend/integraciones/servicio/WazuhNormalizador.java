@@ -63,7 +63,7 @@ public final class WazuhNormalizador {
             boolean entero = n.isIntegralNumber() && n.canConvertToInt();
             if (!entero && !(n.isString() && n.asString().matches("\\d{1,2}"))) throw no("NIVEL_INVALIDO");
             nivel = entero ? n.intValue() : Integer.parseInt(n.asString());
-            if (nivel < 0 || nivel > 15) throw no("NIVEL_INVALIDO");
+            if (nivel < 0 || nivel > 16) throw no("NIVEL_INVALIDO"); // 16: reservado por Wazuh a reglas personalizadas (documentacion oficial); no se descarta
         }
         String descRegla = texto(regla.get("description"), 500, "CAMPO_INVALIDO");
         JsonNode ag = a.path("agent");
@@ -109,7 +109,8 @@ public final class WazuhNormalizador {
         if (eventoWin != null) d.append('\n').append("Evento Windows: ").append(eventoWin).append(canal == null ? "" : " / " + canal);
         String detalle = detalle(a, severidadDefender, scaResultado, fimEvento, cuentaHash, tipoLogon);
         String hash = NormalizadorSenal.hash(alertaId, titulo, fecha, detalle + "\n" + d);
-        return new Alerta(alertaId, reglaId, nivel, agenteId, agenteNombre, eventoWin, canal, amenaza, ip, docId, fecha, titulo, d.toString(),
+        return new Alerta(alertaId, reglaId, nivel == null ? null : Math.min(nivel, 15), agenteId, // shortcut: la columna senales_wazuh.wazuh_rule_level admite 0-15; el 16 se guarda como 15 y el nivel real queda en la descripcion; ampliar el CHECK exige migracion autorizada
+                 agenteNombre, eventoWin, canal, amenaza, ip, docId, fecha, titulo, d.toString(),
                 severidad, detalle, hash);
     }
 
