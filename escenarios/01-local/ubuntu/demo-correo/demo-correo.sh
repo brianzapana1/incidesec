@@ -4,6 +4,7 @@
 #   bash demo-correo.sh usuarios       crea/actualiza las cuentas IMAP de laboratorio-a.test (contrasena propia por buzon, aleatoria; se guardan en un archivo 0600; NUNCA se imprimen)
 #   bash demo-correo.sh configurar     genera la configuracion de Dovecot desde la plantilla y la valida con doveconf (no arranca nada)
 #   bash demo-correo.sh iniciar|estado|detener   un Dovecot de usuario (no root) en 127.0.0.1:1143
+#   bash demo-correo.sh servicio       alternativa persistente a `iniciar`: unidad systemd DE USUARIO (no root)
 #   bash demo-correo.sh probar <direccion>      login IMAP real (127.0.0.1:1143) y conteo de INBOX
 #   bash demo-correo.sh contrasena <direccion>   muestra la contrasena IMAP de ESA cuenta (la pega usted en Thunderbird)
 # Reglas: sin chmod 777, sin tocar /home de otros, sin leer cola/originales/outbox. Dovecot marca leido moviendo new/ -> cur/ con ":2,S" (la entrega del SMTP ya lo tolera: busca por prefijo).
@@ -53,6 +54,20 @@ cmd_iniciar() {
   if ss -ltn '( sport = :1143 )' 2>/dev/null | grep -q 1143; then echo "1143 ya escucha (no se inicia otro Dovecot)"; return 0; fi
   dovecot -c "$DIR/dovecot.conf" && sleep 1 && ss -ltn '( sport = :1143 )' | grep -q 1143 && echo "Dovecot auxiliar activo en 127.0.0.1:1143" || { echo "no arranco: vea $DIR/dovecot.log"; return 1; }
 }
+cmd_servicio() { # unidad systemd DE USUARIO (sin root): arranca con la sesion, se reinicia si cae. Equivale a `iniciar`, pero persistente
+  [ -f "$DIR/dovecot.conf" ] || { echo "Primero: configurar"; return 1; }
+  mkdir -p "$HOME/.config/systemd/user"
+  cat > "$HOME/.config/systemd/user/incidesec-dovecot.service" <<UNIT
+[Unit]
+Description=Dovecot AUXILIAR de demostracion IncideSec (IMAP de lectura, 127.0.0.1:1143)
+[Service]
+ExecStart=$(command -v dovecot) -F -c $DIR/dovecot.conf
+Restart=on-failure
+[Install]
+WantedBy=default.target
+UNIT
+  systemctl --user daemon-reload && systemctl --user enable --now incidesec-dovecot.service && echo "servicio de usuario activo (si debe arrancar sin sesion abierta: loginctl enable-linger $(id -un))"
+}
 cmd_estado() { ss -ltn '( sport = :1143 )' 2>/dev/null | grep -q 1143 && echo "IMAP auxiliar: ACTIVO 127.0.0.1:1143" || echo "IMAP auxiliar: detenido"; }
 cmd_detener() { [ -f "$DIR/run/master.pid" ] && kill "$(cat "$DIR/run/master.pid")" 2>/dev/null && echo "detenido" || echo "no habia un Dovecot propio en marcha (no se toca ninguno ajeno)"; }
 
@@ -65,4 +80,4 @@ print("IMAP OK:", os.environ["IMAP_U"], "mensajes en INBOX =", d[0].decode()); m
 PY
 }
 
-case "${1:-}" in probar) cmd_probar "${2:-}";; inspeccionar) cmd_inspeccionar;; usuarios) cmd_usuarios;; contrasena) cmd_contrasena "${2:-}";; configurar) cmd_configurar;; iniciar) cmd_iniciar;; estado) cmd_estado;; detener) cmd_detener;; *) sed -n 2,9p "$0"; exit 2;; esac
+case "${1:-}" in servicio) cmd_servicio;; probar) cmd_probar "${2:-}";; inspeccionar) cmd_inspeccionar;; usuarios) cmd_usuarios;; contrasena) cmd_contrasena "${2:-}";; configurar) cmd_configurar;; iniciar) cmd_iniciar;; estado) cmd_estado;; detener) cmd_detener;; *) sed -n 2,9p "$0"; exit 2;; esac

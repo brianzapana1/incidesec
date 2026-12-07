@@ -26,25 +26,29 @@ bash escenarios/01-local/ubuntu/smtp.sh estado
 ```
 Si exporto `INCIDESEC_SMTP_DESTINATARIOS` en su sesion, esa variable manda sobre el default: incluya ahi los 7 destinatarios.
 
-## 3. Ubuntu — instalar y configurar Dovecot (autorizado: solo `dovecot-core` y `dovecot-imapd`; sin POP3, Postfix, Rspamd ni LMTP)
+## 3. Ubuntu — Dovecot YA instalado (2.3.21, Ubuntu 24.04): NO reinstalar; asegurar y configurar
+Versiones: `dovecot-core` y `dovecot-imapd` 1:2.3.21+dfsg1-2ubuntu6.5 (+ `libexttextcat-2.0-0`, `libexttextcat-data`). La config es de la rama **2.3** (la 2.4 usa otra sintaxis).
+**Primero apague el servicio del paquete**: con su configuracion por defecto escucha en todas las interfaces y autentica contra PAM (usuarios de Linux). No se usa: se usa una instancia propia.
 ```
-sudo apt install dovecot-core dovecot-imapd
-sudo systemctl disable --now dovecot                 # el servicio del paquete (143/993 en todas las interfaces) NO se usa
-dovecot --version && doveadm --version
+sudo systemctl disable --now dovecot dovecot.socket 2>/dev/null; systemctl is-active dovecot      # debe decir inactive
+ss -ltn | grep -E ':(143|993|110|995)' || echo "ningun puerto IMAP/POP3 del paquete escuchando"
 D=escenarios/01-local/ubuntu/demo-correo/demo-correo.sh
 bash $D usuarios       # 7 cuentas IMAP, contrasena aleatoria por buzon en ~/.config/incidesec/demo-correo/contrasenas.txt (0600); no se imprime
-bash $D configurar     # genera ~/.config/incidesec/demo-correo/dovecot.conf y lo valida con doveconf
-bash $D iniciar        # instancia propia en 127.0.0.1:1143
+bash $D configurar     # genera ~/.config/incidesec/demo-correo/dovecot.conf y lo valida con doveconf (2.3)
+bash $D iniciar        # instancia propia, sin root, en 127.0.0.1:1143
 ```
+Persistente (opcional, sin root): `bash $D servicio` (unidad systemd de usuario `incidesec-dovecot.service`; `loginctl enable-linger $(id -un)` si debe arrancar sin sesion).
 Verificacion (sin Thunderbird):
 ```
 bash $D estado                                          # IMAP auxiliar: ACTIVO 127.0.0.1:1143
-ss -ltn '( sport = :1143 )'                             # debe escuchar SOLO en 127.0.0.1
+ss -ltnp | grep -E ':1143'                            # SOLO 127.0.0.1:1143, proceso dovecot
 bash $D probar buzon@lab.invalid                        # IMAP OK ... mensajes en INBOX = N  (el mensaje historico entregado)
-sudo ss -ltnp | grep dovecot                            # nada en 0.0.0.0 ni en 143/993/110/995
+ss -ltn | grep -E ':(143|993|110|995)' || echo ok     # nada del paquete
+tail -n 20 ~/.config/incidesec/demo-correo/dovecot.log   # sin «Fatal»
 ```
-Contrasena de una cuenta (para pegarla en Thunderbird): `bash $D contrasena admin@laboratorio-a.test`.
-Si `configurar` falla, `doveconf` nombra la directiva exacta; peguemela y se ajusta. Para detener: `bash $D detener`.
+Permisos: el script crea `~/.config/incidesec/demo-correo` en 0700 y los archivos de usuarios/contrasenas en 0600; cada buzon nuevo en 0700. No ejecute `chmod -R` sobre `~/incidesec-lab/smtp`.
+Si `configurar` o `iniciar` fallan, pegue el mensaje de `doveconf`/`dovecot.log`: nombra la directiva.
+Contrasena de una cuenta (para Thunderbird): `bash $D contrasena admin@laboratorio-a.test`.
 
 ## 4. Windows — reenvios dentro de la UNICA sesion ssh administrada
 En `%LOCALAPPDATA%\IncideSec\ubuntu.cmd` agregue la linea:
@@ -55,6 +59,7 @@ y ejecute `Iniciar.bat` (idempotente; si la sesion ya existe, solo añade los re
 `SMTP Java 2530` e `IMAP auxiliar 1143` en SANO (saludo `220` / `* OK`). Si alguno sale CAIDO, no hay servicio detras: revise los pasos 2 y 3 (nada de ssh manual extra).
 
 ## 5. Thunderbird (Windows) — parametros definitivos
+**Conserve la cuenta existente `brian.zapana@mayecy.com` (futura organizacion B): no la elimine ni la modifique.** Las cuentas de laboratorio son nuevas e independientes.
 Menu → Nueva cuenta de correo → **Configurar manualmente**. Use `127.0.0.1` (NO `localhost`: en Windows resuelve primero a `::1` y el tunel solo enlaza IPv4).
 Cuenta 1 `ventas@laboratorio-a.test`, cuenta 2 `admin@laboratorio-a.test`, cada una:
 

@@ -1,11 +1,13 @@
-# Dovecot AUXILIAR de demostracion (NO es parte de IncideSec): solo IMAP de LECTURA hacia los buzones ya ENTREGADOS por el SMTP Java.
-# Plantilla: demo-correo.sh sustituye @HOME@, @USUARIO@, @UID@, @GID@, @BUZONES@ y @DIR@. Corre como TU usuario (no root), solo en 127.0.0.1:1143, sin TLS (loopback + tunel ssh).
-# No LMTP, no submission, no POP3, no relay. Nunca ve la cola, los originales, el outbox ni los mensajes retenidos/bloqueados: solo @BUZONES@/<direccion>/{new,cur,tmp}.
+# Dovecot 2.3.x (probado contra la sintaxis de 2.3.21 de Ubuntu 24.04; NO usar sintaxis de 2.4: dovecot_config_version, mail_driver, etc.).
+# AUXILIAR de demostracion (no es parte de IncideSec): solo IMAP de LECTURA hacia los buzones ya ENTREGADOS por el SMTP Java.
+# Plantilla: demo-correo.sh sustituye @USUARIO@, @UID@, @GID@, @BUZONES@ y @DIR@. Instancia PROPIA, sin root, SOLO en 127.0.0.1:1143, sin TLS (loopback + tunel ssh).
+# No LMTP, no submission, no POP3, no relay, SIN PAM (los usuarios de Linux NO pueden iniciar sesion). Solo ve @BUZONES@/<direccion>/: nunca la cola, los originales, el outbox ni los retenidos.
 protocols = imap
 listen = 127.0.0.1
 base_dir = @DIR@/run
 state_dir = @DIR@/state
 log_path = @DIR@/dovecot.log
+info_log_path = @DIR@/dovecot.log
 default_internal_user = @USUARIO@
 default_internal_group = @USUARIO@
 default_login_user = @USUARIO@
@@ -18,25 +20,60 @@ disable_plaintext_auth = no
 auth_mechanisms = plain login
 mail_uid = @UID@
 mail_gid = @GID@
-mail_location = maildir:@BUZONES@/%u
 mail_privileged_group =
 mmap_disable = yes
 lock_method = dotlock
+mail_location = maildir:@BUZONES@/%u
+
+namespace inbox {
+  inbox = yes
+  separator = .
+  mailbox Drafts {
+    auto = create
+    special_use = \Drafts
+  }
+  mailbox Sent {
+    auto = create
+    special_use = \Sent
+  }
+  mailbox Trash {
+    auto = create
+    special_use = \Trash
+  }
+}
 
 passdb {
   driver = passwd-file
   args = scheme=SHA512-CRYPT username_format=%u @DIR@/usuarios.passwd
 }
+
 userdb {
   driver = static
   args = uid=@UID@ gid=@GID@ home=@BUZONES@/%u
 }
 
 service imap-login {
-  inet_listener imap { address = 127.0.0.1; port = 1143 }
-  inet_listener imaps { port = 0 }
+  inet_listener imap {
+    address = 127.0.0.1
+    port = 1143
+  }
+  inet_listener imaps {
+    port = 0
+  }
   chroot =
 }
-service auth { unix_listener auth-userdb { mode = 0600 } }
-service anvil { chroot = }
-service imap { }
+
+service auth {
+  user = @USUARIO@
+  unix_listener auth-userdb {
+    mode = 0600
+  }
+}
+
+service auth-worker {
+  user = @USUARIO@
+}
+
+service anvil {
+  chroot =
+}
