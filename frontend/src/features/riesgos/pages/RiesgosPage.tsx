@@ -7,6 +7,7 @@ import { fechaHora } from '@/shared/lib/format'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { MatrizRiesgo } from '../components/MatrizRiesgo'
+import { RegistroRiesgos } from '../registro/RegistroRiesgos'
 import { NivelBadge } from '../components/NivelBadge'
 import { TAMANO_PAGINA, useMatriz, useModelo, useRiesgosPorNivel } from '../hooks/useRiesgos'
 import { NIVELES, type ModeloRiesgo } from '../types'
@@ -71,6 +72,8 @@ export default function RiesgosPage() {
           <MatrizRiesgo celdas={matriz.data.celdas} />
         </section>
       )}
+
+      {!noConfigurado && (modelo.data || matriz.data) && <RegistroRiesgos />}
 
       {!noConfigurado && (modelo.data || matriz.data) && (
         <Alert tipo="info">

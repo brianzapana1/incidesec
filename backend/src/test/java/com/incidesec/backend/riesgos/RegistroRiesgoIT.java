@@ -1,0 +1,154 @@
+package com.incidesec.backend.riesgos;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.LocalDate;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import com.incidesec.backend.seguridad.IntegracionBase;
+import com.incidesec.backend.seguridad.Permisos;
+
+import tools.jackson.databind.JsonNode;
+
+/**
+ * Registro persistente de riesgos (V13) sobre Incidesec_test: valor y nivel calculados por el backend con la matriz, aprobacion por otra persona, residual solo con control VERIFICADO,
+ * separacion de funciones en la verificacion, vinculacion a incidentes, paginacion de 7 y aislamiento entre organizaciones. El modelo es un FIXTURE de prueba (no una decision aprobada).
+ */
+class RegistroRiesgoIT extends IntegracionBase {
+
+    private record Persona(UsuarioPrueba u, String token) {
+    }
+
+    private Persona persona(OrgPrueba org, String... permisos) throws Exception {
+        UsuarioPrueba u = crearUsuario(org, crearRol(org, "RR", permisos));
+        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT to_regclass('public.perfiles_riesgo') IS NOT NULL", Boolean.class))) {
+            jdbc.update("INSERT INTO perfiles_riesgo (organizacion_id, version_perfil, version_banco, estado, version_consentimiento, consentimiento_at, consentimiento_por, respuestas_cifradas,"
+                    + " clave_version, creado_por, actualizado_por, finalizado_at, finalizado_por) VALUES (?, 1, 'fixture', 'FINALIZADO', 'fixture', now(), ?, ?, 'fixture', ?, ?, now(), ?)"
+                    + " ON CONFLICT DO NOTHING", org.id(), u.id(), new byte[40], u.id(), u.id(), u.id());
+        }
+        return new Persona(u, token(u));
+    }
+
+    private void modeloVigente(OrgPrueba org) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO modelos_riesgo (id, organizacion_id, codigo, version_modelo, descripcion, criterios_probabilidad, criterios_impacto, vigente)"
+                + " VALUES (?, ?, 'FIXTURE_RR', 1, 'fixture de prueba', '{\"1\":\"p1\"}'::jsonb, '{\"1\":\"i1\"}'::jsonb, true)", id, org.id());
+        for (int p = 1; p <= 5; p++) {
+            for (int i = 1; i <= 5; i++) {
+                int v = p * i;
+                jdbc.update("INSERT INTO matriz_riesgo_celdas VALUES (?, ?, ?, ?, ?, ?)", id, p, i, v, v <= 4 ? "BAJO" : v <= 9 ? "MEDIO" : v <= 16 ? "ALTO" : "CRITICO", 1);
+            }
+        }
+    }
+
+    private ResultActions enviar(MockHttpServletRequestBuilder r, Persona p, Object cuerpo) throws Exception {
+        r = r.header("Authorization", "Bearer " + p.token());
+        if (cuerpo != null) r = r.contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(cuerpo));
+        return mvc.perform(r);
+    }
+
+    private static JsonNode cuerpo(ResultActions r) throws Exception {
+        return JSON.readTree(r.andReturn().getResponse().getContentAsString());
+    }
+
+    private static Map<String, Object> nuevo(String titulo, int p, int i) {
+        return Map.of("titulo", titulo, "amenaza", "Ransomware en el servidor de archivos", "vulnerabilidad", "Sin copias fuera de linea", "consecuencia", "Perdida de informacion contable",
+                "probabilidad", p, "impacto", i);
+    }
+
+    private UUID incidente(Persona p) throws Exception {
+        return UUID.fromString(cuerpo(enviar(post("/api/incidentes"), p, Map.of("titulo", "Inc " + aleatorio(), "descripcion", "d")).andExpect(status().isCreated())).get("id").asString());
+    }
+
+    @Test
+    void recorridoCompletoDelRegistroDeRiesgos() throws Exception {
+        Assumptions.assumeTrue(Boolean.TRUE.equals(jdbc.queryForObject("SELECT to_regclass('public.riesgos_registro') IS NOT NULL", Boolean.class)), "V13 no esta aplicada en esta base");
+        OrgPrueba org = crearOrg();
+        modeloVigente(org);
+        String[] permisos = { Permisos.RIESGOS_LEER, Permisos.RIESGOS_EVALUAR, Permisos.INCIDENTES_LEER, Permisos.INCIDENTES_CREAR };
+        Persona autor = persona(org, permisos), aprobador = persona(org, permisos), responsable = persona(org, permisos);
+        Persona soloLee = persona(org, Permisos.RIESGOS_LEER);
+
+        // el cliente solo envia P e I: el valor y el nivel los calcula el backend (aunque envie otros)
+        JsonNode r = cuerpo(enviar(post("/api/riesgos/registro"), autor, Map.of("titulo", "Ransomware", "amenaza", "a", "vulnerabilidad", "v", "consecuencia", "c", "probabilidad", 4, "impacto", 4,
+                "valor", 1, "nivel", "BAJO")).andExpect(status().isCreated()));
+        String id = r.get("id").asString();
+        assertEquals("RR-000001", r.get("codigo").asString());
+        assertEquals(16, r.get("inherente").get("valor").asInt());
+        assertEquals("ALTO", r.get("inherente").get("nivel").asString());
+        assertEquals("PROPUESTO", r.get("estado").asString());
+        enviar(post("/api/riesgos/registro"), soloLee, nuevo("x", 1, 1)).andExpect(status().isForbidden());
+        enviar(post("/api/riesgos/registro"), autor, nuevo("fuera de rango", 6, 1)).andExpect(status().isBadRequest());
+
+        // aprobar: no quien lo propuso
+        enviar(post("/api/riesgos/registro/" + id + "/aprobar"), autor, null).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("MISMO_USUARIO"));
+        // el residual exige riesgo aprobado y control verificado
+        enviar(put("/api/riesgos/registro/" + id + "/residual"), autor, Map.of("probabilidad", 2, "impacto", 2)).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("RIESGO_NO_APROBADO"));
+        enviar(post("/api/riesgos/registro/" + id + "/aprobar"), aprobador, Map.of("motivo", "revisado")).andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("APROBADO"));
+        enviar(put("/api/riesgos/registro/" + id + "/residual"), autor, Map.of("probabilidad", 2, "impacto", 2)).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("RESIDUAL_SIN_CONTROL_VERIFICADO"));
+
+        // control: recomendado -> planificado -> implementado (con evidencia) -> verificado por OTRA persona
+        JsonNode c = cuerpo(enviar(post("/api/riesgos/registro/" + id + "/controles"), autor, Map.of("descripcion", "Copias fuera de linea semanales", "tipo", "PREVENTIVO")).andExpect(status().isCreated()));
+        String cid = c.get("id").asString();
+        assertEquals("RECOMENDADO", c.get("estado").asString());
+        assertEquals("C-01", c.get("codigo").asString());
+        String plan = "/api/riesgos/registro/" + id + "/controles/" + cid + "/estado";
+        enviar(put(plan), autor, Map.of("estado", "PLANIFICADO")).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("PLAN_INCOMPLETO"));
+        enviar(put(plan), autor, Map.of("estado", "PLANIFICADO", "responsableId", responsable.u().id().toString(), "fechaObjetivo", LocalDate.now().plusDays(30).toString())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("PLANIFICADO"));
+        enviar(put(plan), autor, Map.of("estado", "IMPLEMENTADO")).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("EVIDENCIA_REQUERIDA"));
+        UUID inc = incidente(autor);
+        UUID evidencia = UUID.randomUUID();
+        jdbc.update("INSERT INTO evidencias (id, organizacion_id, incidente_id, subida_por, nombre_original, ruta_privada, tamano_bytes, sha256) VALUES (?,?,?,?,?,?,?,?)", evidencia, org.id(), inc,
+                autor.u().id(), "prueba-copia.txt", "privado/" + aleatorio(), 10, "e".repeat(64));
+        enviar(put(plan), autor, Map.of("estado", "IMPLEMENTADO", "evidenciaId", evidencia.toString())).andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("IMPLEMENTADO"));
+        enviar(put(plan), responsable, Map.of("estado", "VERIFICADO")).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("SEPARACION_DE_FUNCIONES"));
+        enviar(put(plan), aprobador, Map.of("estado", "VERIFICADO")).andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("VERIFICADO"));
+        enviar(put("/api/riesgos/registro/" + id + "/controles/" + UUID.randomUUID() + "/estado"), autor, Map.of("estado", "RECHAZADO")).andExpect(status().isNotFound());
+
+        // residual con control verificado; nunca mayor que el inherente; el objetivo igual
+        enviar(put("/api/riesgos/registro/" + id + "/residual"), autor, Map.of("probabilidad", 5, "impacto", 5)).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("RESIDUAL_MAYOR_QUE_INHERENTE"));
+        enviar(put("/api/riesgos/registro/" + id + "/residual"), autor, Map.of("probabilidad", 2, "impacto", 3)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.residual.valor").value(6)).andExpect(jsonPath("$.residual.nivel").value("MEDIO")).andExpect(jsonPath("$.controlesVerificados").value(1));
+        enviar(put("/api/riesgos/registro/" + id + "/objetivo"), autor, Map.of("probabilidad", 1, "impacto", 2)).andExpect(status().isOk()).andExpect(jsonPath("$.objetivo.valor").value(2));
+
+        // incidente vinculado; el de otra organizacion no existe para esta
+        enviar(post("/api/riesgos/registro/" + id + "/incidentes/" + inc), autor, null).andExpect(status().isOk()).andExpect(jsonPath("$[0]").value(inc.toString()));
+        OrgPrueba otra = crearOrg();
+        modeloVigente(otra);
+        Persona ajeno = persona(otra, permisos);
+        UUID incAjeno = incidente(ajeno);
+        enviar(post("/api/riesgos/registro/" + id + "/incidentes/" + incAjeno), autor, null).andExpect(status().isNotFound());
+        // aislamiento: la otra organizacion no ve ni este riesgo ni sus controles, y su lista esta vacia
+        enviar(get("/api/riesgos/registro/" + id), ajeno, null).andExpect(status().isNotFound());
+        enviar(put("/api/riesgos/registro/" + id + "/controles/" + cid + "/estado"), ajeno, Map.of("estado", "RECHAZADO")).andExpect(status().isNotFound());
+        enviar(get("/api/riesgos/registro"), ajeno, null).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        // detalle completo
+        enviar(get("/api/riesgos/registro/" + id), soloLee, null).andExpect(status().isOk()).andExpect(jsonPath("$.controles.length()").value(1)).andExpect(jsonPath("$.incidentes.length()").value(1));
+    }
+
+    @Test
+    void laListaSePaginaDeATresPorSieteYSePuedeFiltrarPorEstado() throws Exception {
+        Assumptions.assumeTrue(Boolean.TRUE.equals(jdbc.queryForObject("SELECT to_regclass('public.riesgos_registro') IS NOT NULL", Boolean.class)), "V13 no esta aplicada en esta base");
+        OrgPrueba org = crearOrg();
+        modeloVigente(org);
+        Persona p = persona(org, Permisos.RIESGOS_LEER, Permisos.RIESGOS_EVALUAR);
+        for (int i = 1; i <= 9; i++) enviar(post("/api/riesgos/registro"), p, nuevo("Riesgo " + i, (i % 5) + 1, 2)).andExpect(status().isCreated());
+        enviar(get("/api/riesgos/registro"), p, null).andExpect(jsonPath("$.contenido.length()").value(7)).andExpect(jsonPath("$.total").value(9)).andExpect(jsonPath("$.tamano").value(7));
+        enviar(get("/api/riesgos/registro?pagina=1"), p, null).andExpect(jsonPath("$.contenido.length()").value(2));
+        enviar(get("/api/riesgos/registro?estado=APROBADO"), p, null).andExpect(jsonPath("$.total").value(0));
+        enviar(get("/api/riesgos/registro?estado=XX"), p, null).andExpect(status().isBadRequest());
+    }
+}

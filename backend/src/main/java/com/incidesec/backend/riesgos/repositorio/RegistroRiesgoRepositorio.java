@@ -1,0 +1,164 @@
+package com.incidesec.backend.riesgos.repositorio;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.stereotype.Repository;
+
+import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.ControlResponse;
+import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.RiesgoResponse;
+import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.Valor;
+
+/** SQL del registro persistente de riesgos (V13). TODA consulta lleva organizacion_id: una fila de otra organizacion no existe para quien consulta. */
+@Repository
+public class RegistroRiesgoRepositorio {
+
+    private static Instant t(ResultSet rs, String c) throws SQLException {
+        OffsetDateTime v = rs.getObject(c, OffsetDateTime.class);
+        return v == null ? null : v.toInstant();
+    }
+
+    private static Valor valor(ResultSet rs, String sufijo) throws SQLException {
+        Integer p = (Integer) rs.getObject("probabilidad_" + sufijo);
+        return p == null ? null : new Valor(p, rs.getInt("impacto_" + sufijo), rs.getInt("valor_" + sufijo), rs.getString("nivel_" + sufijo));
+    }
+
+    private static final String SELECT = """
+            SELECT r.id, r.codigo, r.titulo, r.amenaza, r.vulnerabilidad, r.consecuencia, r.categoria_id, r.modelo_riesgo_id,
+                   r.probabilidad_inherente, r.impacto_inherente, r.valor_inherente, r.nivel_inherente,
+                   r.probabilidad_residual, r.impacto_residual, r.valor_residual, r.nivel_residual,
+                   r.probabilidad_objetivo, r.impacto_objetivo, r.valor_objetivo, r.nivel_objetivo,
+                   r.origen, r.estado, r.justificacion, r.creado_at, r.creado_por, r.aprobado_at, r.aprobado_por,
+                   (SELECT count(*) FROM controles_riesgo c WHERE c.organizacion_id = r.organizacion_id AND c.riesgo_id = r.id AND c.deleted_at IS NULL) AS controles,
+                   (SELECT count(*) FROM controles_riesgo c WHERE c.organizacion_id = r.organizacion_id AND c.riesgo_id = r.id AND c.deleted_at IS NULL AND c.estado = 'VERIFICADO') AS verificados
+              FROM riesgos_registro r
+            """;
+
+    private static final RowMapper<RiesgoResponse> RIESGO = (rs, n) -> new RiesgoResponse(rs.getObject("id", UUID.class), rs.getString("codigo"), rs.getString("titulo"),
+            rs.getString("amenaza"), rs.getString("vulnerabilidad"), rs.getString("consecuencia"), rs.getObject("categoria_id", UUID.class), rs.getObject("modelo_riesgo_id", UUID.class),
+            valor(rs, "inherente"), valor(rs, "residual"), valor(rs, "objetivo"), rs.getString("origen"), rs.getString("estado"), rs.getString("justificacion"), t(rs, "creado_at"),
+            rs.getObject("creado_por", UUID.class), t(rs, "aprobado_at"), rs.getObject("aprobado_por", UUID.class), rs.getInt("controles"), rs.getInt("verificados"));
+
+    private static final String SELECT_CONTROL = """
+            SELECT id, codigo, descripcion, tipo, estado, responsable_id, fecha_objetivo, implementado_at, verificado_at, verificado_por, evidencia_id, origen, creado_at
+              FROM controles_riesgo
+            """;
+
+    private static final RowMapper<ControlResponse> CONTROL = (rs, n) -> new ControlResponse(rs.getObject("id", UUID.class), rs.getString("codigo"), rs.getString("descripcion"),
+            rs.getString("tipo"), rs.getString("estado"), rs.getObject("responsable_id", UUID.class), rs.getObject("fecha_objetivo", LocalDate.class), t(rs, "implementado_at"),
+            t(rs, "verificado_at"), rs.getObject("verificado_por", UUID.class), rs.getObject("evidencia_id", UUID.class), rs.getString("origen"), t(rs, "creado_at"));
+
+    private final JdbcTemplate jdbc;
+
+    public RegistroRiesgoRepositorio(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** true si la base tiene V13 (el modulo responde 503 claro y no un error SQL si no). */
+    public boolean disponible() {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT to_regclass('public.riesgos_registro') IS NOT NULL AND to_regclass('public.controles_riesgo') IS NOT NULL", Boolean.class));
+    }
+
+    public String siguienteCodigo(UUID org) {
+        return jdbc.queryForObject("SELECT 'RR-' || lpad((coalesce(max(substring(codigo from 4)::int), 0) + 1)::text, 6, '0') FROM riesgos_registro WHERE organizacion_id = ? AND codigo ~ '^RR-[0-9]+$'",
+                String.class, org);
+    }
+
+    public UUID insertar(UUID org, String codigo, String titulo, String amenaza, String vulnerabilidad, String consecuencia, UUID categoria, UUID modelo, int p, int i, int valor, String nivel,
+            String origen, String justificacion, UUID usuario) {
+        return jdbc.queryForObject("""
+                INSERT INTO riesgos_registro (organizacion_id, codigo, titulo, amenaza, vulnerabilidad, consecuencia, categoria_id, modelo_riesgo_id, probabilidad_inherente, impacto_inherente,
+                       valor_inherente, nivel_inherente, origen, estado, justificacion, creado_por, actualizado_por)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PROPUESTO', ?, ?, ?) RETURNING id
+                """, UUID.class, org, codigo, titulo, amenaza, vulnerabilidad, consecuencia, categoria, modelo, p, i, valor, nivel, origen, justificacion, usuario, usuario);
+    }
+
+    public Optional<RiesgoResponse> porId(UUID org, UUID id) {
+        return jdbc.query(SELECT + " WHERE r.organizacion_id = ? AND r.id = ? AND r.deleted_at IS NULL", RIESGO, org, id).stream().findFirst();
+    }
+
+    public List<RiesgoResponse> pagina(UUID org, String estado, int limite, long desplazamiento) {
+        return jdbc.query(SELECT + " WHERE r.organizacion_id = ? AND r.deleted_at IS NULL AND (?::text IS NULL OR r.estado = ?) ORDER BY r.valor_inherente DESC, r.creado_at DESC, r.id LIMIT ? OFFSET ?",
+                RIESGO, org, estado, estado, limite, desplazamiento);
+    }
+
+    public long contar(UUID org, String estado) {
+        return jdbc.queryForObject("SELECT count(*) FROM riesgos_registro WHERE organizacion_id = ? AND deleted_at IS NULL AND (?::text IS NULL OR estado = ?)", Long.class, org, estado, estado);
+    }
+
+    public int decidir(UUID org, UUID id, String nuevoEstado, UUID usuario) {
+        return jdbc.update("UPDATE riesgos_registro SET estado = ?, aprobado_at = CASE WHEN ? = 'APROBADO' THEN now() END, aprobado_por = CASE WHEN ? = 'APROBADO' THEN ?::uuid END,"
+                + " actualizado_at = now(), actualizado_por = ? WHERE organizacion_id = ? AND id = ? AND estado = 'PROPUESTO' AND deleted_at IS NULL", nuevoEstado, nuevoEstado, nuevoEstado, usuario, usuario, org, id);
+    }
+
+    public int fijarResidual(UUID org, UUID id, int p, int i, int valor, String nivel, UUID usuario) {
+        return jdbc.update("UPDATE riesgos_registro SET probabilidad_residual = ?, impacto_residual = ?, valor_residual = ?, nivel_residual = ?, actualizado_at = now(), actualizado_por = ?"
+                + " WHERE organizacion_id = ? AND id = ? AND estado = 'APROBADO' AND deleted_at IS NULL", p, i, valor, nivel, usuario, org, id);
+    }
+
+    public int fijarObjetivo(UUID org, UUID id, int p, int i, int valor, String nivel, UUID usuario) {
+        return jdbc.update("UPDATE riesgos_registro SET probabilidad_objetivo = ?, impacto_objetivo = ?, valor_objetivo = ?, nivel_objetivo = ?, actualizado_at = now(), actualizado_por = ?"
+                + " WHERE organizacion_id = ? AND id = ? AND estado = 'APROBADO' AND deleted_at IS NULL", p, i, valor, nivel, usuario, org, id);
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------------ controles
+    public List<ControlResponse> controles(UUID org, UUID riesgo) {
+        return jdbc.query(SELECT_CONTROL + " WHERE organizacion_id = ? AND riesgo_id = ? AND deleted_at IS NULL ORDER BY codigo", CONTROL, org, riesgo);
+    }
+
+    public Optional<ControlResponse> control(UUID org, UUID riesgo, UUID id) {
+        return jdbc.query(SELECT_CONTROL + " WHERE organizacion_id = ? AND riesgo_id = ? AND id = ? AND deleted_at IS NULL", CONTROL, org, riesgo, id).stream().findFirst();
+    }
+
+    public String siguienteCodigoControl(UUID org, UUID riesgo) {
+        return jdbc.queryForObject("SELECT 'C-' || lpad((coalesce(max(substring(codigo from 3)::int), 0) + 1)::text, 2, '0') FROM controles_riesgo WHERE organizacion_id = ? AND riesgo_id = ? AND codigo ~ '^C-[0-9]+$'",
+                String.class, org, riesgo);
+    }
+
+    public UUID insertarControl(UUID org, UUID riesgo, String codigo, String descripcion, String tipo, String estado, UUID responsable, LocalDate fecha, UUID usuario) {
+        return jdbc.queryForObject("""
+                INSERT INTO controles_riesgo (organizacion_id, riesgo_id, codigo, descripcion, tipo, estado, responsable_id, fecha_objetivo, origen, creado_por, actualizado_por)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'MANUAL', ?, ?) RETURNING id
+                """, UUID.class, org, riesgo, codigo, descripcion, tipo, estado, responsable, fecha, usuario, usuario);
+    }
+
+    /** Los CHECK de la BD son la ultima palabra (plan, evidencia, separacion de funciones): una violacion se traduce en el servicio. */
+    public int actualizarControl(UUID org, UUID riesgo, UUID id, String estado, UUID responsable, LocalDate fecha, UUID evidencia, UUID usuario) {
+        return jdbc.update("""
+                UPDATE controles_riesgo SET estado = ?, responsable_id = coalesce(?::uuid, responsable_id), fecha_objetivo = coalesce(?::date, fecha_objetivo), evidencia_id = coalesce(?::uuid, evidencia_id),
+                       implementado_at = CASE WHEN ? = 'IMPLEMENTADO' THEN now() WHEN ? = 'VERIFICADO' THEN implementado_at ELSE implementado_at END,
+                       verificado_at = CASE WHEN ? = 'VERIFICADO' THEN now() ELSE NULL END, verificado_por = CASE WHEN ? = 'VERIFICADO' THEN ?::uuid ELSE NULL END,
+                       actualizado_at = now(), actualizado_por = ?
+                 WHERE organizacion_id = ? AND riesgo_id = ? AND id = ? AND deleted_at IS NULL
+                """, estado, responsable, fecha, evidencia, estado, estado, estado, estado, usuario, usuario, org, riesgo, id);
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------------ incidentes
+    public int vincular(UUID org, UUID riesgo, UUID incidente, UUID usuario) {
+        return jdbc.update("INSERT INTO riesgo_incidente (organizacion_id, riesgo_id, incidente_id, vinculado_por) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING", org, riesgo, incidente, usuario);
+    }
+
+    public List<UUID> incidentes(UUID org, UUID riesgo) {
+        return jdbc.queryForList("SELECT incidente_id FROM riesgo_incidente WHERE organizacion_id = ? AND riesgo_id = ? ORDER BY vinculado_at DESC", UUID.class, org, riesgo);
+    }
+
+    public boolean incidenteExiste(UUID org, UUID id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM incidentes WHERE organizacion_id = ? AND id = ? AND deleted_at IS NULL)", Boolean.class, org, id));
+    }
+
+    public boolean usuarioActivo(UUID org, UUID id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM usuarios WHERE organizacion_id = ? AND id = ? AND activo AND deleted_at IS NULL)", Boolean.class, org, id));
+    }
+
+    public boolean evidenciaExiste(UUID org, UUID id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM evidencias WHERE organizacion_id = ? AND id = ?)", Boolean.class, org, id));
+    }
+}

@@ -521,6 +521,21 @@ const en: Recursos = {
       h: { pending: 'Suspicious or high-suspicion Wazuh signals nobody has reviewed yet; informational ones do not count.' }, suspicionSeries: 'Alerts per period by suspicion', bySuspicion: 'Alerts by suspicion level', topRules: 'Most frequent rules', never: 'No data', series: 'Alerts over time', bySeverity: 'Alerts by severity', severityRange: 'Severity {{rango}}', agentsTitle: 'Agents (binding / connection)' },
   },
   risk: {
+    registry: {
+      title: 'Risk register', help: 'Proposed and approved risks of the organization, with controls and plans. The value and level are calculated by the system with the current matrix.', new: 'Propose risk',
+      createdMsg: 'Risk proposed: another person must approve it.', approved: 'Risk approved.', rejected: 'Risk rejected.', residualSet: 'Residual risk recorded.', targetSet: 'Target risk recorded.',
+      controlAdded: 'Control recorded.', controlUpdated: 'Control updated.', save: 'Save proposal', empty: 'No risks recorded yet.', view: 'View details', hide: 'Hide',
+      f: { title: 'Title', threat: 'Threat', vulnerability: 'Vulnerability', consequence: 'Consequence', justification: 'Justification (optional)', probability: 'Likelihood (1 to 5)', impact: 'Impact (1 to 5)' },
+      officialNote: 'You only choose likelihood and impact: the value (L × I) and the level are calculated by the system with the current matrix; nothing sent from the screen changes them.',
+      states: { PROPUESTO: 'Proposed', APROBADO: 'Approved', RECHAZADO: 'Rejected', OBSOLETO: 'Obsolete' },
+      inherent: 'Inherent', residual: 'Residual', target: 'Target', controls: '{{n}} controls ({{v}} verified)', created: 'Recorded', approvedAt: 'approved {{fecha}}', incidents: 'Linked incidents',
+      approve: 'Approve risk', reject: 'Reject', otherApproves: 'Another person approves it, not whoever proposed it.', controlsTitle: 'Controls and treatment plan', noControls: 'No controls yet.',
+      setResidual: 'Set residual risk', residualNeedsControl: 'Residual risk needs at least one VERIFIED control with evidence: a recommended or implemented control does not reduce the risk.',
+      setTarget: 'Set target risk', apply: 'Apply', controlDescription: 'Control description', controlType: 'Control type', addControl: 'Add control', change: 'Change state',
+      types: { PREVENTIVO: 'Preventive', DETECTIVO: 'Detective', CORRECTIVO: 'Corrective' },
+      controlStates: { RECOMENDADO: 'Recommended', PLANIFICADO: 'Planned', EN_CURSO: 'In progress', IMPLEMENTADO: 'Implemented', VERIFICADO: 'Verified', RECHAZADO: 'Rejected' },
+      dueDate: 'Due date: {{fecha}}', dueDateLabel: 'Due date', controlState: 'Control state', ownerId: 'Owner ID', evidenceId: 'Evidence ID', pager: 'Risk register pagination',
+    },
     backToRisks: 'Back to Risks',
     consolidated: {
       title: 'Consolidated assessment and report', subtitle: 'Select up to {{max}} already assessed incidents to view them together and produce a printable report.',

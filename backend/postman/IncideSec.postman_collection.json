@@ -9747,6 +9747,180 @@
       ]
     },
     {
+      "name": "8m. Registro persistente de riesgos (S97; V13; /api/riesgos/registro; leer RIESGOS_LEER, escribir RIESGOS_EVALUAR; valor y nivel los calcula el servidor; el riesgo lo aprueba OTRA persona; residual solo con control VERIFICADO)",
+      "item": [
+        {
+          "name": "Proponer riesgo (solo P e I; el valor y el nivel salen de la matriz)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/riesgos/registro",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "riesgos",
+                "registro"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"titulo\": \"Ransomware\", \"amenaza\": \"Cifrado del servidor de archivos\", \"vulnerabilidad\": \"Sin copias fuera de linea\", \"consecuencia\": \"Perdida de informacion\", \"probabilidad\": 4, \"impacto\": 4}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 (o 409/503 segun modelo y cuestionario)', () => pm.expect([201, 409, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 201) { const j = pm.response.json(); pm.collectionVariables.set('riesgoId', j.id); pm.test('valor = P x I calculado por el servidor', () => pm.expect(j.inherente.valor).to.eql(16)); pm.test('estado PROPUESTO', () => pm.expect(j.estado).to.eql('PROPUESTO')); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar riesgos (7 por pagina; ?estado=PROPUESTO|APROBADO|RECHAZADO|OBSOLETO)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/riesgos/registro?pagina=0&tamano=7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "riesgos",
+                "registro?pagina=0&tamano=7"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 o 503 sin V13', () => pm.expect([200, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) pm.test('tamano maximo 7 por defecto', () => pm.expect(pm.response.json().contenido.length).to.be.at.most(7));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aprobar riesgo (otra persona; 409 MISMO_USUARIO si es quien lo propuso)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/riesgos/registro/{{riesgoId}}/aprobar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "riesgos",
+                "registro",
+                "{{riesgoId}}",
+                "aprobar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 404 o 409', () => pm.expect([200, 404, 409]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Fijar riesgo residual (409 RESIDUAL_SIN_CONTROL_VERIFICADO sin un control verificado)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/riesgos/registro/{{riesgoId}}/residual",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "riesgos",
+                "registro",
+                "{{riesgoId}}",
+                "residual"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"probabilidad\": 2, \"impacto\": 3}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 404 o 409', () => pm.expect([200, 404, 409]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "8l-2. Nexo contextual (S84; POST /api/ia/contexto/explicar; requiere IA_USAR y el permiso de la seccion; UNA explicacion en vivo, NO crea conversaciones; audita NEXO_EXPLICACION_CONTEXTUAL sin textos)",
       "item": [
         {

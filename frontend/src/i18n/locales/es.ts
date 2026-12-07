@@ -519,6 +519,21 @@ const es = {
       h: { pending: 'Señales de Wazuh sospechosas o de alta sospecha que nadie ha revisado todavía; las informativas no cuentan.' }, suspicionSeries: 'Alertas por periodo según sospecha', bySuspicion: 'Alertas por nivel de sospecha', topRules: 'Reglas más frecuentes', never: 'Sin datos', series: 'Evolución de alertas', bySeverity: 'Alertas por severidad', severityRange: 'Severidad {{rango}}', agentsTitle: 'Agentes (vinculación / conexión)' },
   },
   risk: {
+    registry: {
+      title: 'Registro de riesgos', help: 'Riesgos propuestos y aprobados de la organización, con controles y planes. El valor y el nivel los calcula el sistema con la matriz vigente.', new: 'Proponer riesgo',
+      createdMsg: 'Riesgo propuesto: otra persona debe aprobarlo.', approved: 'Riesgo aprobado.', rejected: 'Riesgo rechazado.', residualSet: 'Riesgo residual registrado.', targetSet: 'Riesgo objetivo registrado.',
+      controlAdded: 'Control registrado.', controlUpdated: 'Control actualizado.', save: 'Guardar propuesta', empty: 'Aún no hay riesgos registrados.', view: 'Ver detalle', hide: 'Ocultar',
+      f: { title: 'Título', threat: 'Amenaza', vulnerability: 'Vulnerabilidad', consequence: 'Consecuencia', justification: 'Justificación (opcional)', probability: 'Probabilidad (1 a 5)', impact: 'Impacto (1 a 5)' },
+      officialNote: 'Solo elige probabilidad e impacto: el valor (P × I) y el nivel los calcula el sistema con la matriz vigente; ningún texto ni valor enviado desde la pantalla los cambia.',
+      states: { PROPUESTO: 'Propuesto', APROBADO: 'Aprobado', RECHAZADO: 'Rechazado', OBSOLETO: 'Obsoleto' },
+      inherent: 'Inherente', residual: 'Residual', target: 'Objetivo', controls: '{{n}} controles ({{v}} verificados)', created: 'Registrado', approvedAt: 'aprobado {{fecha}}', incidents: 'Incidentes vinculados',
+      approve: 'Aprobar riesgo', reject: 'Rechazar', otherApproves: 'Lo aprueba otra persona, no quien lo propuso.', controlsTitle: 'Controles y plan de tratamiento', noControls: 'Sin controles todavía.',
+      setResidual: 'Fijar riesgo residual', residualNeedsControl: 'El riesgo residual exige al menos un control VERIFICADO con evidencia: un control recomendado o implementado no reduce el riesgo.',
+      setTarget: 'Fijar riesgo objetivo', apply: 'Aplicar', controlDescription: 'Descripción del control', controlType: 'Tipo de control', addControl: 'Agregar control', change: 'Cambiar estado',
+      types: { PREVENTIVO: 'Preventivo', DETECTIVO: 'Detectivo', CORRECTIVO: 'Correctivo' },
+      controlStates: { RECOMENDADO: 'Recomendado', PLANIFICADO: 'Planificado', EN_CURSO: 'En curso', IMPLEMENTADO: 'Implementado', VERIFICADO: 'Verificado', RECHAZADO: 'Rechazado' },
+      dueDate: 'Fecha objetivo: {{fecha}}', dueDateLabel: 'Fecha objetivo', controlState: 'Estado del control', ownerId: 'ID del responsable', evidenceId: 'ID de la evidencia', pager: 'Paginación del registro de riesgos',
+    },
     consolidated: {
       title: 'Evaluación consolidada e informe', subtitle: 'Seleccione hasta {{max}} incidentes ya evaluados para verlos juntos y generar un informe imprimible.',
       select: 'Incidentes evaluados', selected_one: '{{count}} incidente seleccionado', selected_other: '{{count}} incidentes seleccionados', print: 'Imprimir o guardar como PDF',
