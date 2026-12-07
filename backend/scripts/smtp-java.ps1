@@ -62,7 +62,7 @@ function Vencimiento-Clave([string]$clave) {
 switch ($Accion) {
     'Estado' {
         $p = Proceso-Smtp
-        Write-Host ("SMTP IncideSec puerto {0}: {1}{2}" -f $Puerto, $(if ($p) { 'ESCUCHA' } elseif (Escucha) { 'ocupado por otro proceso' } else { 'PARADO' }), $(if ($p) { " (pid $($p.ProcessId))" } else { '' }))
+        Write-Host ("SMTP IncideSec puerto {0}: {1}{2}" -f $Puerto, $(if ($p) { 'ESCUCHA' } elseif (Escucha) { $dn = (Get-Process -Id (Get-NetTCPConnection -State Listen -LocalPort $Puerto -ErrorAction SilentlyContinue | Select-Object -First 1).OwningProcess -ErrorAction SilentlyContinue).ProcessName; if ($dn -eq 'ssh') { 'lo ocupa un reenvio ssh de correo (Thunderbird -> SMTP de Ubuntu); NO es un SMTP de Windows' } else { 'ocupado por otro proceso' } } else { 'PARADO' }), $(if ($p) { " (pid $($p.ProcessId))" } else { '' }))
         Write-Host ("claves DPAPI: {0}" -f $(if (Existen-ClavesSmtp) { 'guardadas (' + (Ruta-ClavesSmtp) + ')' } else { 'NO guardadas: .\scripts\smtp-java.ps1 Emitir -Confirmo' }))
         Write-Host ("jar: {0}" -f $(if (Jar-Smtp) { (Jar-Smtp).Name } else { 'no construido' }))
     }

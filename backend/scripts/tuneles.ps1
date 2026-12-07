@@ -223,12 +223,15 @@ function Show-Estado($d, $cfg) {
         $quien = if ($f.proveedores.Count -eq 0) { 'sin ssh identificado' } else { ($f.proveedores | ForEach-Object { "ssh pid $($_.ProcessId) $(if ($f.propios.ProcessId -contains $_.ProcessId) { '(propio)' } elseif (-not $_.CommandLine) { '(otro origen, argumentos no legibles)' } else { '(otro origen)' })" }) -join ', ' }
         if ($f.req.tipo -eq 'L') {
             $sa = $f.salud
-            $est = switch ($f.veredicto) {
+            $est = if ($f.req.sonda) {
+                # servicio de texto detras del reenvio: se juzga por su SALUDO real, no por TLS/HTTP
+                if ($f.veredicto -eq 'SANO') { "SANO: el servicio de Ubuntu respondio su saludo '$($f.req.sonda)'" } elseif (-not $sa.escucha) { 'CAIDO: nada escucha en el puerto local (falta el reenvio)' } else { "REENVIO ABIERTO, pero el servicio de Ubuntu NO saluda ('$($f.req.sonda)' esperado): inicie SMTP/Dovecot en Ubuntu; el ssh NO se cierra" }
+            } else { switch ($f.veredicto) {
                 'SANO' { "SANO: TCP, TLS 1.2 y HTTP $($sa.http) ($(if ($sa.http -eq 401) { 'pide credenciales: el servicio funciona' } else { 'responde' })); identidad $(switch ($sa.identidad) { 'OK' { 'verificada contra la huella fijada' } 'SIN_REFERENCIA' { 'sin huella fijada con que comparar' } default { $sa.identidad } })" }
                 'CAIDO' { 'CAIDO: nada escucha en el puerto' }
                 'SIN_TLS' { "ESCUCHA pero NO se completo el saludo TLS ($($sa.motivo))" }
                 'IDENTIDAD_DISTINTA' { 'TLS OK pero el certificado NO coincide con la huella fijada: no se confia' }
-                default { "TLS OK pero el servicio no contesto HTTP ($($sa.motivo))" } }
+                default { "TLS OK pero el servicio no contesto HTTP ($($sa.motivo))" } } }
         } else {
             $est = if ($f.sano) {
                 if ($d.uso -ne $null -and $d.uso -ge 0 -and $d.uso -le 300) { "CONFIRMADO POR USO AUTENTICADO: el SMTP de Ubuntu uso su API key por este recorrido hace $($d.uso) s" }
@@ -348,7 +351,8 @@ switch ($Accion) {
             }
         }
         # 1) PROPIOS defectuosos: un -L suyo cuyo puerto no responde TLS (el reenvio inverso no se puede verificar desde aqui). Solo estos se cierran.
-        $propioDefectuoso = @($d.filas | Where-Object { $_.propios.Count -gt 0 -and $_.req.tipo -eq 'L' -and -not $_.sano } | ForEach-Object { $_.propios.ProcessId } | Select-Object -Unique)
+        # un reenvio de correo (sonda de saludo) cuyo servicio de Ubuntu no saluda (SMTP/Dovecot reiniciandose) NO es un tunel muerto: matar el ssh propio perderia tambien Wazuh y el reverso y pediria la contrasena de nuevo
+        $propioDefectuoso = @($d.filas | Where-Object { $_.propios.Count -gt 0 -and $_.req.tipo -eq 'L' -and -not $_.sano -and (-not $_.req.sonda -or -not $_.salud.escucha) } | ForEach-Object { $_.propios.ProcessId } | Select-Object -Unique)
         foreach ($id in $propioDefectuoso) { Stop-Propio $id 'defectuoso (no responde por el tunel)'; Remove-Item $RegistroArchivo -Force -ErrorAction SilentlyContinue }
         if ($propioDefectuoso.Count -gt 0) { Start-Sleep -Seconds 2; $d = Get-Diagnostico }
         # 2) duplicados PROPIOS del mismo reenvio: se conserva uno
