@@ -73,18 +73,25 @@ def metricas_pliegue(y_real, y_pred, margen, umbral) -> dict:
     }
 
 
-def loso(textos, y, src, variante: str, umbral: float, semilla: int = 42) -> dict:
+def loso(textos, y, src, variante: str, umbral: float, semilla: int = 42, params: dict | None = None) -> dict:
     transf, pesos = VARIANTES[variante]
     X = [transf(t) for t in textos]
     res = {}
     for s in sorted(set(src)):
         te, tr = np.flatnonzero(src == s), np.flatnonzero(src != s)
         t0 = time.time()
-        v = _vec(REP_3B)
-        Xtr = v.fit_transform([X[i] for i in tr])
-        clf = LinearSVC(C=C_3B, class_weight=CW_3B, loss=LOSS_3B, dual="auto", max_iter=20000, random_state=semilla)
-        clf.fit(Xtr, y[tr], sample_weight=pesos_fuente(y[tr], src[tr]) if pesos else None)
-        S = np.asarray(clf.decision_function(v.transform([X[i] for i in te])), dtype=float)
+        if params:  # P1: la configuracion CONGELADA del candidato (mismo constructor que el entrenamiento: entrenar.construir_pipeline), sin busqueda de hiperparametros
+            from .entrenar import construir_pipeline
+            pipe = construir_pipeline(semilla, params)
+            pipe.fit([X[i] for i in tr], y[tr], **({"clf__sample_weight": pesos_fuente(y[tr], src[tr])} if pesos else {}))
+            clf = pipe.named_steps["clf"]
+            S = np.asarray(pipe.decision_function([X[i] for i in te]), dtype=float)
+        else:
+            v = _vec(REP_3B)
+            Xtr = v.fit_transform([X[i] for i in tr])
+            clf = LinearSVC(C=C_3B, class_weight=CW_3B, loss=LOSS_3B, dual="auto", max_iter=20000, random_state=semilla)
+            clf.fit(Xtr, y[tr], sample_weight=pesos_fuente(y[tr], src[tr]) if pesos else None)
+            S = np.asarray(clf.decision_function(v.transform([X[i] for i in te])), dtype=float)
         if S.ndim == 1:  # entrenamiento con solo 2 clases: decision_function devuelve un vector; se expande a (-d, d)
             S = np.column_stack([-S, S])
         o = np.sort(S, axis=1)
@@ -107,12 +114,14 @@ def main(argv=None) -> int:
     p.add_argument("--variantes", default="base,neutral")
     p.add_argument("--umbral", type=float, default=0.295336, help="umbral de abstencion del 3b (referencia; no calibrado por pliegue)")
     p.add_argument("--salida", required=True)
+    p.add_argument("--manifiesto", help="manifiesto_modelo.json de un candidato: usa sus `parametros` congelados (P1) en vez de la configuracion 3b")
     a = p.parse_args(argv)
+    params = json.loads(Path(a.manifiesto).read_text(encoding="utf-8"))["parametros"] if a.manifiesto else None
     textos, y, src = cargar_train(Path(a.dataset), Path(a.particiones))
     out = {"n_train": len(y), "fuentes": {s: int((src == s).sum()) for s in sorted(set(src))}, "protocolo": __doc__.split("\n")[0],
-           "config": {**REP_3B, "C": C_3B, "loss": LOSS_3B, "class_weight": CW_3B, "semilla": 42}, "resultados": []}
+           "config": params or {**REP_3B, "C": C_3B, "loss": LOSS_3B, "class_weight": CW_3B, "semilla": 42}, "resultados": []}
     for v in a.variantes.split(","):
-        out["resultados"].append(loso(textos, y, src, v, a.umbral))
+        out["resultados"].append(loso(textos, y, src, v, a.umbral, params=params))
         Path(a.salida).parent.mkdir(parents=True, exist_ok=True)
         Path(a.salida).write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     return 0

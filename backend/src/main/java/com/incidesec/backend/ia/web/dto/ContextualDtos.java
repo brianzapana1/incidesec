@@ -1,8 +1,10 @@
 package com.incidesec.backend.ia.web.dto;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -17,6 +19,11 @@ public final class ContextualDtos {
 
     public record ExplicarRequest(@Pattern(regexp = "[A-Za-z]{2,30}") String tema, @Pattern(regexp = "SENAL|INCIDENTE") String tipoRecurso, UUID recursoId,
             @Pattern(regexp = "es|en") String idioma,
-            @Size(max = 12) Map<@Pattern(regexp = "[A-Za-z]{1,30}") String, @Size(max = 160) String> formulario) {
+            @Size(max = 12) Map<@Pattern(regexp = "[A-Za-z]{1,30}") String, @Size(max = 160) String> formulario,
+            @Size(max = 40) List<@Valid CampoVisible> campos) {
+    }
+
+    /** Un campo VISIBLE de la seccion, en el orden en que la pantalla lo muestra. Solo da la clave y el titulo localizado: el VALOR siempre lo relee el servidor con los permisos de la sesion. */
+    public record CampoVisible(@Pattern(regexp = "[A-Za-z0-9_.]{1,40}") String clave, @Size(max = 80) String etiqueta) {
     }
 }

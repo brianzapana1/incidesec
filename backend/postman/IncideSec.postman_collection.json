@@ -9750,6 +9750,59 @@
       "name": "8l-2. Nexo contextual (S84; POST /api/ia/contexto/explicar; requiere IA_USAR y el permiso de la seccion; UNA explicacion en vivo, NO crea conversaciones; audita NEXO_EXPLICACION_CONTEXTUAL sin textos)",
       "item": [
         {
+          "name": "Explicar seccion POR CAMPOS (S91; campos = clave y titulo en el orden visible; los VALORES los relee el servidor; marcadores @@N internos, el texto final trae titulos **Campo - valor** y **En resumen**; requiere SENALES_LEER)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ia/contexto/explicar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ia",
+                "contexto",
+                "explicar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"tema\": \"correoTecnico\", \"tipoRecurso\": \"SENAL\", \"recursoId\": \"{{senalId}}\", \"idioma\": \"es\", \"campos\": [{\"clave\": \"resultadoSpf\", \"etiqueta\": \"SPF\"}, {\"clave\": \"accionSmtp\", \"etiqueta\": \"Accion SMTP ejecutada\"}, {\"clave\": \"estadoRelay\", \"etiqueta\": \"Estado de relay\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 (flujo) o error HTTP previo al primer fragmento', () => pm.expect([200, 400, 403, 404, 429, 502, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  const lineas = pm.response.text().split('\n').filter(l => l.trim() !== '');",
+                  "  const fin = JSON.parse(lineas[lineas.length - 1]);",
+                  "  pm.test('la ultima linea es fin o error', () => pm.expect(['fin', 'error']).to.include(fin.tipo));",
+                  "  if (fin.tipo === 'fin') {",
+                  "    pm.test('titulos de campo en el orden pedido y resumen final', () => { const t = fin.texto; const a = t.indexOf('**SPF'), b = t.indexOf('**Accion SMTP'), c = t.indexOf('**Estado de relay'), d = t.indexOf('**En resumen**'); pm.expect(a).to.be.at.least(0); pm.expect(b).to.be.above(a); pm.expect(c).to.be.above(b); pm.expect(d).to.be.above(c); });",
+                  "    pm.test('sin marcadores internos', () => pm.expect(fin.texto).to.not.include('@@'));",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Explicar politica (estado provisional del formulario; requiere FUENTES_LEER)",
           "request": {
             "method": "POST",

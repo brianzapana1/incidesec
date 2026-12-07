@@ -5,6 +5,7 @@ import '@/i18n'
 import { ApiError } from '@/shared/api/http'
 import { contextualApi } from './api/contextualApi'
 import { AyudaNexo } from './components/AyudaNexo'
+import { cacheNexo } from './lib/cacheNexo'
 import { TextoEscrito } from './components/TextoEscrito'
 import { EVENTO_PREGUNTAR_NEXO } from './lib/preguntarNexo'
 
@@ -98,6 +99,52 @@ describe('Nexo contextual (popover)', () => {
     await waitFor(() => expect(dialogo).toHaveTextContent('no una explicación personalizada'))
     expect(dialogo).toHaveTextContent('basta uno') // DMARC: SPF o DKIM alineado, no ambos
     await usuario.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(c.llamadas).toBe(2)
+  })
+})
+
+describe('cache temporal de explicaciones (S91)', () => {
+  const ID = '22222222-2222-2222-2222-222222222222'
+  it('el segundo clic con los mismos datos reutiliza el texto completo y no consulta al modelo; cambiar los datos regenera; una generacion cancelada no se guarda', async () => {
+    cacheNexo.limpiar()
+    const c = flujoControlado()
+    const usuario = userEvent.setup()
+    const { rerender } = render(<AyudaNexo tema="datosOriginales" tipoRecurso="SENAL" recursoId={ID} datos={{ spf: 'NONE', fase: 'FILTRADO' }} />)
+    const boton = () => screen.getByRole('button', { name: /Ayuda de Nexo/ })
+    await usuario.click(boton())
+    expect(c.llamadas).toBe(1)
+    expect(c.cuerpo).toMatchObject({ campos: [{ clave: 'spf', etiqueta: expect.any(String) }, { clave: 'fase', etiqueta: expect.any(String) }] })
+    expect(JSON.stringify(c.cuerpo)).not.toContain('FILTRADO') // los valores NO viajan: los relee el servidor
+    act(() => c.frag!('**SPF — NONE** parcial'))
+    await usuario.click(boton()) // cierra en plena generacion: se cancela y no se guarda como completa
+    expect(c.senal!.aborted).toBe(true)
+    await usuario.click(boton())
+    expect(c.llamadas).toBe(2)
+    await act(async () => { c.fin!('**SPF — NONE** completo') })
+    await usuario.click(boton()) // cerrar
+    await usuario.click(boton()) // reabrir: reutiliza
+    expect(c.llamadas).toBe(2)
+    expect(screen.getByRole('dialog', { name: /Nexo te explica/ })).toHaveTextContent('completo')
+    await usuario.click(boton())
+    rerender(<AyudaNexo tema="datosOriginales" tipoRecurso="SENAL" recursoId={ID} datos={{ spf: 'PASS', fase: 'FILTRADO' }} />) // cambian los datos
+    await usuario.click(boton())
+    expect(c.llamadas).toBe(3)
+    cacheNexo.limpiar() // cierre de sesion
+    await usuario.click(boton())
+    await usuario.click(boton())
+    expect(c.llamadas).toBe(4)
+  })
+
+  it('no guarda errores: tras un fallo, reabrir vuelve a consultar', async () => {
+    cacheNexo.limpiar()
+    const c = flujoControlado()
+    const usuario = userEvent.setup()
+    render(<AyudaNexo tema="procedencia" tipoRecurso="SENAL" recursoId={ID} datos={{ hashOrigen: 'a'.repeat(64) }} />)
+    const boton = () => screen.getByRole('button', { name: /Ayuda de Nexo/ })
+    await usuario.click(boton())
+    await act(async () => { c.error!(new ApiError(503, 'LLM_NO_DISPONIBLE', '')) })
+    await usuario.click(boton())
+    await usuario.click(boton())
     expect(c.llamadas).toBe(2)
   })
 })

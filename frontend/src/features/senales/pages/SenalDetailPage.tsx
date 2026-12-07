@@ -24,10 +24,10 @@ import type { Asociacion } from '../types'
 type Accion = 'revisar' | 'descartar' | 'falso' | 'reabrir' | 'asociar' | { desasociar: Asociacion }
 const FINALES = ['CERRADO', 'FALSO_POSITIVO']
 
-function Seccion({ titulo, ayuda, recurso, children }: { titulo: string; ayuda?: string; recurso?: string; children: React.ReactNode }) {
+function Seccion({ titulo, ayuda, recurso, datos, children }: { titulo: string; ayuda?: string; recurso?: string; datos?: Record<string, unknown>; children: React.ReactNode }) {
   return (
     <section className="space-y-3 rounded-xl border border-line bg-surface p-5">
-      <h2 className="flex items-center gap-2 text-base font-semibold">{titulo}{ayuda && <AyudaNexo tema={ayuda} tipoRecurso="SENAL" recursoId={recurso} />}</h2>
+      <h2 className="flex items-center gap-2 text-base font-semibold">{titulo}{ayuda && <AyudaNexo tema={ayuda} tipoRecurso="SENAL" recursoId={recurso} datos={datos} />}</h2>
       {children}
     </section>
   )
@@ -76,6 +76,8 @@ export default function SenalDetailPage() {
   const cerrar = () => { setAccion(null); setIncidenteId('') }
   const hecho = (clave: string) => { setAviso(t(clave)) }
   const abrir = (a: Accion) => { setAviso(null); setAccion(a) } // un aviso de exito anterior no debe persistir ante una accion nueva
+  const procedencia = { identificadorExterno: s.identificadorExterno, fechaEvento: s.fechaEvento, recibidaAt: s.recibidaAt, severidadTecnica: s.severidadTecnica, hashOrigen: s.hashOrigen }
+  const correoVisible = s.correo ? Object.fromEntries(Object.entries(s.correo).filter(([k, v]) => !(k.endsWith('Rspamd') && (v == null || (Array.isArray(v) && v.length === 0))))) : undefined
   const estado = s.estado
   const puedeAsociarAhora = puedeAsociar && estado !== 'DESCARTADA' && estado !== 'FALSO_POSITIVO'
   const hayAcciones = (puedeRevisar && estado !== 'ASOCIADA') || puedeAsociarAhora
@@ -118,18 +120,15 @@ export default function SenalDetailPage() {
         )}
       </Seccion>
 
-      <Seccion titulo={t('senales.detail.provenance')} ayuda="procedencia" recurso={s.id}>
-        <DatosTecnicos datos={{
-          identificadorExterno: s.identificadorExterno, fechaEvento: s.fechaEvento, recibidaAt: s.recibidaAt,
-          severidadTecnica: s.severidadTecnica, hashOrigen: s.hashOrigen,
-        }} />
+      <Seccion titulo={t('senales.detail.provenance')} ayuda="procedencia" recurso={s.id} datos={procedencia}>
+        <DatosTecnicos datos={procedencia} />
         {s.descripcion && <p className="whitespace-pre-wrap break-words text-sm">{descripcionVisible(s.descripcion)}</p>}
       </Seccion>
 
       {s.correo && (
-        <Seccion titulo={t('senales.detail.emailTitle')} ayuda="correoTecnico" recurso={s.id}>
+        <Seccion titulo={t('senales.detail.emailTitle')} ayuda="correoTecnico" recurso={s.id} datos={correoVisible}>
           <p className="text-sm text-fg-muted">{t('senales.detail.emailNote')}</p>
-          <DatosTecnicos datos={Object.fromEntries(Object.entries(s.correo).filter(([k, v]) => !(k.endsWith('Rspamd') && (v == null || (Array.isArray(v) && v.length === 0)))))} />
+          <DatosTecnicos datos={correoVisible ?? {}} />
           {s.adjuntos.length > 0 && (
             <div>
               <h3 className="mb-2 text-sm font-medium">{t('senales.detail.attachments')}</h3>
@@ -139,11 +138,11 @@ export default function SenalDetailPage() {
         </Seccion>
       )}
       {s.fuenteTipo === 'CORREO' && (
-        <Seccion titulo={t('mail.eval.title')} ayuda="clasificacion" recurso={s.id}><EvaluacionCorreoPanel senalId={s.id} puedeVerIncidente={puedeVerIncidente} /></Seccion>
+        <Seccion titulo={t('mail.eval.title')}><EvaluacionCorreoPanel senalId={s.id} puedeVerIncidente={puedeVerIncidente} /></Seccion>
       )}
-      {s.wazuh && <Seccion titulo={t('senales.detail.wazuhTitle')} ayuda="wazuhTecnico" recurso={s.id}><DatosTecnicos datos={s.wazuh} /></Seccion>}
+      {s.wazuh && <Seccion titulo={t('senales.detail.wazuhTitle')} ayuda="wazuhTecnico" recurso={s.id} datos={s.wazuh}><DatosTecnicos datos={s.wazuh} /></Seccion>}
       {(s.correo || s.wazuh) && !s.payloadOriginal && <Alert tipo="info">{t('senales.detail.restricted')}</Alert>}
-      {s.payloadOriginal && <Seccion titulo={t('senales.detail.payload')} ayuda="datosOriginales" recurso={s.id}><DatosTecnicos datos={s.payloadOriginal} /></Seccion>}
+      {s.payloadOriginal && <Seccion titulo={t('senales.detail.payload')} ayuda="datosOriginales" recurso={s.id} datos={s.payloadOriginal}><DatosTecnicos datos={s.payloadOriginal} /></Seccion>}
 
       <Seccion titulo={t('senales.detail.associations')} ayuda="incidentes" recurso={s.id}>
         {s.asociaciones.length === 0 ? <p className="text-sm text-fg-muted">{t('senales.detail.noAssociations')}</p> : (

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { AuthContext } from '@/features/auth/state/authContext'
 import { contextualApi } from '../api/contextualApi'
+import { cacheNexo, claveCacheNexo } from '../lib/cacheNexo'
 import { NexoIcono } from './NexoIcono'
 import { TextoMarkdown } from './TextoMarkdown'
 
@@ -18,7 +19,7 @@ const ANCHO = 380
  * el popover se monta DENTRO de ese dialog (la capa superior del navegador queda por encima de cualquier z-index). Si Nexo no esta disponible se muestra el glosario revisado
  * con un aviso explicito de que no es una explicacion personalizada.
  */
-export function AyudaNexo({ tema, tipoRecurso, recursoId, formulario }: { tema: string; tipoRecurso?: 'SENAL' | 'INCIDENTE'; recursoId?: string; formulario?: Record<string, string> }) {
+export function AyudaNexo({ tema, tipoRecurso, recursoId, formulario, datos }: { tema: string; tipoRecurso?: 'SENAL' | 'INCIDENTE'; recursoId?: string; formulario?: Record<string, string>; datos?: Record<string, unknown> }) {
   const { t, i18n } = useTranslation()
   const auth = useContext(AuthContext)
   const [abierto, setAbierto] = useState(false)
@@ -47,12 +48,16 @@ export function AyudaNexo({ tema, tipoRecurso, recursoId, formulario }: { tema: 
 
   const generar = () => {
     control.current?.abort()
+    const campos = datos ? Object.keys(datos).slice(0, 40).map((k) => ({ clave: k, etiqueta: t(`senales.fields.${k}`, { defaultValue: k }) })) : undefined
+    const clave = claveCacheNexo({ usuarioId: auth?.perfil?.usuarioId, organizacionId: auth?.perfil?.organizacionId, permisos: auth?.perfil?.permisos, idioma, tema, tipoRecurso, recursoId, formulario, datos })
+    const guardada = cacheNexo.leer(clave) // misma seccion y mismos datos en esta sesion: se muestra la explicacion ya generada, sin volver a consultar al modelo
+    if (guardada) { control.current = null; setTexto(guardada); setEstado('listo'); return }
     const c = new AbortController()
     control.current = c
     setTexto('')
     setEstado('preparando')
     let acumulado = ''
-    contextualApi.explicar({ tema, tipoRecurso, recursoId, idioma, formulario }, (f) => {
+    contextualApi.explicar({ tema, tipoRecurso, recursoId, idioma, formulario, campos }, (f) => {
       if (control.current !== c) return // respuesta tardia de una solicitud anterior: no se mezcla
       acumulado += f
       setTexto(acumulado)
@@ -60,6 +65,7 @@ export function AyudaNexo({ tema, tipoRecurso, recursoId, formulario }: { tema: 
     }, c.signal).then((final) => {
       if (control.current !== c) return
       setTexto(final)
+      cacheNexo.guardar(clave, final)
       setEstado('listo')
     }).catch(() => {
       if (control.current !== c || c.signal.aborted) return

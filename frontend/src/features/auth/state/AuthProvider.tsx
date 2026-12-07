@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { registrarAlDenegar, registrarAlVencerSesion, sesionHttp } from '@/shared/api/http'
 import { authApi } from '../api/authApi'
+import { cacheNexo } from '@/features/ia/lib/cacheNexo'
 import { descartarCacheNoAutorizada, validarPerfil } from '../permisos'
 import type { Perfil } from '../types'
 import { AuthContext, type AuthContextValue } from './authContext'
@@ -19,6 +20,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const limpiar = useCallback(() => {
     sesionHttp.cerrar()
+    cacheNexo.limpiar() // las explicaciones temporales de Nexo no sobreviven a la sesion
     setPerfil(null)
     queryClient.clear()
   }, [queryClient])

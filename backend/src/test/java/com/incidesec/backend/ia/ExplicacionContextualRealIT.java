@@ -138,4 +138,46 @@ class ExplicacionContextualRealIT extends IntegracionBase {
         md.append("## Tiempos (ms)\n\n").append(tiempos).append('\n');
         Files.writeString(Path.of("target", "bateria-nexo-contextual.md"), md.toString(), StandardCharsets.UTF_8);
     }
+
+    /** S91: explicacion POR CAMPO con el modelo real. Titulos y orden los pone el servidor; el modelo explica cada campo y cierra con el resumen. Transcripcion en target/nexo-por-campos.md. */
+    @Test
+    void explicacionPorCamposConModeloReal() throws Exception {
+        Assumptions.assumeTrue(motivoOmision == null, () -> "omitida: " + motivoOmision);
+        OrgPrueba org = crearOrg();
+        UsuarioPrueba u = crearUsuario(org, crearRol(org, "CTXCAMPOS", Permisos.IA_USAR, Permisos.SENALES_LEER));
+        String token = token(u);
+        UUID correo = senal(u, "CORREO", "Correo recibido por el servidor SMTP", null, 10);
+        jdbc.update("INSERT INTO senales_correo (organizacion_id, senal_id, smtp_queue_id, smtp_sesion_id, remitente, destinatario, accion_smtp, codigo_respuesta_smtp, estado_relay, resultado_spf, resultado_dkim, resultado_dmarc, "
+                + "motivo_tecnico, referencia_log, simbolos_rspamd) VALUES (?, ?, 'PD9VHYYZBUCCF4Q60SM6', 's-1', 'proveedor@empresa-externa.test', 'admin@laboratorio-a.test', 'RETENER', 250, 'NO_APLICA', "
+                + "'NONE', 'NONE', 'NONE', 'politica', 'smtp.log:1', '[]'::jsonb)", u.orgId(), correo);
+        List<String[]> campos = List.of(new String[] { "resultadoSpf", "SPF" }, new String[] { "resultadoDkim", "DKIM" }, new String[] { "accionSmtp", "Acción SMTP ejecutada" },
+                new String[] { "estadoRelay", "Estado de relay" }, new String[] { "smtpQueueId", "Cola SMTP" }, new String[] { "codigoRespuestaSmtp", "Código SMTP" }, new String[] { "campoInexistente", "Campo ausente" });
+        List<Map<String, String>> lista = new ArrayList<>();
+        for (String[] c : campos) lista.add(Map.of("clave", c[0], "etiqueta", c[1]));
+        Map<String, Object> peticion = new LinkedHashMap<>();
+        peticion.put("tema", "correoTecnico");
+        peticion.put("tipoRecurso", "SENAL");
+        peticion.put("recursoId", correo.toString());
+        peticion.put("idioma", "es");
+        peticion.put("campos", lista);
+        String cuerpo = mvc.perform(post("/api/ia/contexto/explicar").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(peticion))).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String fin = null;
+        for (String linea : cuerpo.split("\n")) {
+            if (linea.isBlank()) continue;
+            JsonNode e = JSON.readTree(linea);
+            if ("fin".equals(e.path("tipo").asString())) fin = e.path("texto").asString();
+        }
+        Files.writeString(Path.of("target", "nexo-por-campos.md"), fin == null ? cuerpo : fin, StandardCharsets.UTF_8);
+        assertTrue(fin != null, "sin texto final: " + cuerpo);
+        int pos = -1;
+        for (String t : List.of("**SPF — NONE**", "**DKIM — NONE**", "**Acción SMTP ejecutada — RETENER**", "**Estado de relay — NO_APLICA**", "**Cola SMTP — PD9VHYYZBUCCF4Q60SM6**", "**Código SMTP — 250**",
+                "**Campo ausente — sin dato**", "**En resumen**")) {
+            int i = fin.indexOf(t);
+            assertTrue(i > pos, "falta o desordenado: " + t);
+            pos = i;
+        }
+        assertFalse(fin.contains("@@"), "marca de separacion visible");
+        assertFalse(fin.toLowerCase().contains("rspamd"), "menciona Rspamd");
+    }
 }

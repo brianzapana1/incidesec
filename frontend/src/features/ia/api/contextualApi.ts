@@ -7,6 +7,8 @@ export interface SolicitudContextual {
   idioma: 'es' | 'en'
   /** Seleccion PROVISIONAL de un formulario aun no guardado (el servidor la trata como dato no confiable y acotado). */
   formulario?: Record<string, string>
+  /** Campos VISIBLES de la seccion, en el orden de la pantalla (clave y titulo localizado). Los valores los relee el servidor; aqui no viajan. */
+  campos?: { clave: string; etiqueta: string }[]
 }
 
 /**
