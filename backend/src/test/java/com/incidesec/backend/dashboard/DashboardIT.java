@@ -126,7 +126,9 @@ class DashboardIT extends IntegracionBase {
         assertEquals(3, c.get("retenidosAhora").asLong());
         assertEquals(0, c.get("liberados").asLong()); // una solicitud o una orden aprobada NO es una liberacion ejecutada ni una entrega
         assertEquals(0, c.get("entregadosTrasLiberacion").asLong());
-        assertTrue(c.get("serie").size() >= 28); // un punto por dia del mes
+        assertTrue(c.get("serie").size() >= 1 && c.get("serie").size() <= java.time.LocalDate.now(java.time.ZoneOffset.UTC).getDayOfMonth() + 1); // un punto por dia TRANSCURRIDO: nunca cubos futuros
+        assertTrue(r.at("/anterior/periodo/desde").isString() && r.at("/anterior/correoRecibidos").isNumber(), "periodo anterior para comparar");
+        assertTrue(r.at("/wazuh/datos/reglas").isObject() && r.at("/wazuh/datos/serieSospecha").isArray());
         JsonNode inc = r.at("/incidentes/datos");
         assertEquals(2, inc.get("abiertos").asLong());
         assertEquals(2, inc.at("/porEstado/NUEVO").asLong());
@@ -158,7 +160,7 @@ class DashboardIT extends IntegracionBase {
         assertEquals("SIN_PERMISO", rp.at("/riesgos/estado").asString());
         assertEquals("OK", rp.at("/incidentes/estado").asString());
         assertEquals("HORA", rp.at("/periodo/granularidad").asString());
-        assertEquals(24, rp.at("/incidentes/datos/serie").size());
+        assertTrue(rp.at("/incidentes/datos/serie").size() >= 1 && rp.at("/incidentes/datos/serie").size() <= 24, "una hora por cada hora TRANSCURRIDA de hoy, sin horas futuras");
         for (JsonNode p : rp.get("atencion")) assertTrue(p.get("codigo").asString().startsWith("INCIDENTES_"), p.get("codigo").asString());
         assertFalse(rp.get("atencion").isEmpty());
     }

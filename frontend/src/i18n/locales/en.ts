@@ -488,6 +488,9 @@ const en: Recursos = {
     forcedNoMethods: 'No second-factor method is available to you on this server. Contact your organization administrator.',
   },
   dash: {
+    filter: { label: 'Data origin', TODOS: 'All', CORREO: 'Mail', WAZUH: 'Wazuh', INCIDENTES: 'Incidents', RIESGOS: 'Risks' },
+    compare: { vs: 'vs previous period', same: 'same as the previous period (0)', noBase: 'no events in the previous period', tooltip: 'Previous period of equal length: {{previo}}' },
+    chart: { total: 'total' },
     subtitle: 'Security overview of {{org}}.', loadError: 'The summary could not be loaded. Try again in a few seconds.', sectionError: 'This section could not be queried (different from “zero records”). Try again.',
     noData: 'No data in this period.', noEvents: 'There were no events in this period.', when: 'Time', perHour: 'Events per hour, in the organization’s time zone.', perDay: 'Events per day, in the organization’s time zone.',
     updated: 'updated {{fecha}}', noSeverity: 'No severity reported',
@@ -500,7 +503,7 @@ const en: Recursos = {
       item: { CORREOS_PENDIENTES_EVALUACION: 'Messages pending evaluation', CORREOS_RETENIDOS_PENDIENTES: 'Held messages not yet released or delivered', SOLICITUDES_POR_APROBAR: 'Release requests to approve (from other people)',
         ORDENES_PENDIENTES_EJECUCION: 'Authorized orders pending execution', ORDENES_FALLIDAS_7D: 'Failed orders in the last 7 days', SENALES_SIN_REVISAR: 'Signals not yet reviewed', INCIDENTES_CRITICOS_ABIERTOS: 'Open critical incidents',
         INCIDENTES_SIN_RESPONSABLE: 'Open incidents without an owner', INCIDENTES_MIOS: 'Open incidents assigned to you', RIESGOS_SIN_EVALUAR: 'Open incidents without a risk assessment' } },
-    mail: { title: 'Mail', periodTitle: 'In the period', nowTitle: 'Current situation (independent of the period)', series: 'Mail over time',
+    mail: { title: 'Mail', releaseFlow: 'Releases and deliveries', flow: { LIBERADOS: 'Released', ENTREGADOS_TRAS_LIBERACION: 'Delivered after release', ERRORES: 'Release errors' }, periodTitle: 'In the period', nowTitle: 'Current situation (independent of the period)', series: 'Mail over time',
       overlap: 'Each indicator counts one kind of event with its own date (reception, hold, release, block): a message held and later released appears in both. An approved order does not count as a delivery.',
       treatments: 'Decided treatments', categories: 'Mail classification',
       k: { received: 'Received', direct: 'Delivered directly', warned: 'With warning', held: 'Holds', released: 'Released', deliveredAfter: 'Delivered after release', blocked: 'Blocked', notReleasable: 'Held, not releasable', uncertain: 'Uncertain', errors: 'Release errors', heldNow: 'Held now', pendingEval: 'Pending evaluation' },
@@ -514,7 +517,7 @@ const en: Recursos = {
     risk: { title: 'Risks', notRecorded: 'The system does not yet record residual risk, target risk, controls or plans per incident, so they are not shown.',
       k: { unrated: 'Open and unrated', ratedPeriod: 'Assessments in the period', model: 'Current model' }, h: { unrated: 'Open incidents that do not have a risk assessment yet.' }, byLevel: 'Risks by level (current assessment)' },
     wazuh: { title: 'Wazuh', note: 'Counts every Wazuh alert imported from authorized agents: most are informational and are not threats. Suspicion is computed with explainable rules; severity is shown in ranges of the technical 0–100 scale as received.', suspicion: { INFORMATIVA: 'Informational', SOSPECHOSA: 'Suspicious', ALTA: 'High suspicion' }, k: { incidents: 'Derived incidents', alerts: 'Imported alerts', pending: 'Pending review', agents: 'Registered agents', lastSync: 'Last received' },
-      h: { pending: 'Suspicious or high-suspicion Wazuh signals nobody has reviewed yet; informational ones do not count.' }, never: 'No data', series: 'Alerts over time', bySeverity: 'Alerts by severity', severityRange: 'Severity {{rango}}', agentsTitle: 'Agents (binding / connection)' },
+      h: { pending: 'Suspicious or high-suspicion Wazuh signals nobody has reviewed yet; informational ones do not count.' }, suspicionSeries: 'Alerts per period by suspicion', bySuspicion: 'Alerts by suspicion level', topRules: 'Most frequent rules', never: 'No data', series: 'Alerts over time', bySeverity: 'Alerts by severity', severityRange: 'Severity {{rango}}', agentsTitle: 'Agents (binding / connection)' },
   },
   risk: {
     backToRisks: 'Back to Risks',

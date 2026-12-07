@@ -273,6 +273,22 @@ public class DashboardRepositorio {
         return cubos("FROM senales", "fecha_evento", "organizacion_id = ? AND deleted_at IS NULL AND fuente_tipo = 'WAZUH' AND fecha_evento >= ? AND fecha_evento < ?", unidad, zona, org, ts(d), ts(h));
     }
 
+    /** Alertas Wazuh por cubo de tiempo y nivel de sospecha (INFORMATIVA / SOSPECHOSA / ALTA): cubo -> nivel -> cantidad. */
+    public Map<String, Map<String, Long>> wazuhSospechaPorCubo(UUID org, Instant d, Instant h, String unidad, String zona) {
+        String fmt = "hour".equals(unidad) ? "YYYY-MM-DD\"T\"HH24:00" : "YYYY-MM-DD";
+        Map<String, Map<String, Long>> m = new LinkedHashMap<>();
+        jdbc.query("SELECT to_char(date_trunc('" + unidad + "', s.fecha_evento AT TIME ZONE ?), '" + fmt + "') AS c, " + com.incidesec.backend.senales.repositorio.RelevanciaSql.nivel("s")
+                + " AS n, count(*) FROM senales s WHERE s.organizacion_id = ? AND s.deleted_at IS NULL AND s.fuente_tipo = 'WAZUH' AND s.fecha_evento >= ? AND s.fecha_evento < ? GROUP BY 1, 2 ORDER BY 1",
+                rs -> { m.computeIfAbsent(rs.getString(1), k -> new LinkedHashMap<>()).put(rs.getString(2), rs.getLong(3)); }, zona, org, ts(d), ts(h));
+        return m;
+    }
+
+    /** Reglas Wazuh mas frecuentes del periodo (titulo de la senal con el id de la regla -> cantidad). */
+    public Map<String, Long> wazuhReglas(UUID org, Instant d, Instant h, int limite) {
+        return mapa("SELECT left(max(s.titulo), 90) AS t, count(*) FROM senales s JOIN senales_wazuh w ON w.organizacion_id = s.organizacion_id AND w.senal_id = s.id WHERE s.organizacion_id = ? AND s.deleted_at IS NULL"
+                + " AND s.fecha_evento >= ? AND s.fecha_evento < ? GROUP BY w.wazuh_rule_id ORDER BY 2 DESC, 1 LIMIT " + Math.max(1, Math.min(limite, 20)), org, ts(d), ts(h));
+    }
+
     /** Agentes por «vinculacion / conexion» tal como los registro el sistema (sin inferir). */
     public Map<String, Long> agentes(UUID org) {
         return mapa("SELECT estado_vinculacion || ' / ' || coalesce(estado_conexion, 'SIN_DATO'), count(*) FROM agentes_wazuh WHERE organizacion_id = ? GROUP BY 1 ORDER BY 2 DESC", org);

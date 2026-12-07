@@ -62,6 +62,23 @@ export interface Wazuh {
   /** INFORMATIVA / SOSPECHOSA / ALTA del periodo (reglas explicables; las informativas no son amenazas). Ausente en un backend anterior. */
   porSospecha?: Record<string, number>
   incidentesDerivados?: number
+  /** a = informativas, b = sospechosas, c = altas por cubo de tiempo (hasta ahora). Ausente en un backend anterior. */
+  serieSospecha?: Punto[]
+  /** Reglas mas frecuentes del periodo (titulo con el id de la regla -> cantidad). */
+  reglas?: Record<string, number>
+}
+
+/** Periodo anterior de igual duracion. Un campo null = sin permiso o consulta fallida (no es cero). */
+export interface Anterior {
+  periodo: Periodo
+  correoRecibidos: number | null
+  correoRetenciones: number | null
+  correoLiberados: number | null
+  correoBloqueados: number | null
+  wazuhAlertas: number | null
+  wazuhSospechosasOAltas: number | null
+  incidentesAbiertos: number | null
+  incidentesCerrados: number | null
 }
 
 export interface Pendiente { codigo: string; ambito: 'PERSONAL' | 'ORGANIZACION'; cantidad: number | null; ruta: string }
@@ -74,4 +91,5 @@ export interface Resumen {
   wazuh: Seccion<Wazuh>
   atencion: Pendiente[]
   generadoAt: string
+  anterior?: Anterior
 }

@@ -106,7 +106,7 @@ describe('texto escrito letra por letra', () => {
   it('escribe progresivamente mientras esta activo y se contrae al desactivarse', () => {
     vi.useFakeTimers()
     const { rerender, container } = render(<TextoEscrito texto="Hola" activo={false} ms={10} />)
-    const visible = () => container.querySelector('span[aria-hidden]')!.textContent!.replace(/ /g, '')
+    const visible = () => container.querySelector('span[aria-hidden]')!.textContent!.replace(/\u00a0/g, '')
     expect(visible()).toBe('')
     rerender(<TextoEscrito texto="Hola" activo ms={10} />)
     act(() => { vi.advanceTimersByTime(25) })

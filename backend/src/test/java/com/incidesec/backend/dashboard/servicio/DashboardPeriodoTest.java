@@ -53,4 +53,20 @@ class DashboardPeriodoTest {
         assertThrows(ApiException.class, () -> DashboardService.periodo("PERSONALIZADO", LocalDate.parse("2025-01-01"), LocalDate.parse("2026-12-01"), LA_PAZ, AHORA));
         assertThrows(ApiException.class, () -> DashboardService.periodo("ANIO", null, null, LA_PAZ, AHORA));
     }
+
+    @Test
+    void elPeriodoAnteriorTieneLaMismaDuracionYTermina_dondeEmpiezaElActual() {
+        for (String c : new String[] { "HOY", "SEMANA", "MES" }) {
+            Periodo p = DashboardService.periodo(c, null, null, LA_PAZ, AHORA);
+            Periodo a = DashboardService.anterior(p, LA_PAZ);
+            assertEquals(p.desde(), a.hasta(), c);
+            assertEquals(p.granularidad(), a.granularidad(), c);
+        }
+        Periodo mes = DashboardService.periodo("MES", null, null, LA_PAZ, AHORA);
+        assertEquals(Instant.parse("2026-11-01T04:00:00Z"), DashboardService.anterior(mes, LA_PAZ).desde()); // 1-nov local: mes calendario previo, no 30 dias
+        Periodo libre = DashboardService.periodo("PERSONALIZADO", LocalDate.parse("2026-11-10"), LocalDate.parse("2026-11-19"), LA_PAZ, AHORA); // 10 dias
+        Periodo antLibre = DashboardService.anterior(libre, LA_PAZ);
+        assertEquals(Instant.parse("2026-10-31T04:00:00Z"), antLibre.desde());
+        assertEquals(libre.desde(), antLibre.hasta());
+    }
 }

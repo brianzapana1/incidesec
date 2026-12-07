@@ -12,13 +12,17 @@ import { fechaHora } from '@/shared/lib/format'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { dashboardApi } from './api'
-import { Distribucion, Donut, Indicador, Kpi, SerieLineas, Tarjeta } from './graficos'
-import type { CodigoPeriodo, Correo, Incidentes, Pendiente, Resumen, Riesgos, Seccion, Wazuh } from './types'
+import { BarrasApiladas, Distribucion, Donut, Indicador, Kpi, SerieLineas, Tarjeta } from './graficos'
+import type { Anterior, CodigoPeriodo, Correo, Incidentes, Pendiente, Resumen, Riesgos, Seccion, Wazuh } from './types'
 
 const PERIODOS: CodigoPeriodo[] = ['HOY', 'SEMANA', 'MES', 'PERSONALIZADO']
 const PREGUNTAS = ['mail', 'releases', 'incidents', 'attention', 'risks', 'wazuh'] as const
 const COLOR_VEREDICTO: Record<string, string> = { ENTREGAR: 'bg-ok', RETENER_LIBERABLE: 'bg-warn', RETENER_NO_LIBERABLE: 'bg-danger', BLOQUEAR: 'bg-danger' }
 const COLOR_NIVEL: Record<string, string> = { BAJO: 'bg-ok', MEDIO: 'bg-warn', ALTO: 'bg-danger', CRITICO: 'bg-danger', SIN_EVALUAR: 'bg-fg-muted' }
+
+const ORIGENES = ['TODOS', 'CORREO', 'WAZUH', 'INCIDENTES', 'RIESGOS'] as const
+type Origen = (typeof ORIGENES)[number]
+const origenValido = (o: string | null): o is Origen => ORIGENES.includes(o as Origen)
 
 const valido = (p: string | null): p is CodigoPeriodo => PERIODOS.includes(p as CodigoPeriodo)
 const esFecha = (s: string | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s)
@@ -31,11 +35,14 @@ export default function InicioDashboard() {
   const periodo = valido(params.get('periodo')) ? (params.get('periodo') as CodigoPeriodo) : 'MES'
   const desde = esFecha(params.get('desde')) ? params.get('desde')! : undefined
   const hasta = esFecha(params.get('hasta')) ? params.get('hasta')! : undefined
+  const origen: Origen = origenValido(params.get('origen')) ? (params.get('origen') as Origen) : 'TODOS'
   const [borrador, setBorrador] = useState({ desde: desde ?? '', hasta: hasta ?? '' })
   const listo = periodo !== 'PERSONALIZADO' || (!!desde && !!hasta)
   const q = useQuery({ queryKey: ['dashboard', periodo, desde, hasta], queryFn: () => dashboardApi.resumen(periodo, desde, hasta), enabled: listo, retry: false, refetchInterval: 60_000 })
   if (!perfil) return null
-  const elegir = (p: CodigoPeriodo) => setParams(p === 'PERSONALIZADO' ? { periodo: p, ...(desde && hasta ? { desde, hasta } : {}) } : { periodo: p })
+  const conOrigen = (o: Record<string, string>) => (origen === 'TODOS' ? o : { ...o, origen })
+  const elegir = (p: CodigoPeriodo) => setParams(conOrigen(p === 'PERSONALIZADO' ? { periodo: p, ...(desde && hasta ? { desde, hasta } : {}) } : { periodo: p }))
+  const elegirOrigen = (o: Origen) => { const base: Record<string, string> = { periodo }; if (desde && hasta && periodo === 'PERSONALIZADO') { base.desde = desde; base.hasta = hasta } setParams(o === 'TODOS' ? base : { ...base, origen: o }) }
 
   const periodoControles = (
       <section aria-labelledby="dash-periodo" className="flex flex-wrap items-end gap-3">
@@ -47,12 +54,18 @@ export default function InicioDashboard() {
           ))}
         </div>
         {periodo === 'PERSONALIZADO' && (
-          <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (borrador.desde && borrador.hasta) setParams({ periodo, desde: borrador.desde, hasta: borrador.hasta }) }}>
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (borrador.desde && borrador.hasta) setParams(conOrigen({ periodo, desde: borrador.desde, hasta: borrador.hasta })) }}>
             <label className="text-sm">{t('dash.period.from')}<input type="date" value={borrador.desde} max={borrador.hasta || undefined} onChange={(e) => setBorrador((b) => ({ ...b, desde: e.target.value }))} className="mt-1 block h-9 rounded-lg border border-line-strong bg-surface px-2" /></label>
             <label className="text-sm">{t('dash.period.to')}<input type="date" value={borrador.hasta} min={borrador.desde || undefined} onChange={(e) => setBorrador((b) => ({ ...b, hasta: e.target.value }))} className="mt-1 block h-9 rounded-lg border border-line-strong bg-surface px-2" /></label>
             <Button type="submit" variante="secondary" disabled={!borrador.desde || !borrador.hasta}>{t('dash.period.apply')}</Button>
           </form>
         )}
+        <div role="radiogroup" aria-label={t('dash.filter.label')} className="inline-flex flex-wrap overflow-hidden rounded-lg border border-line-strong">
+          {ORIGENES.map((o) => (
+            <button key={o} type="button" role="radio" aria-checked={origen === o} onClick={() => elegirOrigen(o)}
+              className={clsx('h-9 px-3 text-sm font-medium', origen === o ? 'bg-brand text-brand-fg' : 'bg-surface hover:bg-surface-2')}>{t(`dash.filter.${o}`)}</button>
+          ))}
+        </div>
         {q.data && <p className="text-xs text-fg-muted">{t('dash.period.zone', { zona: q.data.periodo.zona })} · {t('dash.updated', { fecha: fechaHora(q.data.generadoAt) })}</p>}
       </section>
   )
@@ -82,13 +95,13 @@ export default function InicioDashboard() {
 
       {q.data && (
         <>
-          <FranjaKpi d={q.data} />
+          <FranjaKpi d={q.data} origen={origen} />
           <div className="grid items-start gap-4 xl:grid-cols-12">
-            <Atencion items={q.data.atencion} className="xl:col-span-4" />
-            <SeccionCorreo s={q.data.correo} granularidad={q.data.periodo.granularidad} className="xl:col-span-8" />
-            <SeccionIncidentes s={q.data.incidentes} granularidad={q.data.periodo.granularidad} className="xl:col-span-7" />
-            <SeccionWazuh s={q.data.wazuh} granularidad={q.data.periodo.granularidad} className="xl:col-span-5" />
-            <SeccionRiesgos s={q.data.riesgos} className="xl:col-span-12" />
+            {origen === 'TODOS' && <Atencion items={q.data.atencion} className="xl:col-span-4" />}
+            {(origen === 'TODOS' || origen === 'CORREO') && <SeccionCorreo s={q.data.correo} granularidad={q.data.periodo.granularidad} className={origen === 'TODOS' ? 'xl:col-span-8' : 'xl:col-span-12'} />}
+            {(origen === 'TODOS' || origen === 'INCIDENTES') && <SeccionIncidentes s={q.data.incidentes} granularidad={q.data.periodo.granularidad} className={origen === 'TODOS' ? 'xl:col-span-7' : 'xl:col-span-12'} />}
+            {(origen === 'TODOS' || origen === 'WAZUH') && <SeccionWazuh s={q.data.wazuh} granularidad={q.data.periodo.granularidad} className={origen === 'TODOS' ? 'xl:col-span-5' : 'xl:col-span-12'} />}
+            {(origen === 'TODOS' || origen === 'RIESGOS') && <SeccionRiesgos s={q.data.riesgos} className="xl:col-span-12" />}
           </div>
           {[q.data.correo, q.data.incidentes, q.data.riesgos, q.data.wazuh].every((s) => s.estado === 'SIN_PERMISO') && <Alert tipo="info">{t('shell.noPermissions')}</Alert>}
         </>
@@ -115,19 +128,22 @@ function SaludoNexo() {
 }
 
 /** Franja superior: los indicadores principales de cada seccion con permiso, en una fila compacta. Cada cifra aparece UNA vez (no se repite en su seccion). */
-function FranjaKpi({ d }: { d: Resumen }) {
+function FranjaKpi({ d, origen }: { d: Resumen; origen: Origen }) {
   const { t } = useTranslation()
-  const c = d.correo.datos, i = d.incidentes.datos, w = d.wazuh.datos
+  const ver = (o: Origen) => origen === 'TODOS' || origen === o
+  const a: Anterior | undefined = d.anterior
+  const c = ver('CORREO') ? d.correo.datos : null, i = ver('INCIDENTES') ? d.incidentes.datos : null, w = ver('WAZUH') ? d.wazuh.datos : null
   const kpis = [
-    c && <Kpi key="rec" titulo={t('dash.mail.k.received')} valor={c.recibidos} ayuda={t('dash.mail.h.received')} />,
+    c && <Kpi key="rec" titulo={t('dash.mail.k.received')} valor={c.recibidos} previo={a?.correoRecibidos} ayuda={t('dash.mail.h.received')} />,
     c && <Kpi key="ret" titulo={t('dash.mail.k.heldNow')} valor={c.retenidosAhora} tono="warn" ayuda={t('dash.mail.h.heldNow')} />,
-    i && <Kpi key="abi" titulo={t('dash.inc.k.open')} valor={i.abiertos} />,
+    i && <Kpi key="abi" titulo={t('dash.inc.k.openedPeriod')} valor={i.abiertosPeriodo} previo={a?.incidentesAbiertos} />,
+    i && <Kpi key="abt" titulo={t('dash.inc.k.open')} valor={i.abiertos} />,
     i && <Kpi key="cri" titulo={t('dash.inc.k.critical')} valor={i.criticosAbiertos} tono="danger" />,
-    w && <Kpi key="ale" titulo={t('dash.wazuh.k.alerts')} valor={w.alertasPeriodo} />,
+    w && <Kpi key="ale" titulo={t('dash.wazuh.k.alerts')} valor={w.alertasPeriodo} previo={a?.wazuhAlertas} />,
     w && <Kpi key="pen" titulo={t('dash.wazuh.k.pending')} valor={w.pendientesRevision} tono="warn" ayuda={t('dash.wazuh.h.pending')} />,
   ].filter(Boolean)
   if (kpis.length === 0) return null
-  return <section aria-label={t('dash.kpiStrip')} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">{kpis}</section>
+  return <section aria-label={t('dash.kpiStrip')} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">{kpis}</section>
 }
 
 function Atencion({ items, className }: { items: Pendiente[]; className?: string }) {
@@ -198,6 +214,8 @@ function SeccionCorreo({ s, granularidad, className }: { s: Seccion<Correo>; gra
               { clave: 'c', nombre: t('dash.mail.k.released'), trazo: 'stroke-accent', punto: 'bg-accent' },
               { clave: 'd', nombre: t('dash.mail.k.blocked'), trazo: 'stroke-danger', punto: 'bg-danger' },
             ]} />
+          <Distribucion titulo={t('dash.mail.releaseFlow')} datos={{ LIBERADOS: c.liberados, ENTREGADOS_TRAS_LIBERACION: c.entregadosTrasLiberacion, ERRORES: c.errores }} etiqueta={(k) => t(`dash.mail.flow.${k}`)}
+            colores={{ LIBERADOS: 'bg-accent', ENTREGADOS_TRAS_LIBERACION: 'bg-ok', ERRORES: 'bg-danger' }} />
           <div className="grid gap-5 lg:grid-cols-2">
             <Distribucion titulo={t('dash.mail.treatments')} datos={c.tratamientos} etiqueta={(k) => t(`mail.eval.verdicts.${k}`, { defaultValue: k })} colores={COLOR_VEREDICTO} />
             <Donut titulo={t('dash.mail.categories')} datos={c.categorias} etiqueta={(k) => t(`mail.eval.categories.${k}`, { defaultValue: k })} />
@@ -281,8 +299,14 @@ function SeccionWazuh({ s, granularidad, className }: { s: Seccion<Wazuh>; granu
             <Indicador titulo={t('dash.wazuh.k.agents')} valor={w.agentesTotal} />
             <Indicador titulo={t('dash.wazuh.k.lastSync')} valor={w.ultimaSincronizacion ? fechaHora(w.ultimaSincronizacion) : t('dash.wazuh.never')} />
           </div>
-          <SerieLineas titulo={t('dash.wazuh.series')} puntos={w.serie} unidad={t(granularidad === 'HORA' ? 'dash.perHour' : 'dash.perDay')}
-            series={[{ clave: 'a', nombre: t('dash.wazuh.k.alerts'), trazo: 'stroke-accent', punto: 'bg-accent' }]} />
+          {w.serieSospecha ? (
+            <BarrasApiladas titulo={t('dash.wazuh.suspicionSeries')} puntos={w.serieSospecha} unidad={t(granularidad === 'HORA' ? 'dash.perHour' : 'dash.perDay')}
+              series={[{ clave: 'a', nombre: t('dash.wazuh.suspicion.INFORMATIVA'), relleno: 'fill-fg-muted', punto: 'bg-fg-muted' }, { clave: 'b', nombre: t('dash.wazuh.suspicion.SOSPECHOSA'), relleno: 'fill-warn', punto: 'bg-warn' },
+                { clave: 'c', nombre: t('dash.wazuh.suspicion.ALTA'), relleno: 'fill-danger', punto: 'bg-danger' }]} />
+          ) : (
+            <SerieLineas titulo={t('dash.wazuh.series')} puntos={w.serie} unidad={t(granularidad === 'HORA' ? 'dash.perHour' : 'dash.perDay')}
+              series={[{ clave: 'a', nombre: t('dash.wazuh.k.alerts'), trazo: 'stroke-accent', punto: 'bg-accent' }]} />
+          )}
           {w.porSospecha && (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Indicador titulo={t('dash.wazuh.suspicion.INFORMATIVA')} valor={w.porSospecha.INFORMATIVA ?? 0} />
@@ -292,9 +316,11 @@ function SeccionWazuh({ s, granularidad, className }: { s: Seccion<Wazuh>; granu
             </div>
           )}
           <div className="grid gap-5 lg:grid-cols-2">
+            {w.porSospecha && <Donut titulo={t('dash.wazuh.bySuspicion')} datos={w.porSospecha} etiqueta={(k) => t(`dash.wazuh.suspicion.${k}`, { defaultValue: k })} />}
             <Donut titulo={t('dash.wazuh.bySeverity')} datos={w.porSeveridad} etiqueta={(k) => (k === 'SIN_DATO' ? t('dash.noSeverity') : t('dash.wazuh.severityRange', { rango: k }))} />
             <Distribucion titulo={t('dash.wazuh.agentsTitle')} datos={w.agentes} etiqueta={(k) => k} />
           </div>
+          {w.reglas && Object.keys(w.reglas).length > 0 && <Distribucion titulo={t('dash.wazuh.topRules')} datos={w.reglas} etiqueta={(k) => k} />}
         </Tarjeta>
       )}
     </Estado>

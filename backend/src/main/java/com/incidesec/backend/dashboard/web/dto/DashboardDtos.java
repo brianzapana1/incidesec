@@ -63,13 +63,21 @@ public final class DashboardDtos {
      * en INFORMATIVA / SOSPECHOSA / ALTA (reglas explicables, no probabilidad de ataque); pendientesRevision solo cuenta las SOSPECHOSA o ALTA aun PENDIENTES; incidentesDerivados = incidentes abiertos en el periodo cuya primera senal es Wazuh.
      */
     public record Wazuh(long alertasPeriodo, long pendientesRevision, Instant ultimaSincronizacion, Map<String, Long> porSeveridad, List<Punto> serie, Map<String, Long> agentes, long agentesTotal,
-            Map<String, Long> porSospecha, long incidentesDerivados) {
+            Map<String, Long> porSospecha, long incidentesDerivados, List<Punto> serieSospecha, Map<String, Long> reglas) {
+    }
+
+    /**
+     * Periodo anterior de igual duracion (HOY: ayer; SEMANA: semana previa; MES: mes previo; PERSONALIZADO: el tramo inmediatamente anterior), con los mismos indicadores de eventos para comparar.
+     * Un campo null = el usuario no tiene permiso para esa seccion o la consulta fallo (no es cero).
+     */
+    public record Anterior(Periodo periodo, Long correoRecibidos, Long correoRetenciones, Long correoLiberados, Long correoBloqueados, Long wazuhAlertas, Long wazuhSospechosasOAltas,
+            Long incidentesAbiertos, Long incidentesCerrados) {
     }
 
     /** ambito: PERSONAL (asignado a quien consulta) u ORGANIZACION. cantidad null = la consulta fallo. */
     public record Pendiente(String codigo, String ambito, Long cantidad, String ruta) {
     }
 
-    public record Resumen(Periodo periodo, Seccion<Correo> correo, Seccion<Incidentes> incidentes, Seccion<Riesgos> riesgos, Seccion<Wazuh> wazuh, List<Pendiente> atencion, Instant generadoAt) {
+    public record Resumen(Periodo periodo, Seccion<Correo> correo, Seccion<Incidentes> incidentes, Seccion<Riesgos> riesgos, Seccion<Wazuh> wazuh, List<Pendiente> atencion, Instant generadoAt, Anterior anterior) {
     }
 }

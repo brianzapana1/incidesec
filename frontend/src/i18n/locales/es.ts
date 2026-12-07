@@ -486,6 +486,9 @@ const es = {
     forcedNoMethods: 'No hay ningún método de segundo factor disponible para usted en este servidor. Contacte al administrador de su organización.',
   },
   dash: {
+    filter: { label: 'Origen de los datos', TODOS: 'Todos', CORREO: 'Correo', WAZUH: 'Wazuh', INCIDENTES: 'Incidentes', RIESGOS: 'Riesgos' },
+    compare: { vs: 'vs periodo anterior', same: 'igual que el periodo anterior (0)', noBase: 'sin eventos en el periodo anterior', tooltip: 'Periodo anterior de igual duración: {{previo}}' },
+    chart: { total: 'total' },
     subtitle: 'Situación de seguridad de {{org}}.', loadError: 'No se pudo cargar el resumen. Reintente en unos segundos.', sectionError: 'No se pudo consultar esta sección (distinto de «cero registros»). Reintente.',
     noData: 'Sin datos en este periodo.', noEvents: 'No hubo eventos en este periodo.', when: 'Momento', perHour: 'Eventos por hora, en la zona horaria de la organización.', perDay: 'Eventos por día, en la zona horaria de la organización.',
     updated: 'actualizado {{fecha}}', noSeverity: 'Sin severidad informada',
@@ -498,7 +501,7 @@ const es = {
       item: { CORREOS_PENDIENTES_EVALUACION: 'Correos pendientes de evaluación', CORREOS_RETENIDOS_PENDIENTES: 'Correos retenidos sin liberar ni entregar', SOLICITUDES_POR_APROBAR: 'Solicitudes de liberación por aprobar (de otras personas)',
         ORDENES_PENDIENTES_EJECUCION: 'Órdenes autorizadas pendientes de ejecución', ORDENES_FALLIDAS_7D: 'Órdenes fallidas en los últimos 7 días', SENALES_SIN_REVISAR: 'Señales sin revisar', INCIDENTES_CRITICOS_ABIERTOS: 'Incidentes críticos abiertos',
         INCIDENTES_SIN_RESPONSABLE: 'Incidentes abiertos sin responsable', INCIDENTES_MIOS: 'Incidentes abiertos asignados a usted', RIESGOS_SIN_EVALUAR: 'Incidentes abiertos sin evaluación de riesgo' } },
-    mail: { title: 'Correo', periodTitle: 'En el periodo', nowTitle: 'Situación actual (no depende del periodo)', series: 'Evolución del correo',
+    mail: { title: 'Correo', releaseFlow: 'Liberaciones y entregas', flow: { LIBERADOS: 'Liberados', ENTREGADOS_TRAS_LIBERACION: 'Entregados tras liberar', ERRORES: 'Errores de liberación' }, periodTitle: 'En el periodo', nowTitle: 'Situación actual (no depende del periodo)', series: 'Evolución del correo',
       overlap: 'Cada indicador cuenta un tipo de evento con su propia fecha (recepción, retención, liberación, bloqueo): un mensaje retenido y luego liberado aparece en ambos. Una orden aprobada no cuenta como entrega.',
       treatments: 'Tratamientos decididos', categories: 'Clasificación del correo',
       k: { received: 'Recibidos', direct: 'Entregados directamente', warned: 'Con advertencia', held: 'Retenciones', released: 'Liberados', deliveredAfter: 'Entregados tras liberar', blocked: 'Bloqueados', notReleasable: 'Retenidos no liberables', uncertain: 'Inciertos', errors: 'Errores de liberación', heldNow: 'Retenidos ahora', pendingEval: 'Pendientes de evaluación' },
@@ -512,7 +515,7 @@ const es = {
     risk: { title: 'Riesgos', notRecorded: 'El sistema aún no registra riesgo residual, riesgo objetivo, controles ni planes por incidente; por eso no se muestran.',
       k: { unrated: 'Abiertos sin evaluar', ratedPeriod: 'Evaluaciones del periodo', model: 'Modelo vigente' }, h: { unrated: 'Incidentes abiertos que todavía no tienen evaluación de riesgo.' }, byLevel: 'Riesgos por nivel (evaluación vigente)' },
     wazuh: { title: 'Wazuh', note: 'Cuenta todas las alertas de Wazuh importadas de los agentes autorizados: la mayoría son informativas y no son amenazas. La sospecha se calcula con reglas explicables; la severidad se muestra por tramos de la escala técnica 0–100 tal como llega.', suspicion: { INFORMATIVA: 'Informativas', SOSPECHOSA: 'Sospechosas', ALTA: 'Alta sospecha' }, k: { incidents: 'Incidentes derivados', alerts: 'Alertas importadas', pending: 'Pendientes de revisión', agents: 'Agentes registrados', lastSync: 'Última recepción' },
-      h: { pending: 'Señales de Wazuh sospechosas o de alta sospecha que nadie ha revisado todavía; las informativas no cuentan.' }, never: 'Sin datos', series: 'Evolución de alertas', bySeverity: 'Alertas por severidad', severityRange: 'Severidad {{rango}}', agentsTitle: 'Agentes (vinculación / conexión)' },
+      h: { pending: 'Señales de Wazuh sospechosas o de alta sospecha que nadie ha revisado todavía; las informativas no cuentan.' }, suspicionSeries: 'Alertas por periodo según sospecha', bySuspicion: 'Alertas por nivel de sospecha', topRules: 'Reglas más frecuentes', never: 'Sin datos', series: 'Evolución de alertas', bySeverity: 'Alertas por severidad', severityRange: 'Severidad {{rango}}', agentsTitle: 'Agentes (vinculación / conexión)' },
   },
   risk: {
     consolidated: {

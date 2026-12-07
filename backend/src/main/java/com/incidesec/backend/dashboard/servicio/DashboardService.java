@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.incidesec.backend.dashboard.repositorio.DashboardRepositorio;
+import com.incidesec.backend.dashboard.web.dto.DashboardDtos.Anterior;
 import com.incidesec.backend.dashboard.web.dto.DashboardDtos.Celda;
 import com.incidesec.backend.dashboard.web.dto.DashboardDtos.Correo;
 import com.incidesec.backend.dashboard.web.dto.DashboardDtos.Grave;
@@ -97,13 +98,13 @@ public class DashboardService {
         return new Periodo(codigo, d.toInstant(), h.toInstant(), zona.getId(), "HOY".equals(codigo) ? "HORA" : "DIA");
     }
 
-    private static List<Punto> serie(Periodo p, Map<String, Long> a, Map<String, Long> b, Map<String, Long> c, Map<String, Long> d) {
+    private static List<Punto> serie(Periodo p, Instant ahora, Map<String, Long> a, Map<String, Long> b, Map<String, Long> c, Map<String, Long> d) {
         ZoneId zona = ZoneId.of(p.zona());
         boolean hora = "HORA".equals(p.granularidad());
         List<Punto> r = new ArrayList<>();
         ZonedDateTime t = p.desde().atZone(zona);
         ZonedDateTime fin = p.hasta().atZone(zona);
-        while (t.isBefore(fin)) {
+        while (t.isBefore(fin) && !t.toInstant().isAfter(ahora)) { // nunca cubos futuros: un cero a futuro no es un dato observado
             String k = (hora ? HORA : DIA).format(t);
             r.add(new Punto(k, a.getOrDefault(k, 0L), b.getOrDefault(k, 0L), c.getOrDefault(k, 0L), d.getOrDefault(k, 0L)));
             t = hora ? t.plusHours(1) : t.plusDays(1);
@@ -153,14 +154,14 @@ public class DashboardService {
             var bloqueados = repo.bloqueadosPorCubo(org, p.desde(), p.hasta(), u, z);
             return new Correo(suma(recibidos), repo.entregadosDirectos(org, p.desde(), p.hasta()), repo.advertencias(org, p.desde(), p.hasta()), suma(retenciones), suma(liberados),
                     repo.entregadosTrasLiberacion(org, p.desde(), p.hasta()), suma(bloqueados), repo.noLiberables(org, p.desde(), p.hasta()), repo.inciertos(org, p.desde(), p.hasta()),
-                    repo.erroresDeLiberacion(org, p.desde(), p.hasta()), repo.pendientesEvaluacionAhora(org), repo.retenidosAhora(org), serie(p, recibidos, retenciones, liberados, bloqueados),
+                    repo.erroresDeLiberacion(org, p.desde(), p.hasta()), repo.pendientesEvaluacionAhora(org), repo.retenidosAhora(org), serie(p, ahora, recibidos, retenciones, liberados, bloqueados),
                     repo.tratamientos(org, p.desde(), p.hasta()), repo.categorias(org, p.desde(), p.hasta()));
         });
 
         Seccion<Incidentes> inc = !incidentes ? Seccion.sinPermiso() : proteger("incidentes", () -> new Incidentes(repo.incidentesAbiertos(org), repo.incidentesAbiertosPeriodo(org, p.desde(), p.hasta()),
                 repo.incidentesCerradosPeriodo(org, p.desde(), p.hasta()), repo.incidentesSinResponsable(org), repo.incidentesCriticosAbiertos(org), repo.incidentesMios(org, actor.usuarioId()),
                 repo.incidentesPorEstado(org), repo.incidentesPorCriticidad(org), repo.incidentesPorCategoria(org), repo.incidentesPorProcedencia(org),
-                serie(p, repo.incidentesAbiertosPorCubo(org, p.desde(), p.hasta(), u, z), repo.incidentesCerradosPorCubo(org, p.desde(), p.hasta(), u, z), Map.of(), Map.of()),
+                serie(p, ahora, repo.incidentesAbiertosPorCubo(org, p.desde(), p.hasta(), u, z), repo.incidentesCerradosPorCubo(org, p.desde(), p.hasta(), u, z), Map.of(), Map.of()),
                 repo.graves(org).stream().map(g -> new Grave(g.id(), g.codigo(), g.titulo(), g.estado(), g.nivel(), g.sinResponsable())).toList()));
 
         Seccion<Riesgos> rie = !riesgos ? Seccion.sinPermiso() : proteger("riesgos", () -> new Riesgos(repo.riesgosPorNivel(org),
@@ -170,8 +171,9 @@ public class DashboardService {
         Seccion<Wazuh> waz = !senales ? Seccion.sinPermiso() : proteger("wazuh", () -> {
             var ag = repo.agentes(org);
             return new Wazuh(repo.wazuhAlertasPeriodo(org, p.desde(), p.hasta()), repo.wazuhPendientes(org), repo.wazuhUltimaSincronizacion(org), repo.wazuhPorSeveridad(org, p.desde(), p.hasta()),
-                    serie(p, repo.wazuhPorCubo(org, p.desde(), p.hasta(), u, z), Map.of(), Map.of(), Map.of()), ag, ag.values().stream().mapToLong(Long::longValue).sum(),
-                    repo.wazuhPorSospecha(org, p.desde(), p.hasta()), repo.wazuhIncidentesDerivados(org, p.desde(), p.hasta()));
+                    serie(p, ahora, repo.wazuhPorCubo(org, p.desde(), p.hasta(), u, z), Map.of(), Map.of(), Map.of()), ag, ag.values().stream().mapToLong(Long::longValue).sum(),
+                    repo.wazuhPorSospecha(org, p.desde(), p.hasta()), repo.wazuhIncidentesDerivados(org, p.desde(), p.hasta()), serieSospecha(p, ahora, repo.wazuhSospechaPorCubo(org, p.desde(), p.hasta(), u, z)),
+                    repo.wazuhReglas(org, p.desde(), p.hasta(), 8));
         });
 
         List<Pendiente> atencion = new ArrayList<>();
@@ -190,7 +192,42 @@ public class DashboardService {
         }
         if (riesgos) atencion.add(cuenta("RIESGOS_SIN_EVALUAR", "ORGANIZACION", "/riesgos", () -> repo.incidentesAbiertosSinEvaluar(org)));
 
-        return new Resumen(p, correo, inc, rie, waz, atencion, ahora);
+        Periodo ant = anterior(p, zona);
+        Anterior comparacion = new Anterior(ant, senales ? contar(() -> suma(repo.recibidosPorCubo(org, ant.desde(), ant.hasta(), u, z))) : null,
+                senales ? contar(() -> suma(repo.retencionesPorCubo(org, ant.desde(), ant.hasta(), u, z))) : null, senales ? contar(() -> suma(repo.liberadosPorCubo(org, ant.desde(), ant.hasta(), u, z))) : null,
+                senales ? contar(() -> suma(repo.bloqueadosPorCubo(org, ant.desde(), ant.hasta(), u, z))) : null, senales ? contar(() -> repo.wazuhAlertasPeriodo(org, ant.desde(), ant.hasta())) : null,
+                senales ? contar(() -> { var m = repo.wazuhPorSospecha(org, ant.desde(), ant.hasta()); return m.getOrDefault("SOSPECHOSA", 0L) + m.getOrDefault("ALTA", 0L); }) : null,
+                incidentes ? contar(() -> repo.incidentesAbiertosPeriodo(org, ant.desde(), ant.hasta())) : null, incidentes ? contar(() -> repo.incidentesCerradosPeriodo(org, ant.desde(), ant.hasta())) : null);
+        return new Resumen(p, correo, inc, rie, waz, atencion, ahora, comparacion);
+    }
+
+    private static Long contar(Supplier<Long> s) {
+        try {
+            return s.get();
+        } catch (RuntimeException e) {
+            LOG.warn("dashboard: un indicador del periodo anterior fallo ({})", e.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /** Periodo anterior de igual duracion y misma granularidad. Visible para pruebas. */
+    public static Periodo anterior(Periodo p, ZoneId zona) {
+        ZonedDateTime d = p.desde().atZone(zona), h = p.hasta().atZone(zona);
+        ZonedDateTime ad, ah = d;
+        switch (p.codigo()) {
+            case "HOY" -> ad = d.minusDays(1);
+            case "SEMANA" -> ad = d.minusWeeks(1);
+            case "MES" -> ad = d.minusMonths(1);
+            default -> ad = d.minusDays(Math.max(1, ChronoUnit.DAYS.between(d, h)));
+        }
+        return new Periodo(p.codigo(), ad.toInstant(), ah.toInstant(), p.zona(), p.granularidad());
+    }
+
+    /** a = informativas, b = sospechosas, c = altas por cubo (hasta ahora). */
+    private static List<Punto> serieSospecha(Periodo p, Instant ahora, Map<String, Map<String, Long>> m) {
+        Map<String, Long> a = new java.util.HashMap<>(), b = new java.util.HashMap<>(), c = new java.util.HashMap<>();
+        m.forEach((k, v) -> { a.put(k, v.getOrDefault("INFORMATIVA", 0L)); b.put(k, v.getOrDefault("SOSPECHOSA", 0L)); c.put(k, v.getOrDefault("ALTA", 0L)); });
+        return serie(p, ahora, a, b, c, Map.of());
     }
 
     private static long suma(Map<String, Long> m) {
