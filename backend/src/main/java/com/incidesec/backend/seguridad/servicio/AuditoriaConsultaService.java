@@ -37,7 +37,7 @@ public class AuditoriaConsultaService {
 
     @Transactional(readOnly = true)
     public PaginaResponse<AuditoriaResponse> consultar(UsuarioAutenticado actor, Integer pagina, Integer tamano, String accion,
-            String entidad, UUID actorId, UUID entidadId, String desde, String hasta) {
+            String entidad, UUID actorId, UUID entidadId, String desde, String hasta, String q) {
         int pag = pagina == null ? 0 : pagina;
         int tam = tamano == null ? 20 : tamano;
         if (pag < 0 || pag > 100_000 || tam < 1 || tam > TAMANO_MAXIMO) {
@@ -48,6 +48,9 @@ public class AuditoriaConsultaService {
         Instant d = instante(desde, "desde");
         Instant h = instante(hasta, "hasta");
         if (d != null && h != null && d.isAfter(h)) throw invalido("desde posterior a hasta");
+        String texto = q == null ? null : q.strip();
+        if (texto != null && texto.length() > 100) throw invalido("busqueda demasiado larga (maximo 100 caracteres)");
+        if (texto != null && texto.codePoints().anyMatch(Character::isISOControl)) throw invalido("busqueda con caracteres de control");
 
         MapSqlParameterSource p = new MapSqlParameterSource("org", actor.organizacionId());
         StringBuilder where = new StringBuilder(" WHERE e.organizacion_id = :org");
@@ -55,6 +58,12 @@ public class AuditoriaConsultaService {
         if (entidad != null) { where.append(" AND e.entidad = :entidad"); p.addValue("entidad", entidad); }
         if (actorId != null) { where.append(" AND e.actor_id = :actorId"); p.addValue("actorId", actorId); }
         if (entidadId != null) { where.append(" AND e.entidad_id = :entidadId"); p.addValue("entidadId", entidadId); }
+        if (texto != null && !texto.isEmpty()) {
+            // Busqueda parcial en el servidor (PostgreSQL), parametrizada y acotada a la organizacion del principal. El comodin del cliente se escapa: «%» o «_» se buscan literalmente.
+            p.addValue("q", "%" + texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+            where.append(" AND (e.accion ILIKE :q OR e.entidad ILIKE :q OR e.entidad_id::text ILIKE :q OR e.correlacion_id::text ILIKE :q OR e.actor_id::text ILIKE :q"
+                    + " OR e.despues::text ILIKE :q OR EXISTS (SELECT 1 FROM usuarios ua WHERE ua.organizacion_id = e.organizacion_id AND ua.id = e.actor_id AND (ua.nombre ILIKE :q OR ua.correo ILIKE :q)))");
+        }
         if (d != null) { where.append(" AND e.creado_at >= :desde"); p.addValue("desde", java.sql.Timestamp.from(d)); }
         if (h != null) { where.append(" AND e.creado_at <= :hasta"); p.addValue("hasta", java.sql.Timestamp.from(h)); }
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AyudaNexo } from '@/features/ia/components/AyudaNexo'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
@@ -28,21 +28,29 @@ export default function AuditPage() {
   const entidad = ENTIDAD.test(params.get('entidad') ?? '') ? params.get('entidad')! : ''
   const desde = params.get('desde') ?? ''
   const hasta = params.get('hasta') ?? ''
+  const texto = (params.get('q') ?? '').slice(0, 100)
   const pagina = Math.min(100_000, Math.max(0, Math.trunc(Number(params.get('pagina'))) || 0))
   const rango = aInstante(desde) && aInstante(hasta) && aInstante(desde)! > aInstante(hasta)!
 
-  const q = useAuditoria({ pagina, tamano: TAMANO_AUDITORIA, accion: accion || undefined, entidad: entidad || undefined, desde: rango ? undefined : aInstante(desde), hasta: rango ? undefined : aInstante(hasta) })
-  const [borrador, setBorrador] = useState({ accion, entidad, desde, hasta })
+  const q = useAuditoria({ pagina, tamano: TAMANO_AUDITORIA, accion: accion || undefined, entidad: entidad || undefined, q: texto || undefined, desde: rango ? undefined : aInstante(desde), hasta: rango ? undefined : aInstante(hasta) })
+  const [borrador, setBorrador] = useState({ q: texto, accion, entidad, desde, hasta })
   const [errorFiltro, setErrorFiltro] = useState<string | null>(null)
-  const aplicar = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (borrador.accion.trim() && !ACCION.test(borrador.accion.trim())) return setErrorFiltro('admin.audit.badAction')
-    if (borrador.entidad.trim() && !ENTIDAD.test(borrador.entidad.trim())) return setErrorFiltro('admin.audit.badEntity')
-    setErrorFiltro(null)
-    const p: Record<string, string> = {}
-    for (const [k, v] of Object.entries(borrador)) if (v.trim()) p[k] = v.trim()
-    setParams(p)
-  }
+  // Busqueda y filtros REACTIVOS: se aplican solos 300 ms despues de la ultima pulsacion (sin boton Buscar), vuelven a la primera pagina y los resultados viejos nunca pisan a los nuevos
+  // (la clave de la consulta incluye el filtro: TanStack Query descarta las respuestas de claves anteriores).
+  const primera = useRef(true)
+  useEffect(() => {
+    if (primera.current) { primera.current = false; return }
+    const f = window.setTimeout(() => {
+      if (borrador.accion.trim() && !ACCION.test(borrador.accion.trim())) return setErrorFiltro('admin.audit.badAction')
+      if (borrador.entidad.trim() && !ENTIDAD.test(borrador.entidad.trim())) return setErrorFiltro('admin.audit.badEntity')
+      setErrorFiltro(null)
+      const p: Record<string, string> = {}
+      for (const [k, v] of Object.entries(borrador)) if (v.trim()) p[k] = v.trim()
+      setParams(p, { replace: true })
+    }, 300)
+    return () => window.clearTimeout(f)
+  }, [borrador, setParams])
+  const aplicar = (e: React.FormEvent) => e.preventDefault()
   const paginas = q.data ? Math.max(1, Math.ceil(q.data.total / TAMANO_AUDITORIA)) : 1
   const ir = (n: number) => setParams({ ...Object.fromEntries(params), pagina: String(n) })
   const campo = 'h-10 rounded-lg border border-line-strong bg-surface px-3 text-sm'
@@ -55,6 +63,8 @@ export default function AuditPage() {
       </div>
 
       <form onSubmit={aplicar} className="flex flex-wrap items-end gap-3" aria-label={t('admin.audit.filters')}>
+        <div className="space-y-1"><label htmlFor="a-q" className="block text-sm font-medium">{t('admin.audit.search')}</label>
+          <input id="a-q" type="search" value={borrador.q} maxLength={100} onChange={(e) => setBorrador({ ...borrador, q: e.target.value })} placeholder={t('admin.audit.searchHint')} className={`${campo} w-full sm:w-72`} /></div>
         <div className="space-y-1"><label htmlFor="a-accion" className="block text-sm font-medium">{t('admin.audit.action')}</label>
           <input id="a-accion" value={borrador.accion} onChange={(e) => setBorrador({ ...borrador, accion: e.target.value.toUpperCase() })} placeholder="LOGIN_EXITOSO" className={`${campo} w-full font-mono sm:w-48`} /></div>
         <div className="space-y-1"><label htmlFor="a-entidad" className="block text-sm font-medium">{t('admin.audit.entity')}</label>
@@ -63,8 +73,7 @@ export default function AuditPage() {
           <input id="a-desde" type="datetime-local" value={borrador.desde} onChange={(e) => setBorrador({ ...borrador, desde: e.target.value })} className={campo} /></div>
         <div className="space-y-1"><label htmlFor="a-hasta" className="block text-sm font-medium">{t('admin.audit.to')}</label>
           <input id="a-hasta" type="datetime-local" value={borrador.hasta} onChange={(e) => setBorrador({ ...borrador, hasta: e.target.value })} className={campo} /></div>
-        <Button type="submit">{t('admin.audit.apply')}</Button>
-        <Button type="button" variante="secondary" onClick={() => { setBorrador({ accion: '', entidad: '', desde: '', hasta: '' }); setParams({}) }}>{t('admin.audit.clear')}</Button>
+        <Button type="button" variante="secondary" onClick={() => setBorrador({ q: '', accion: '', entidad: '', desde: '', hasta: '' })}>{t('admin.audit.clear')}</Button>
       </form>
       {errorFiltro && <Alert tipo="error">{t(errorFiltro)}</Alert>}
       {rango && <Alert tipo="error">{t('admin.audit.badRange')}</Alert>}
@@ -78,6 +87,7 @@ export default function AuditPage() {
       )}
       {q.data && <p className="text-sm text-fg-muted" aria-live="polite">{t('admin.audit.count', { count: q.data.total })}</p>}
       {q.data?.total === 0 && <p className="rounded-xl border border-dashed border-line py-12 text-center text-fg-muted">{t('admin.audit.empty')}</p>}
+      {q.data && q.data.total > TAMANO_AUDITORIA && <Paginador pagina={pagina} paginas={paginas} ir={ir} />}
       {q.data && q.data.contenido.length > 0 && (
         <div className="overflow-x-auto rounded-xl border border-line bg-surface">
           <table className="w-full min-w-[46rem] text-left text-sm">
@@ -124,14 +134,20 @@ export default function AuditPage() {
           </table>
         </div>
       )}
-      {q.data && q.data.total > TAMANO_AUDITORIA && (
-        <nav className="flex items-center justify-between" aria-label={t('incidents.pagination')}>
-          <Button variante="secondary" disabled={pagina === 0} onClick={() => ir(pagina - 1)}>{t('incidents.prev')}</Button>
-          <span className="text-sm text-fg-muted">{t('incidents.pageOf', { page: pagina + 1, total: paginas })}</span>
-          <Button variante="secondary" disabled={pagina + 1 >= paginas} onClick={() => ir(pagina + 1)}>{t('incidents.next')}</Button>
-        </nav>
-      )}
+      {q.data && q.data.total > TAMANO_AUDITORIA && <Paginador pagina={pagina} paginas={paginas} ir={ir} />}
     </div>
+  )
+}
+
+/** Paginacion superior e inferior: los dos controles leen la misma pagina (parametro de la URL) y no pueden desincronizarse. */
+function Paginador({ pagina, paginas, ir }: { pagina: number; paginas: number; ir: (n: number) => void }) {
+  const { t } = useTranslation()
+  return (
+    <nav className="flex items-center justify-between" aria-label={t('incidents.pagination')}>
+      <Button variante="secondary" disabled={pagina === 0} onClick={() => ir(pagina - 1)}>{t('incidents.prev')}</Button>
+      <span className="text-sm text-fg-muted">{t('incidents.pageOf', { page: pagina + 1, total: paginas })}</span>
+      <Button variante="secondary" disabled={pagina + 1 >= paginas} onClick={() => ir(pagina + 1)}>{t('incidents.next')}</Button>
+    </nav>
   )
 }
 

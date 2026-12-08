@@ -212,6 +212,20 @@ class RolesAuditoriaIT extends IntegracionBase {
         // un actor de OTRA organizacion no devuelve nada (el filtro no cruza organizaciones)
         enviar(get("/api/admin/auditoria?actorId=" + b.admin().id()), a.tokenAdmin(), null)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+
+        // S105 busqueda libre parcial en el servidor: por accion (parcial, sin distinguir mayusculas), por correo del actor, y SIN cruzar organizaciones
+        enviar(get("/api/admin/auditoria?q=rol_crea"), a.tokenAdmin(), null).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
+        String correoA = jdbc.queryForObject("SELECT correo FROM usuarios WHERE id = ?", String.class, a.admin().id());
+        enviar(get("/api/admin/auditoria?q=" + java.net.URLEncoder.encode(correoA.substring(0, 6), java.nio.charset.StandardCharsets.UTF_8)), a.tokenAdmin(), null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(org.hamcrest.Matchers.greaterThan(0)));
+        String correoB = jdbc.queryForObject("SELECT correo FROM usuarios WHERE id = ?", String.class, b.admin().id());
+        enviar(get("/api/admin/auditoria?q=" + java.net.URLEncoder.encode(correoB, java.nio.charset.StandardCharsets.UTF_8)), a.tokenAdmin(), null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0)); // el correo de un actor de otra organizacion no aparece
+        // el comodin del cliente se busca literalmente (no devuelve todo) y la consulta es parametrizada
+        enviar(get("/api/admin/auditoria?q=%25"), a.tokenAdmin(), null).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        enviar(get("/api/admin/auditoria?q=" + java.net.URLEncoder.encode("x' OR '1'='1", java.nio.charset.StandardCharsets.UTF_8)), a.tokenAdmin(), null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        enviar(get("/api/admin/auditoria?q=" + "a".repeat(101)), a.tokenAdmin(), null).andExpect(status().isBadRequest());
     }
 
     @Test

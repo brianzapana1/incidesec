@@ -377,8 +377,7 @@ describe('auditoria: validacion de filtros', () => {
     const { usuario, api } = await entrar(['AUDITORIA_LEER'], { 'GET /api/admin/auditoria': () => respuesta(200, { contenido: [], pagina: 0, tamano: 20, total: 0 }) }, '/auditoria')
     await screen.findByText('No hay eventos para estos filtros.')
     const antes = api.cuenta('GET /api/admin/auditoria')
-    await usuario.type(screen.getByLabelText('Acción'), 'login-x')
-    await usuario.click(screen.getByRole('button', { name: 'Aplicar' }))
+    await usuario.type(screen.getByLabelText('Acción'), 'login-x') // se aplica solo (300 ms) y, si es invalida, avisa sin consultar
     expect(await screen.findByText(/La acción usa mayúsculas/)).toBeInTheDocument()
     expect(api.cuenta('GET /api/admin/auditoria')).toBe(antes)
   })
@@ -414,12 +413,13 @@ describe('auditoria', () => {
     await usuario.click(screen.getByText('Ver detalle'))
     expect(screen.getByText('{"correo":"x@lab.example"}')).toBeInTheDocument()
 
-    await usuario.click(screen.getByRole('button', { name: 'Siguiente' }))
+    expect(screen.getAllByRole('button', { name: 'Siguiente' })).toHaveLength(2) // paginacion arriba y abajo
+    await usuario.click(screen.getAllByRole('button', { name: 'Siguiente' })[1])
     await waitFor(() => expect(api.llamadas.at(-1)!.url.searchParams.get('pagina')).toBe('1'))
+    expect(await screen.findAllByText('Página 2 de 3')).toHaveLength(2) // los dos paginadores comparten la pagina
 
     await usuario.type(screen.getByLabelText('Acción'), 'login_exitoso')
     await usuario.type(screen.getByLabelText('Desde'), '2026-11-01T00:00')
-    await usuario.click(screen.getByRole('button', { name: 'Aplicar' }))
     await waitFor(() => {
       const u = api.llamadas.at(-1)!.url
       expect(u.searchParams.get('accion')).toBe('LOGIN_EXITOSO')
@@ -427,6 +427,23 @@ describe('auditoria', () => {
       expect(u.searchParams.get('pagina')).toBe('0')
     })
     expect(api.llamadas.every((l) => !l.url.searchParams.has('organizacionId'))).toBe(true)
+  })
+
+  it('la busqueda es reactiva (sin boton), parcial, desde el servidor, vuelve a la pagina 0 y Limpiar la borra', async () => {
+    const { usuario, api } = await entrar(['AUDITORIA_LEER'], {
+      'GET /api/admin/auditoria': ({ url }) => respuesta(200, { contenido: [evento(Number(url.searchParams.get('pagina')))], pagina: Number(url.searchParams.get('pagina')), tamano: 20, total: 45 }),
+    }, '/auditoria?pagina=1')
+    await screen.findByText('USUARIO_CREADO')
+    expect(screen.queryByRole('button', { name: 'Aplicar' })).toBeNull()
+    await usuario.type(screen.getByLabelText('Buscar'), 'ana')
+    await waitFor(() => {
+      const u = api.llamadas.at(-1)!.url
+      expect(u.searchParams.get('q')).toBe('ana')
+      expect(u.searchParams.get('pagina')).toBe('0') // vuelve a la primera pagina
+    })
+    expect(api.llamadas.every((l) => l.url.searchParams.get('q') === null || 'ana'.startsWith(l.url.searchParams.get('q')!))).toBe(true) // tecleo corrido: solo prefijos de lo escrito
+    await usuario.click(screen.getByRole('button', { name: 'Limpiar' }))
+    await waitFor(() => expect(api.llamadas.at(-1)!.url.searchParams.has('q')).toBe(false))
   })
 
   it('ignora filtros invalidos de la URL en lugar de enviarlos al servidor', async () => {

@@ -141,7 +141,7 @@ public class AdminController {
             @RequestParam(required = false) Integer pagina, @RequestParam(required = false) Integer tamano,
             @RequestParam(required = false) String accion, @RequestParam(required = false) String entidad,
             @RequestParam(required = false) UUID actorId, @RequestParam(required = false) UUID entidadId,
-            @RequestParam(required = false) String desde, @RequestParam(required = false) String hasta) {
-        return auditoria.consultar(actor, pagina, tamano, accion, entidad, actorId, entidadId, desde, hasta);
+            @RequestParam(required = false) String desde, @RequestParam(required = false) String hasta, @RequestParam(required = false) String q) {
+        return auditoria.consultar(actor, pagina, tamano, accion, entidad, actorId, entidadId, desde, hasta, q);
     }
 }

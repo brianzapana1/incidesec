@@ -59,4 +59,6 @@ export interface FiltroAuditoria {
   entidad?: string
   desde?: string
   hasta?: string
+  /** Busqueda libre (parcial) resuelta en el servidor. */
+  q?: string
 }
