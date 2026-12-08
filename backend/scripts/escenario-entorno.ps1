@@ -50,6 +50,15 @@ function Obtener-EntornoBackendEscenario([Parameter(Mandatory)][string]$Dir, [Pa
         if (Test-Path $ej) {
             $j = Get-Content $ej -Raw | ConvertFrom-Json
             $doms = @($j.dominioA, $j.dominioB) | Where-Object { $_ -and $_ -match '\.test$' }
+            # S107.12: ruta privada INDEPENDIENTE para otra organizacion (Mayecy), con su propio SMTP por otro tunel SSH. Solo si existe escenario-real\ruta-mayecy.json
+            # {"dominio":"mayecy.com","puerto":2531}. Nunca toca la ruta de Laboratorio A (2530); dominio y puerto validados; el backend exige host loopback y rechaza dominios repetidos.
+            $rm = Join-Path $Dir 'ruta-mayecy.json'
+            if (Test-Path $rm) {
+                $m = Get-Content $rm -Raw | ConvertFrom-Json
+                if ($m.dominio -cmatch '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,63}$' -and [int]$m.puerto -ge 1024 -and [int]$m.puerto -le 65535 -and [int]$m.puerto -ne 2530 -and [int]$m.puerto -ne 1143 -and $m.dominio -notin $doms) {
+                    $e.INCIDESEC_MFA_ENTREGA_PRIVADA_RUTAS = "$($m.dominio)=127.0.0.1:$([int]$m.puerto)"
+                } else { Write-Host 'AVISO: ruta-mayecy.json no es valida (dominio, puerto 1024-65535 distinto de 2530/1143, no repetido): la ruta de Mayecy NO se activa.' -ForegroundColor Yellow }
+            }
             if ($doms) {   # incidesec.mfa.entrega-privada.{dominios,host,puerto}: OTP por el SMTP propio (loopback/tunel) solo a estos dominios; Gmail sigue para el resto
                 $e.INCIDESEC_MFA_ENTREGA_PRIVADA_DOMINIOS = ($doms -join ','); $e.INCIDESEC_MFA_ENTREGA_PRIVADA_HOST = '127.0.0.1'
                 $e.INCIDESEC_MFA_ENTREGA_PRIVADA_PUERTO = $(if ($j.smtpPuerto) { [string]$j.smtpPuerto } else { '2530' })

@@ -236,6 +236,16 @@ final class PruebasF8 {
             com.incidesec.smtp.arranque.Principal.exigirPerfilPublico(c, completas); // no lanza
             Opciones sinTls = Opciones.desdeArgumentos(List.of("--incidesec-url=http://127.0.0.1:18080/api/ingesta/correo", "--evaluacion-obligatoria=true", "--dns-sistema=true"));
             lanza(IllegalArgumentException.class, () -> com.incidesec.smtp.arranque.Principal.exigirPerfilPublico(c, sinTls));
+            // S107.12: mayecy.com (raiz) declarado EXPLICITAMENTE como dominio piloto: se aceptan solo los tres destinatarios listados; subdominios y comodines siguen rechazados
+            var raiz = com.incidesec.smtp.arranque.Configuracion.desdeArgumentos("--escucha=10.0.0.4", "--dominios-piloto=mayecy.com", "--nombre-servidor=mail.mayecy.com",
+                    "--destinatarios=admin@mayecy.com,ventas@mayecy.com,soporte@mayecy.com", "--directorio-cola=cola");
+            igual(java.util.Set.of("mayecy.com"), raiz.dominiosPiloto());
+            lanza(IllegalArgumentException.class, () -> com.incidesec.smtp.arranque.Configuracion.desdeArgumentos("--escucha=10.0.0.4", "--dominios-piloto=mayecy.com",
+                    "--destinatarios=admin@mail.mayecy.com", "--directorio-cola=cola")); // subdominio no autorizado por ser el raiz
+            lanza(IllegalArgumentException.class, () -> com.incidesec.smtp.arranque.Configuracion.desdeArgumentos("--escucha=10.0.0.4", "--dominios-piloto=*.mayecy.com",
+                    "--destinatarios=admin@mayecy.com", "--directorio-cola=cola"));
+            lanza(IllegalArgumentException.class, () -> com.incidesec.smtp.arranque.Configuracion.desdeArgumentos("--escucha=10.0.0.4", "--dominios-piloto=mayecy.com",
+                    "--destinatarios=admin@otro.com", "--directorio-cola=cola")); // lista cerrada: otro dominio no
             // el dominio RAIZ no es piloto: ni siquiera con el dominio piloto declarado se acepta un destinatario de mayecy.com
             lanza(IllegalArgumentException.class, () -> com.incidesec.smtp.arranque.Configuracion.desdeArgumentos("--escucha=10.0.0.4", "--dominios-piloto=incidesec.mayecy.com",
                     "--destinatarios=admin@mayecy.com", "--directorio-cola=cola"));

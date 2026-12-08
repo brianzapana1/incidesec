@@ -4,8 +4,8 @@
 # Lee cola/estado/<id>.properties (estado y evaluacion.*/entrega.*/orden.*) y busca archivos <id>.*.incidesec en buzones/*/{new,cur}. Un mensaje RETENIDO, BLOQUEADO o
 # PENDIENTE_EVALUACION NO debe tener archivo en el Maildir; solo PENDIENTE_ENTREGA/ENTREGADO lo tiene.
 set -u
-BASE="${INCIDESEC_LAB_DIR:-$HOME/incidesec-lab}/smtp"
-COLA="$BASE/cola"; BUZONES="$BASE/buzones"
+BASE="${INCIDESEC_LAB_DIR:-$HOME/incidesec-lab/smtp}"   # misma semantica que operar-smtp.sh y demo-correo.sh (la carpeta que contiene cola/ y buzones/)
+COLA="${INCIDESEC_COLA:-$BASE/cola}"; BUZONES="${INCIDESEC_BUZONES:-$BASE/buzones}"
 [ $# -ge 1 ] || { echo "Uso: $0 <id-cola> [<id-cola> ...]" >&2; exit 2; }
 [ -d "$COLA/estado" ] || { echo "No existe $COLA/estado (¿SMTP no iniciado o INCIDESEC_LAB_DIR distinto?)" >&2; exit 1; }
 for ID in "$@"; do

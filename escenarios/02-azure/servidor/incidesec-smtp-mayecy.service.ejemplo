@@ -1,0 +1,33 @@
+# Unidad de SISTEMA (no de usuario) del SMTP publico de Mayecy. Copiar a /etc/systemd/system/incidesec-smtp-mayecy.service
+# Usuario dedicado sin shell; escucha en 2525 SIN privilegios (el 25 se redirige con nftables); sistema de archivos de solo lectura salvo cola y buzones.
+[Unit]
+Description=IncideSec SMTP propio de Mayecy (mayecy.com, perfil publico)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+User=incidesec-smtp
+Group=incidesec-smtp
+EnvironmentFile=/etc/incidesec/smtp-mayecy.env
+LoadCredential=ingesta:/etc/incidesec/credenciales-mayecy/ingesta.key
+LoadCredential=politicas:/etc/incidesec/credenciales-mayecy/politicas.key
+LoadCredential=ordenes:/etc/incidesec/credenciales-mayecy/ordenes.key
+ExecStart=/opt/incidesec/smtp/smtp-servicio-lanzador.sh
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/incidesec-smtp
+SuccessExitStatus=143
+TimeoutStopSec=45
+
+[Install]
+WantedBy=multi-user.target

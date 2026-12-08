@@ -2,14 +2,14 @@
 # ESCENARIO 2 (Azure/Mayecy), servidor Ubuntu PROPIO de Mayecy: prepara SU SMTP Java, SU Maildir y SU Dovecot con TRES buzones independientes (admin, ventas, soporte).
 # NO crea recursos en Azure, no modifica DNS/MX/NSG/firewall, no abre puertos publicos, no comparte cola ni buzones con Laboratorio A. Un unico backend de negocio (el central).
 #   bash preparar-mayecy.sh [--dominio mayecy.test] [--ver]       --ver = SOLO muestra lo que haria (por defecto), sin cambiar nada.  Para ejecutar: --aplicar
-# El dominio publico (p. ej. mayecy.com) solo se usa cuando el propietario CONFIRME que lo controla y autorice DNS/MX; mientras tanto: mayecy.test (privado, RFC 2606).
+# Dominio por defecto: mayecy.com (confirmado por el propietario). Para ensayos sin dominio publico: --dominio mayecy.test.
 set -u
 RAIZ=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd) || { echo "[ERROR] raiz del repositorio" >&2; exit 1; }
-DOM="mayecy.test"; APLICAR=0
+DOM="mayecy.com"; APLICAR=0   # dominio publico DEFINITIVO confirmado por el propietario (2026-12-08); --dominio mayecy.test para ensayos privados
 while [ $# -gt 0 ]; do case "$1" in --dominio) DOM="${2:-}"; shift 2;; --aplicar) APLICAR=1; shift;; --ver) APLICAR=0; shift;; *) echo "opcion desconocida: $1" >&2; exit 2;; esac; done
 [[ "$DOM" =~ ^[a-z0-9.-]+\.(test|invalid|example|com)$ ]] || { echo "dominio no valido: $DOM" >&2; exit 2; }
 [ "$DOM" = "laboratorio-a.test" ] && { echo "Ese es el dominio de Laboratorio A: Mayecy usa el suyo." >&2; exit 2; }
-[[ "$DOM" == *.com ]] && echo "AVISO: $DOM es un dominio publico. No lo use para recibir correo real hasta confirmar que lo controla y autorizar DNS/MX (no los toca este script)."
+[[ "$DOM" == *.com ]] && echo "AVISO: $DOM es publico: este script NO toca DNS/MX. La recepcion real se monta con LEEME_MAYECY_PUBLICO.md (VM con usuario incidesec-smtp); este script es una ayuda para ensayos en un Ubuntu comun."
 BASE="${INCIDESEC_LAB_DIR:-$HOME/incidesec-mayecy}"          # datos PROPIOS: cola/, buzones/, logs/ (distintos de ~/incidesec-lab del laboratorio)
 CUENTAS="admin@$DOM ventas@$DOM soporte@$DOM"
 DEST=$(echo $CUENTAS | tr ' ' ',')
