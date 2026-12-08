@@ -42,6 +42,11 @@ try {
     $previo = Q $catalogo; Write-Host "   catalogo = $previo"
     if ($previo -ne '53/669/149/176/34/14') { throw 'El catalogo previo no es el esperado (53/669/149/176/34/14): falta V13/V14 u otro cambio. Abortado.' }
     $filas = Q $conteos
+    if ((Q "select to_regclass('public.perfiles_riesgo') is not null and to_regclass('public.riesgos_registro') is not null") -ne 't') { throw 'Faltan V12/V13 (perfiles_riesgo / riesgos_registro). Abortado.' }
+    $defPrevia = Q "select pg_get_constraintdef(oid) from pg_constraint where conname='evaluaciones_correo_check3'"
+    if ($defPrevia -notmatch 'POLITICA_RETENER') { throw 'Falta V14 (check3 sin POLITICA_RETENER). Abortado.' }
+    if ($defPrevia -match 'IA1_PHISHING_PILOTO') { throw 'V15 YA esta aplicada (check3 ya admite IA1_PHISHING_PILOTO). No se repite.' }
+    Write-Host '   V12, V13 y V14 presentes; V15 ausente.'
 
     Paso '2. Respaldo nuevo y verificado'
     $dir = Join-Path $env:LOCALAPPDATA 'IncideSec\respaldos'; $dump = Join-Path $dir "$Base-antes-V15-$(Get-Date -Format 'yyyyMMdd-HHmmss').dump"

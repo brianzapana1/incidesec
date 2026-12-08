@@ -7,11 +7,14 @@
 #>
 param([int]$Minutos = 30)
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'entorno-pruebas.ps1') | Out-Null
+. (Join-Path $PSScriptRoot 'entorno-pruebas.ps1') 6>$null | Out-Null   # silencia el banner de Incidesec_test: aqui solo se usan las credenciales
 $ErrorActionPreference = 'Continue'
 $env:PGPASSWORD = $env:INCIDESEC_TEST_DB_PASSWORD; $env:PGOPTIONS = '-c default_transaction_read_only=on'
 $bin = if (Test-Path 'D:\Program Files\bin\psql.exe') { 'D:\Program Files\bin' } else { Split-Path (Get-Command psql).Source }
 $db = 'incidesec_recon_43r5oi3t'
+$real = (& "$bin\psql.exe" -h localhost -U $env:INCIDESEC_TEST_DB_USER -d $db -X -A -t -c 'select current_database()').Trim()
+if ($real -cne $db) { throw "Base inesperada: $real" }
+Write-Host "=== BASE CONSULTADA (solo lectura): $real (la base PRINCIPAL; no es Incidesec_test) ===" -ForegroundColor Green
 $q = @"
 SELECT left(e.smtp_queue_id,10) AS cola, to_char(e.creada_at AT TIME ZONE 'America/La_Paz','HH24:MI:SS') AS hora, e.estado,
        coalesce(e.resultado_clasificador->>'categoria','ABSTIENE') AS ia1, round((e.resultado_clasificador->'margenes'->>'top1_top2')::numeric,2) AS margen,

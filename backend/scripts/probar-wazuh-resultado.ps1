@@ -8,7 +8,7 @@
 #>
 param([int]$Minutos = 20)
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'entorno-pruebas.ps1') | Out-Null
+. (Join-Path $PSScriptRoot 'entorno-pruebas.ps1') 6>$null | Out-Null   # silencia el banner de Incidesec_test: aqui solo se usan las credenciales
 $ErrorActionPreference = 'Continue'
 $env:PGPASSWORD = $env:INCIDESEC_TEST_DB_PASSWORD; $env:PGOPTIONS = '-c default_transaction_read_only=on'
 $bin = if (Test-Path 'D:\Program Files\bin\psql.exe') { 'D:\Program Files\bin' } else { Split-Path (Get-Command psql).Source }

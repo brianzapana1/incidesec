@@ -97,10 +97,34 @@ $t$;
     elseif ($sal -notmatch 'admite_pilot=t rechaza_otro_motivo=t rechaza_entregar=t rechaza_bloquear=t') { throw 'check3 no se comporta como se espera.' }
     else { Write-Host '   check3 admite SOLO la combinacion nueva y rechaza las demas.' -ForegroundColor Green }
 
-    Paso '5. Reversa sobre la copia y vuelta a la definicion de V14'
+    Paso '5. Reversa SIN filas que dependan de V15 (debe funcionar) y reaplicacion'
     & $psql -h localhost -p 5432 -U $u -d $Copia -X -v ON_ERROR_STOP=1 -f (Join-Path $sql 'V15__retencion_preventiva_piloto_ROLLBACK.sql') | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'Reversa V15 fallo.' }
     if ((Q $Copia "select pg_get_constraintdef(oid) from pg_constraint where conname='evaluaciones_correo_check3'") -match 'IA1_PHISHING_PILOTO') { throw 'La reversa no restauro check3.' }
-    Write-Host '   REVERSA VERIFICADA.' -ForegroundColor Green
+    Write-Host '   REVERSA VERIFICADA (sin datos V15).' -ForegroundColor Green
+    & $psql -h localhost -p 5432 -U $u -d $Copia -X -v ON_ERROR_STOP=1 -f (Join-Path $sql 'V15__retencion_preventiva_piloto_PROPUESTA.sql') | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'Reaplicacion de V15 fallo.' }
+
+    Paso '6. Reversa CON filas V15 reales (PHISHING y SPAM del piloto): debe ABORTAR sin cambios y sin borrar historico (solo en la copia)'
+    $persistir = @'
+UPDATE evaluaciones_correo SET estado='DECIDIDA', veredicto='RETENER_LIBERABLE', categoria='INCIERTO', motivos='["IA1_PHISHING_PILOTO"]'::jsonb, version_motor=coalesce(version_motor,'motor-correo-v2'), decidida_at=coalesce(decidida_at,now()), gateway_estado='PENDIENTE'
+ WHERE id = (SELECT id FROM evaluaciones_correo WHERE estado='INCIERTA' AND veredicto IS NULL ORDER BY creada_at LIMIT 1);
+UPDATE evaluaciones_correo SET estado='DECIDIDA', veredicto='RETENER_LIBERABLE', categoria='INCIERTO', motivos='["IA1_SPAM_PILOTO"]'::jsonb, version_motor=coalesce(version_motor,'motor-correo-v2'), decidida_at=coalesce(decidida_at,now()), gateway_estado='PENDIENTE'
+ WHERE id = (SELECT id FROM evaluaciones_correo WHERE estado='INCIERTA' AND veredicto IS NULL ORDER BY creada_at LIMIT 1);
+'@
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    $persistir | & $psql -h localhost -p 5432 -U $u -d $Copia -X -v ON_ERROR_STOP=1 2>&1 | Out-Null
+    $conDatos = Q $Copia "select count(*) from evaluaciones_correo where veredicto='RETENER_LIBERABLE' and categoria='INCIERTO' and (motivos ? 'IA1_PHISHING_PILOTO' or motivos ? 'IA1_SPAM_PILOTO')"
+    Write-Host "   filas V15 insertadas en la copia: $conDatos"
+    if ($conDatos -ne '2') { throw 'No se pudieron crear las 2 filas V15 en la copia (se esperaba 2).' }
+    $total0 = Q $Copia 'select count(*) from evaluaciones_correo'
+    $salida = & $psql -h localhost -p 5432 -U $u -d $Copia -X -v ON_ERROR_STOP=1 -f (Join-Path $sql 'V15__retencion_preventiva_piloto_ROLLBACK.sql') 2>&1 | Out-String
+    $codigoRollback = $LASTEXITCODE
+    $ErrorActionPreference = $eap
+    if ($codigoRollback -eq 0) { throw 'La reversa NO deberia ejecutarse con filas V15 existentes.' }
+    if ($salida -notmatch 'V15 ROLLBACK abortada') { throw "La reversa fallo por otra causa: $salida" }
+    if ((Q $Copia "select pg_get_constraintdef(oid) from pg_constraint where conname='evaluaciones_correo_check3'") -notmatch 'IA1_PHISHING_PILOTO') { throw 'check3 cambio pese a la reversa abortada.' }
+    if ((Q $Copia 'select count(*) from evaluaciones_correo') -ne $total0) { throw 'cambio el numero de evaluaciones.' }
+    Write-Host '   La reversa se NEGO por diseno (hay filas V15), check3 sigue con V15 y no se perdio ninguna fila.' -ForegroundColor Green
+    Write-Host '   Recuperacion segura si se quiere dejar de usar V15: apagar incidesec.correo.evaluacion.retencion-preventiva-decide (los correos nuevos vuelven a INCIERTA); la restriccion ampliada es compatible hacia atras y se queda.' -ForegroundColor Yellow
     Write-Host "`nENSAYO COMPLETO sobre la copia. La base principal NO fue modificada." -ForegroundColor Green
 }
 finally {
