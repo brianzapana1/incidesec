@@ -27,12 +27,12 @@ async function entrar(permisos: string[], extra: Rutas) {
 }
 
 describe('fuentes de integración', () => {
-  it('lista las fuentes reales, no muestra secretos y declara como no disponibles las funciones pendientes de migracion', async () => {
+  it('lista las fuentes reales, no muestra secretos y ya no muestra la tarjeta de funciones no disponibles', async () => {
     await entrar(['FUENTES_LEER'], { 'GET /api/integraciones/fuentes': () => respuesta(200, [fuente()]) })
     expect(await screen.findByText('Wazuh laboratorio')).toBeInTheDocument()
     expect(screen.getByText('Con referencia')).toBeInTheDocument() // solo "tiene": el valor nunca llega
-    expect(screen.getByText(/Credenciales de colector \(ingesta HTTP\): no disponible/)).toBeInTheDocument()
-    expect(screen.getByText(/Panel de Wazuh: no disponible aquí ni se replica/)).toBeInTheDocument()
+    expect(screen.queryByText('Funciones aún no disponibles')).toBeNull() // S101: tarjeta eliminada (no se elimina ninguna funcion ni contrato)
+    expect(screen.queryByText(/Panel de Wazuh: no disponible aquí ni se replica/)).toBeNull()
     expect(screen.queryByRole('button', { name: /^Consultar ahora/ })).not.toBeInTheDocument() // sin FUENTES_GESTIONAR
     expect(screen.queryByRole('button', { name: 'Nueva fuente' })).not.toBeInTheDocument() // sin FUENTES_GESTIONAR
     expect(screen.queryByRole('button', { name: /^Activar/ })).not.toBeInTheDocument()
@@ -233,14 +233,15 @@ describe('fuentes de integración', () => {
     expect(screen.getByText('(MX_NO_APUNTA_AL_GATEWAY)')).toBeInTheDocument()
   })
 
-  it('la guia de preparacion solo enlaza sitios oficiales y abre en una pestana segura', async () => {
+  it('los manuales de integracion se abren en pestana nueva y el PDF se descarga (enlaces reales a archivos propios)', async () => {
     await entrar(['FUENTES_LEER'], { 'GET /api/integraciones/fuentes': () => respuesta(200, []) })
-    const enlaces = await screen.findAllByRole('link', { name: /Wazuh:|RFC / })
-    expect(enlaces.length).toBeGreaterThanOrEqual(10)
-    for (const a of enlaces) {
-      expect(a.getAttribute('href')).toMatch(/^https:\/\/(documentation\.wazuh\.com|www\.rfc-editor\.org)\//)
-      expect(a).toHaveAttribute('rel', 'noopener noreferrer')
-    }
+    const ver = await screen.findAllByRole('link', { name: /Ver manual/ })
+    expect(ver.map((a) => a.getAttribute('href'))).toEqual(['/manuales/manual-smtp-incidesec.html', '/manuales/manual-wazuh-incidesec.html'])
+    for (const a of ver) { expect(a).toHaveAttribute('target', '_blank'); expect(a).toHaveAttribute('rel', 'noopener noreferrer') }
+    const pdf = screen.getAllByRole('link', { name: /Descargar PDF/ })
+    expect(pdf.map((a) => a.getAttribute('href'))).toEqual(['/manuales/manual-smtp-incidesec.pdf', '/manuales/manual-wazuh-incidesec.pdf'])
+    for (const a of pdf) expect(a).toHaveAttribute('download')
+    expect(screen.queryByText('Preparación de integraciones (fuera de IncideSec)')).toBeNull()
   })
 
   it('las credenciales de servicio se envian una vez y la lista nunca muestra el secreto', async () => {

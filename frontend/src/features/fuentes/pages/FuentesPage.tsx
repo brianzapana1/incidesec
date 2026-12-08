@@ -13,7 +13,8 @@ import { CredencialesDialog } from '../components/CredencialesDialog'
 import { CredencialesGatewayDialog } from '../components/CredencialesGatewayDialog'
 import { FuenteFormDialog } from '../components/FuenteFormDialog'
 import { PoliticasCorreoDialog } from '../components/PoliticasCorreoDialog'
-import { GuiaPreparacion, PanelGateway, PanelWazuh } from '../components/VerificacionPanel'
+import { PanelGateway, PanelWazuh } from '../components/VerificacionPanel'
+import { ManualesIntegracion } from '../components/ManualesIntegracion'
 import { useActivarFuente, useCapacidades, useDesactivarFuente, useFuentes, useSondear, useVerificarGateway, useVerificarWazuh } from '../hooks/useFuentes'
 import type { Fuente, Sondeo, VerificacionGateway, VerificacionWazuh } from '../types'
 
@@ -229,16 +230,7 @@ export default function FuentesPage() {
         <Alert tipo="info">{t('sources.pollDisabled')}</Alert>
       )}
 
-      <GuiaPreparacion />
-
-      <section className="space-y-2 rounded-xl border border-dashed border-line p-5" aria-labelledby="fu-no-disp">
-        <h2 id="fu-no-disp" className="text-base font-semibold">{t('sources.unavailableTitle')}</h2>
-        <ul className="list-disc space-y-1 pl-5 text-sm text-fg-muted">
-          <li>{t('sources.unavailableCredentials')}</li>
-          <li>{t('sources.unavailableAgents')}</li>
-          <li>{t('sources.unavailableConnection')}</li>
-        </ul>
-      </section>
+      <ManualesIntegracion />
 
       {ajustes && <AjustesSondeoDialog fuente={ajustes} alCerrar={() => setAjustes(null)} />}
       {credenciales && <CredencialesDialog fuente={credenciales} alCerrar={() => setCredenciales(null)} />}
