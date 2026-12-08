@@ -13,9 +13,9 @@ set -u
 AQUI=$(cd "$(dirname "$0")" && pwd)
 LAB="${INCIDESEC_LAB_DIR:-$HOME/incidesec-lab/smtp}"; BUZ="${INCIDESEC_BUZONES:-$LAB/buzones}"
 DIR="${INCIDESEC_DEMO_DIR:-$HOME/.config/incidesec/demo-correo}"
-DOMINIO="laboratorio-a.test"
+DOMINIO="${INCIDESEC_DEMO_DOMINIO:-laboratorio-a.test}"   # otra organizacion (p. ej. Mayecy en su propia VM): INCIDESEC_DEMO_DOMINIO y INCIDESEC_DEMO_CUENTAS
 # Cuentas de laboratorio acordadas + los buzones HISTORICOS (se conservan; sirven para ver en Thunderbird el mensaje ya entregado)
-CUENTAS="admin@$DOMINIO ventas@$DOMINIO contabilidad@$DOMINIO soporte@$DOMINIO proveedor@$DOMINIO buzon@lab.invalid postmaster@lab.invalid"
+CUENTAS="${INCIDESEC_DEMO_CUENTAS:-admin@$DOMINIO ventas@$DOMINIO contabilidad@$DOMINIO soporte@$DOMINIO proveedor@$DOMINIO buzon@lab.invalid postmaster@lab.invalid}"
 mkdir -p "$DIR" && chmod 700 "$DIR"
 
 cmd_inspeccionar() {
