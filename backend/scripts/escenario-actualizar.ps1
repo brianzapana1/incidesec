@@ -33,11 +33,11 @@ function Q([string]$q) { & "$bin\psql.exe" -h localhost -U $env:INCIDESEC_TEST_D
 if ($ConRetencionPorPolitica -and (Q "SELECT pg_get_constraintdef(oid) LIKE '%POLITICA_RETENER%' FROM pg_constraint WHERE conname = 'evaluaciones_correo_check3'") -ne 't') {
     throw "-ConRetencionPorPolitica exige V14 en la base $db (evaluaciones_correo_check3 no admite POLITICA_RETENER). No se hizo ningun cambio."
 }
-$dueno = (Get-NetTCPConnection -State Listen -LocalPort 18090 -ErrorAction Stop).OwningProcess
-$proc = Get-CimInstance Win32_Process -Filter "ProcessId=$dueno"
+$dueno = (Get-NetTCPConnection -State Listen -LocalPort 18090 -ErrorAction SilentlyContinue).OwningProcess   # sin dueño: el backend ya se detuvo (p. ej. matado desde una consola elevada) y solo se relanza
+$proc = if ($dueno) { Get-CimInstance Win32_Process -Filter "ProcessId=$dueno" }
 # S100: si la linea de comandos es ILEGIBLE (proceso de otra sesion/elevado) se acepta solo si es hijo del PID registrado en estado.json (el del escenario); un 18090 de otro dueño sigue rechazado
 $esDelEscenario = if ($proc.CommandLine) { $proc.CommandLine -match 'server\.port=18090' -and $proc.CommandLine -match 'ejecucion' } else { $proc.ParentProcessId -eq $st.pids.backend -or $dueno -eq $st.pids.backend }
-if (-not $esDelEscenario) { throw "El 18090 no es el backend del escenario (linea de comandos: '$($proc.CommandLine)', PID $dueno, padre $($proc.ParentProcessId), registrado $($st.pids.backend))." }
+if ($dueno -and -not $esDelEscenario) { throw "El 18090 no es el backend del escenario (linea de comandos: '$($proc.CommandLine)', PID $dueno, padre $($proc.ParentProcessId), registrado $($st.pids.backend))." }
 
 if (-not $SinRespaldo) {
     $carpeta = Join-Path $env:LOCALAPPDATA 'IncideSec\respaldos'; New-Item -ItemType Directory -Force $carpeta | Out-Null
@@ -74,8 +74,8 @@ if (-not (Test-Path $kf)) {
     [Convert]::ToBase64String($b) | Set-Content -Encoding ASCII $kf; & icacls.exe $kf /inheritance:r /grant:r "$($env:USERNAME):(R,W)" *> $null
 }
 Copy-Item (Join-Path $dir 'backend.out.log') (Join-Path $dir "anteriores\backend.out.$(Get-Date -Format yyyyMMdd-HHmmss).log") -ErrorAction SilentlyContinue
-$arbol = if ($proc.ParentProcessId -eq $st.pids.backend) { $proc.ParentProcessId } else { $dueno }
-& taskkill.exe /PID $arbol /T /F *> $null; Start-Sleep 3
+$arbol = if (-not $dueno) { $null } elseif ($proc.ParentProcessId -eq $st.pids.backend) { $proc.ParentProcessId } else { $dueno }
+$eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; if ($arbol) { & taskkill.exe /PID $arbol /T /F *> $null }; $ErrorActionPreference = $eap; Start-Sleep 3   # un hijo ya muerto hace que taskkill escriba en stderr: no debe abortar con 'Stop'
 if (Get-NetTCPConnection -State Listen -LocalPort 18090 -ErrorAction SilentlyContinue) { throw 'el 18090 sigue ocupado' }
 
 . (Join-Path $PSScriptRoot 'escenario-entorno.ps1')
