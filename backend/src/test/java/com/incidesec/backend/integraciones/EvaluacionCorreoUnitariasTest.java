@@ -148,6 +148,9 @@ class EvaluacionCorreoUnitariasTest {
             assertNull(EvaluacionCorreoService.bloqueo(obligatoria, incierta("[\"ABSTENCION\"]")));
             assertNull(EvaluacionCorreoService.bloqueo(obligatoria, incierta("[\"ABSTENCION\",\"POLITICA_RETENER\"]"))); // retenido por politica: liberable
             assertNull(EvaluacionCorreoService.bloqueo(obligatoria, incierta("[\"IA_NO_DISPONIBLE\"]")));
+            // piloto de IA 1 (S107.6): los tres correos pendientes de antes de V15 (INCIERTA, sin veredicto) los puede resolver una persona autorizada por la cadena de incertidumbre revisable
+            assertNull(EvaluacionCorreoService.bloqueo(obligatoria, incierta("[\"IA1_PHISHING_PILOTO\"]")));
+            assertNull(EvaluacionCorreoService.bloqueo(obligatoria, incierta("[\"IA1_SPAM_PILOTO\"]")));
             assertEquals("NO_LIBERABLE", EvaluacionCorreoService.bloqueo(obligatoria, incierta("[\"ENTRADA_INCOMPLETA\"]")));
             assertEquals("NO_LIBERABLE", EvaluacionCorreoService.bloqueo(obligatoria, incierta("[\"ABSTENCION\",\"ENTRADA_INCOMPLETA\"]")));
             assertEquals("NO_LIBERABLE", EvaluacionCorreoService.bloqueo(obligatoria, incierta("[]")));
