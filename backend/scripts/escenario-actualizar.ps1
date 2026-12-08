@@ -16,7 +16,7 @@
      sigue funcionando con la base ya migrada. Ejemplo: .\backend\scripts\escenario-actualizar.ps1 -SinRespaldo -JarExistente $env:LOCALAPPDATA\IncideSec\ejecucion\backend-2226f40aec086f0e.jar
   No toca Incidesec_test ni incidesec_dev, no mata procesos ajenos, no ejecuta migraciones salvo -ConV12. Retroceso: relanzar el JAR anterior (carpeta ejecucion\).
 #>
-param([switch]$ConV12, [switch]$SinRespaldo, [switch]$BootstrapSuperadmin, [switch]$ConRetencionPorPolitica, [switch]$ConEntregaPrivadaMfa, [string]$JarExistente)
+param([switch]$ArbolDeTrabajo, [switch]$ConV12, [switch]$SinRespaldo, [switch]$BootstrapSuperadmin, [switch]$ConRetencionPorPolitica, [switch]$ConEntregaPrivadaMfa, [string]$JarExistente)
 $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'entorno-pruebas.ps1') | Out-Null
@@ -60,7 +60,17 @@ if ($JarExistente) {
     Write-Host "RECUPERACION: se usa el JAR existente $(Split-Path $jar -Leaf) (sin compilar)"
 } else {
 $build = Join-Path $env:LOCALAPPDATA 'IncideSec\build-aislado'; New-Item -ItemType Directory -Force $build | Out-Null
-Push-Location $backend; try { & mvn -B -ntp -q -DskipTests package "-Dincidesec.build.dir=$build"; if ($LASTEXITCODE -ne 0) { throw 'mvn package fallo' } } finally { Pop-Location }
+# S107.3: por defecto se compila el COMMIT (HEAD) en una copia limpia: ediciones a medias del arbol de trabajo (desarrollo, pruebas) no pueden romper una actualizacion real ni mezclarse con ella.
+# -ArbolDeTrabajo compila lo que haya en backend\ (comportamiento anterior). El backend en marcha NO se toca hasta que este paso termina bien.
+$origen = $backend
+if (-not $ArbolDeTrabajo) {
+    $copia = Join-Path $build 'fuente-head'; if (Test-Path $copia) { Remove-Item $copia -Recurse -Force }; New-Item -ItemType Directory -Force $copia | Out-Null
+    $repoRaiz = (& git -C $backend rev-parse --show-toplevel).Trim()
+    & git -C $repoRaiz archive HEAD backend | & tar.exe -x -C $copia
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $copia 'backend\pom.xml'))) { throw 'no se pudo extraer HEAD para compilar (el backend en marcha no se toco)' }
+    $origen = Join-Path $copia 'backend'
+}
+Push-Location $origen; try { & mvn -B -ntp -q -DskipTests package "-Dincidesec.build.dir=$build"; if ($LASTEXITCODE -ne 0) { throw 'mvn package fallo: el backend en marcha NO se toco' } } finally { Pop-Location }
 $jarBuild = Join-Path $build 'backend-0.0.1-SNAPSHOT.jar'
 $motivo = Test-JarEjecutable $jarBuild; if ($motivo) { throw "JAR no ejecutable: $motivo" }
 $jar = Copiar-JarDeEjecucion $jarBuild
@@ -74,6 +84,12 @@ if (-not (Test-Path $kf)) {
     [Convert]::ToBase64String($b) | Set-Content -Encoding ASCII $kf; & icacls.exe $kf /inheritance:r /grant:r "$($env:USERNAME):(R,W)" *> $null
 }
 Copy-Item (Join-Path $dir 'backend.out.log') (Join-Path $dir "anteriores\backend.out.$(Get-Date -Format yyyyMMdd-HHmmss).log") -ErrorAction SilentlyContinue
+# JAR anterior (para el retroceso automatico): linea de comandos del proceso (o de su padre) o el registrado en estado.json
+$jarAnterior = $null
+foreach ($x in @($proc, $(if ($proc) { Get-CimInstance Win32_Process -Filter "ProcessId=$($proc.ParentProcessId)" -ErrorAction SilentlyContinue }))) {
+    if ($x -and $x.CommandLine -match '([A-Za-z]:\[^"]*IncideSec\ejecucion\backend-[0-9a-f]{16}\.jar)') { $jarAnterior = $Matches[1]; break }
+}
+if (-not $jarAnterior -and $st.jarBackend -and (Test-Path $st.jarBackend)) { $jarAnterior = $st.jarBackend }
 $arbol = if (-not $dueno) { $null } elseif ($proc.ParentProcessId -eq $st.pids.backend) { $proc.ParentProcessId } else { $dueno }
 $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; if ($arbol) { & taskkill.exe /PID $arbol /T /F *> $null }; $ErrorActionPreference = $eap; Start-Sleep 3   # un hijo ya muerto hace que taskkill escriba en stderr: no debe abortar con 'Stop'
 if (Get-NetTCPConnection -State Listen -LocalPort 18090 -ErrorAction SilentlyContinue) { throw 'el 18090 sigue ocupado' }
@@ -104,8 +120,20 @@ if ($ConEntregaPrivadaMfa) {
 }
 foreach ($k in $e.Keys) { Set-Item "Env:$k" $e[$k] }
 try {
-    $p = Start-Process (Obtener-Java) -ArgumentList @('-jar', "`"$jar`"", '--spring.profiles.active=test', '--server.port=18090') -RedirectStandardOutput (Join-Path $dir 'backend.out.log') -RedirectStandardError (Join-Path $dir 'backend.err.log') -WindowStyle Hidden -PassThru
-    $st.pids.backend = $p.Id; $st | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $dir 'estado.json')
-    Esperar-Servidor $p 18090 (Join-Path $dir 'backend.out.log') (Join-Path $dir 'backend.err.log') 120
+    function Lanzar([string]$j) {
+        $q = Start-Process (Obtener-Java) -ArgumentList @('-jar', "`"$j`"", '--spring.profiles.active=test', '--server.port=18090') -RedirectStandardOutput (Join-Path $dir 'backend.out.log') -RedirectStandardError (Join-Path $dir 'backend.err.log') -WindowStyle Hidden -PassThru
+        $st.pids.backend = $q.Id; $st | Add-Member -NotePropertyName jarBackend -NotePropertyValue $j -Force; $st | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $dir 'estado.json')
+        Esperar-Servidor $q 18090 (Join-Path $dir 'backend.out.log') (Join-Path $dir 'backend.err.log') 120
+        $q
+    }
+    try { $p = Lanzar $jar }
+    catch {
+        # El JAR nuevo no arranco: se mata lo que haya quedado y se recupera el anterior (no se deja al propietario sin backend).
+        Write-Host "El JAR nuevo NO arranco ($($_.Exception.Message)). Retroceso al JAR anterior..." -ForegroundColor Yellow
+        if ($st.pids.backend) { $eap2 = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; & taskkill.exe /PID $st.pids.backend /T /F *> $null; $ErrorActionPreference = $eap2; Start-Sleep 3 }
+        if (-not $jarAnterior) { throw "El JAR nuevo no arranco y no hay JAR anterior conocido: relance con -JarExistente <jar>. Causa: $($_.Exception.Message)" }
+        $p = Lanzar $jarAnterior; $jar = $jarAnterior
+        Write-Host "RETROCESO aplicado: backend con $(Split-Path $jarAnterior -Leaf)" -ForegroundColor Yellow
+    }
 } finally { foreach ($k in $e.Keys) { Remove-Item "Env:$k" -ErrorAction SilentlyContinue } }
 Write-Host "backend actualizado: pid $($p.Id), $(Split-Path $jar -Leaf), HTTP $((Http-Estado 'http://127.0.0.1:18090/api/auth/me').Codigo)"

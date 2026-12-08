@@ -266,4 +266,23 @@ class EvaluadorCorreoLlmTest {
         assertEquals("explicador-correo-v2", EvaluadorCorreoLlm.VERSION_EXPLICADOR);
         assertTrue(t.contains("MOTIVO DETERMINANTE") && t.contains("JERARQUIA CAUSAL") && t.contains("OBSERVACIONES TECNICAS"));
     }
+
+    @Test
+    void modoSombraSeResumeSoloConEscalaresValidadosYMarcaElDesacuerdo() throws Exception {
+        JsonMapper j = JsonMapper.builder().build();
+        String modelo = "{\"version_modelo\":\"m1\",\"sha256_modelo\":\"abc\",\"estado\":\"BORRADOR\",\"version_taxonomia\":\"t1\"}";
+        String sombra = "{\"categoria\":\"PHISHING\",\"abstencion\":false,\"margenes\":{\"top1_top2\":0.7,\"puntaje_phishing\":1.2},\"umbrales\":{},\"modelos\":[" + modelo
+                + "],\"version\":\"s77-L-C\",\"latencia_ms\":3.5}";
+        String base = "{\"categoria\":null,\"abstencion\":true,\"margenes\":{},\"umbrales\":{},\"modelos\":[" + modelo + "],\"version_cascada\":\"principal\",\"sombra\":" + sombra + "}";
+        ClasificacionCorreo c = ClienteIa.validarClasificacionCorreo(j.readTree(base));
+        assertEquals("s77-L-C", c.sombra().path("version").asString());
+        assertEquals("abc", c.sombra().path("sha256Modelo").asString());
+        assertEquals(0.7, c.sombra().path("margen").asDouble());
+        assertFalse(c.sombra().has("margenes")); // no se guardan los puntajes por clase
+        String json = com.incidesec.backend.integraciones.servicio.EvaluacionCorreoProgramado.jsonClasificador(c);
+        assertTrue(j.readTree(json).path("sombra").path("desacuerdo").asBoolean()); // principal se abstiene, la sombra dice PHISHING
+        // sombra ilegible o ausente: se descarta sin invalidar al principal
+        assertEquals(null, ClienteIa.validarClasificacionCorreo(j.readTree(base.replace("\"abstencion\":false", "\"abstencion\":\"x\""))).sombra());
+        assertEquals(null, ClienteIa.validarClasificacionCorreo(j.readTree(base.replace(",\"sombra\":" + sombra, ""))).sombra());
+    }
 }

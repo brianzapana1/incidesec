@@ -178,7 +178,8 @@ describe('detalle de señal', () => {
       }, '/senales/s-1')
       expect(await screen.findByText('Evaluación automática')).toBeInTheDocument()
       expect(await screen.findByText('Bloqueado')).toBeInTheDocument()
-      expect(screen.getAllByText(/Modelo no validado \(laboratorio\)/).length).toBeGreaterThan(0)
+      expect(screen.getAllByText(/Clasificación asistida en uso controlado/).length).toBe(1) // una sola indicación, sin recuadro repetido
+      expect(screen.queryByText(/Modelo no validado \(laboratorio\)/)).not.toBeInTheDocument()
       expect(screen.queryByText('Modelo validado')).not.toBeInTheDocument()
       expect(screen.getByText(/margen, no es probabilidad/)).toBeInTheDocument()
       expect(screen.getByText('Pide credenciales.')).toBeInTheDocument()

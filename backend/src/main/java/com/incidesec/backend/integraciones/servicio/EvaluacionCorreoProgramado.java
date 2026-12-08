@@ -84,6 +84,9 @@ public class EvaluacionCorreoProgramado {
     /** Requiere V14 aplicada en la base: ver MotorCorreoV2.evaluar. Por defecto apagado. */
     @Value("${incidesec.correo.evaluacion.retencion-por-politica-decide:false}")
     private boolean decidirRetencionPorPolitica;
+    /** Piloto controlado (por defecto apagado): un modelo no validado que dice PHISHING/SPAM sin evidencia tecnica solo retiene de forma preventiva y liberable (ver MotorCorreoV2.Entrada). */
+    @Value("${incidesec.correo.evaluacion.piloto-controlado:false}")
+    private boolean pilotoControlado;
     private final int esperaSenalSegundos;
     private final int esperaSenalMaxMinutos;
     private final int arrendamientoSegundos;
@@ -312,7 +315,7 @@ public class EvaluacionCorreoProgramado {
         MotorCorreo.Resultado r = MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(isc, entrada.path("autenticacion").path("dmarc").asString(null),
                 entrada.path("accionPolitica").asString(""), entrada.path("truncado").asBoolean(false),
                 c == null ? null : new MotorCorreo.Clasificador(c.categoria(), c.abstencion(), c.validado()), fallo, permitirNoValidado,
-                candidata(c), entregarIncertidumbreBaja, entrada.path("remitente").asString(""), reglasIa(t.organizacionId(), t.fuenteId())), decidirRetencionPorPolitica);
+                candidata(c), entregarIncertidumbreBaja, entrada.path("remitente").asString(""), reglasIa(t.organizacionId(), t.fuenteId()), pilotoControlado), decidirRetencionPorPolitica);
         if (r.tipo() == MotorCorreo.Tipo.REINTENTAR) {
             int fallos = t.intentos() + 1;
             if (fallos > MAX_REINTENTOS) {
@@ -418,7 +421,7 @@ public class EvaluacionCorreoProgramado {
     }
 
     /** Sin las dos categorias del clasificador no hay resultados que guardar de mas: solo lo que respondio cada IA, nunca el texto del correo. */
-    static String jsonClasificador(ClasificacionCorreo c) {
+    public static String jsonClasificador(ClasificacionCorreo c) {
         ObjectNode o = JSON.createObjectNode();
         if (c.categoria() != null) o.put("categoria", c.categoria());
         o.put("abstencion", c.abstencion());
@@ -429,6 +432,11 @@ public class EvaluacionCorreoProgramado {
                 .put("versionTaxonomia", x.versionTaxonomia()));
         o.put("versionCascada", c.versionCascada());
         o.put("modeloValidado", c.validado());
+        if (c.sombra() instanceof ObjectNode original) { // modo sombra: lo que dijo el segundo modelo y si discrepa del principal (ABSTIENE cuenta como una salida distinta)
+            ObjectNode s = original.deepCopy();
+            s.put("desacuerdo", !(c.categoria() == null ? "ABSTIENE" : c.categoria()).equals(s.path("categoria").asString("ABSTIENE")));
+            o.set("sombra", s);
+        }
         return o.toString();
     }
 

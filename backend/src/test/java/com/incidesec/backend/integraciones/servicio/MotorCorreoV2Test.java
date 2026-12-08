@@ -182,4 +182,33 @@ class MotorCorreoV2Test {
         assertEquals(Tipo.INCIERTA, conIa(abst, "FAIL", "ventas@proveedor.bo", r, "LEGITIMO").tipo()); // DMARC FAIL
         assertEquals(Tipo.INCIERTA, conIa(abst, "NONE", "ventas@proveedor.bo", r, "LEGITIMO").tipo()); // DMARC NONE no es PASS
     }
+
+    // ---- piloto controlado: un modelo NO validado que dice PHISHING/SPAM sin evidencia tecnica solo retiene (liberable, sin incidente)
+
+    private static Resultado piloto(Clasificador c, boolean piloto, String... isc) {
+        return MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(Set.of(isc), "PASS", "ENTREGAR", false, c, null, true, null, false, "a@b.c", java.util.List.of(), piloto));
+    }
+
+    @Test
+    void pilotoRetieneEnVezDeBloquearUnPhishingEstadisticoSinEvidenciaTecnica() {
+        Clasificador noValidado = new Clasificador("PHISHING", false, false);
+        Resultado r = piloto(noValidado, true);
+        assertEquals(Tipo.INCIERTA, r.tipo());
+        assertEquals(null, r.veredicto()); // sin veredicto BLOQUEAR: no crea incidente automatico
+        assertEquals(java.util.List.of("IA1_PHISHING_PILOTO"), r.motivos());
+        assertEquals("BLOQUEAR", piloto(noValidado, false).veredicto()); // sin piloto: comportamiento original
+        assertEquals("BLOQUEAR", piloto(new Clasificador("PHISHING", false, true), true).veredicto()); // modelo VALIDADO: el piloto no interviene
+        assertEquals("BLOQUEAR", piloto(noValidado, true, "ISC_SIN_FROM", "ISC_URL_IP", "ISC_SIN_MESSAGE_ID", "ISC_SIN_DATE").veredicto()); // evidencia tecnica propia (>= ALTA): bloquea
+    }
+
+    @Test
+    void pilotoRetieneUnSpamEstadisticoDeUnModeloNoValidadoYLoLiberaUnaPersona() {
+        Resultado r = piloto(new Clasificador("SPAM", false, false), true);
+        assertEquals(Tipo.INCIERTA, r.tipo());
+        assertEquals(java.util.List.of("IA1_SPAM_PILOTO"), r.motivos());
+        assertEquals("RETENER_NO_LIBERABLE", piloto(new Clasificador("SPAM", false, false), false).veredicto());
+        assertEquals("ENTREGAR", piloto(new Clasificador("LEGITIMO", false, false), true).veredicto()); // LEGITIMO sigue su camino normal
+        assertEquals("BLOQUEAR", MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(Set.of("ISC_ADJUNTO_EJECUTABLE"), "PASS", "ENTREGAR", false,
+                new Clasificador("LEGITIMO", false, false), null, true, null, false, "a@b.c", java.util.List.of(), true)).veredicto()); // regla tecnica concluyente no se rebaja
+    }
 }

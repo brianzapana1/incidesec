@@ -14,6 +14,7 @@ import asyncio
 import hmac
 import logging
 import os
+import time
 from typing import Annotated, Any
 
 from fastapi import FastAPI, Request
@@ -134,7 +135,8 @@ def _cargar_multiclase(directorio: str | None, permitir_ensayo: bool) -> dict:
 
 def create_app(modelo_dir: str | None = None, token: str | None = None, permitir_ensayo: bool | None = None,
                permitir_sin_token: bool = False, modelo_phishing_dir: str | None = None, modelo_spam_dir: str | None = None,
-               umbrales_correo: str | None = None, correo_modo: str | None = None, modelo_correo_multiclase_dir: str | None = None, version_similares: str | None = None) -> FastAPI:
+               umbrales_correo: str | None = None, correo_modo: str | None = None, modelo_correo_multiclase_dir: str | None = None, version_similares: str | None = None,
+               modelo_correo_sombra_dir: str | None = None) -> FastAPI:
     """Sin token configurado el servicio rechaza todo (401 TOKEN_NO_CONFIGURADO), salvo permitir_sin_token (solo pruebas)."""
     app = FastAPI(title="IncideSec IA (auxiliar)", docs_url=None, redoc_url=None, openapi_url=None)
     # Mecanismo de similitud: coseno-2 por defecto; coseno-3 (candidato que conserva negaciones) solo si se pide expresamente (parametro o INCIDESEC_IA_SIMILARES_VERSION).
@@ -155,6 +157,9 @@ def create_app(modelo_dir: str | None = None, token: str | None = None, permitir
                                  umbrales_correo or os.environ.get("INCIDESEC_IA_UMBRALES_CORREO"), permitir_ensayo)
     else:
         correo = {"disponible": False, "motivo": "MODO_CORREO_INVALIDO"}
+    # MODO SOMBRA (opcional): un SEGUNDO modelo multiclase evalua el mismo correo y su resultado viaja como `sombra`, sin influir en la decision. Rollback = quitar
+    # INCIDESEC_IA_MODELO_CORREO_SOMBRA_DIR. Un artefacto invalido solo deja la sombra apagada (el modelo principal y el resto siguen).
+    sombra = _cargar_multiclase(modelo_correo_sombra_dir or os.environ.get("INCIDESEC_IA_MODELO_CORREO_SOMBRA_DIR"), permitir_ensayo)
 
     @app.middleware("http")
     async def frontera(request: Request, call_next):
@@ -190,7 +195,9 @@ def create_app(modelo_dir: str | None = None, token: str | None = None, permitir
         # INCIDESEC_IA_MODELO_PHISHING_DIR/_SPAM_DIR/UMBRALES_CORREO) es otro y antes no figuraba aqui: SIN_MODELO no implicaba que el correo no se clasificara.
         return {"version_contrato": VERSION_CONTRATO, "clasificador": publico,
                 "clasificador_correo": {"disponible": correo["disponible"], "motivo": correo["motivo"], "modo": correo_modo,
-                                        **({"version_cascada": correo["cascada"].version, "modelos": correo["cascada"].modelos} if correo["disponible"] else {})},
+                                        **({"version_cascada": correo["cascada"].version, "modelos": correo["cascada"].modelos} if correo["disponible"] else {}),
+                                        "sombra": {"disponible": sombra["disponible"], "motivo": sombra["motivo"],
+                                                   **({"version": sombra["cascada"].version, "modelos": sombra["cascada"].modelos} if sombra["disponible"] else {})}},
                 "mecanismos": {"similares": {"version": version_sim, "umbral_por_defecto": UMBRAL_PROVISIONAL, "umbral_validado": False},
                                "resumen": {"version": VERSION_RESUMEN, "generativo": False},
                                "asistente": {"version": VERSION_ASISTENTE, "generativo": False}}}
@@ -213,7 +220,17 @@ def create_app(modelo_dir: str | None = None, token: str | None = None, permitir
     def clasificar_correo(e: CorreoIn):
         if not correo["disponible"]:
             return _error(503, "MODELO_NO_DISPONIBLE", correo["motivo"])
-        return correo["cascada"].clasificar(e.asunto, e.texto, e.urls)
+        res = correo["cascada"].clasificar(e.asunto, e.texto, e.urls)
+        if sombra["disponible"]:
+            t0 = time.perf_counter()
+            try:  # la sombra nunca rompe ni retrasa la decision: un fallo solo la omite
+                s = sombra["cascada"].clasificar(e.asunto, e.texto, e.urls)
+                res["sombra"] = {"categoria": s["categoria"], "abstencion": s["abstencion"], "margenes": s["margenes"], "umbrales": s["umbrales"],
+                                 "modelos": sombra["cascada"].modelos, "version": sombra["cascada"].version,
+                                 "latencia_ms": round((time.perf_counter() - t0) * 1000, 2)}
+            except Exception as ex:
+                log.warning("sombra de correo fallida: %s", type(ex).__name__)
+        return res
 
     @app.post("/v1/similares")
     def similares(e: SimilaresIn):

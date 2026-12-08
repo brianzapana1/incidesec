@@ -166,6 +166,24 @@ public class ClienteIa {
         }
         if (!ok) throw new ErrorEvaluacionIa(ErrorEvaluacionIa.SALIDA_INVALIDA);
         return new ClasificacionCorreo(cat.isString() ? cat.asString() : null, abst.asBoolean(), b.path("margenes"), b.path("umbrales"),
-                java.util.List.copyOf(modelos), b.path("version_cascada").asString());
+                java.util.List.copyOf(modelos), b.path("version_cascada").asString(), resumenSombra(b.path("sombra")));
+    }
+
+    /**
+     * Modo sombra: solo escalares ya validados (modelo, version, hash, categoria, abstencion, margen, latencia). Una sombra ilegible se descarta: nunca afecta la decision
+     * ni hace fallar la evaluacion. No se conserva texto ni puntajes por clase.
+     */
+    static JsonNode resumenSombra(JsonNode s) {
+        if (s == null || !s.isObject()) return null;
+        JsonNode cat = s.path("categoria"), abst = s.path("abstencion"), m0 = s.path("modelos").path(0);
+        if (!abst.isBoolean() || !m0.path("sha256_modelo").isString() || !s.path("version").isString()
+                || !(cat.isString() ? CATEGORIAS_CORREO.contains(cat.asString()) : cat.isNull() && abst.asBoolean())) return null;
+        var o = JSON.createObjectNode();
+        o.put("version", s.path("version").asString()).put("sha256Modelo", m0.path("sha256_modelo").asString()).put("estado", m0.path("estado").asString(""));
+        if (cat.isString()) o.put("categoria", cat.asString());
+        o.put("abstencion", abst.asBoolean());
+        if (s.path("margenes").path("top1_top2").isNumber()) o.put("margen", s.path("margenes").path("top1_top2").asDouble());
+        if (s.path("latencia_ms").isNumber()) o.put("latenciaMs", s.path("latencia_ms").asDouble());
+        return o;
     }
 }

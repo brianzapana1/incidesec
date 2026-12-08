@@ -35,8 +35,18 @@ public final class MotorCorreoV2 {
     public record ReglaIa(String codigo, int prioridad, String accion, Set<String> niveles, Set<String> remitentes, Set<String> dmarc) {
     }
 
+    /**
+     * pilotoControlado: con un modelo NO validado, una clase PHISHING o SPAM de IA 1 sin evidencia tecnica propia no bloquea ni descarta: retiene de forma
+     * preventiva y liberable para revision humana (INCIERTA, motivo IA1_*_PILOTO, sin incidente automatico). Con modelo validado no cambia nada.
+     */
     public record Entrada(Set<String> indicadores, String dmarc, String accionPolitica, boolean truncado, Clasificador clasificador, String falloClasificador,
-            boolean permitirModeloNoValidado, String candidata, boolean entregarIncertidumbreBaja, String remitente, List<ReglaIa> reglasIa) {
+            boolean permitirModeloNoValidado, String candidata, boolean entregarIncertidumbreBaja, String remitente, List<ReglaIa> reglasIa, boolean pilotoControlado) {
+
+        /** Sin modo piloto (comportamiento original). */
+        public Entrada(Set<String> indicadores, String dmarc, String accionPolitica, boolean truncado, Clasificador clasificador, String falloClasificador,
+                boolean permitirModeloNoValidado, String candidata, boolean entregarIncertidumbreBaja, String remitente, List<ReglaIa> reglasIa) {
+            this(indicadores, dmarc, accionPolitica, truncado, clasificador, falloClasificador, permitirModeloNoValidado, candidata, entregarIncertidumbreBaja, remitente, reglasIa, false);
+        }
 
         /** Sin politicas de IA ni remitente. */
         public Entrada(Set<String> indicadores, String dmarc, String accionPolitica, boolean truncado, Clasificador clasificador, String falloClasificador,
@@ -124,8 +134,13 @@ public final class MotorCorreoV2 {
         // 6. aplicar la clasificacion de IA 1 (y la politica de la organizacion si la clase es LEGITIMO)
         switch (c.categoria()) {
             case "PHISHING":
+                // Piloto: la clase estadistica de un modelo no validado sin evidencia tecnica (sospecha tecnica < ALTA, sin sumar a IA 1) solo retiene, liberable y sin incidente.
+                if (e.pilotoControlado() && !c.validado() && SospechaCorreo.calcular(e.indicadores(), e.dmarc(), null).nivel() != SospechaCorreo.Nivel.ALTA) {
+                    return incierta("IA1_PHISHING_PILOTO");
+                }
                 return decide("PHISHING", "BLOQUEAR", "IA1_PHISHING");
             case "SPAM":
+                if (e.pilotoControlado() && !c.validado()) return incierta("IA1_SPAM_PILOTO");
                 return decide("SPAM", "RETENER_NO_LIBERABLE", "IA1_SPAM");
             case "LEGITIMO":
                 boolean retener = "RETENER".equals(e.accionPolitica()), dmarc = "FAIL".equals(e.dmarc());

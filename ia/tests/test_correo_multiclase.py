@@ -104,3 +104,22 @@ def test_rollback_a_la_cascada_es_el_modo_por_defecto_y_no_carga_el_multiclase(t
     monkeypatch.setenv("INCIDESEC_IA_CORREO_MODO", "multiclase")
     assert _cliente().get("/v1/estado").json()["clasificador_correo"]["modo"] == "multiclase"
     json.dumps(e)
+
+
+def test_modo_sombra_agrega_el_resultado_del_segundo_modelo_sin_cambiar_el_principal(tmp_path):
+    sin = _cliente(correo_modo="multiclase", modelo_correo_multiclase_dir=str(_modelo(tmp_path, "p", umbral=0.0)))
+    con = _cliente(correo_modo="multiclase", modelo_correo_multiclase_dir=str(_modelo(tmp_path, "p", umbral=0.0)), modelo_correo_sombra_dir=str(_modelo(tmp_path, "s", umbral=1e9)))
+    a, b = sin.post("/v1/clasificar-correo", json=CUERPO).json(), con.post("/v1/clasificar-correo", json=CUERPO).json()
+    assert "sombra" not in a
+    assert {k: v for k, v in b.items() if k != "sombra"} == a  # la decision del principal no cambia
+    s = b["sombra"]
+    assert s["abstencion"] is True and s["categoria"] is None and s["version"] == "propio-prueba-multiclase-1" and s["latencia_ms"] >= 0
+    assert con.get("/v1/estado").json()["clasificador_correo"]["sombra"]["disponible"] is True
+    assert sin.get("/v1/estado").json()["clasificador_correo"]["sombra"] == {"disponible": False, "motivo": "SIN_MODELO"}
+
+
+def test_sombra_invalida_se_apaga_sin_tumbar_el_principal(tmp_path):
+    c = _cliente(correo_modo="multiclase", modelo_correo_multiclase_dir=str(_modelo(tmp_path, umbral=0.0)), modelo_correo_sombra_dir="no-existe")
+    assert c.get("/v1/estado").json()["clasificador_correo"]["sombra"]["motivo"] == "MODELO_INVALIDO"
+    r = c.post("/v1/clasificar-correo", json=CUERPO)
+    assert r.status_code == 200 and "sombra" not in r.json()
