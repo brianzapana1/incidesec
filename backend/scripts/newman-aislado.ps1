@@ -70,7 +70,8 @@ try {
     $claveA = Clave; $claveB = Clave; $claveSP = Clave
     $dA = 'newman-a.example'; $dB = 'newman-b.example'; $cA = "admin@$dA"; $cB = "admin@$dB"; $cSP = "sinpermisos@$dA"
     $env:INCIDESEC_TEST_DB_URL = "jdbc:postgresql://localhost:5432/$base"
-    $env:INCIDESEC_SESION_COOKIE_SECURE = 'false'; $env:INCIDESEC_SESION_MODO_LOCAL = 'true'; $env:INCIDESEC_CORS_ORIGINS = 'http://localhost:5173'
+    $env:INCIDESEC_SESION_COOKIE_SECURE = 'false'; $env:INCIDESEC_SESION_MODO_LOCAL = 'true'; $origenFront = if ($env:INCIDESEC_E2E_URL_FRONT) { $env:INCIDESEC_E2E_URL_FRONT } else { 'http://localhost:5173' }   # S100: con INCIDESEC_E2E_URL_FRONT (p. ej. http://localhost:5181) el Vite es PROPIO y no se toca el 5173 del propietario
+    $env:INCIDESEC_CORS_ORIGINS = $origenFront
     $env:INCIDESEC_LOGO_DIR = Join-Path $salida 'logos'; $env:INCIDESEC_EVIDENCIAS_DIR = Join-Path $salida 'evidencias'
     $out = Join-Path $salida 'servidor.out.log'; $err = Join-Path $salida 'servidor.err.log'
     function Arrancar { $script:proceso = Start-Process (Obtener-Java) -ArgumentList @('-jar', "`"$ejecucion`"", '--spring.profiles.active=test', "--server.port=$Puerto") -RedirectStandardOutput $out -RedirectStandardError $err -WindowStyle Hidden -PassThru; Esperar-Servidor $script:proceso $Puerto $out $err 120 }
@@ -126,7 +127,7 @@ try {
     if ($Plataforma) {   # e2e/plataforma.spec.ts: plano SUPERADMIN habilitado, SUPERADMIN de arranque en ESTA base desechable (se elimina con ella) y Mailpit LOCAL para las invitaciones
         & (Join-Path $PSScriptRoot 'mailpit-lab.ps1') Iniciar | Out-Null
         $platClave = Clave
-        $env:INCIDESEC_PLATAFORMA_HABILITADA = 'true'; $env:INCIDESEC_PLATAFORMA_URL_PUBLICA = 'http://localhost:5173'
+        $env:INCIDESEC_PLATAFORMA_HABILITADA = 'true'; $env:INCIDESEC_PLATAFORMA_URL_PUBLICA = $origenFront
         $env:INCIDESEC_PLATAFORMA_BOOTSTRAP = 'true'; $env:INCIDESEC_PLATAFORMA_BOOTSTRAP_CORREO = 'superadmin-e2e@plataforma.example'; $env:INCIDESEC_PLATAFORMA_BOOTSTRAP_PASSWORD = $platClave
         $env:INCIDESEC_SEGURIDAD_MFA_CORREO_DISPONIBLE = 'true'; $env:SPRING_MAIL_HOST = 'localhost'; $env:SPRING_MAIL_PORT = '1025'
         $env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH = 'false'; $env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_TRUST = 'localhost'; $env:INCIDESEC_MFA_CAPTURA_LOCAL = 'true'
@@ -157,6 +158,11 @@ try {
     # Copia temporal de la coleccion (cookies desactivadas por peticion y archivos sinteticos para las subidas): ver newman-preparar-coleccion.js
     $col = Join-Path $salida 'coleccion.tmp.json'
     & node (Join-Path $PSScriptRoot 'newman-preparar-coleccion.js') (Join-Path $backend 'postman\IncideSec.postman_collection.json') $col $salida
+    if ($Totp -or $Playwright) {   # S100: «totpDisponible» es una VARIABLE DE COLECCION (pm.collectionVariables): se fija en la COPIA temporal (la coleccion del repositorio no se toca)
+        $j = Get-Content -Raw -Encoding UTF8 $col | ConvertFrom-Json
+        foreach ($v in $j.variable) { if ($v.key -eq 'totpDisponible') { $v.value = 'true' } }
+        $j | ConvertTo-Json -Depth 100 | Set-Content -Encoding UTF8 $col
+    }
     if ($LASTEXITCODE -ne 0) { throw 'no se pudo preparar la coleccion' }
     $args = @($newmanJs, 'run', $col, '-e', $envNewman, '--reporters', 'cli,json', '--reporter-json-export', (Join-Path $salida 'newman.json'), '--delay-request', '10', '--timeout-request', '20000', '--color', 'off', '--working-dir', $salida)
     foreach ($c in $Carpetas) { $args += @('--folder', $c) }
@@ -168,7 +174,15 @@ try {
     }
     if ($Playwright) {
         Write-Host "== 5. Playwright contra el servidor aislado ($($Playwright -join ', '))"
-        if (Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue) { throw 'el puerto 5173 esta en uso: Vite lo reutilizaria apuntando a otro backend. Detenga ese servidor y reintente.' }
+        $puertoFront = ([uri]$origenFront).Port
+        if (Get-NetTCPConnection -LocalPort $puertoFront -State Listen -ErrorAction SilentlyContinue) { throw "el puerto $puertoFront esta en uso: Vite lo reutilizaria apuntando a otro backend. Use otro con INCIDESEC_E2E_URL_FRONT (no se toca un servidor ajeno)." }
+        $procVite = $null
+        if ($env:INCIDESEC_E2E_URL_FRONT) {   # Vite propio, en su puerto, con el proxy al backend aislado
+            $env:VITE_API_PROXY = "http://localhost:$Puerto"
+            $procVite = Start-Process 'cmd.exe' -ArgumentList '/c', "cd /d `"$(Join-Path $repo 'frontend')`" && pnpm exec vite --port $puertoFront --strictPort" -RedirectStandardOutput (Join-Path $salida 'vite.out.log') -RedirectStandardError (Join-Path $salida 'vite.err.log') -WindowStyle Hidden -PassThru
+            $listo = $false; 1..60 | ForEach-Object { if (-not $listo) { try { $listo = (Invoke-WebRequest "$origenFront/" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { Start-Sleep 1 } } }
+            if (-not $listo) { throw 'el Vite propio no respondio' }
+        }
         if ($SembrarE2E) {   # cuentas de real/asistente/plataforma en ESTA base desechable (la misma del servidor); el archivo con contrasenas se borra al final
             $env:INCIDESEC_E2E_CUENTAS = Join-Path $salida 'cuentas-e2e.json'
             Write-Host '   sembrando cuentas E2E (SemillaE2E) en la base desechable'
@@ -179,7 +193,9 @@ try {
         if ($Plataforma) { $env:INCIDESEC_E2E_PLATAFORMA = '1'; $env:INCIDESEC_E2E_PLAT_CORREO = 'superadmin-e2e@plataforma.example'; $env:INCIDESEC_E2E_PLAT_PASSWORD = $platClave }
         $env:INCIDESEC_E2E_DOMINIO = $dA; $env:INCIDESEC_E2E_CORREO = $cA; $env:INCIDESEC_E2E_PASSWORD = $claveA; $env:INCIDESEC_E2E_URL_BACKEND = "http://localhost:$Puerto"
         Push-Location (Join-Path $repo 'frontend')
-        try { $ErrorActionPreference = 'Continue'; & pnpm exec playwright test @Playwright *> (Join-Path $salida 'playwright.txt'); $codigoPw = $LASTEXITCODE; $ErrorActionPreference = 'Stop' } finally { Pop-Location }
+        try { $ErrorActionPreference = 'Continue'; & pnpm exec playwright test @Playwright *> (Join-Path $salida 'playwright.txt'); $codigoPw = $LASTEXITCODE; $ErrorActionPreference = 'Stop' } finally { Pop-Location
+            if ($procVite) { Detener-Proceso $procVite; Get-NetTCPConnection -LocalPort $puertoFront -State Listen -ErrorAction SilentlyContinue | ForEach-Object { & taskkill.exe /PID $_.OwningProcess /T /F *> $null } }   # solo NUESTRO puerto
+            Remove-Item Env:VITE_API_PROXY -ErrorAction SilentlyContinue }
         Write-Host "   playwright termino con codigo $codigoPw; salida en $(Join-Path $salida 'playwright.txt')"
     }
 } finally {

@@ -10568,7 +10568,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('403 ORIGEN_NO_PERMITIDO', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().codigo).to.eql('ORIGEN_NO_PERMITIDO'); });"
+                  "// S100: un Origin AJENO lo rechaza primero el CorsFilter de Spring Security (403 con texto Invalid CORS request); el JSON ORIGEN_NO_PERMITIDO de PlataformaSesionFilter solo se alcanza sin Origin ajeno (p. ej. Referer).",
+          "// La propiedad de seguridad es el 403 SIN sesion: se aceptan ambos cuerpos y se exige que no haya Set-Cookie.",
+          "pm.test('403 sin sesion (CORS de Spring o ORIGEN_NO_PERMITIDO)', () => { pm.response.to.have.status(403); const t = pm.response.text(); pm.expect(t === 'Invalid CORS request' || (t.startsWith('{') && pm.response.json().codigo === 'ORIGEN_NO_PERMITIDO')).to.eql(true); pm.expect(pm.response.headers.has('Set-Cookie')).to.eql(false); });"
                 ]
               }
             }
@@ -13571,6 +13573,10 @@
             "method": "POST",
             "header": [
               {
+                "key": "X-Incidesec-Api-Key",
+                "value": "{{claveApiPoliticas}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               }
@@ -13589,14 +13595,7 @@
               ]
             },
             "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "type": "string",
-                  "value": "{{claveApiPoliticas}}"
-                }
-              ]
+              "type": "noauth"
             },
             "body": {
               "mode": "raw",

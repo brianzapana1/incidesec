@@ -159,9 +159,10 @@ module.exports = function (c, perfil) {
       prueba: ESTADO(200, "pm.collectionVariables.set('claveApiColector', pm.collectionVariables.get('claveCorreoIngesta')); pm.collectionVariables.set('evaluacionCola', 'NWM00000000000000001');\n"
         + "pm.test('[semilla] clave de la fuente CORREO disponible', () => pm.expect(pm.collectionVariables.get('claveApiColector')).to.match(/^isc_/));"),
     }),
-    peticion('localizar los retenidos sembrados', 'GET', '/api/correo/retenidos', { prueba: ESTADO(200, retenido('Retenido para cancelar', 'senalParaCancelarId') + '\n' + retenido('Retenido para reconciliar', 'senalParaReconciliarId')) }),
-    peticion('solicitar liberacion del retenido a cancelar', 'POST', '/api/correo/senales/{{senalParaCancelarId}}/liberar', { cuerpo: { motivo: 'Orden sembrada para probar la cancelacion' }, prueba: ESTADO(201, "pm.collectionVariables.set('ordenCorreoCancelarId', pm.response.json().id);") }),
-    peticion('solicitar liberacion del retenido a reconciliar', 'POST', '/api/correo/senales/{{senalParaReconciliarId}}/liberar', { cuerpo: { motivo: 'Orden sembrada para probar la reconciliacion' }, prueba: ESTADO(201, "pm.collectionVariables.set('ordenCorreoReconciliarId', pm.response.json().id);") }),
+    peticion('localizar los retenidos sembrados', 'GET', '/api/correo/retenidos', { prueba: ESTADO(200, retenido('Retenido para cancelar', 'senalParaCancelarId') + '\n' + retenido('Retenido para reconciliar', 'senalParaReconciliarId') + '\n' + retenido('Mensaje sintetico retenido', 'senalParaSolicitarId')) }),
+    // S100: delegar=true fuerza el flujo DOBLE (otra persona aprueba) aunque quien pide tenga CORREO_LIBERAR_DIRECTO (D-F8-PERM-04: con ese permiso la orden nace APROBADA/DIRECTA y 'aprobar' daria 409 ORDEN_NO_PENDIENTE)
+    peticion('solicitar liberacion del retenido a cancelar', 'POST', '/api/correo/senales/{{senalParaCancelarId}}/liberar', { cuerpo: { motivo: 'Orden sembrada para probar la cancelacion', delegar: true }, prueba: ESTADO(201, "pm.collectionVariables.set('ordenCorreoCancelarId', pm.response.json().id);") }),
+    peticion('solicitar liberacion del retenido a reconciliar', 'POST', '/api/correo/senales/{{senalParaReconciliarId}}/liberar', { cuerpo: { motivo: 'Orden sembrada para probar la reconciliacion', delegar: true }, prueba: ESTADO(201, "pm.collectionVariables.set('ordenCorreoReconciliarId', pm.response.json().id);") }),
     peticion('aprobar esa orden con OTRA persona (aprobador)', 'POST', '/api/correo/ordenes/{{ordenCorreoReconciliarId}}/aprobar', { token: '{{accessTokenAprobador}}', prueba: ESTADO(200) }),
     peticion('el gateway toma la orden aprobada (queda EN_PROCESO, sin resultado)', 'GET', '/api/ingesta/correo/ordenes', {
       token: null, cabeceras: { 'X-Incidesec-Api-Key': '{{claveApiOrdenes}}' },
@@ -169,6 +170,13 @@ module.exports = function (c, perfil) {
     }),
   ]);
   for (const r of carpeta('8s.').item) if (/^Aprobar liberacion con OTRA sesion/.test(r.name) && r.request.auth && r.request.auth.bearer) r.request.auth.bearer[0].value = '{{accessTokenAprobador}}';
+  // S100: «Solicitar liberacion» de la coleccion tomaba el PRIMER retenido de la lista (senalCorreoId = [0]), que coincide con 'Retenido para reconciliar' ya usado por la semilla (ORDEN_EN_CURSO: ordenCorreoId
+  // quedaba vacio y encadenaba las pruebas de aprobar/resultado). Usa el retenido sembrado y LIBRE 'Mensaje sintetico retenido' (senalParaSolicitarId); no se cambia ninguna asercion.
+  for (const r of carpeta('8s.').item) if (/^Solicitar liberacion \(201/.test(r.name)) {
+    const q = r.request;
+    if (typeof q.url === 'string') q.url = q.url.replace('{{senalCorreoId}}', '{{senalParaSolicitarId}}');
+    else { q.url.raw = q.url.raw.replace('{{senalCorreoId}}', '{{senalParaSolicitarId}}'); q.url.path = (q.url.path || []).map((x) => (x === '{{senalCorreoId}}' ? '{{senalParaSolicitarId}}' : x)); }
+  }
 
   // ---- 8k: sin modelo VALIDADO de incidentes la clasificacion responde 503 MODELO_NO_DISPONIBLE y no hay sugerenciaId. La peticion que modifica ESA clasificacion se OMITE
   // (queda como omitida en el informe; no se inventa ningun id ni se elimina su asercion). Cubre la limitacion declarada: no hay clasificador de incidentes validado.

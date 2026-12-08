@@ -128,7 +128,9 @@ test.describe.serial('plataforma SUPERADMIN e invitacion (requiere V6 aprobada)'
     await expect(page.getByText('Ya existe una organización registrada con ese dominio.')).toBeVisible()
 
     const texto = await correoDeInvitacion(CORREO_ADMIN)
-    enlace = /http:\/\/localhost:5173\/activar#t=[A-Za-z0-9_-]{43}/.exec(texto)?.[0] ?? ''
+    // el origen del enlace es INCIDESEC_PLATAFORMA_URL_PUBLICA: 5173 por defecto o el del Vite propio (INCIDESEC_E2E_URL_FRONT) cuando se corre aislado
+    const origen = (process.env.INCIDESEC_E2E_URL_FRONT ?? 'http://localhost:5173').replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+    enlace = new RegExp(`${origen}/activar#t=[A-Za-z0-9_-]{43}`).exec(texto)?.[0] ?? ''
     expect(enlace, 'el correo trae el enlace de activacion').not.toBe('')
     expect(texto).toMatch(/nunca le enviara una contrasena/)
     expect(texto).not.toContain(passPlataforma)
