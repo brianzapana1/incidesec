@@ -273,7 +273,8 @@ public final class Evaluaciones {
         String categoria = v.get("categoria") instanceof String s ? s : "";
         EstadoMensaje destino = switch (veredicto) {
             case "ENTREGAR" -> categoria.equals("LEGITIMO") ? EstadoMensaje.PENDIENTE_ENTREGA : null;
-            case "RETENER_LIBERABLE" -> categoria.equals("LEGITIMO") ? EstadoMensaje.RETENIDO : null;
+            // INCIERTO: V14 del backend (retencion concluyente por politica con IA 1 abstenida). La categoria no se falsea y el mensaje queda RETENIDO (liberable por una persona).
+            case "RETENER_LIBERABLE" -> categoria.equals("LEGITIMO") || categoria.equals("INCIERTO") ? EstadoMensaje.RETENIDO : null;
             case "RETENER_NO_LIBERABLE" -> categoria.equals("SPAM") ? EstadoMensaje.BLOQUEADO : null;
             case "BLOQUEAR" -> Set.of("PHISHING", "MALWARE_INDICIO").contains(categoria) ? EstadoMensaje.BLOQUEADO : null;
             default -> null;

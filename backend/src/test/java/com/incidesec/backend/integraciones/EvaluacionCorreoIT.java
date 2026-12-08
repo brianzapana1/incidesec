@@ -2,6 +2,7 @@ package com.incidesec.backend.integraciones;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -301,8 +302,9 @@ class EvaluacionCorreoIT extends IntegracionBase {
                 .contains("CORREO_EVALUACION_DECIDIDA"));
     }
 
+    /** Decision definitiva (2026-12-08): el CORREO NO crea incidentes automaticos, ni siquiera con la configuracion heredada incidentesAutomaticos=true. */
     @Test
-    void phishingBloqueaCreaIncidenteAutomaticoYNoSeLibera() throws Exception {
+    void phishingBloqueaYNoCreaIncidenteAutomaticoAunqueLaFuenteTengaLaConfiguracionHeredada() throws Exception {
         OrgPrueba org = crearOrg();
         Usuario admin = usuario(org, Permisos.SENALES_LEER, Permisos.FUENTES_GESTIONAR, Permisos.CORREO_LIBERAR_APROBAR); // ORDENES exige APROBAR (CredencialFuenteService)
         Usuario solicita = usuario(org, Permisos.SENALES_LEER, Permisos.CORREO_LIBERAR_SOLICITAR);
@@ -316,30 +318,26 @@ class EvaluacionCorreoIT extends IntegracionBase {
         assertEquals("DECIDIDA", procesar(id));
         assertEquals("BLOQUEAR", jdbc.queryForObject("SELECT veredicto FROM evaluaciones_correo WHERE id = ?", String.class, id));
         assertEquals("PHISHING", jdbc.queryForObject("SELECT categoria FROM evaluaciones_correo WHERE id = ?", String.class, id));
-        UUID incidente = jdbc.queryForObject("SELECT incidente_id FROM evaluaciones_correo WHERE id = ?", UUID.class, id);
-        assertNotNull(incidente);
-        assertEquals(responsable, jdbc.queryForObject("SELECT creado_por FROM incidentes WHERE id = ?", UUID.class, incidente));
-        assertEquals(categoria, jdbc.queryForObject("SELECT categoria_id FROM incidentes WHERE id = ?", UUID.class, incidente));
-        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM incidente_senal WHERE organizacion_id = ? AND incidente_id = ? AND senal_id = ?", Integer.class, org.id(), incidente, senal));
-        assertEquals("ASOCIADA", jdbc.queryForObject("SELECT estado FROM senales WHERE id = ?", String.class, senal));
-        // sin evaluacion de riesgo automatica y sin copiar el texto al incidente
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM incidentes WHERE id = ? AND descripcion LIKE '%texto sintetico%'", Integer.class, incidente));
-        // spam o reproceso no crea otro incidente (deduplicacion): una segunda pasada no cambia nada
-        programado.procesarSiguiente();
-        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM incidentes WHERE organizacion_id = ? AND descripcion LIKE ?", Integer.class, org.id(), "%" + cola + "%"));
-        // un BLOQUEAR nunca se libera; la lista lo marca
+        assertNull(jdbc.queryForObject("SELECT incidente_id FROM evaluaciones_correo WHERE id = ?", UUID.class, id));
+        assertNull(jdbc.queryForObject("SELECT incidente_motivo FROM evaluaciones_correo WHERE id = ?", String.class, id));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM incidentes WHERE organizacion_id = ?", Integer.class, org.id()));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM incidente_senal WHERE organizacion_id = ? AND senal_id = ?", Integer.class, org.id(), senal));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE organizacion_id = ? AND accion IN ('CORREO_INCIDENTE_AUTOMATICO','CORREO_INCIDENTE_OMITIDO')", Integer.class, org.id()));
+        programado.procesarSiguiente(); // un reproceso tampoco crea nada
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM incidentes WHERE organizacion_id = ?", Integer.class, org.id()));
+        // la senal sigue sin asociar (la persona decide si registra un incidente) y un BLOQUEAR nunca se libera; la lista lo marca
+        assertNotEquals("ASOCIADA", jdbc.queryForObject("SELECT estado FROM senales WHERE id = ?", String.class, senal));
         web(post("/api/correo/senales/" + senal + "/liberar"), solicita, Map.of("motivo", "x")).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("NO_LIBERABLE"));
         web(get("/api/correo/retenidos"), solicita, null).andExpect(jsonPath("$[0].evaluacionVeredicto").value("BLOQUEAR")).andExpect(jsonPath("$[0].liberable").value(false));
-        web(get("/api/correo/senales/" + senal + "/evaluacion"), solicita, null).andExpect(jsonPath("$.incidenteId").value(incidente.toString()))
+        web(get("/api/correo/senales/" + senal + "/evaluacion"), solicita, null).andExpect(jsonPath("$.incidenteId").doesNotExist())
                 .andExpect(jsonPath("$.clasificador.margen").value(0.5)); // margen del clasificador de phishing (no es una probabilidad)
     }
 
     @Test
-    void sinResponsableValidoNoSeCreaIncidenteYSpamNuncaCreaUno() throws Exception {
+    void spamYPhishingNuncaCreanIncidenteYElSpamNoEsLiberable() throws Exception {
         OrgPrueba org = crearOrg();
-        Usuario admin = usuario(org, Permisos.SENALES_LEER, Permisos.FUENTES_GESTIONAR, Permisos.CORREO_LIBERAR_APROBAR); // ORDENES exige APROBAR (CredencialFuenteService)
-        UUID ajeno = UUID.randomUUID(); // no es un usuario de la organizacion
-        UUID f = fuente(org, "{\"incidentesAutomaticos\":true,\"incidentesCreadoPor\":\"" + ajeno + "\",\"incidentesCategoriaPhishing\":\"" + UUID.randomUUID() + "\"}");
+        Usuario admin = usuario(org, Permisos.SENALES_LEER, Permisos.FUENTES_GESTIONAR, Permisos.CORREO_LIBERAR_APROBAR);
+        UUID f = fuente(org, "{\"incidentesAutomaticos\":true,\"incidentesCreadoPor\":\"" + admin.u().id() + "\"}");
         String ingesta = clave(admin, f, "INGESTA");
         String colaP = cola(), colaS = cola();
         senal(org, f, colaP);
@@ -348,11 +346,9 @@ class EvaluacionCorreoIT extends IntegracionBase {
         UUID spa = enviar(ingesta, entrada(colaS, "SPA x", "ENTREGAR", List.of()));
         assertEquals("DECIDIDA", procesar(phi));
         assertEquals("DECIDIDA", procesar(spa));
-        assertNull(jdbc.queryForObject("SELECT incidente_id FROM evaluaciones_correo WHERE id = ?", UUID.class, phi));
-        assertEquals("SIN_RESPONSABLE_AUTOMATICO", jdbc.queryForObject("SELECT incidente_motivo FROM evaluaciones_correo WHERE id = ?", String.class, phi));
         assertEquals("RETENER_NO_LIBERABLE", jdbc.queryForObject("SELECT veredicto FROM evaluaciones_correo WHERE id = ?", String.class, spa));
-        assertNull(jdbc.queryForObject("SELECT incidente_id FROM evaluaciones_correo WHERE id = ?", UUID.class, spa));
-        assertNull(jdbc.queryForObject("SELECT incidente_motivo FROM evaluaciones_correo WHERE id = ?", String.class, spa)); // spam no es candidato
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM evaluaciones_correo WHERE organizacion_id = ? AND incidente_id IS NOT NULL", Integer.class, org.id()));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM incidentes WHERE organizacion_id = ?", Integer.class, org.id()));
     }
 
     @Test

@@ -108,7 +108,7 @@ final class PruebasF8 {
                 igual(EstadoMensaje.BLOQUEADO, c.leer(a).orElseThrow().estado()); // un bloqueo no se convierte en entrega
                 verdadero(ev.aplicar(Map.of("id", "no-uuid")).isEmpty(), "sin id valido no hay a quien informar");
                 for (String[] caso : new String[][] {{"RETENER_NO_LIBERABLE", "SPAM", "BLOQUEADO"},
-                        {"RETENER_LIBERABLE", "LEGITIMO", "RETENIDO"}, {"ENTREGAR", "LEGITIMO", "PENDIENTE_ENTREGA"},
+                        {"RETENER_LIBERABLE", "LEGITIMO", "RETENIDO"}, {"RETENER_LIBERABLE", "INCIERTO", "RETENIDO"}, {"ENTREGAR", "LEGITIMO", "PENDIENTE_ENTREGA"},
                         {"BLOQUEAR", "MALWARE_INDICIO", "BLOQUEADO"}}) {
                     String q = PruebasF6.aceptar(c, List.of("buzon@lab.invalid"), MENSAJE);
                     String vid = java.util.UUID.randomUUID().toString();
@@ -126,6 +126,8 @@ final class PruebasF8 {
                         .orElseThrow().codigo());
                 igual("NO_EN_HOLD", o.tratar(Map.of("id", java.util.UUID.randomUUID().toString(), "tipo", "LIBERAR", "smtpQueueId", p))
                         .orElseThrow().codigo());
+                // ENTREGAR con categoria INCIERTO sigue siendo invalido: la incertidumbre nunca entrega
+                igual("VEREDICTO_INVALIDO", ev.aplicar(veredicto(java.util.UUID.randomUUID().toString(), c.leer(p).orElseThrow(), "ENTREGAR", "INCIERTO")).orElseThrow().codigo());
                 ev.aplicar(veredicto(java.util.UUID.randomUUID().toString(), c.leer(p).orElseThrow(), "RETENER_NO_LIBERABLE", "SPAM"));
                 igual("NO_LIBERABLE", o.tratar(Map.of("id", java.util.UUID.randomUUID().toString(), "tipo", "LIBERAR", "smtpQueueId", p))
                         .orElseThrow().codigo());

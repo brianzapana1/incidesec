@@ -36,7 +36,16 @@ function Obtener-EntornoBackendEscenario([Parameter(Mandatory)][string]$Dir, [Pa
     if ($Base -ceq 'incidesec_recon_43r5oi3t') {
         $e.INCIDESEC_CORREO_EVALUACION_RETENCION_POR_POLITICA_DECIDE = 'true'   # incidesec.correo.evaluacion.retencion-por-politica-decide
         # S107: piloto controlado del motor (modelo no validado + PHISHING/SPAM sin evidencia tecnica => retencion preventiva liberable) solo mientras exista ia-piloto.json (mismo interruptor que el modelo piloto).
-        if (Test-Path (Join-Path $Dir 'ia-piloto.json')) { $e.INCIDESEC_CORREO_EVALUACION_PILOTO_CONTROLADO = 'true' }
+        if (Test-Path (Join-Path $Dir 'ia-piloto.json')) {
+            $e.INCIDESEC_CORREO_EVALUACION_PILOTO_CONTROLADO = 'true'
+            # V15 (check3 admite IA1_*_PILOTO): la retencion preventiva pasa a ser DECISION ejecutable. Sin V15 NO se activa (el INSERT violaria la restriccion y quedaria INCIERTA sin veredicto).
+            $pgBin = if (Test-Path 'D:\Program Files\bin\psql.exe') { 'D:\Program Files\bin' } else { Split-Path (Get-Command psql -ErrorAction SilentlyContinue).Source }
+            if ($pgBin -and $env:INCIDESEC_TEST_DB_USER -and $env:INCIDESEC_TEST_DB_PASSWORD) {
+                $env:PGPASSWORD = $env:INCIDESEC_TEST_DB_PASSWORD
+                $def = & (Join-Path $pgBin 'psql.exe') -h localhost -U $env:INCIDESEC_TEST_DB_USER -d $Base -X -A -t -c "select pg_get_constraintdef(oid) from pg_constraint where conname='evaluaciones_correo_check3'" 2>$null
+                if (($def -join ' ') -match 'IA1_PHISHING_PILOTO') { $e.INCIDESEC_CORREO_EVALUACION_RETENCION_PREVENTIVA_DECIDE = 'true' }
+            }
+        }
         $ej = Join-Path $Dir 'escenario.json'
         if (Test-Path $ej) {
             $j = Get-Content $ej -Raw | ConvertFrom-Json

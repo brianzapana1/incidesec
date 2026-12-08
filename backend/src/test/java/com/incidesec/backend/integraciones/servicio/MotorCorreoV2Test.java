@@ -202,6 +202,22 @@ class MotorCorreoV2Test {
     }
 
     @Test
+    void conV15LaRetencionPreventivaEsUnaDecisionEjecutableSinFalsearLaCategoria() {
+        for (String cat : new String[] { "PHISHING", "SPAM" }) {
+            Resultado r = MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(Set.of(), "PASS", "ENTREGAR", false, new Clasificador(cat, false, false), null, true, null, false, "a@b.c",
+                    java.util.List.of(), true), false, true);
+            assertEquals(Tipo.DECIDIDA, r.tipo());
+            assertEquals("INCIERTO", r.categoria()); // no se falsea LEGITIMO ni se inventa categoria
+            assertEquals("RETENER_LIBERABLE", r.veredicto());
+            assertEquals(java.util.List.of("IA1_" + cat + "_PILOTO"), r.motivos());
+        }
+        // con evidencia tecnica alta sigue bloqueando aunque V15 este activa
+        Resultado b = MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(Set.of("ISC_SIN_FROM", "ISC_URL_IP", "ISC_SIN_MESSAGE_ID", "ISC_SIN_DATE"), "PASS", "ENTREGAR", false,
+                new Clasificador("PHISHING", false, false), null, true, null, false, "a@b.c", java.util.List.of(), true), false, true);
+        assertEquals("BLOQUEAR", b.veredicto());
+    }
+
+    @Test
     void pilotoRetieneUnSpamEstadisticoDeUnModeloNoValidadoYLoLiberaUnaPersona() {
         Resultado r = piloto(new Clasificador("SPAM", false, false), true);
         assertEquals(Tipo.INCIERTA, r.tipo());

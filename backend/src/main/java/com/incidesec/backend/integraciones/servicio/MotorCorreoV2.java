@@ -82,6 +82,10 @@ public final class MotorCorreoV2 {
         return new Resultado(Tipo.DECIDIDA, categoria, veredicto, List.of(motivos));
     }
 
+    private static Resultado retencionPreventiva(String motivo, boolean decidida) {
+        return decidida ? new Resultado(Tipo.DECIDIDA, "INCIERTO", "RETENER_LIBERABLE", List.of(motivo)) : incierta(motivo);
+    }
+
     private static Resultado incierta(String motivo) {
         return new Resultado(Tipo.INCIERTA, "INCIERTO", null, List.of(motivo));
     }
@@ -96,6 +100,15 @@ public final class MotorCorreoV2 {
      *        (categoria sin falsear, abstencion conservada). Propiedad incidesec.correo.evaluacion.retencion-por-politica-decide (por defecto false: sin V14 el INSERT violaria la restriccion).
      */
     public static Resultado evaluar(Entrada e, boolean decidirRetencionPorPolitica) {
+        return evaluar(e, decidirRetencionPorPolitica, false);
+    }
+
+    /**
+     * @param decidirRetencionPreventiva true SOLO si la base tiene V15 (check3 admite IA1_*_PILOTO): la retencion preventiva del piloto es una DECISION ejecutable
+     *        (DECIDIDA / INCIERTO / RETENER_LIBERABLE): el SMTP la aplica como RETENIDO y aparece en Correo retenido. Sin V15 queda INCIERTA sin veredicto (el SMTP la mantiene
+     *        PENDIENTE_EVALUACION: no se entrega, pero no es una decision). La categoria nunca se falsea.
+     */
+    public static Resultado evaluar(Entrada e, boolean decidirRetencionPorPolitica, boolean decidirRetencionPreventiva) {
         // 1. evidencia tecnica de bloqueo: ni IA 1 ni su fallo la rebajan
         if (e.indicadores().stream().anyMatch(MotorCorreo.ADJUNTO_PELIGROSO::contains)) {
             return decide("MALWARE_INDICIO", "BLOQUEAR", "TECNICO_ADJUNTO_PELIGROSO");
@@ -136,11 +149,11 @@ public final class MotorCorreoV2 {
             case "PHISHING":
                 // Piloto: la clase estadistica de un modelo no validado sin evidencia tecnica (sospecha tecnica < ALTA, sin sumar a IA 1) solo retiene, liberable y sin incidente.
                 if (e.pilotoControlado() && !c.validado() && SospechaCorreo.calcular(e.indicadores(), e.dmarc(), null).nivel() != SospechaCorreo.Nivel.ALTA) {
-                    return incierta("IA1_PHISHING_PILOTO");
+                    return retencionPreventiva("IA1_PHISHING_PILOTO", decidirRetencionPreventiva);
                 }
                 return decide("PHISHING", "BLOQUEAR", "IA1_PHISHING");
             case "SPAM":
-                if (e.pilotoControlado() && !c.validado()) return incierta("IA1_SPAM_PILOTO");
+                if (e.pilotoControlado() && !c.validado()) return retencionPreventiva("IA1_SPAM_PILOTO", decidirRetencionPreventiva);
                 return decide("SPAM", "RETENER_NO_LIBERABLE", "IA1_SPAM");
             case "LEGITIMO":
                 boolean retener = "RETENER".equals(e.accionPolitica()), dmarc = "FAIL".equals(e.dmarc());

@@ -11,10 +11,9 @@ export const MODOS_POR_TIPO: Record<TipoFuenteConfig, ModoFuente[]> = { CORREO: 
  */
 export const CONFIG_POR_TIPO: Record<TipoFuenteConfig, { clave: string; booleano?: boolean; opciones?: string[] }[]> = {
   // dominio y gatewayHost: el asistente del gateway comprueba que el MX publico del dominio apunte al gateway (solo lectura).
-  // F8 (doc 22 §7): evaluacionObligatoria = nada se libera sin veredicto; incidentesAutomaticos exige incidentesCreadoPor (UUID de un usuario activo)
-  // y las categorias de phishing/malware (UUID); los valida el backend al usarlos.
-  CORREO: [{ clave: 'perfil', opciones: ['PRIVADO', 'PUBLICO'] }, { clave: 'dominio' }, { clave: 'gatewayHost' }, { clave: 'gateway' }, { clave: 'etiqueta' }, { clave: 'evaluacionObligatoria', booleano: true },
-    { clave: 'incidentesAutomaticos', booleano: true }, { clave: 'incidentesCreadoPor' }, { clave: 'incidentesCategoriaPhishing' }, { clave: 'incidentesCategoriaMalware' }],
+  // F8 (doc 22 §7): evaluacionObligatoria = nada se libera sin veredicto. Decision definitiva (2026-12-08): el CORREO no crea incidentes automaticos, asi que ya no se ofrecen
+  // las opciones incidentes* (el backend las acepta por compatibilidad con fuentes antiguas y las ignora). Solo WAZUH crea incidentes automaticos (dialogo de sondeo).
+  CORREO: [{ clave: 'perfil', opciones: ['PRIVADO', 'PUBLICO'] }, { clave: 'dominio' }, { clave: 'gatewayHost' }, { clave: 'gateway' }, { clave: 'etiqueta' }, { clave: 'evaluacionObligatoria', booleano: true }],
   // modalidad: COMPARTIDA (por defecto, la asigna el operador) o DEDICADA (instalacion propia, se verifica). Ver VinculacionWazuh.
   WAZUH: [{ clave: 'modalidad', opciones: ['COMPARTIDA', 'DEDICADA'] }, { clave: 'indice' }, { clave: 'managerUrl' }, { clave: 'managerReferencia' }, { clave: 'etiqueta' }],
   API: [{ clave: 'version' }, { clave: 'etiqueta' }],

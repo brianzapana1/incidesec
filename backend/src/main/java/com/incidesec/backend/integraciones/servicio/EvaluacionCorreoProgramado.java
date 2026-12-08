@@ -67,7 +67,6 @@ public class EvaluacionCorreoProgramado {
     private static final Logger LOG = LoggerFactory.getLogger(EvaluacionCorreoProgramado.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
     static final int MAX_REINTENTOS = 5;
-    static final String CRITERIO_INCIDENTE = "criterio-incidente-correo-v1";
 
     private final EvaluacionCorreoRepositorio repo;
     private final ClienteIa clasificador;
@@ -87,6 +86,9 @@ public class EvaluacionCorreoProgramado {
     /** Piloto controlado (por defecto apagado): un modelo no validado que dice PHISHING/SPAM sin evidencia tecnica solo retiene de forma preventiva y liberable (ver MotorCorreoV2.Entrada). */
     @Value("${incidesec.correo.evaluacion.piloto-controlado:false}")
     private boolean pilotoControlado;
+    /** Requiere V15 (check3 admite IA1_*_PILOTO): la retencion preventiva del piloto pasa a ser una decision ejecutable RETENER_LIBERABLE. Por defecto apagado (sin V15 el INSERT violaria la restriccion). */
+    @Value("${incidesec.correo.evaluacion.retencion-preventiva-decide:false}")
+    private boolean decidirRetencionPreventiva;
     private final int esperaSenalSegundos;
     private final int esperaSenalMaxMinutos;
     private final int arrendamientoSegundos;
@@ -288,7 +290,6 @@ public class EvaluacionCorreoProgramado {
             return;
         }
         cerrar(t, senal, r.tipo() == MotorCorreo.Tipo.DECIDIDA ? "DECIDIDA" : "INCIERTA", c, l, r, t.intentos());
-        if (r.tipo() == MotorCorreo.Tipo.DECIDIDA && "BLOQUEAR".equals(r.veredicto())) crearIncidente(t, senal, r);
     }
 
     /**
@@ -315,7 +316,7 @@ public class EvaluacionCorreoProgramado {
         MotorCorreo.Resultado r = MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(isc, entrada.path("autenticacion").path("dmarc").asString(null),
                 entrada.path("accionPolitica").asString(""), entrada.path("truncado").asBoolean(false),
                 c == null ? null : new MotorCorreo.Clasificador(c.categoria(), c.abstencion(), c.validado()), fallo, permitirNoValidado,
-                candidata(c), entregarIncertidumbreBaja, entrada.path("remitente").asString(""), reglasIa(t.organizacionId(), t.fuenteId()), pilotoControlado), decidirRetencionPorPolitica);
+                candidata(c), entregarIncertidumbreBaja, entrada.path("remitente").asString(""), reglasIa(t.organizacionId(), t.fuenteId()), pilotoControlado), decidirRetencionPorPolitica, decidirRetencionPreventiva);
         if (r.tipo() == MotorCorreo.Tipo.REINTENTAR) {
             int fallos = t.intentos() + 1;
             if (fallos > MAX_REINTENTOS) {
@@ -326,7 +327,6 @@ public class EvaluacionCorreoProgramado {
             return;
         }
         cerrar(t, senal, r.tipo() == MotorCorreo.Tipo.DECIDIDA ? "DECIDIDA" : "INCIERTA", c, null, r, t.intentos(), MotorCorreoV2.VERSION, true);
-        if (r.tipo() == MotorCorreo.Tipo.DECIDIDA && "BLOQUEAR".equals(r.veredicto())) crearIncidente(t, senal, r);
     }
 
     /**
@@ -448,69 +448,6 @@ public class EvaluacionCorreoProgramado {
         return o.toString();
     }
 
-    // ------------------------------------------------------------------------------------------------ incidente automatico
-
-    private void crearIncidente(Trabajo t, UUID senal, MotorCorreo.Resultado r) {
-        UUID org = t.organizacionId();
-        try {
-            tx.executeWithoutResult(s -> {
-                if (!repo.incidentePendiente(org, t.id())) return; // deduplicacion: un incidente como maximo por evaluacion
-                String motivo = null;
-                UUID responsable = null, categoria = null;
-                JsonNode cfg = fuentes.porId(org, t.fuenteId()).map(f -> leer(f.configuracion())).orElse(JSON.createObjectNode()); // claves planas (FuenteValidador)
-                if (!cfg.path("incidentesAutomaticos").asBoolean(false)) {
-                    motivo = "INCIDENTES_NO_HABILITADOS";
-                } else {
-                    responsable = uuid(cfg.path("incidentesCreadoPor"));
-                    if (responsable == null || !repo.usuarioActivo(org, responsable)) motivo = "SIN_RESPONSABLE_AUTOMATICO";
-                    else {
-                        categoria = uuid(cfg.path("MALWARE_INDICIO".equals(r.categoria()) ? "incidentesCategoriaMalware" : "incidentesCategoriaPhishing"));
-                        if (categoria == null || !repo.categoriaVigente(org, categoria)) motivo = "SIN_CATEGORIA_VALIDA";
-                    }
-                }
-                if (motivo != null) {
-                    repo.motivoIncidente(org, t.id(), motivo);
-                    auditoria.registrarDetalle(org, null, "CORREO_INCIDENTE_OMITIDO", "senal", senal, Map.of("evaluacion", t.id().toString(), "motivo", motivo));
-                    return;
-                }
-                String titulo = "MALWARE_INDICIO".equals(r.categoria()) ? "Correo bloqueado: indicio de malware en adjunto" : "Correo bloqueado: phishing";
-                String descripcion = "Incidente creado automaticamente por " + CRITERIO_INCIDENTE + " al bloquear un correo antes de su entrega.\n"
-                        + "Cola SMTP: " + t.smtpQueueId() + "\nSHA-256 del mensaje: " + t.sha256() + "\nCategoria: " + r.categoria() + "\nMotivos: "
-                        + String.join(", ", r.motivos()) + "\nMotor: " + (motorV2 ? MotorCorreoV2.VERSION : MotorCorreo.VERSION) + "\nSenal: " + senal
-                        + "\nEl texto del correo no se copia aqui. La evaluacion de riesgo la realiza una persona.";
-                UUID id = incidentes.crear(new UsuarioAutenticado(responsable, org, null, null, null), new CrearIncidenteRequest(titulo, descripcion, categoria, null)).id();
-                repo.enlazarIncidente(org, t.id(), id);
-                String m = "asociacion automatica " + CRITERIO_INCIDENTE;
-                senales.asociar(org, id, senal, responsable, m);
-                repo.senalAsociada(org, senal);
-                auditoria.registrarDetalle(org, responsable, "SENAL_ASOCIADA", "senal", senal, Map.of("incidenteId", id.toString(), "motivo", m));
-                auditoria.registrarDetalle(org, responsable, "SENAL_ASOCIADA", "incidente", id, Map.of("senalId", senal.toString(), "motivo", m));
-                auditoria.registrarDetalle(org, null, "CORREO_INCIDENTE_AUTOMATICO", "senal", senal, Map.of("evaluacion", t.id().toString(), "incidenteId", id.toString()));
-                if (eventos != null) eventos.incidenteAutomatico(org, id);
-            });
-        } catch (RuntimeException e) {
-            LOG.error("Incidente automatico de la evaluacion {} no creado: {}", t.id(), e.getClass().getSimpleName());
-            try {
-                tx.executeWithoutResult(s -> repo.motivoIncidente(org, t.id(), "ERROR_CREACION"));
-            } catch (RuntimeException ignorada) {
-                LOG.error("No se pudo anotar el motivo del incidente automatico");
-            }
-        }
-    }
-
-    private static JsonNode leer(String json) {
-        try {
-            return json == null ? JSON.createObjectNode() : JSON.readTree(json);
-        } catch (JacksonException e) {
-            return JSON.createObjectNode();
-        }
-    }
-
-    private static UUID uuid(JsonNode n) {
-        try {
-            return n.isString() ? UUID.fromString(n.asString()) : null;
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
-    }
+    // Decision definitiva (2026-12-08): el CORREO nunca crea incidentes automaticos (solo retiene o bloquea y deja la senal); un incidente se registra a mano.
+    // Solo WAZUH los crea (IncidenteAutomaticoWazuh). Las columnas incidente_id/incidente_motivo y las claves heredadas de la fuente se conservan por compatibilidad y NO se usan.
 }
