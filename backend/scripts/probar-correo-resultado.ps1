@@ -9,7 +9,10 @@ param([int]$Minutos = 30)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'entorno-pruebas.ps1') 6>$null | Out-Null   # silencia el banner de Incidesec_test: aqui solo se usan las credenciales
 $ErrorActionPreference = 'Continue'
+# Variables de entorno de ESTE proceso: se restauran al terminar (si no, PGOPTIONS de solo lectura quedaria en la ventana y haria fallar DDL de otros scripts, p. ej. aplicar-v15).
+$pgoptPrevio = $env:PGOPTIONS; $pgpassPrevio = $env:PGPASSWORD
 $env:PGPASSWORD = $env:INCIDESEC_TEST_DB_PASSWORD; $env:PGOPTIONS = '-c default_transaction_read_only=on'
+try {
 $bin = if (Test-Path 'D:\Program Files\bin\psql.exe') { 'D:\Program Files\bin' } else { Split-Path (Get-Command psql).Source }
 $db = 'incidesec_recon_43r5oi3t'
 $real = (& "$bin\psql.exe" -h localhost -U $env:INCIDESEC_TEST_DB_USER -d $db -X -A -t -c 'select current_database()').Trim()
@@ -28,3 +31,4 @@ SELECT left(e.smtp_queue_id,10) AS cola, to_char(e.creada_at AT TIME ZONE 'Ameri
  ORDER BY e.creada_at DESC LIMIT 20
 "@
 & "$bin\psql.exe" -h localhost -U $env:INCIDESEC_TEST_DB_USER -d $db -X -P pager=off -c $q
+} finally { $env:PGOPTIONS = $pgoptPrevio; $env:PGPASSWORD = $pgpassPrevio }

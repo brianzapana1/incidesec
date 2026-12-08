@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Por defecto es un ENSAYO: ejecuta todas las comprobaciones y la migracion dentro de una transaccion que se REVIERTE (ROLLBACK) y no deja cambios.
-  Solo con -Aplicar -Confirmo 'APLICAR V15 A incidesec_recon_43r5oi3t' se hace COMMIT.
+  Solo con -Aplicar -Confirmo 'APLICAR V15 A <base>' se hace COMMIT.
   Salvaguardas (si una falla, NO se escribe nada):
    1. Base efectiva == incidesec_recon_43r5oi3t (comparacion exacta) y catalogo previo == 53/669/149/176/34/14 (es decir: V13 y V14 presentes; V15 no cambia el catalogo).
    2. Respaldo NUEVO tomado por este script (pg_dump -Fc) FUERA del repositorio, legible con pg_restore --list, con SHA-256.
@@ -20,9 +20,14 @@ $ErrorActionPreference = 'Stop'
 $repo = (& git -C $PSScriptRoot rev-parse --show-toplevel).Trim()
 $archivo = Join-Path $repo 'backend\sql\propuestas\V15__retencion_preventiva_piloto_PROPUESTA.sql'
 $psql = Join-Path $PgBin 'psql.exe'
-if ($Base -cne 'incidesec_recon_43r5oi3t') { throw 'Este script solo opera sobre incidesec_recon_43r5oi3t.' }
-if ($Aplicar -and $Confirmo -cne 'APLICAR V15 A incidesec_recon_43r5oi3t') { throw "Para -Aplicar escriba exactamente: -Confirmo 'APLICAR V15 A incidesec_recon_43r5oi3t'" }
+# La unica excepcion es la copia desechable del ensayo (incidesec_recon_ensayo15), para probar este MISMO script sin tocar la principal.
+if ($Base -cne 'incidesec_recon_43r5oi3t' -and $Base -cne 'incidesec_recon_ensayo15') { throw 'Este script solo opera sobre incidesec_recon_43r5oi3t.' }
+if ($Aplicar -and $Confirmo -cne "APLICAR V15 A $Base") { throw "Para -Aplicar escriba exactamente: -Confirmo 'APLICAR V15 A $Base'" }
 foreach ($n in 'INCIDESEC_TEST_DB_USER', 'INCIDESEC_TEST_DB_PASSWORD') { if (-not [Environment]::GetEnvironmentVariable($n)) { throw "Falta $n (cargue entorno-pruebas.ps1)." } }
+# S107.7: PGOPTIONS HEREDADO de la ventana (p. ej. '-c default_transaction_read_only=on' que dejaban scripts de consulta) volvia de solo lectura TODAS las conexiones de psql y el DDL fallaba.
+# Se guarda el valor anterior, se usa un valor LOCAL a este proceso sin default_transaction_read_only y se RESTAURA en finally. No se altera ninguna configuracion de PostgreSQL (nada de ALTER SYSTEM/ROLE/DATABASE).
+$pgoptPrevio = $env:PGOPTIONS; $pgpassPrevio = $env:PGPASSWORD
+$env:PGOPTIONS = '-c client_min_messages=warning'
 $env:PGPASSWORD = $env:INCIDESEC_TEST_DB_PASSWORD
 $u = $env:INCIDESEC_TEST_DB_USER
 function Paso($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
@@ -39,6 +44,12 @@ $conteos = "select string_agg(relname || '=' || (xpath('/row/c/text()', query_to
 try {
     Paso '1. Identidad y estado previo'
     if ((Q 'select current_database()') -cne $Base) { throw 'Base inesperada.' }
+    # Aptitud para ESCRIBIR (todo se comprueba antes de tocar nada): servidor primario, sin solo lectura por defecto ni en la transaccion, y propietario/rol del objeto.
+    if ((Q 'select pg_is_in_recovery()') -ne 'f') { throw 'El servidor esta en recuperacion (solo lectura): no se puede aplicar.' }
+    if ((Q 'show default_transaction_read_only') -ne 'off') { throw "La conexion sigue en solo lectura por defecto (default_transaction_read_only=$(Q 'show default_transaction_read_only')). Revise PGOPTIONS del proceso: '$env:PGOPTIONS'." }
+    if ((& $psql -h localhost -p 5432 -U $u -d $Base -X -A -t -c 'begin; show transaction_read_only; rollback;' | Select-Object -First 2 | Out-String) -notmatch 'off') { throw 'La transaccion de escritura no es de lectura-escritura.' }
+    if ((Q "select pg_has_role(current_user, c.relowner, 'USAGE') from pg_class c where c.oid = 'public.evaluaciones_correo'::regclass") -ne 't') { throw 'El usuario no es propietario (ni miembro del rol propietario) de evaluaciones_correo: no puede alterar su restriccion.' }
+    Write-Host '   Escritura posible: servidor primario, lectura-escritura y permisos sobre evaluaciones_correo.'
     $previo = Q $catalogo; Write-Host "   catalogo = $previo"
     if ($previo -ne '53/669/149/176/34/14') { throw 'El catalogo previo no es el esperado (53/669/149/176/34/14): falta V13/V14 u otro cambio. Abortado.' }
     $filas = Q $conteos
@@ -78,4 +89,4 @@ try {
         Write-Host "`nENSAYO CORRECTO: aplica limpia y se revirtio; la base quedo igual ($previo)." -ForegroundColor Green
     }
 }
-finally { Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue }
+finally { $env:PGOPTIONS = $pgoptPrevio; $env:PGPASSWORD = $pgpassPrevio }
