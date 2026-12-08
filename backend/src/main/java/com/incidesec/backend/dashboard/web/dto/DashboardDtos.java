@@ -54,8 +54,16 @@ public final class DashboardDtos {
     public record Celda(int probabilidad, int impacto, String nivel, long cantidad) {
     }
 
-    /** Foto de la evaluacion VIGENTE de cada incidente. El sistema aun no registra riesgo residual, objetivo, controles ni planes: no se muestran. */
-    public record Riesgos(Map<String, Long> porNivel, List<Celda> celdas, long sinEvaluar, long evaluadosPeriodo, String modelo) {
+    /**
+     * Registro persistente de riesgos (V13): conteos reales de riesgos y controles. Los riesgos propuestos aun no aprobados NO cuentan como valoracion; el residual solo existe con un control
+     * VERIFICADO y el objetivo es una meta, nunca un residual alcanzado. Nulo si la base no tiene V13.
+     */
+    public record Registro(long propuestos, long aprobados, long conResidual, long conObjetivo, Map<String, Long> inherentePorNivel, Map<String, Long> residualPorNivel, long controles,
+            long controlesVerificados, long planesPendientes, long planesVencidos, long necesitanSeguimiento) {
+    }
+
+    /** Foto de la evaluacion VIGENTE de cada incidente (evaluacion de incidente) y, aparte, el registro persistente de riesgos; ambos conteos son independientes y no se suman. */
+    public record Riesgos(Map<String, Long> porNivel, List<Celda> celdas, long sinEvaluar, long evaluadosPeriodo, String modelo, Registro registro) {
     }
 
     /**

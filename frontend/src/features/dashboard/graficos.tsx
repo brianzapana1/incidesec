@@ -15,22 +15,28 @@ export function Indicador({ titulo, valor, ayuda, tono }: { titulo: string; valo
   )
 }
 
-/** Distribucion como barras horizontales con valor y porcentaje. `etiqueta` traduce cada clave; `colores` asigna una clase de fondo por clave. */
-export function Distribucion({ titulo, datos, etiqueta, colores }: { titulo: string; datos: Record<string, number>; etiqueta: (k: string) => string; colores?: Record<string, string> }) {
+/**
+ * Distribucion como barras horizontales con valor y porcentaje. `etiqueta` traduce cada clave; `colores` asigna una clase de fondo por clave.
+ * `base` (opcional): denominador REAL del porcentaje cuando las filas son solo un subconjunto (p. ej. las reglas mas frecuentes sobre TODAS las alertas); sin `base`
+ * el porcentaje es sobre la suma de las filas mostradas y la nota lo dice. Los nombres largos se parten en varias lineas (nunca se truncan); el valor no se parte.
+ */
+export function Distribucion({ titulo, datos, etiqueta, colores, base, nota }: { titulo: string; datos: Record<string, number>; etiqueta: (k: string) => string; colores?: Record<string, string>; base?: number; nota?: string }) {
   const { t } = useTranslation()
   const filas = Object.entries(datos)
-  const total = filas.reduce((s, [, v]) => s + v, 0)
+  const sumaFilas = filas.reduce((s, [, v]) => s + v, 0)
+  const total = base && base > 0 ? base : sumaFilas
   const max = Math.max(1, ...filas.map(([, v]) => v))
+  const pct = (v: number) => (total ? Math.round((v / total) * 100) : 0)
   return (
     <figure className="space-y-2">
       <figcaption className="text-sm font-medium">{titulo}</figcaption>
       {filas.length === 0 ? <p className="text-sm text-fg-muted">{t('dash.noData')}</p> : (
         <ul className="space-y-1.5">
           {filas.map(([k, v]) => (
-            <li key={k} className="text-sm" title={`${etiqueta(k)}: ${v} (${total ? Math.round((v / total) * 100) : 0} %)`}>
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="min-w-0 truncate">{etiqueta(k)}</span>
-                <span className="tabular-nums text-fg-muted">{v} · {total ? Math.round((v / total) * 100) : 0} %</span>
+            <li key={k} className="text-sm" title={`${etiqueta(k)}: ${v} (${pct(v)} %)`}>
+              <div className="flex items-start justify-between gap-3">
+                <span className="min-w-0 break-words [overflow-wrap:anywhere]">{etiqueta(k)}</span>
+                <span className="shrink-0 whitespace-nowrap tabular-nums text-fg-muted">{v} · {pct(v)} %</span>
               </div>
               <div className="mt-0.5 h-2 rounded bg-surface-2" aria-hidden>
                 <div className={clsx('h-2 rounded', colores?.[k] ?? 'bg-brand')} style={{ width: `${Math.max(2, (v / max) * 100)}%` }} />
@@ -39,6 +45,7 @@ export function Distribucion({ titulo, datos, etiqueta, colores }: { titulo: str
           ))}
         </ul>
       )}
+      {nota && filas.length > 0 && <p className="text-xs text-fg-muted">{nota}</p>}
     </figure>
   )
 }
@@ -148,9 +155,9 @@ export function Donut({ titulo, datos, etiqueta }: { titulo: string; datos: Reco
           </div>
           <ul className="min-w-0 flex-1 space-y-1 text-sm">
             {filas.map(([k, v], i) => (
-              <li key={k} className="flex items-center justify-between gap-2">
-                <span className="flex min-w-0 items-center gap-1.5"><span className={clsx('inline-block size-2.5 shrink-0 rounded-full', PUNTO_DONUT[i % PUNTO_DONUT.length])} aria-hidden /><span className="truncate">{etiqueta(k)}</span></span>
-                <span className="shrink-0 tabular-nums text-fg-muted">{v} · {Math.round((v / total) * 100)} %</span>
+              <li key={k} className="flex items-start justify-between gap-2">
+                <span className="flex min-w-0 items-start gap-1.5"><span className={clsx('mt-1.5 inline-block size-2.5 shrink-0 rounded-full', PUNTO_DONUT[i % PUNTO_DONUT.length])} aria-hidden /><span className="min-w-0 break-words [overflow-wrap:anywhere]">{etiqueta(k)}</span></span>
+                <span className="shrink-0 whitespace-nowrap tabular-nums text-fg-muted">{v} · {Math.round((v / total) * 100)} %</span>
               </li>
             ))}
           </ul>

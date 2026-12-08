@@ -96,12 +96,13 @@ export default function InicioDashboard() {
       {q.data && (
         <>
           <FranjaKpi d={q.data} origen={origen} />
-          <div className="grid items-start gap-4 xl:grid-cols-12">
-            {origen === 'TODOS' && <Atencion items={q.data.atencion} className="xl:col-span-4" />}
-            {(origen === 'TODOS' || origen === 'CORREO') && <SeccionCorreo s={q.data.correo} granularidad={q.data.periodo.granularidad} className={origen === 'TODOS' ? 'xl:col-span-8' : 'xl:col-span-12'} />}
-            {(origen === 'TODOS' || origen === 'INCIDENTES') && <SeccionIncidentes s={q.data.incidentes} granularidad={q.data.periodo.granularidad} className={origen === 'TODOS' ? 'xl:col-span-7' : 'xl:col-span-12'} />}
-            {(origen === 'TODOS' || origen === 'WAZUH') && <SeccionWazuh s={q.data.wazuh} granularidad={q.data.periodo.granularidad} className={origen === 'TODOS' ? 'xl:col-span-5' : 'xl:col-span-12'} />}
-            {(origen === 'TODOS' || origen === 'RIESGOS') && <SeccionRiesgos s={q.data.riesgos} className="xl:col-span-12" />}
+          {/* Secciones horizontales independientes y de ancho completo (S101): sin columnas laterales de alturas distintas, por eso no quedan huecos verticales. */}
+          <div className="space-y-4">
+            {(origen === 'TODOS' || origen === 'CORREO') && <SeccionCorreo s={q.data.correo} granularidad={q.data.periodo.granularidad} />}
+            {origen === 'TODOS' && <Atencion items={q.data.atencion} />}
+            {(origen === 'TODOS' || origen === 'INCIDENTES') && <SeccionIncidentes s={q.data.incidentes} granularidad={q.data.periodo.granularidad} />}
+            {(origen === 'TODOS' || origen === 'WAZUH') && <SeccionWazuh s={q.data.wazuh} granularidad={q.data.periodo.granularidad} />}
+            {(origen === 'TODOS' || origen === 'RIESGOS') && <SeccionRiesgos s={q.data.riesgos} />}
           </div>
           {[q.data.correo, q.data.incidentes, q.data.riesgos, q.data.wazuh].every((s) => s.estado === 'SIN_PERMISO') && <Alert tipo="info">{t('shell.noPermissions')}</Alert>}
         </>
@@ -164,9 +165,9 @@ function Atencion({ items, className }: { items: Pendiente[]; className?: string
       {items.length === 0 ? <p className="text-sm text-fg-muted">{t('dash.attention.noneAvailable')}</p> : pendientes.length === 0 ? (
         <p className="flex items-center gap-2 text-sm text-ok"><CircleCheck className="size-4" aria-hidden />{t('dash.attention.allClear')}</p>
       ) : (
-        <div className="grid gap-4">
-          {personales.length > 0 && <div><h3 className="mb-2 text-sm font-medium">{t('dash.attention.personal')}</h3><ul className="space-y-2">{personales.map(fila)}</ul></div>}
-          {generales.length > 0 && <div><h3 className="mb-2 text-sm font-medium">{t('dash.attention.org')}</h3><ul className="space-y-2">{generales.map(fila)}</ul></div>}
+        <div className="space-y-4">
+          {personales.length > 0 && <div><h3 className="mb-2 text-sm font-medium">{t('dash.attention.personal')}</h3><ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{personales.map(fila)}</ul></div>}
+          {generales.length > 0 && <div><h3 className="mb-2 text-sm font-medium">{t('dash.attention.org')}</h3><ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{generales.map(fila)}</ul></div>}
         </div>
       )}
     </Tarjeta>
@@ -214,9 +215,9 @@ function SeccionCorreo({ s, granularidad, className }: { s: Seccion<Correo>; gra
               { clave: 'c', nombre: t('dash.mail.k.released'), trazo: 'stroke-accent', punto: 'bg-accent' },
               { clave: 'd', nombre: t('dash.mail.k.blocked'), trazo: 'stroke-danger', punto: 'bg-danger' },
             ]} />
-          <Distribucion titulo={t('dash.mail.releaseFlow')} datos={{ LIBERADOS: c.liberados, ENTREGADOS_TRAS_LIBERACION: c.entregadosTrasLiberacion, ERRORES: c.errores }} etiqueta={(k) => t(`dash.mail.flow.${k}`)}
-            colores={{ LIBERADOS: 'bg-accent', ENTREGADOS_TRAS_LIBERACION: 'bg-ok', ERRORES: 'bg-danger' }} />
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
+            <Distribucion titulo={t('dash.mail.releaseFlow')} datos={{ LIBERADOS: c.liberados, ENTREGADOS_TRAS_LIBERACION: c.entregadosTrasLiberacion, ERRORES: c.errores }} etiqueta={(k) => t(`dash.mail.flow.${k}`)}
+              colores={{ LIBERADOS: 'bg-accent', ENTREGADOS_TRAS_LIBERACION: 'bg-ok', ERRORES: 'bg-danger' }} />
             <Distribucion titulo={t('dash.mail.treatments')} datos={c.tratamientos} etiqueta={(k) => t(`mail.eval.verdicts.${k}`, { defaultValue: k })} colores={COLOR_VEREDICTO} />
             <Donut titulo={t('dash.mail.categories')} datos={c.categorias} etiqueta={(k) => t(`mail.eval.categories.${k}`, { defaultValue: k })} />
           </div>
@@ -239,10 +240,12 @@ function SeccionIncidentes({ s, granularidad, className }: { s: Seccion<Incident
             <Indicador titulo={t('dash.inc.k.unassigned')} valor={i.sinResponsable} tono="warn" />
             <Indicador titulo={t('dash.inc.k.mine')} valor={i.mios} tono="accent" />
           </div>
-          <SerieLineas titulo={t('dash.inc.series')} puntos={i.serie} unidad={t(granularidad === 'HORA' ? 'dash.perHour' : 'dash.perDay')}
-            series={[{ clave: 'a', nombre: t('dash.inc.k.openedPeriod'), trazo: 'stroke-warn', punto: 'bg-warn' }, { clave: 'b', nombre: t('dash.inc.k.closedPeriod'), trazo: 'stroke-ok', punto: 'bg-ok' }]} />
           <div className="grid gap-5 lg:grid-cols-2">
+            <SerieLineas titulo={t('dash.inc.series')} puntos={i.serie} unidad={t(granularidad === 'HORA' ? 'dash.perHour' : 'dash.perDay')}
+              series={[{ clave: 'a', nombre: t('dash.inc.k.openedPeriod'), trazo: 'stroke-warn', punto: 'bg-warn' }, { clave: 'b', nombre: t('dash.inc.k.closedPeriod'), trazo: 'stroke-ok', punto: 'bg-ok' }]} />
             <Donut titulo={t('dash.inc.byState')} datos={i.porEstado} etiqueta={(k) => t(`incidents.states.${k}`, { defaultValue: k })} />
+          </div>
+          <div className="grid gap-5 lg:grid-cols-3">
             <Distribucion titulo={t('dash.inc.byCriticality')} datos={i.porCriticidad} etiqueta={(k) => (k === 'SIN_EVALUAR' ? t('dash.inc.notRated') : t(`risk.levels.${k}`, { defaultValue: k }))} colores={COLOR_NIVEL} />
             <Distribucion titulo={t('dash.inc.byCategory')} datos={i.porCategoria} etiqueta={(k) => (k === 'SIN_CATEGORIA' ? t('dash.inc.noCategory') : k)} />
             <Distribucion titulo={t('dash.inc.byOrigin')} datos={i.porProcedencia} etiqueta={(k) => t(`dash.origin.${k}`, { defaultValue: k })} />
@@ -250,7 +253,7 @@ function SeccionIncidentes({ s, granularidad, className }: { s: Seccion<Incident
           <div>
             <h3 className="mb-2 text-sm font-medium">{t('dash.inc.serious')}</h3>
             {i.graves.length === 0 ? <p className="text-sm text-fg-muted">{t('dash.inc.noSerious')}</p> : (
-              <ul className="space-y-2">
+              <ul className="grid gap-2 lg:grid-cols-2">
                 {i.graves.map((g) => (
                   <li key={g.id}>
                     <Link to={`/incidentes/${g.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line px-3 py-2 text-sm hover:bg-surface-2">
@@ -274,14 +277,38 @@ function SeccionRiesgos({ s, className }: { s: Seccion<Riesgos>; className?: str
   return (
     <Estado s={s} titulo={t('dash.risk.title')} id="dash-riesgos" className={className}>
       {r && (
-        <Tarjeta id="dash-riesgos" titulo={t('dash.risk.title')} pie={t('dash.risk.notRecorded')} className={className}>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-            <Indicador titulo={t('dash.risk.k.unrated')} valor={r.sinEvaluar} tono="warn" ayuda={t('dash.risk.h.unrated')} />
-            <Indicador titulo={t('dash.risk.k.ratedPeriod')} valor={r.evaluadosPeriodo} />
-            <Indicador titulo={t('dash.risk.k.model')} valor={r.modelo ?? t('common.none')} />
+        <Tarjeta id="dash-riesgos" titulo={t('dash.risk.title')} pie={t('dash.risk.note')} className={className}>
+          <div>
+            <h3 className="mb-2 text-sm font-medium">{t('dash.risk.incidentTitle')}</h3>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+              <Indicador titulo={t('dash.risk.k.unrated')} valor={r.sinEvaluar} tono="warn" ayuda={t('dash.risk.h.unrated')} />
+              <Indicador titulo={t('dash.risk.k.ratedPeriod')} valor={r.evaluadosPeriodo} />
+              <Distribucion titulo={t('dash.risk.byLevel')} datos={r.porNivel} etiqueta={(k) => t(`risk.levels.${k}`, { defaultValue: k })} colores={COLOR_NIVEL} />
+            </div>
           </div>
-          {/* La matriz 5x5 vive solo en el modulo Riesgos (decision 2026-12-04); Inicio muestra indicadores y distribucion por nivel. */}
-          <Distribucion titulo={t('dash.risk.byLevel')} datos={r.porNivel} etiqueta={(k) => t(`risk.levels.${k}`, { defaultValue: k })} colores={COLOR_NIVEL} />
+          {/* La matriz 5x5 vive solo en el modulo Riesgos (decision 2026-12-04). */}
+          <div>
+            <h3 className="mb-2 text-sm font-medium">{t('dash.risk.registryTitle')}</h3>
+            {!r.registro ? <p className="text-sm text-fg-muted">{t('dash.risk.registryUnavailable')}</p> : (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+                  <Indicador titulo={t('dash.risk.k.approved')} valor={r.registro.aprobados} ayuda={t('dash.risk.h.approved')} />
+                  <Indicador titulo={t('dash.risk.k.proposed')} valor={r.registro.propuestos} tono="warn" ayuda={t('dash.risk.h.proposed')} />
+                  <Indicador titulo={t('dash.risk.k.withResidual')} valor={r.registro.conResidual} tono="ok" ayuda={t('dash.risk.h.withResidual')} />
+                  <Indicador titulo={t('dash.risk.k.withTarget')} valor={r.registro.conObjetivo} ayuda={t('dash.risk.h.withTarget')} />
+                  <Indicador titulo={t('dash.risk.k.controls')} valor={r.registro.controles} />
+                  <Indicador titulo={t('dash.risk.k.verified')} valor={r.registro.controlesVerificados} tono="ok" ayuda={t('dash.risk.h.verified')} />
+                  <Indicador titulo={t('dash.risk.k.plans')} valor={r.registro.planesPendientes} tono="warn" ayuda={t('dash.risk.h.plans')} />
+                  <Indicador titulo={t('dash.risk.k.followUp')} valor={r.registro.necesitanSeguimiento} tono="danger" ayuda={t('dash.risk.h.followUp')} />
+                </div>
+                {r.registro.planesVencidos > 0 && <p className="text-sm text-danger">{t('dash.risk.overdue', { count: r.registro.planesVencidos })}</p>}
+                <div className="grid gap-5 lg:grid-cols-2">
+                  <Distribucion titulo={t('dash.risk.inherentByLevel')} datos={r.registro.inherentePorNivel} etiqueta={(k) => t(`risk.levels.${k}`, { defaultValue: k })} colores={COLOR_NIVEL} />
+                  <Distribucion titulo={t('dash.risk.residualByLevel')} datos={r.registro.residualPorNivel} etiqueta={(k) => t(`risk.levels.${k}`, { defaultValue: k })} colores={COLOR_NIVEL} />
+                </div>
+              </div>
+            )}
+          </div>
         </Tarjeta>
       )}
     </Estado>
@@ -295,9 +322,13 @@ function SeccionWazuh({ s, granularidad, className }: { s: Seccion<Wazuh>; granu
     <Estado s={s} titulo={t('dash.wazuh.title')} id="dash-wazuh" className={className}>
       {w && (
         <Tarjeta id="dash-wazuh" titulo={t('dash.wazuh.title')} pie={t('dash.wazuh.note')} className={className}>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             <Indicador titulo={t('dash.wazuh.k.agents')} valor={w.agentesTotal} />
             <Indicador titulo={t('dash.wazuh.k.lastSync')} valor={w.ultimaSincronizacion ? fechaHora(w.ultimaSincronizacion) : t('dash.wazuh.never')} />
+            {w.porSospecha && <Indicador titulo={t('dash.wazuh.suspicion.INFORMATIVA')} valor={w.porSospecha.INFORMATIVA ?? 0} />}
+            {w.porSospecha && <Indicador titulo={t('dash.wazuh.suspicion.SOSPECHOSA')} valor={w.porSospecha.SOSPECHOSA ?? 0} />}
+            {w.porSospecha && <Indicador titulo={t('dash.wazuh.suspicion.ALTA')} valor={w.porSospecha.ALTA ?? 0} />}
+            {w.porSospecha && <Indicador titulo={t('dash.wazuh.k.incidents')} valor={w.incidentesDerivados ?? 0} />}
           </div>
           {w.serieSospecha ? (
             <BarrasApiladas titulo={t('dash.wazuh.suspicionSeries')} puntos={w.serieSospecha} unidad={t(granularidad === 'HORA' ? 'dash.perHour' : 'dash.perDay')}
@@ -307,20 +338,15 @@ function SeccionWazuh({ s, granularidad, className }: { s: Seccion<Wazuh>; granu
             <SerieLineas titulo={t('dash.wazuh.series')} puntos={w.serie} unidad={t(granularidad === 'HORA' ? 'dash.perHour' : 'dash.perDay')}
               series={[{ clave: 'a', nombre: t('dash.wazuh.k.alerts'), trazo: 'stroke-accent', punto: 'bg-accent' }]} />
           )}
-          {w.porSospecha && (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Indicador titulo={t('dash.wazuh.suspicion.INFORMATIVA')} valor={w.porSospecha.INFORMATIVA ?? 0} />
-              <Indicador titulo={t('dash.wazuh.suspicion.SOSPECHOSA')} valor={w.porSospecha.SOSPECHOSA ?? 0} />
-              <Indicador titulo={t('dash.wazuh.suspicion.ALTA')} valor={w.porSospecha.ALTA ?? 0} />
-              <Indicador titulo={t('dash.wazuh.k.incidents')} valor={w.incidentesDerivados ?? 0} />
-            </div>
-          )}
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
             {w.porSospecha && <Donut titulo={t('dash.wazuh.bySuspicion')} datos={w.porSospecha} etiqueta={(k) => t(`dash.wazuh.suspicion.${k}`, { defaultValue: k })} />}
             <Donut titulo={t('dash.wazuh.bySeverity')} datos={w.porSeveridad} etiqueta={(k) => (k === 'SIN_DATO' ? t('dash.noSeverity') : t('dash.wazuh.severityRange', { rango: k }))} />
             <Distribucion titulo={t('dash.wazuh.agentsTitle')} datos={w.agentes} etiqueta={(k) => k} />
           </div>
-          {w.reglas && Object.keys(w.reglas).length > 0 && <Distribucion titulo={t('dash.wazuh.topRules')} datos={w.reglas} etiqueta={(k) => k} />}
+          {w.reglas && Object.keys(w.reglas).length > 0 && (
+            <Distribucion titulo={t('dash.wazuh.topRules')} datos={w.reglas} etiqueta={(k) => k} base={w.alertasPeriodo}
+              nota={t('dash.wazuh.rulesNote', { total: w.alertasPeriodo, mostradas: Object.values(w.reglas).reduce((a, b) => a + b, 0) })} />
+          )}
         </Tarjeta>
       )}
     </Estado>

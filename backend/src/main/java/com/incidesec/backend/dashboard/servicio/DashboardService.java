@@ -166,7 +166,7 @@ public class DashboardService {
 
         Seccion<Riesgos> rie = !riesgos ? Seccion.sinPermiso() : proteger("riesgos", () -> new Riesgos(repo.riesgosPorNivel(org),
                 repo.riesgosCeldas(org).stream().map(c -> new Celda(c.p(), c.i(), c.nivel(), c.cantidad())).toList(), repo.incidentesAbiertosSinEvaluar(org),
-                repo.evaluacionesPeriodo(org, p.desde(), p.hasta()), repo.modeloVigente(org)));
+                repo.evaluacionesPeriodo(org, p.desde(), p.hasta()), repo.modeloVigente(org), repo.registroRiesgos(org)));
 
         Seccion<Wazuh> waz = !senales ? Seccion.sinPermiso() : proteger("wazuh", () -> {
             var ag = repo.agentes(org);

@@ -15,7 +15,8 @@ const incidentes = {
   porCategoria: { Phishing: 2, SIN_CATEGORIA: 2 }, porProcedencia: { CORREO: 3, MANUAL: 1 }, serie: dias(7),
   graves: [{ id: 'i-9', codigo: 'INC-000009', titulo: 'Correo de suplantacion', estado: 'EN_REVISION', nivel: 'CRITICO', sinResponsable: true }],
 }
-const riesgos = { porNivel: { CRITICO: 1 }, celdas: [{ probabilidad: 5, impacto: 4, nivel: 'CRITICO', cantidad: 1 }], sinEvaluar: 3, evaluadosPeriodo: 1, modelo: 'RIESGO_5X5 v1' }
+const riesgos = { porNivel: { CRITICO: 1 }, celdas: [{ probabilidad: 5, impacto: 4, nivel: 'CRITICO', cantidad: 1 }], sinEvaluar: 3, evaluadosPeriodo: 1, modelo: 'RIESGO_5X5 v1',
+  registro: { propuestos: 2, aprobados: 4, conResidual: 1, conObjetivo: 3, inherentePorNivel: { ALTO: 3, MEDIO: 1 }, residualPorNivel: { BAJO: 1 }, controles: 6, controlesVerificados: 1, planesPendientes: 2, planesVencidos: 1, necesitanSeguimiento: 3 } }
 const wazuh = { alertasPeriodo: 40, pendientesRevision: 7, ultimaSincronizacion: '2026-12-03T10:00:00Z', porSeveridad: { '0-39': 30, '70-100': 10 }, serie: dias(7), agentes: { 'APROBADO / SIN_DATO': 3 }, agentesTotal: 3 }
 const ok = <T,>(datos: T) => ({ estado: 'OK', datos })
 const resumen = (extra: Record<string, unknown> = {}) => ({
@@ -57,9 +58,16 @@ describe('Inicio: dashboard con datos reales del servidor', () => {
     expect(kpi(franja, 'Críticos abiertos')).toHaveTextContent('1')
     expect(within(i).getByRole('link', { name: /INC-000009/ })).toHaveAttribute('href', '/incidentes/i-9')
     const r = screen.getByRole('region', { name: 'Riesgos' })
-    expect(within(r).getByText('RIESGO_5X5 v1')).toBeInTheDocument()
+    expect(within(r).queryByText('RIESGO_5X5 v1')).toBeNull() // el codigo tecnico del modelo ya no es un indicador
     expect(within(r).queryByRole('table')).toBeNull() // la matriz 5x5 solo vive en el modulo Riesgos
-    expect(within(r).getByText(/aún no registra riesgo residual/)).toBeInTheDocument()
+    expect(within(r).queryByText(/aún no registra riesgo residual/)).toBeNull() // texto obsoleto tras V13
+    expect(kpi(r, 'Riesgos aprobados')).toHaveTextContent('4')
+    expect(kpi(r, 'Propuestos sin aprobar')).toHaveTextContent('2')
+    expect(kpi(r, 'Con residual verificado')).toHaveTextContent('1')
+    expect(kpi(r, 'Controles verificados')).toHaveTextContent('1')
+    expect(kpi(r, 'Planes pendientes')).toHaveTextContent('2')
+    expect(kpi(r, 'Necesitan seguimiento')).toHaveTextContent('3')
+    expect(within(r).getByText(/1 plan\(es\) con fecha objetivo vencida/)).toBeInTheDocument()
     const w = screen.getByRole('region', { name: 'Wazuh' })
     expect(kpi(franja, 'Alertas importadas')).toHaveTextContent('40')
     expect(within(w).getByText('Severidad 70-100')).toBeInTheDocument()

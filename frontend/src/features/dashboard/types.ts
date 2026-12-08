@@ -49,7 +49,13 @@ export interface Incidentes {
 }
 
 export interface Celda { probabilidad: number; impacto: number; nivel: string; cantidad: number }
-export interface Riesgos { porNivel: Record<string, number>; celdas: Celda[]; sinEvaluar: number; evaluadosPeriodo: number; modelo: string | null }
+/** Registro persistente (V13). Nulo/ausente = la base no lo tiene (no es cero). El residual solo existe con control VERIFICADO; el objetivo es una meta. */
+export interface Registro {
+  propuestos: number; aprobados: number; conResidual: number; conObjetivo: number
+  inherentePorNivel: Record<string, number>; residualPorNivel: Record<string, number>
+  controles: number; controlesVerificados: number; planesPendientes: number; planesVencidos: number; necesitanSeguimiento: number
+}
+export interface Riesgos { porNivel: Record<string, number>; celdas: Celda[]; sinEvaluar: number; evaluadosPeriodo: number; modelo: string | null; registro?: Registro | null }
 
 export interface Wazuh {
   alertasPeriodo: number

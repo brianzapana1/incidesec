@@ -217,6 +217,29 @@ public class DashboardRepositorio {
     public record CeldaFila(int p, int i, String nivel, long cantidad) {
     }
 
+    /** Conteos del registro persistente (V13). null si las tablas no existen (base anterior a V13): el panel lo muestra como «no disponible», no como cero inventado. */
+    public com.incidesec.backend.dashboard.web.dto.DashboardDtos.Registro registroRiesgos(UUID org) {
+        if (jdbc.queryForObject("SELECT to_regclass('public.riesgos_registro') IS NOT NULL AND to_regclass('public.controles_riesgo') IS NOT NULL", Boolean.class) != Boolean.TRUE) return null; // sin V13: sin error ni transaccion abortada
+        {
+            long propuestos = n("SELECT count(*) FROM riesgos_registro WHERE organizacion_id = ? AND estado = 'PROPUESTO' AND deleted_at IS NULL", org);
+            long aprobados = n("SELECT count(*) FROM riesgos_registro WHERE organizacion_id = ? AND estado = 'APROBADO' AND deleted_at IS NULL", org);
+            long conResidual = n("SELECT count(*) FROM riesgos_registro WHERE organizacion_id = ? AND estado = 'APROBADO' AND valor_residual IS NOT NULL AND deleted_at IS NULL", org);
+            long conObjetivo = n("SELECT count(*) FROM riesgos_registro WHERE organizacion_id = ? AND estado = 'APROBADO' AND valor_objetivo IS NOT NULL AND deleted_at IS NULL", org);
+            var inh = mapa("SELECT nivel_inherente, count(*) FROM riesgos_registro WHERE organizacion_id = ? AND estado = 'APROBADO' AND deleted_at IS NULL GROUP BY 1 ORDER BY 2 DESC", org);
+            var res = mapa("SELECT nivel_residual, count(*) FROM riesgos_registro WHERE organizacion_id = ? AND estado = 'APROBADO' AND nivel_residual IS NOT NULL AND deleted_at IS NULL GROUP BY 1 ORDER BY 2 DESC", org);
+            String c = "FROM controles_riesgo c JOIN riesgos_registro r ON r.organizacion_id = c.organizacion_id AND r.id = c.riesgo_id AND r.deleted_at IS NULL AND r.estado = 'APROBADO' "
+                    + "WHERE c.organizacion_id = ? AND c.deleted_at IS NULL";
+            long controles = n("SELECT count(*) " + c + " AND c.estado <> 'RECHAZADO'", org);
+            long verificados = n("SELECT count(*) " + c + " AND c.estado = 'VERIFICADO'", org);
+            long planes = n("SELECT count(*) " + c + " AND c.estado IN ('PLANIFICADO', 'EN_CURSO')", org);
+            long vencidos = n("SELECT count(*) " + c + " AND c.estado IN ('PLANIFICADO', 'EN_CURSO') AND c.fecha_objetivo < current_date", org);
+            long seguimiento = n("SELECT count(*) FROM riesgos_registro r WHERE r.organizacion_id = ? AND r.estado = 'APROBADO' AND r.deleted_at IS NULL AND (NOT EXISTS (SELECT 1 FROM controles_riesgo c "
+                    + "WHERE c.organizacion_id = r.organizacion_id AND c.riesgo_id = r.id AND c.deleted_at IS NULL AND c.estado = 'VERIFICADO') OR EXISTS (SELECT 1 FROM controles_riesgo c "
+                    + "WHERE c.organizacion_id = r.organizacion_id AND c.riesgo_id = r.id AND c.deleted_at IS NULL AND c.estado IN ('PLANIFICADO', 'EN_CURSO') AND c.fecha_objetivo < current_date))", org);
+            return new com.incidesec.backend.dashboard.web.dto.DashboardDtos.Registro(propuestos, aprobados, conResidual, conObjetivo, inh, res, controles, verificados, planes, vencidos, seguimiento);
+        }
+    }
+
     public java.util.List<CeldaFila> riesgosCeldas(UUID org) {
         return jdbc.query(ULTIMAS + "SELECT probabilidad, impacto, nivel, count(*) FROM ult GROUP BY 1, 2, 3 ORDER BY 1 DESC, 2 DESC",
                 (rs, k) -> new CeldaFila(rs.getInt(1), rs.getInt(2), rs.getString(3), rs.getLong(4)), org);
