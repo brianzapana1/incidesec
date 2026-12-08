@@ -31,9 +31,21 @@ public class EventosNotificacion {
     public static final String LIBERACION_DECIDIDA = "LIBERACION_DECIDIDA";
 
     private final NotificacionRepositorio repo;
+    /**
+     * Transaccion PROPIA (REQUIRES_NEW) para el INSERT del aviso. En afterCommit el recurso JDBC del hecho sigue enlazado: sin esto el INSERT corria en la transaccion ya
+     * confirmada y solo se persistia de rebote al restablecer el autocommit (el comportamiento documentado de Spring, no una garantia). Opcional: sin el (pruebas unitarias) se usa el repositorio directo.
+     */
+    private org.springframework.transaction.support.TransactionTemplate propia;
 
     public EventosNotificacion(NotificacionRepositorio repo) {
         this.repo = repo;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTransacciones(org.springframework.transaction.PlatformTransactionManager tm) {
+        var t = new org.springframework.transaction.support.TransactionTemplate(tm);
+        t.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.propia = t;
     }
 
     /** Correo que queda retenido (o incierto): avisa a quien puede solicitar o aprobar su liberacion. */
@@ -78,7 +90,8 @@ public class EventosNotificacion {
     private void emitir(UUID org, String subtipo, String prioridad, String enlace, String permisoVer, Set<String> destino, String clave, UUID solo, UUID excluir) {
         Runnable r = () -> {
             try {
-                int n = repo.emitirEvento(org, subtipo, prioridad, enlace, permisoVer, destino, clave, solo, excluir);
+                Integer hechos = propia == null ? null : propia.execute(st -> repo.emitirEvento(org, subtipo, prioridad, enlace, permisoVer, destino, clave, solo, excluir));
+                int n = hechos != null ? hechos : propia == null ? repo.emitirEvento(org, subtipo, prioridad, enlace, permisoVer, destino, clave, solo, excluir) : 0;
                 if (n > 0) log.info("notificaciones: {} avisos {}", n, subtipo);
             } catch (RuntimeException e) {
                 log.warn("notificaciones: no se pudo emitir el aviso {} ({})", subtipo, e.getClass().getSimpleName());
