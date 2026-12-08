@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
 // Puerto real de vite.config.ts (strictPort: 5173). /api se reenvia al backend segun VITE_API_PROXY (por defecto localhost:8080).
-const URL_FRONT = 'http://localhost:5173'
+const URL_FRONT = process.env.INCIDESEC_E2E_URL_FRONT ?? 'http://localhost:5173'
 
 export default defineConfig({
   testDir: './e2e',

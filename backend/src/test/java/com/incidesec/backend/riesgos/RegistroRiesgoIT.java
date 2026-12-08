@@ -162,6 +162,12 @@ class RegistroRiesgoIT extends IntegracionBase {
         enviar(post("/api/riesgos/registro/propuesta-nexo"), conIa, Map.of("incidenteId", inc.toString(), "autorizo", false, "idioma", "es")).andExpect(status().isBadRequest());
         Persona ajenoIa = persona(otra, Permisos.RIESGOS_EVALUAR, Permisos.IA_USAR, Permisos.INCIDENTES_LEER);
         enviar(post("/api/riesgos/registro/propuesta-nexo"), ajenoIa, Map.of("incidenteId", inc.toString(), "autorizo", true, "idioma", "es")).andExpect(status().isNotFound());
+        // regresion hallada en el navegador (S98): aprobar SIN motivo y rechazar con un motivo con acentos no deben dar 500 (el motivo es texto libre acotado)
+        String sinMotivo = cuerpo(enviar(post("/api/riesgos/registro"), autor, nuevo("sin motivo", 2, 2)).andExpect(status().isCreated())).get("id").asString();
+        enviar(post("/api/riesgos/registro/" + sinMotivo + "/aprobar"), aprobador, Map.of()).andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("APROBADO"));
+        String conAcentos = cuerpo(enviar(post("/api/riesgos/registro"), autor, nuevo("con acentos", 2, 2)).andExpect(status().isCreated())).get("id").asString();
+        enviar(post("/api/riesgos/registro/" + conAcentos + "/rechazar"), aprobador, Map.of("motivo", "No aplica: duplicado del riesgo de ransomware (revisión de diciembre)")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("RECHAZADO"));
         // detalle completo
         enviar(get("/api/riesgos/registro/" + id), soloLee, null).andExpect(status().isOk()).andExpect(jsonPath("$.controles.length()").value(1)).andExpect(jsonPath("$.incidentes.length()").value(1));
     }

@@ -113,7 +113,10 @@ public class RegistroRiesgoService {
             throw new ApiException(HttpStatus.CONFLICT, "MISMO_USUARIO", "Quien propuso el riesgo no puede aprobarlo: debe hacerlo otra persona autorizada.");
         }
         if (repo.decidir(org, id, aprobar ? "APROBADO" : "RECHAZADO", actor.usuarioId()) != 1) throw new ApiException(HttpStatus.CONFLICT, "ESTADO_NO_PERMITIDO", "El riesgo cambio de estado.");
-        auditoria.registrarAtomico(org, actor.usuarioId(), aprobar ? "RIESGO_APROBADO" : "RIESGO_RECHAZADO", "riesgo_registro", id, motivo == null ? "" : motivo.strip());
+        // el motivo es texto libre acotado (500): va por registrarDetalle (JSON serializado), no por registrarAtomico, que solo admite literales internos y rechaza vacio o acentos (causa del 500 hallado en el E2E de navegador)
+        var detalle = new java.util.LinkedHashMap<String, String>();
+        if (motivo != null && !motivo.isBlank()) detalle.put("motivo", motivo.strip());
+        auditoria.registrarDetalle(org, actor.usuarioId(), aprobar ? "RIESGO_APROBADO" : "RIESGO_RECHAZADO", "riesgo_registro", id, detalle);
         return existente(org, id);
     }
 
