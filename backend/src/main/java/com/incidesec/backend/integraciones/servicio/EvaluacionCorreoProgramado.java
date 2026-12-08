@@ -86,6 +86,12 @@ public class EvaluacionCorreoProgramado {
     /** Piloto controlado (por defecto apagado): un modelo no validado que dice PHISHING/SPAM sin evidencia tecnica solo retiene de forma preventiva y liberable (ver MotorCorreoV2.Entrada). */
     @Value("${incidesec.correo.evaluacion.piloto-controlado:false}")
     private boolean pilotoControlado;
+    /**
+     * Tope del mayor puntaje de las clases PHISHING y SPAM por debajo del cual una ABSTENCION de IA 1 sin indicios tecnicos se entrega (S107.13). <= 0 apaga la regla. Los puntajes de los casos
+     * sinteticos de phishing/spam del laboratorio fueron 1,4 a 1,6; 0,25 deja un margen amplio. Calibracion de laboratorio, NO validada estadisticamente.
+     */
+    @Value("${incidesec.correo.evaluacion.entrega-abstencion-riesgo-maximo:0.25}")
+    private double riesgoMaximoAbstencion;
     /** Requiere V15 (check3 admite IA1_*_PILOTO): la retencion preventiva del piloto pasa a ser una decision ejecutable RETENER_LIBERABLE. Por defecto apagado (sin V15 el INSERT violaria la restriccion). */
     @Value("${incidesec.correo.evaluacion.retencion-preventiva-decide:false}")
     private boolean decidirRetencionPreventiva;
@@ -322,7 +328,7 @@ public class EvaluacionCorreoProgramado {
         MotorCorreo.Resultado r = MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(isc, entrada.path("autenticacion").path("dmarc").asString(null),
                 entrada.path("accionPolitica").asString(""), entrada.path("truncado").asBoolean(false),
                 c == null ? null : new MotorCorreo.Clasificador(c.categoria(), c.abstencion(), c.validado()), fallo, permitirNoValidado,
-                candidata(c), entregarIncertidumbreBaja, entrada.path("remitente").asString(""), reglasIa(t.organizacionId(), t.fuenteId()), pilotoControlado), decidirRetencionPorPolitica, decidirRetencionPreventiva);
+                candidata(c), entregarIncertidumbreBaja, entrada.path("remitente").asString(""), reglasIa(t.organizacionId(), t.fuenteId()), pilotoControlado, riesgoIa(c), riesgoMaximoAbstencion), decidirRetencionPorPolitica, decidirRetencionPreventiva);
         if (r.tipo() == MotorCorreo.Tipo.REINTENTAR) {
             int fallos = t.intentos() + 1;
             if (fallos > MAX_REINTENTOS) {
@@ -360,6 +366,17 @@ public class EvaluacionCorreoProgramado {
         Set<String> s = new HashSet<>();
         n.forEach(x -> s.add(x.asString("")));
         return Set.copyOf(s);
+    }
+
+    /** Mayor puntaje de las clases PHISHING y SPAM (decision_function de LinearSVC, no una probabilidad); null si el clasificador no los informa. */
+    static Double riesgoIa(ClasificacionCorreo c) {
+        if (c == null || c.margenes() == null) return null;
+        Double mejor = null;
+        for (String k : new String[] { "puntaje_phishing", "puntaje_spam" }) {
+            JsonNode x = c.margenes().path(k);
+            if (x.isNumber() && (mejor == null || x.asDouble() > mejor)) mejor = x.asDouble();
+        }
+        return mejor;
     }
 
     /** Clase con mayor puntaje del clasificador (candidata cuando se abstiene); null si no hay puntajes. No es una decision ni una probabilidad. */

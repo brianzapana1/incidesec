@@ -40,12 +40,22 @@ public final class MotorCorreoV2 {
      * preventiva y liberable para revision humana (INCIERTA, motivo IA1_*_PILOTO, sin incidente automatico). Con modelo validado no cambia nada.
      */
     public record Entrada(Set<String> indicadores, String dmarc, String accionPolitica, boolean truncado, Clasificador clasificador, String falloClasificador,
-            boolean permitirModeloNoValidado, String candidata, boolean entregarIncertidumbreBaja, String remitente, List<ReglaIa> reglasIa, boolean pilotoControlado) {
+            boolean permitirModeloNoValidado, String candidata, boolean entregarIncertidumbreBaja, String remitente, List<ReglaIa> reglasIa, boolean pilotoControlado,
+            Double riesgoIa, Double riesgoMaximo) {
+
+        /**
+         * Sin la regla de abstencion con riesgo bajo (comportamiento anterior). riesgoIa = mayor puntaje de las clases PHISHING y SPAM del clasificador (null si no consta);
+         * riesgoMaximo = tope configurado por el operador (null o <= 0 = regla apagada).
+         */
+        public Entrada(Set<String> indicadores, String dmarc, String accionPolitica, boolean truncado, Clasificador clasificador, String falloClasificador,
+                boolean permitirModeloNoValidado, String candidata, boolean entregarIncertidumbreBaja, String remitente, List<ReglaIa> reglasIa, boolean pilotoControlado) {
+            this(indicadores, dmarc, accionPolitica, truncado, clasificador, falloClasificador, permitirModeloNoValidado, candidata, entregarIncertidumbreBaja, remitente, reglasIa, pilotoControlado, null, null);
+        }
 
         /** Sin modo piloto (comportamiento original). */
         public Entrada(Set<String> indicadores, String dmarc, String accionPolitica, boolean truncado, Clasificador clasificador, String falloClasificador,
                 boolean permitirModeloNoValidado, String candidata, boolean entregarIncertidumbreBaja, String remitente, List<ReglaIa> reglasIa) {
-            this(indicadores, dmarc, accionPolitica, truncado, clasificador, falloClasificador, permitirModeloNoValidado, candidata, entregarIncertidumbreBaja, remitente, reglasIa, false);
+            this(indicadores, dmarc, accionPolitica, truncado, clasificador, falloClasificador, permitirModeloNoValidado, candidata, entregarIncertidumbreBaja, remitente, reglasIa, false, null, null);
         }
 
         /** Sin politicas de IA ni remitente. */
@@ -140,6 +150,12 @@ public final class MotorCorreoV2 {
                 var ia = reglaIa(e, sp.nivel(), "ENTREGAR");
                 if (ia.isPresent()) return new Resultado(Tipo.DECIDIDA, "LEGITIMO", "ENTREGAR", List.of("ABSTENCION", "POLITICA_IA_ENTREGAR:" + ia.get().codigo()));
                 if (e.entregarIncertidumbreBaja()) return new Resultado(Tipo.DECIDIDA, "LEGITIMO", "ENTREGAR", List.of("ABSTENCION", "ENTREGA_POR_INCERTIDUMBRE_SOSPECHA_BAJA"));
+            }
+            // S107.13: una abstencion NO es evidencia de phishing ni de spam. Con una politica de ENTREGAR, ninguna sospecha tecnica (indicadores ISC), sin DMARC FAIL y sin puntaje relevante de las clases
+            // PHISHING/SPAM (menor que el tope explicito del operador) se entrega; la abstencion y el motivo quedan registrados y la categoria NO se finge. Cualquier indicio tecnico conserva la retencion.
+            boolean sinSospecha = sp.nivel() == SospechaCorreo.Nivel.NORMAL && "ENTREGAR".equals(e.accionPolitica()) && !"FAIL".equals(e.dmarc());
+            if (sinSospecha && e.riesgoMaximo() != null && e.riesgoMaximo() > 0 && e.riesgoIa() != null && e.riesgoIa() < e.riesgoMaximo()) {
+                return decide("LEGITIMO", "ENTREGAR", "ABSTENCION", "ENTREGA_ABSTENCION_RIESGO_BAJO");
             }
             return sp.nivel() == SospechaCorreo.Nivel.NORMAL ? incierta("ABSTENCION")
                     : new Resultado(Tipo.INCIERTA, "INCIERTO", null, List.of("ABSTENCION", "SOSPECHA_" + sp.nivel().name()));

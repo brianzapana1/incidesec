@@ -227,4 +227,33 @@ class MotorCorreoV2Test {
         assertEquals("BLOQUEAR", MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(Set.of("ISC_ADJUNTO_EJECUTABLE"), "PASS", "ENTREGAR", false,
                 new Clasificador("LEGITIMO", false, false), null, true, null, false, "a@b.c", java.util.List.of(), true)).veredicto()); // regla tecnica concluyente no se rebaja
     }
+
+    // ---- S107.13: una abstencion NO es evidencia de amenaza; con riesgo bajo y sin indicios tecnicos se entrega, con cualquier indicio sigue retenida
+
+    private static Resultado abst(String accion, String dmarc, Double riesgo, Double tope, String... isc) {
+        return MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(Set.of(isc), dmarc, accion, false, new Clasificador(null, true, false), null, true, "PHISHING", false, "ventas@lab.test",
+                java.util.List.of(), true, riesgo, tope));
+    }
+
+    @Test
+    void unaAbstencionSinIndiciosTecnicosYConPuntajeDeRiesgoBajoSeEntregaYLoDejaRegistrado() {
+        Resultado r = abst("ENTREGAR", "NONE", 0.017771, 0.25); // el correo comercial real del propietario: ISC 0, puntajes -0,22 / -0,93 / +0,02
+        assertEquals(Tipo.DECIDIDA, r.tipo());
+        assertEquals("ENTREGAR", r.veredicto());
+        assertEquals(java.util.List.of("ABSTENCION", "ENTREGA_ABSTENCION_RIESGO_BAJO"), r.motivos()); // la abstencion no se oculta
+    }
+
+    @Test
+    void conIndiciosTecnicosFalloDeAutenticacionPuntajeAltoOPoliticaDistintaSigueRetenida() {
+        assertEquals(Tipo.INCIERTA, abst("ENTREGAR", "NONE", 0.017771, 0.25, "ISC_URL_IP").tipo()); // indicio tecnico (sospecha moderada)
+        assertEquals(java.util.List.of("ABSTENCION", "SOSPECHA_SOSPECHOSO"), abst("ENTREGAR", "NONE", 0.017771, 0.25, "ISC_URL_IP").motivos());
+        assertEquals(Tipo.INCIERTA, abst("ENTREGAR", "FAIL", 0.017771, 0.25).tipo()); // DMARC fallido
+        assertEquals(Tipo.INCIERTA, abst("ENTREGAR", "NONE", 0.40, 0.25).tipo()); // puntaje de phishing/spam relevante
+        assertEquals(Tipo.INCIERTA, abst("ADVERTIR", "NONE", 0.017771, 0.25).tipo()); // la politica no es ENTREGAR
+        assertEquals(Tipo.INCIERTA, abst("ENTREGAR", "NONE", null, 0.25).tipo()); // sin puntajes no se asume nada
+        assertEquals(Tipo.INCIERTA, abst("ENTREGAR", "NONE", 0.017771, null).tipo()); // regla apagada
+        assertEquals(Tipo.INCIERTA, abst("ENTREGAR", "NONE", 0.017771, 0.0).tipo()); // tope 0 = apagada
+        assertEquals("RETENER_LIBERABLE", MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(Set.of(), "NONE", "RETENER", false, new Clasificador(null, true, false), null, true, null, false, null,
+                java.util.List.of(), true, 0.0, 0.25), true).veredicto()); // una politica concluyente de retener manda sobre la regla
+    }
 }

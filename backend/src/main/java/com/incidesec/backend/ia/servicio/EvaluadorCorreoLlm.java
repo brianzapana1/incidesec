@@ -137,30 +137,40 @@ public class EvaluadorCorreoLlm {
     }
 
     /** Motivos que registra {@code MotorCorreoV2} y su frase en lenguaje llano. Un codigo desconocido se muestra tal cual (no se inventa su significado). */
-    static final Map<String, String> FRASES_MOTIVO = Map.of(
-            "TECNICO_ADJUNTO_PELIGROSO", "el servidor detecto un adjunto de tipo peligroso (regla tecnica obligatoria)",
-            "POLITICA_RETENER", "la politica de la organizacion pide retener este mensaje",
-            "DMARC_FAIL", "la comprobacion DMARC del remitente fallo",
-            "IA1_PHISHING", "el clasificador estadistico (IA 1) lo clasifico como phishing",
-            "IA1_SPAM", "el clasificador estadistico (IA 1) lo clasifico como spam",
-            "IA1_LEGITIMO", "el clasificador estadistico (IA 1) lo clasifico como legitimo",
-            "ABSTENCION", "el clasificador se abstuvo por falta de certeza",
-            "MODELO_NO_VALIDADO", "el modelo clasificador aun no esta validado",
-            "ENTRADA_INCOMPLETA", "el analisis tecnico quedo incompleto o el mensaje fue truncado",
-            "SALIDA_INVALIDA", "el clasificador no entrego una respuesta valida");
+    static final Map<String, String> FRASES_MOTIVO = Map.ofEntries(
+            Map.entry("TECNICO_ADJUNTO_PELIGROSO", "el servidor detecto un adjunto de tipo peligroso (regla tecnica obligatoria)"),
+            Map.entry("POLITICA_RETENER", "la politica de la organizacion pide retener este mensaje"),
+            Map.entry("DMARC_FAIL", "la comprobacion DMARC del remitente fallo"),
+            Map.entry("IA1_PHISHING", "el clasificador estadistico (IA 1) lo clasifico como phishing"),
+            Map.entry("IA1_SPAM", "el clasificador estadistico (IA 1) lo clasifico como spam"),
+            Map.entry("IA1_LEGITIMO", "el clasificador estadistico (IA 1) lo clasifico como legitimo"),
+            Map.entry("ABSTENCION", "el clasificador se abstuvo por falta de certeza"),
+            Map.entry("MODELO_NO_VALIDADO", "el modelo clasificador aun no esta validado"),
+            Map.entry("ENTRADA_INCOMPLETA", "el analisis tecnico quedo incompleto o el mensaje fue truncado"),
+            Map.entry("SALIDA_INVALIDA", "el clasificador no entrego una respuesta valida"),
+            Map.entry("ENTREGA_ABSTENCION_RIESGO_BAJO", "el clasificador se abstuvo, pero no hay indicadores tecnicos de riesgo, la autenticacion no fallo y ninguna clase de amenaza tiene un puntaje relevante: la politica segura permitio entregarlo"),
+            Map.entry("IA1_PHISHING_PILOTO", "el clasificador asistido (en uso controlado, aun sin validar) sospecho phishing y el mensaje se retuvo de forma preventiva para revision humana; no es una amenaza confirmada"),
+            Map.entry("IA1_SPAM_PILOTO", "el clasificador asistido (en uso controlado, aun sin validar) sospecho correo no deseado y el mensaje se retuvo de forma preventiva para revision humana"),
+            Map.entry("SOSPECHA_SOSPECHOSO", "hay indicios tecnicos de sospecha moderada en el mensaje"),
+            Map.entry("SOSPECHA_ALTA", "hay indicios tecnicos de sospecha alta en el mensaje"));
 
     /** Raices que la explicacion debe nombrar para anclarse en el motivo determinante (comprobacion determinista; minusculas, sin tildes). */
-    private static final Map<String, Pattern> ANCLAS_MOTIVO = Map.of(
-            "TECNICO_ADJUNTO_PELIGROSO", Pattern.compile("adjunt"),
-            "POLITICA_RETENER", Pattern.compile("politic"),
-            "DMARC_FAIL", Pattern.compile("dmarc"),
-            "IA1_PHISHING", Pattern.compile("clasific|phishing"),
-            "IA1_SPAM", Pattern.compile("clasific|spam"),
-            "IA1_LEGITIMO", Pattern.compile("clasific|legitim"),
-            "ABSTENCION", Pattern.compile("certeza|abstu"),
-            "MODELO_NO_VALIDADO", Pattern.compile("validad"),
-            "ENTRADA_INCOMPLETA", Pattern.compile("incomplet|trunc"),
-            "SALIDA_INVALIDA", Pattern.compile("respuesta|valid"));
+    private static final Map<String, Pattern> ANCLAS_MOTIVO = Map.ofEntries(
+            Map.entry("TECNICO_ADJUNTO_PELIGROSO", Pattern.compile("adjunt")),
+            Map.entry("POLITICA_RETENER", Pattern.compile("politic")),
+            Map.entry("DMARC_FAIL", Pattern.compile("dmarc")),
+            Map.entry("IA1_PHISHING", Pattern.compile("clasific|phishing")),
+            Map.entry("IA1_SPAM", Pattern.compile("clasific|spam")),
+            Map.entry("IA1_LEGITIMO", Pattern.compile("clasific|legitim")),
+            Map.entry("ABSTENCION", Pattern.compile("certeza|abstu")),
+            Map.entry("MODELO_NO_VALIDADO", Pattern.compile("validad")),
+            Map.entry("ENTRADA_INCOMPLETA", Pattern.compile("incomplet|trunc")),
+            Map.entry("SALIDA_INVALIDA", Pattern.compile("respuesta|valid")),
+            Map.entry("ENTREGA_ABSTENCION_RIESGO_BAJO", Pattern.compile("abstu|certeza|riesgo|entreg")),
+            Map.entry("IA1_PHISHING_PILOTO", Pattern.compile("phishing|sospech|preventiv")),
+            Map.entry("IA1_SPAM_PILOTO", Pattern.compile("spam|no deseado|sospech|preventiv")),
+            Map.entry("SOSPECHA_SOSPECHOSO", Pattern.compile("indicio|sospech")),
+            Map.entry("SOSPECHA_ALTA", Pattern.compile("indicio|sospech")));
 
     /**
      * Hechos de IncideSec (no del correo), con JERARQUIA CAUSAL explicita: el MOTIVO DETERMINANTE (lo que registra el motor) es la unica causa de la accion;
@@ -170,7 +180,14 @@ public class EvaluadorCorreoLlm {
     static String contextoDecision(JsonNode entrada, Decision d) {
         StringBuilder sb = new StringBuilder("DECISION DE INCIDESEC (hecho; no la discutas ni la cambies):\n");
         boolean retenidaPorPolitica = "INCIERTA".equals(d.estado()) && d.motivos().contains("ABSTENCION") && d.motivos().contains("POLITICA_RETENER");
-        sb.append("- Estado: ").append(retenidaPorPolitica ? "RETENIDO por la politica de la organizacion para revision humana (la categoria del mensaje sigue incierta porque la IA no tuvo certeza; no es un ataque confirmado; una persona autorizada decide si se libera)\n" : "INCIERTA".equals(d.estado()) ? "SIN DECISION por falta de certeza (el mensaje no se entrega solo ni es un ataque; queda en Correo retenido como Incierta: requiere revision y una persona autorizada decide si se libera)" : "DECIDIDA").append('\n');
+        String estadoPilotoOEntrega = null;
+        if ("RETENER_LIBERABLE".equals(d.veredicto()) && (d.motivos().contains("IA1_PHISHING_PILOTO") || d.motivos().contains("IA1_SPAM_PILOTO"))) {
+            estadoPilotoOEntrega = "RETENIDO de forma PREVENTIVA y liberable por una persona autorizada, porque el clasificador asistido (en uso controlado, aun sin validar) sospecho "
+                    + (d.motivos().contains("IA1_PHISHING_PILOTO") ? "phishing" : "correo no deseado") + "; es una SOSPECHA, no una amenaza confirmada (la categoria INCIERTO es solo la representacion interna de esta retencion)";
+        } else if ("ENTREGAR".equals(d.veredicto()) && d.motivos().contains("ENTREGA_ABSTENCION_RIESGO_BAJO")) {
+            estadoPilotoOEntrega = "ENTREGADO: el clasificador se abstuvo, pero no hubo indicadores tecnicos de riesgo ni fallo de autenticacion ni un puntaje relevante de phishing o spam; la abstencion no es evidencia de amenaza";
+        }
+        sb.append("- Estado: ").append(estadoPilotoOEntrega != null ? estadoPilotoOEntrega : retenidaPorPolitica ? "RETENIDO por la politica de la organizacion para revision humana (la categoria del mensaje sigue incierta porque la IA no tuvo certeza; no es un ataque confirmado; una persona autorizada decide si se libera)\n" : "INCIERTA".equals(d.estado()) ? "SIN DECISION por falta de certeza (el mensaje no se entrega solo ni es un ataque; queda en Correo retenido como Incierta: requiere revision y una persona autorizada decide si se libera)" : "DECIDIDA").append('\n');
         sb.append("- Categoria asignada: ").append(d.categoria() == null ? "ninguna" : d.categoria()).append('\n');
         sb.append("- Accion operativa: ").append(d.veredicto() == null ? "ninguna (queda en revision humana)" : d.veredicto()).append('\n');
         sb.append("- MOTIVO DETERMINANTE (es la UNICA causa de la accion operativa; presentalo como la causa):\n");
