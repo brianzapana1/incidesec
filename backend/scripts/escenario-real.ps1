@@ -96,6 +96,10 @@ if ($Accion -eq 'Reanudar') {
     $sinReact = [bool]$e.sinReact
     $py = Join-Path $env:LOCALAPPDATA 'IncideSec\venv-ia\Scripts\python.exe'
     $modeloDir = Join-Path $env:LOCALAPPDATA 'IncideSec\datos-ia\experimentos\propio_humano_v1\dataset_asistido_v1\corrida_1\modelo'
+    # S107 PILOTO CONTROLADO: si existe escenario-real\ia-piloto.json {"activo":"<dir del modelo>"} ese modelo pasa a ser el ACTIVO y el anterior queda en MODO SOMBRA (compara, no decide).
+    # Rollback = borrar ese archivo y reanudar (escenario-entorno.ps1 deja de activar el piloto controlado del motor).
+    $sombraDir = $null; $archivoPiloto = Join-Path $dir 'ia-piloto.json'
+    if (Test-Path $archivoPiloto) { $pj = Get-Content $archivoPiloto -Raw | ConvertFrom-Json; if ($pj.activo -and (Test-Path (Join-Path $pj.activo 'manifiesto_modelo.json'))) { $sombraDir = $modeloDir; $modeloDir = $pj.activo } else { Write-Host '   AVISO: ia-piloto.json apunta a un modelo inexistente: se usa el modelo anterior.' -ForegroundColor Yellow } }
     $tokenIa = (Get-Content (Join-Path $dir 'ia-token.txt') -Raw).Trim()
     Write-Host "Reanudando el escenario sobre $base (sin tocar datos ni claves)"
     if (-not (Ocupado 11434)) { Write-Host '   Ollama: iniciando (ollama serve)'; Start-Process ollama -ArgumentList 'serve' -WindowStyle Hidden; foreach ($i in 1..20) { if (Ocupado 11434) { break }; Start-Sleep 1 } }
@@ -105,8 +109,9 @@ if ($Accion -eq 'Reanudar') {
         # Clasificador de incidentes (laboratorio): candidato VCDB v3 en BORRADOR (ingles, 5 categorias; NO validado y NO entrenado con alertas Wazuh). Sin el artefacto, la API sigue diciendo SIN_MODELO.
         $modInc = Join-Path $env:LOCALAPPDATA 'IncideSec\datos-ia\experimentos\vcdb-v3-candidato\corrida_1\modelo'
         if (Test-Path $modInc) { $env:INCIDESEC_IA_MODELO_DIR = $modInc }
+        if ($sombraDir) { $env:INCIDESEC_IA_MODELO_CORREO_SOMBRA_DIR = $sombraDir }
         $fa = Start-Process $py -ArgumentList '-m', 'uvicorn', 'servicio.app:app', '--host', '127.0.0.1', '--port', $PI -WorkingDirectory (Join-Path $repo 'ia') -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $dir 'fastapi.out.log') -RedirectStandardError (Join-Path $dir 'fastapi.err.log')
-        Remove-Item Env:INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR, Env:INCIDESEC_IA_CORREO_MODO, Env:INCIDESEC_IA_MODELO_DIR -ErrorAction SilentlyContinue
+        Remove-Item Env:INCIDESEC_IA_MODELO_CORREO_MULTICLASE_DIR, Env:INCIDESEC_IA_CORREO_MODO, Env:INCIDESEC_IA_MODELO_DIR, Env:INCIDESEC_IA_MODELO_CORREO_SOMBRA_DIR -ErrorAction SilentlyContinue
         $pids.fastapi = $fa.Id; Guardar; Write-Host "   FastAPI iniciado (pid $($fa.Id))"
     } else { Write-Host "   FastAPI ya escucha en ${PI}" }
     if (-not (Ocupado $PB)) {

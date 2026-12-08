@@ -66,7 +66,9 @@ $origen = $backend
 if (-not $ArbolDeTrabajo) {
     $copia = Join-Path $build 'fuente-head'; if (Test-Path $copia) { Remove-Item $copia -Recurse -Force }; New-Item -ItemType Directory -Force $copia | Out-Null
     $repoRaiz = (& git -C $backend rev-parse --show-toplevel).Trim()
-    & git -C $repoRaiz archive HEAD backend | & tar.exe -x -C $copia
+    $zip = Join-Path $build 'fuente-head.zip'; Remove-Item $zip -ErrorAction SilentlyContinue   # zip a archivo: un pipe de PowerShell 5.1 corrompe el binario
+    & git -C $repoRaiz archive --format=zip -o $zip HEAD backend
+    if ($LASTEXITCODE -eq 0) { Expand-Archive -LiteralPath $zip -DestinationPath $copia -Force }
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $copia 'backend\pom.xml'))) { throw 'no se pudo extraer HEAD para compilar (el backend en marcha no se toco)' }
     $origen = Join-Path $copia 'backend'
 }

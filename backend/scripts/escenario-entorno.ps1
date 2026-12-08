@@ -35,6 +35,8 @@ function Obtener-EntornoBackendEscenario([Parameter(Mandatory)][string]$Dir, [Pa
     # Solo para esa base: una base de ensayo con el esquema congelado no tiene V14 y la propiedad de retencion por politica fallaria al guardar la decision.
     if ($Base -ceq 'incidesec_recon_43r5oi3t') {
         $e.INCIDESEC_CORREO_EVALUACION_RETENCION_POR_POLITICA_DECIDE = 'true'   # incidesec.correo.evaluacion.retencion-por-politica-decide
+        # S107: piloto controlado del motor (modelo no validado + PHISHING/SPAM sin evidencia tecnica => retencion preventiva liberable) solo mientras exista ia-piloto.json (mismo interruptor que el modelo piloto).
+        if (Test-Path (Join-Path $Dir 'ia-piloto.json')) { $e.INCIDESEC_CORREO_EVALUACION_PILOTO_CONTROLADO = 'true' }
         $ej = Join-Path $Dir 'escenario.json'
         if (Test-Path $ej) {
             $j = Get-Content $ej -Raw | ConvertFrom-Json
