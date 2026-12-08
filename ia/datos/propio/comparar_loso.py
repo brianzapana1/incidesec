@@ -18,7 +18,7 @@ def main():
         d = json.load(open(ruta, encoding="utf-8"))
         corridas[nombre] = next(r for r in d["resultados"] if r["variante"] == a.variante)
     fuentes = sorted({f for r in corridas.values() for f, v in r["pliegues"].items() if v["n"] >= a.n_min})
-    print(f"Variante `{a.variante}`; fuentes con n >= {a.n_min}; cada celda = recall por clase presente (✓ si todas >= {a.minimo}).\n")
+    print(f"Variante `{a.variante}`; fuentes con n >= {a.n_min}; cada celda = recall por clase presente (OK si todas >= {a.minimo}).\n")
     print("| Fuente | n | " + " | ".join(corridas) + " |")
     print("|---|---:|" + "|".join("---" for _ in corridas) + "|")
     cumple = {k: 0 for k in corridas}
@@ -33,7 +33,7 @@ def main():
             rc = v["recall_por_clase"]
             ok = all(x >= a.minimo for x in rc.values())
             cumple[k] += ok
-            celdas.append(("✓ " if ok else "✗ ") + ", ".join(f"{c[:3]} {x:.2f}" for c, x in rc.items()))
+            celdas.append(("OK " if ok else "NO ") + ", ".join(f"{c[:3]} {x:.2f}" for c, x in rc.items()))
         print(f"| {f} | {n} | " + " | ".join(celdas) + " |")
     print("\n| Corrida | fuentes que cumplen / evaluadas | exactitud balanceada media (pliegues multiclase) |\n|---|---:|---:|")
     for k, r in corridas.items():
