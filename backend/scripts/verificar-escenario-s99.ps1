@@ -58,7 +58,10 @@ if ((Q $Principal 'select current_database()') -ceq $Principal) {
     Info "catalogo tablas/columnas/FK/indices/triggers/funciones = $cat"
     $v12 = Q $Principal "select to_regclass('public.perfiles_riesgo') is not null"; $v13 = Q $Principal "select to_regclass('public.riesgos_registro') is not null"
     $v14 = Q $Principal "select pg_get_constraintdef(oid) like '%POLITICA_RETENER%' from pg_constraint where conname='evaluaciones_correo_check3'"
-    Info "V12=$v12  V13=$v13  V14=$v14"
+    # V15 (S107): check3 admite IA1_PHISHING_PILOTO / IA1_SPAM_PILOTO (retencion preventiva del piloto de IA 1). No cambia el catalogo.
+    $v15 = Q $Principal "select pg_get_constraintdef(oid) like '%IA1_PHISHING_PILOTO%' from pg_constraint where conname='evaluaciones_correo_check3'"
+    Info "V12=$v12  V13=$v13  V14=$v14  V15=$v15"
+    if ($v15 -eq 't') { Ok 'V15 aplicada (check3 admite IA1_PHISHING_PILOTO / IA1_SPAM_PILOTO)' } else { Info 'V15 NO aplicada (aplicar-v15-principal.ps1): la retencion preventiva del piloto queda INCIERTA sin veredicto' }
     if ($cat -eq '53/669/149/176/34/14' -and $v13 -eq 't' -and $v14 -eq 't') { Ok 'V13+V14 aplicadas (catalogo 53/669/149/176/34/14)' } elseif ($cat -eq '50/613/131/162/33/13') { Info 'V13+V14 PENDIENTES (catalogo base 50/613/131/162/33/13)' } else { Falla "catalogo inesperado: $cat" }
 } else { Falla "no se pudo consultar $Principal" }
 

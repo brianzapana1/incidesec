@@ -33,7 +33,7 @@ SELECT i.codigo, i.estado, left(i.titulo,60) AS titulo, to_char(i.abierto_at AT 
   FROM incidentes i WHERE i.abierto_at::date = current_date AND i.descripcion ILIKE '%automaticamente%' ORDER BY i.abierto_at DESC LIMIT 10
 "@
 Q "Notificaciones de incidente automatico (hoy)" @"
-SELECT tipo, count(*) FROM notificaciones WHERE created_at::date = current_date AND tipo ILIKE '%INCIDENTE%' GROUP BY tipo
+SELECT contenido->>'subtipo' AS subtipo, count(*) FROM notificaciones WHERE created_at::date = current_date AND contenido->>'subtipo' ILIKE 'INCIDENTE%' GROUP BY 1
 "@
 Q "Incidentes automaticos creados por CORREO hoy (debe ser 0)" @"
 SELECT count(*) AS incidentes_correo_automaticos FROM eventos_auditoria WHERE accion='CORREO_INCIDENTE_AUTOMATICO' AND creado_at::date = current_date
