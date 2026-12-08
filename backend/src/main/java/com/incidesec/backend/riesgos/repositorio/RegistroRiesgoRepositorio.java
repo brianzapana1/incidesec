@@ -113,6 +113,25 @@ public class RegistroRiesgoRepositorio {
                 + " WHERE organizacion_id = ? AND id = ? AND estado = 'APROBADO' AND deleted_at IS NULL", p, i, valor, nivel, usuario, org, id);
     }
 
+    /** Serializa los cambios de valoracion residual y de estado de controles de UN riesgo (la fila se bloquea hasta el fin de la transaccion). */
+    public void bloquearRiesgo(UUID org, UUID id) {
+        jdbc.query("SELECT 1 FROM riesgos_registro WHERE organizacion_id = ? AND id = ? AND deleted_at IS NULL FOR UPDATE", (rs, n) -> 1, org, id);
+    }
+
+    /**
+     * Si el riesgo tiene residual pero YA NO tiene ningun control VERIFICADO (uno perdio la verificacion), la valoracion residual pierde su sustento: se retira de la fila (queda pendiente de
+     * reevaluacion) y se devuelve lo que valia para dejarlo en la auditoria (el historico no se pierde ni se falsea). Vacio si no habia nada que invalidar.
+     */
+    public java.util.Optional<String> invalidarResidualSinSustento(UUID org, UUID id, UUID usuario) {
+        return jdbc.query("""
+                WITH previo AS (SELECT id, probabilidad_residual p, impacto_residual i, valor_residual v, nivel_residual n FROM riesgos_registro
+                                 WHERE organizacion_id = ? AND id = ? AND valor_residual IS NOT NULL AND deleted_at IS NULL
+                                   AND NOT EXISTS (SELECT 1 FROM controles_riesgo c WHERE c.organizacion_id = ? AND c.riesgo_id = ? AND c.deleted_at IS NULL AND c.estado = 'VERIFICADO'))
+                UPDATE riesgos_registro r SET probabilidad_residual = NULL, impacto_residual = NULL, valor_residual = NULL, nivel_residual = NULL, actualizado_at = now(), actualizado_por = ?
+                  FROM previo WHERE r.id = previo.id RETURNING previo.p, previo.i, previo.v, previo.n
+                """, (rs, k) -> "P" + rs.getInt(1) + " I" + rs.getInt(2) + " V" + rs.getInt(3) + " " + rs.getString(4), org, id, org, id, usuario).stream().findFirst();
+    }
+
     public int fijarObjetivo(UUID org, UUID id, int p, int i, int valor, String nivel, UUID usuario) {
         return jdbc.update("UPDATE riesgos_registro SET probabilidad_objetivo = ?, impacto_objetivo = ?, valor_objetivo = ?, nivel_objetivo = ?, actualizado_at = now(), actualizado_por = ?"
                 + " WHERE organizacion_id = ? AND id = ? AND estado = 'APROBADO' AND deleted_at IS NULL", p, i, valor, nivel, usuario, org, id);

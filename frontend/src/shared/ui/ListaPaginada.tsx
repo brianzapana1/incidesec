@@ -13,6 +13,8 @@ interface Props {
   remPorElemento: number
   /** Texto accesible de la paginacion. */
   etiqueta: string
+  /** true = la altura SE ADAPTA al contenido real (sin reservar el alto de una pagina completa): p. ej. «Mensajes retenidos» (decision del propietario, S105). */
+  alturaAdaptable?: boolean
   children: ReactNode
 }
 
@@ -21,7 +23,7 @@ interface Props {
  * completa para que la ultima pagina, mas corta, no encoja la seccion ni mueva los controles inferiores. No se insertan elementos ficticios ni se recorta nada: si el contenido
  * crece (detalles abiertos, pantalla pequena), el contenedor crece. Sin mas de una pagina no se muestran controles ni se reserva altura.
  */
-export function ListaPaginada({ total, pagina, porPagina, onPagina, remPorElemento, etiqueta, children }: Props) {
+export function ListaPaginada({ total, pagina, porPagina, onPagina, remPorElemento, etiqueta, alturaAdaptable = false, children }: Props) {
   const { t } = useTranslation()
   const paginas = Math.max(1, Math.ceil(total / porPagina))
   const actual = Math.min(Math.max(0, pagina), paginas - 1)
@@ -56,7 +58,7 @@ export function ListaPaginada({ total, pagina, porPagina, onPagina, remPorElemen
   return (
     <div className="space-y-2">
       {controles}
-      <div style={{ minHeight: completa ? undefined : minimo }}>
+      <div style={{ minHeight: completa || alturaAdaptable ? undefined : minimo }}>
         <div ref={interior}>{children}</div>
       </div>
       {controles}

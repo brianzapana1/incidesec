@@ -149,7 +149,7 @@ export default function RetenidosPage() {
         <h2 id="rt-titulo" className="text-lg font-semibold">{t('mail.held')}</h2>
         {retenidos.isPending && <p className="text-fg-muted" role="status">{t('common.loading')}</p>}
         {retenidos.data?.length === 0 && <p className="text-sm text-fg-muted">{t('mail.noHeld')}</p>}
-        <ListaPaginada total={lista.length} pagina={pag - 1} porPagina={POR_PAGINA} onPagina={(n) => setPagina(n + 1)} remPorElemento={9} etiqueta={t('mail.held')}>
+        <ListaPaginada total={lista.length} pagina={pag - 1} porPagina={POR_PAGINA} onPagina={(n) => setPagina(n + 1)} remPorElemento={9} alturaAdaptable etiqueta={t('mail.held')}>
         <ul className="grid gap-3">
           {visibles.map((r) => {
             const o = ordenDe(r)

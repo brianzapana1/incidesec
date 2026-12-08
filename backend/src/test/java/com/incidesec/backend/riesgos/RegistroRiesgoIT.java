@@ -222,6 +222,11 @@ class RegistroRiesgoIT extends IntegracionBase {
                 .andExpect(jsonPath("$.estado").value("RECHAZADO"));
         // detalle completo
         enviar(get("/api/riesgos/registro/" + id), soloLee, null).andExpect(status().isOk()).andExpect(jsonPath("$.controles.length()").value(1)).andExpect(jsonPath("$.incidentes.length()").value(1));
+        // S105: si el ultimo control verificado pierde la verificacion, el residual pierde su sustento: se retira (pendiente de reevaluacion) y lo que valia queda en la auditoria
+        enviar(put(plan), autor, Map.of("estado", "EN_CURSO")).andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("EN_CURSO"));
+        enviar(get("/api/riesgos/registro/" + id), autor, null).andExpect(status().isOk()).andExpect(jsonPath("$.riesgo.residual").doesNotExist()).andExpect(jsonPath("$.riesgo.objetivo.valor").value(2))
+                .andExpect(jsonPath("$.riesgo.inherente.valor").value(16));
+        assertEquals(1L, jdbc.queryForObject("SELECT count(*) FROM eventos_auditoria WHERE accion = 'RIESGO_RESIDUAL_INVALIDADO' AND entidad_id = ?", Long.class, UUID.fromString(id)));
     }
 
     @Test

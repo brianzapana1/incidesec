@@ -124,6 +124,7 @@ public class RegistroRiesgoService {
     public RiesgoResponse fijarValoracion(UsuarioAutenticado actor, UUID id, boolean residual, ValorRequest req) {
         exigirDisponible();
         UUID org = actor.organizacionId();
+        repo.bloquearRiesgo(org, id); // evita fijar un residual mientras otro cambio retira la verificacion de su ultimo control
         RiesgoResponse r = existente(org, id);
         if (!"APROBADO".equals(r.estado())) throw new ApiException(HttpStatus.CONFLICT, "RIESGO_NO_APROBADO", "El riesgo residual y el objetivo solo se fijan en un riesgo APROBADO.");
         if (residual && r.controlesVerificados() < 1) {
@@ -169,6 +170,7 @@ public class RegistroRiesgoService {
         exigirDisponible();
         UUID org = actor.organizacionId();
         exigirAbierto(existente(org, riesgoId));
+        repo.bloquearRiesgo(org, riesgoId); // serializa con fijarValoracion y con otros cambios de controles del mismo riesgo
         ControlResponse c = repo.control(org, riesgoId, controlId).orElseThrow(() -> ApiException.noEncontrado("Control"));
         String e = req.estado();
         UUID responsable = req.responsableId() != null ? req.responsableId() : c.responsableId();
@@ -190,6 +192,11 @@ public class RegistroRiesgoService {
             throw new ApiException(HttpStatus.CONFLICT, "CONTROL_INVALIDO", "La base de datos rechazo el cambio de estado del control.");
         }
         auditoria.registrarAtomico(org, actor.usuarioId(), "CONTROL_RIESGO_ESTADO", "control_riesgo", controlId, "DE:" + c.estado() + ",A:" + e);
+        if ("VERIFICADO".equals(c.estado()) && !"VERIFICADO".equals(e)) {
+            // el residual solo existe con un control verificado: si ya no queda ninguno, pierde su sustento y se retira (queda pendiente de reevaluacion; lo que valia queda en la auditoria)
+            repo.invalidarResidualSinSustento(org, riesgoId, actor.usuarioId()).ifPresent(previo ->
+                    auditoria.registrarDetalle(org, actor.usuarioId(), "RIESGO_RESIDUAL_INVALIDADO", "riesgo_registro", riesgoId, java.util.Map.of("previo", previo, "motivo", "CONTROL_SIN_VERIFICACION")));
+        }
         return repo.control(org, riesgoId, controlId).orElseThrow();
     }
 

@@ -5,11 +5,11 @@ import { describe, expect, it } from 'vitest'
 import '@/i18n'
 import { ListaPaginada } from './ListaPaginada'
 
-function Demo({ total, por }: { total: number; por: number }) {
+function Demo({ total, por, adaptable }: { total: number; por: number; adaptable?: boolean }) {
   const [p, setP] = useState(0)
   const visibles = Array.from({ length: total }, (_, i) => i + 1).slice(p * por, (p + 1) * por)
   return (
-    <ListaPaginada total={total} pagina={p} porPagina={por} onPagina={setP} remPorElemento={2} etiqueta="Demo">
+    <ListaPaginada total={total} pagina={p} porPagina={por} onPagina={setP} remPorElemento={2} alturaAdaptable={adaptable} etiqueta="Demo">
       <ul data-testid="lista">{visibles.map((n) => <li key={n}>fila {n}</li>)}</ul>
     </ListaPaginada>
   )
@@ -36,6 +36,14 @@ describe('ListaPaginada', () => {
     await usuario.click(screen.getAllByRole('button', { name: 'Siguiente' })[0])
     await usuario.click(screen.getAllByRole('button', { name: 'Siguiente' })[0])
     expect(reservado().style.minHeight).not.toBe('') // jsdom no mide: se usa la estimacion por elemento (2 rem x 5)
+  })
+
+  it('con alturaAdaptable la ultima pagina NO reserva el alto de una pagina completa (Mensajes retenidos)', async () => {
+    const usuario = userEvent.setup()
+    render(<Demo total={6} por={5} adaptable />)
+    await usuario.click(screen.getAllByRole('button', { name: 'Siguiente' })[0])
+    expect(screen.getAllByText(/fila/)).toHaveLength(1)
+    expect((screen.getByTestId('lista').parentElement!.parentElement as HTMLElement).style.minHeight).toBe('')
   })
 
   it('con una sola pagina no muestra controles ni reserva altura', () => {
