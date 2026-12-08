@@ -10206,7 +10206,7 @@
                 "exec": [
                   "pm.test('200 (flujo) o error HTTP previo al primer fragmento', () => pm.expect([200, 400, 403, 404, 429, 502, 503]).to.include(pm.response.code));",
                   "if (pm.response.code === 200) {",
-                  "  const lineas = pm.response.text().split('\n').filter(l => l.trim() !== '');",
+                  "  const lineas = pm.response.text().split('\\n').filter(l => l.trim() !== '');",
                   "  const fin = JSON.parse(lineas[lineas.length - 1]);",
                   "  pm.test('la ultima linea es fin o error', () => pm.expect(['fin', 'error']).to.include(fin.tipo));",
                   "  if (fin.tipo === 'fin') {",
