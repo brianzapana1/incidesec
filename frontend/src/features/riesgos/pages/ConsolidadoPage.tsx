@@ -12,6 +12,7 @@ import { riesgosApi } from '../api/riesgosApi'
 import { NivelBadge } from '../components/NivelBadge'
 import { useMatriz } from '../hooks/useRiesgos'
 import { NIVELES, type Evaluacion, type IncidenteRiesgo } from '../types'
+import { borradorVacio, CabeceraInforme, DesarrolloIncidente, FormularioInforme, MatrizYPlanes, NarrativaInforme } from './InformeGerencial'
 
 const ESCALA = [1, 2, 3, 4, 5]
 // shortcut: la lista oficial pagina de a 20 por nivel; el consolidado ofrece los 20 mas recientes de cada nivel, subir si hacen falta mas.
@@ -34,6 +35,7 @@ export default function ConsolidadoPage() {
     queries: NIVELES.map((n) => ({ queryKey: ['riesgos', 'lista', n, 0, 'consolidado'], queryFn: () => riesgosApi.porNivel(n, 0, POR_NIVEL), enabled: puedeIncidentes, retry: false })),
   })
   const [marcados, setMarcados] = useState<string[]>([])
+  const [borrador, setBorrador] = useState(() => borradorVacio(perfil?.nombre ?? ''))
   const disponibles = useMemo(
     () => listas.flatMap((l) => l.data?.contenido ?? []).sort((a, b) => b.valor - a.valor || a.codigo.localeCompare(b.codigo)),
     [listas],
@@ -84,6 +86,8 @@ export default function ConsolidadoPage() {
         </section>
       )}
 
+      {elegidos.length > 0 && <FormularioInforme b={borrador} onB={setBorrador} incidentes={elegidos.map((e) => ({ id: e.incidenteId, codigo: e.codigo }))} />}
+
       {elegidos.length > 0 && (
         <article aria-label={t('risk.consolidated.report')} className="space-y-6 rounded-xl border border-line bg-surface p-6 print:border-0 print:p-0">
           <header className="flex items-center gap-4 border-b border-line pb-4">
@@ -93,6 +97,13 @@ export default function ConsolidadoPage() {
               <h2 className="text-xl font-semibold">{t('risk.consolidated.report')}</h2>
             </div>
           </header>
+
+          <CabeceraInforme b={borrador} />
+          <NarrativaInforme b={borrador} clave="antecedentes" />
+          <NarrativaInforme b={borrador} clave="resumen" />
+          <NarrativaInforme b={borrador} clave="alcance" />
+          <NarrativaInforme b={borrador} clave="objetivos" />
+          <NarrativaInforme b={borrador} clave="marco" />
 
           <section className="space-y-1 text-sm">
             <h3 className="font-semibold">{t('risk.consolidated.s.id')}</h3>
@@ -108,6 +119,11 @@ export default function ConsolidadoPage() {
           <section className="space-y-1 text-sm">
             <h3 className="font-semibold">{t('risk.consolidated.s.method')}</h3>
             <p>{t('risk.consolidated.method')}</p>
+          </section>
+
+          <section className="space-y-3">
+            <h3 className="font-semibold">{t('risk.report.development')}</h3>
+            {elegidos.map((e, n) => <DesarrolloIncidente key={e.incidenteId} id={e.incidenteId} b={borrador} n={n + 1} />)}
           </section>
 
           <section className="space-y-2">
@@ -170,7 +186,7 @@ export default function ConsolidadoPage() {
 
           <section className="space-y-1 text-sm">
             <h3 className="font-semibold">{t('risk.consolidated.s.controls')}</h3>
-            <p>{t('risk.consolidated.notRecorded')}</p>
+            <MatrizYPlanes ids={elegidos.map((e) => e.incidenteId)} />
           </section>
 
           <section className="space-y-1 text-sm">
@@ -179,6 +195,9 @@ export default function ConsolidadoPage() {
             <p>{t('risk.consolidated.top', { codigos: elegidos.filter((e) => e.valor === elegidos[0].valor).map((e) => e.codigo).join(', '), valor: elegidos[0].valor })}</p>
             <p className="text-fg-muted">{t('risk.consolidated.noAdvice')}</p>
           </section>
+          <NarrativaInforme b={borrador} clave="conclusiones" />
+          <NarrativaInforme b={borrador} clave="recomendaciones" />
+          <NarrativaInforme b={borrador} clave="anexos" />
         </article>
       )}
     </div>

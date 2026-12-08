@@ -259,6 +259,22 @@ describe('evaluacion consolidada e informe', () => {
     expect(informe).toHaveTextContent('no se muestran valores inventados')
   })
 
+  it('informe gerencial: la narrativa es editable, aparece solo si se redacta y no inventa ni modifica datos oficiales', async () => {
+    const { api, usuario } = await entrar(LEER, rutas, '/riesgos/consolidado', 'Evaluación consolidada e informe')
+    await usuario.click(await screen.findByRole('checkbox', { name: /INC-000001/ }))
+    const informe = await screen.findByRole('article', { name: 'Informe de riesgos de incidentes' })
+    expect(within(informe).queryByText('Antecedentes')).toBeNull() // sin redactar no se imprime la seccion
+    await usuario.type(await screen.findByLabelText('Referencia o código del informe'), 'GER-2026-01')
+    await usuario.type(screen.getByLabelText('Antecedentes'), 'Contexto redactado por el autor')
+    await usuario.type(screen.getByLabelText('Solución propuesta'), 'Aislar el equipo')
+    expect(within(informe).getByText('Contexto redactado por el autor')).toBeInTheDocument()
+    expect(within(informe).getByText('GER-2026-01')).toBeInTheDocument()
+    expect(within(informe).getByText('Aislar el equipo')).toBeInTheDocument()
+    expect(within(informe).getByText('Desarrollo por incidente')).toBeInTheDocument()
+    // editar el informe no escribe nada en el servidor
+    expect(api.llamadas.filter((l) => !l.clave.startsWith('GET ') && l.clave !== 'POST /api/auth/login').map((l) => l.clave)).toEqual([])
+  })
+
   it('el informe no incluye ninguna llamada al cuestionario organizacional', async () => {
     const { api, usuario } = await entrar(LEER, rutas, '/riesgos/consolidado', 'Evaluación consolidada e informe')
     await usuario.click(await screen.findByRole('checkbox', { name: /INC-000001/ }))
