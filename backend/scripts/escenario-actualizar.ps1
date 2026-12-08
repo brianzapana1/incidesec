@@ -16,7 +16,7 @@
      sigue funcionando con la base ya migrada. Ejemplo: .\backend\scripts\escenario-actualizar.ps1 -SinRespaldo -JarExistente $env:LOCALAPPDATA\IncideSec\ejecucion\backend-2226f40aec086f0e.jar
   No toca Incidesec_test ni incidesec_dev, no mata procesos ajenos, no ejecuta migraciones salvo -ConV12. Retroceso: relanzar el JAR anterior (carpeta ejecucion\).
 #>
-param([switch]$ConV12, [switch]$SinRespaldo, [switch]$BootstrapSuperadmin, [switch]$ConRetencionPorPolitica, [string]$JarExistente)
+param([switch]$ConV12, [switch]$SinRespaldo, [switch]$BootstrapSuperadmin, [switch]$ConRetencionPorPolitica, [switch]$ConEntregaPrivadaMfa, [string]$JarExistente)
 $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'entorno-pruebas.ps1') | Out-Null
@@ -96,6 +96,12 @@ if ($BootstrapSuperadmin) {
     }
 }
 if ($ConRetencionPorPolitica) { $e.INCIDESEC_CORREO_EVALUACION_RETENCION_POR_POLITICA_DECIDE = 'true'; Write-Host 'retencion-por-politica-decide = true (V14 verificada en la base)' }
+# S101: el OTP de cuentas @laboratorio-*.test (que Gmail no entrega) viaja por el SMTP propio (tunel 127.0.0.1:2530) hasta su buzon Dovecot. Requiere el reenvio 2530 activo.
+if ($ConEntregaPrivadaMfa) {
+    $doms = (Q "SELECT string_agg(DISTINCT lower(split_part(correo,'@',2)), ',') FROM usuarios WHERE deleted_at IS NULL AND split_part(correo,'@',2) ~ '\.test$'")
+    if ($doms) { $e.INCIDESEC_MFA_ENTREGA_PRIVADA_DOMINIOS = $doms; $e.INCIDESEC_MFA_ENTREGA_PRIVADA_HOST = '127.0.0.1'; $e.INCIDESEC_MFA_ENTREGA_PRIVADA_PUERTO = '2530'; Write-Host "entrega privada del OTP por el SMTP propio para: $doms" }
+    else { Write-Host 'Sin usuarios con dominio .test: entrega privada del OTP no necesaria.' }
+}
 foreach ($k in $e.Keys) { Set-Item "Env:$k" $e[$k] }
 try {
     $p = Start-Process (Obtener-Java) -ArgumentList @('-jar', "`"$jar`"", '--spring.profiles.active=test', '--server.port=18090') -RedirectStandardOutput (Join-Path $dir 'backend.out.log') -RedirectStandardError (Join-Path $dir 'backend.err.log') -WindowStyle Hidden -PassThru
