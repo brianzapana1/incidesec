@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # SOLO LECTURA. Comprueba desde CUALQUIER equipo (mejor desde fuera de la VM y de Azure) que la recepcion publica de mayecy.com esta bien montada. No envia correo:
 # la prueba SMTP se detiene tras RCPT TO (RSET/QUIT), sin DATA.
-#   bash verificar-mayecy-publico.sh [--dominio mayecy.com] [--mx mail.mayecy.com] [--ip <IP_PUBLICA_ESPERADA>]
+#   bash verificar-mayecy-publico.sh [--dominio mayecy.com] [--mx mx1.mayecy.com] [--ip <IP_PUBLICA_ESPERADA>]
 set -u
-DOM="mayecy.com"; MX="mail.mayecy.com"; IP=""
+DOM="mayecy.com"; MX="mx1.mayecy.com"; IP=""
 while [ $# -gt 0 ]; do case "$1" in --dominio) DOM="$2"; shift 2;; --mx) MX="$2"; shift 2;; --ip) IP="$2"; shift 2;; *) echo "opcion desconocida $1" >&2; exit 2;; esac; done
 ok(){ echo "OK      $*"; }; mal(){ echo "FALLA   $*"; F=1; }; info(){ echo "INFO    $*"; }; F=0
 command -v dig >/dev/null || { echo "falta dig (sudo apt install -y dnsutils)"; exit 2; }

@@ -45,3 +45,11 @@ Instrucciones paso a paso (variables de entorno, bootstrap, arranque, importaci�
 `accessToken*` son variables de colección que se rellenan en ejecución. El token se devuelve **solo** en `POST /api/auth/login` (o en la verificación MFA). Los resultados exportados del Runner contienen tokens: guárdelos solo en documento privado del autor (ignorado por Git).
 
 > **2026-11-28 (D-IA-ARQ-01):** la coleccion tiene una peticion nueva, `F8 Gateway SMTP: estado de las evaluaciones por cola` (`GET /api/ingesta/correo/ordenes/evaluaciones/estado?cola=`, clave ORDENES, variable `evaluacionCola`), y la respuesta de `GET /api/correo/senales/{id}/evaluacion` suma `llm.explicacionEstado` (PENDIENTE|GENERADA|VENCIDA) y `llm.recomendaciones` (motor-correo-v2: `llm.categoria` es null). **Una coleccion ya importada en Postman requiere actualizacion o sincronizacion explicita** (reimportar o `Sync`). Sin secretos en la coleccion.
+
+## Cambios de contrato S107 (2026-12-08) — sin endpoints nuevos
+Las solicitudes y los scripts de la colección no cambian (Newman aislado A: 363 solicitudes / 468 aserciones / 0 fallos; B: 20 / 27 / 0). Campos ADITIVOS que ya devuelven los endpoints existentes:
+- `GET /api/correo/retenidos` → cada elemento puede traer `evaluacionClasificacionIa` (`PHISHING`, `SPAM`, `LEGITIMO` o `ABSTIENE`: lo que IA 1 predijo; no es la categoria persistida `evaluacionCategoria`, que sigue siendo `INCIERTO` en V14/V15). Nuevos motivos en `evaluacionMotivos`: `IA1_PHISHING_PILOTO`, `IA1_SPAM_PILOTO`, `INTERNO_NO_VERIFICABLE`, `ENTREGA_ABSTENCION_RIESGO_BAJO`.
+- `GET /api/notificaciones` → cada aviso trae `datos` (objeto con claves de una lista cerrada: `codigo`, `equipo`, `motivo`, `categoria`, `amenaza`, `clasificacion`, `aprobada`); vacio en avisos anteriores.
+- `POST /api/auth/login`, `/api/auth/mfa/verificar` y `/reenviar` con 429 devuelven `Retry-After` con la espera REAL restante de la ventana (antes 60 fijo).
+- El correo YA NO crea incidentes automaticos (`incidentesAutomaticos` en una fuente CORREO se acepta por compatibilidad y se ignora; solo Wazuh los crea).
+Una coleccion importada antes en Postman necesita **re-importarse** para ver estas notas; los scripts existentes siguen siendo validos.

@@ -1,6 +1,9 @@
 # Redirige el TCP 25 entrante al 2525 (SMTP sin privilegios). Tabla PROPIA, retirable sin tocar ufw ni otras tablas.
 #   Aplicar:  sudo nft -f reglas-nft-puerto25-mayecy.nft      Retirar:  sudo nft delete table ip incidesec_mayecy
 # Sustituya IFACE por la interfaz real (ip -br link; en Azure suele ser eth0). Persistencia tras reinicio: ver LEEME_MAYECY_PUBLICO.md paso 8.
+# Idempotente: crea la tabla si falta, la borra y la define de nuevo (aplicar dos veces NO duplica reglas). Solo existe esta tabla propia: no hay `flush ruleset` ni se tocan ufw u otras tablas.
+table ip incidesec_mayecy
+delete table ip incidesec_mayecy
 table ip incidesec_mayecy {
   chain prerouting {
     type nat hook prerouting priority dstnat; policy accept;
