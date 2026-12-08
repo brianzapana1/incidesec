@@ -10,9 +10,11 @@
   3. -ConV12: aplica sql\propuestas\V12__perfiles_riesgo.sql en UNA transaccion si la tabla perfiles_riesgo no existe (solo en esa base desechable).
   4. Construye el JAR (build-aislado), lo copia a ejecucion\, para SOLO el backend del 18090 y lo relanza con el mismo entorno del escenario, mas la clave de cifrado por
      ARCHIVO (escenario-real\clave-cifrado.txt, creada una vez, ACL solo de su usuario; nunca se imprime).
+  -ConRetencionPorPolitica (S99): activa incidesec.correo.evaluacion.retencion-por-politica-decide=true (variable INCIDESEC_CORREO_EVALUACION_RETENCION_POR_POLITICA_DECIDE) SOLO si la base ya
+     tiene V14 (evaluaciones_correo_check3 menciona POLITICA_RETENER); si no, ABORTA antes de tocar nada. Sin el interruptor la propiedad queda en su valor por defecto (false).
   No toca Incidesec_test ni incidesec_dev, no mata procesos ajenos, no ejecuta migraciones salvo -ConV12. Retroceso: relanzar el JAR anterior (carpeta ejecucion\).
 #>
-param([switch]$ConV12, [switch]$SinRespaldo, [switch]$BootstrapSuperadmin)
+param([switch]$ConV12, [switch]$SinRespaldo, [switch]$BootstrapSuperadmin, [switch]$ConRetencionPorPolitica)
 $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'entorno-pruebas.ps1') | Out-Null
@@ -26,6 +28,9 @@ $bin = if (Test-Path 'D:\Program Files\bin\psql.exe') { 'D:\Program Files\bin' }
 $env:PGPASSWORD = $env:INCIDESEC_TEST_DB_PASSWORD
 function Q([string]$q) { & "$bin\psql.exe" -h localhost -U $env:INCIDESEC_TEST_DB_USER -d $db -X -A -t -c $q }
 
+if ($ConRetencionPorPolitica -and (Q "SELECT pg_get_constraintdef(oid) LIKE '%POLITICA_RETENER%' FROM pg_constraint WHERE conname = 'evaluaciones_correo_check3'") -ne 't') {
+    throw "-ConRetencionPorPolitica exige V14 en la base $db (evaluaciones_correo_check3 no admite POLITICA_RETENER). No se hizo ningun cambio."
+}
 $dueno = (Get-NetTCPConnection -State Listen -LocalPort 18090 -ErrorAction Stop).OwningProcess
 $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$dueno"
 if ($proc.CommandLine -notmatch 'server\.port=18090' -or $proc.CommandLine -notmatch 'ejecucion') { throw "El 18090 no es el backend del escenario: $($proc.CommandLine)" }
@@ -49,6 +54,8 @@ Push-Location $backend; try { & mvn -B -ntp -q -DskipTests package "-Dincidesec.
 $jarBuild = Join-Path $build 'backend-0.0.1-SNAPSHOT.jar'
 $motivo = Test-JarEjecutable $jarBuild; if ($motivo) { throw "JAR no ejecutable: $motivo" }
 $jar = Copiar-JarDeEjecucion $jarBuild
+# S99: trazabilidad JAR -> commit (la huella SHA-256 ya esta en el nombre del JAR)
+"commit=$((& git -C $backend rev-parse HEAD).Trim())`nsha256=$((Get-FileHash $jar -Algorithm SHA256).Hash)`ncompilado=$(Get-Date -Format s)" | Set-Content (Join-Path (Split-Path $jar -Parent) ((Split-Path $jar -Leaf) + '.commit.txt')) -Encoding ASCII
 
 $kf = Join-Path $dir 'clave-cifrado.txt'
 if (-not (Test-Path $kf)) {
@@ -77,6 +84,7 @@ if ($BootstrapSuperadmin) {
         $pa = $null; $pb = $null
     }
 }
+if ($ConRetencionPorPolitica) { $e.INCIDESEC_CORREO_EVALUACION_RETENCION_POR_POLITICA_DECIDE = 'true'; Write-Host 'retencion-por-politica-decide = true (V14 verificada en la base)' }
 foreach ($k in $e.Keys) { Set-Item "Env:$k" $e[$k] }
 try {
     $p = Start-Process (Obtener-Java) -ArgumentList @('-jar', "`"$jar`"", '--spring.profiles.active=test', '--server.port=18090') -RedirectStandardOutput (Join-Path $dir 'backend.out.log') -RedirectStandardError (Join-Path $dir 'backend.err.log') -WindowStyle Hidden -PassThru
