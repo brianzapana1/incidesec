@@ -251,30 +251,38 @@ describe('evaluacion consolidada e informe', () => {
     for (const n of [1, 2, 3, 4]) await usuario.click(await screen.findByRole('checkbox', { name: new RegExp(`INC-00000${n}`) }))
     const informe = await screen.findByRole('article', { name: 'Informe de riesgos de incidentes' })
     await within(informe).findByText('Motivo INC-000004')
-    expect(within(informe).getByText('Mayecy Demo')).toBeInTheDocument()
-    expect(within(informe).getByText('Modelo de riesgo: MOD-PRUEBA v2.')).toBeInTheDocument()
+    expect(within(informe).getAllByText('Mayecy Demo').length).toBeGreaterThan(0)
+    expect(informe).toHaveTextContent('Modelo de riesgo: MOD-PRUEBA v2.')
     const celda = informe.querySelector('[data-celda="5-4"]') as HTMLElement
     expect(within(celda).getByText('INC-000001')).toBeInTheDocument()
     expect(within(celda).getByText('INC-000002')).toBeInTheDocument()
     expect((informe.querySelector('[data-celda="3-3"]') as HTMLElement).textContent).toContain('INC-000003')
-    expect(informe).toHaveTextContent('Mayor valor entre los seleccionados: 20 (INC-000001, INC-000002).')
     expect(informe).toHaveTextContent('no se muestran valores inventados')
   })
 
-  it('informe gerencial: la narrativa es editable, aparece solo si se redacta y no inventa ni modifica datos oficiales', async () => {
-    const { api, usuario } = await entrar(LEER, rutas, '/riesgos/consolidado', 'Evaluación consolidada e informe')
+  it('informe automatico: cabecera generada, Nexo redacta todo el borrador seccion por seccion sin pisar el texto manual y no modifica datos oficiales', async () => {
+    let n = 0
+    const { api, usuario } = await entrar(LEER, { ...rutas, 'POST /api/riesgos/registro/redaccion-nexo': () => respuesta(200, { texto: `Texto redactado por Nexo numero ${++n} para el informe.`, modelo: 'qwen2.5:7b-instruct', aviso: 'Propuesta de Nexo.' }) }, '/riesgos/consolidado', 'Evaluación consolidada e informe')
     await usuario.click(await screen.findByRole('checkbox', { name: /INC-000001/ }))
     const informe = await screen.findByRole('article', { name: 'Informe de riesgos de incidentes' })
-    expect(within(informe).queryByText('Antecedentes')).toBeNull() // sin redactar no se imprime la seccion
-    await usuario.type(await screen.findByLabelText('Referencia o código del informe'), 'GER-2026-01')
-    await usuario.type(screen.getByLabelText('Antecedentes'), 'Contexto redactado por el autor')
-    await usuario.type(screen.getByLabelText('Solución propuesta'), 'Aislar el equipo')
-    expect(within(informe).getByText('Contexto redactado por el autor')).toBeInTheDocument()
-    expect(within(informe).getByText('GER-2026-01')).toBeInTheDocument()
-    expect(within(informe).getByText('Aislar el equipo')).toBeInTheDocument()
-    expect(within(informe).getByText('Desarrollo por incidente')).toBeInTheDocument()
-    // editar el informe no escribe nada en el servidor
-    expect(api.llamadas.filter((l) => !l.clave.startsWith('GET ') && l.clave !== 'POST /api/auth/login').map((l) => l.clave)).toEqual([])
+    expect(informe).toHaveTextContent(/INF-\d{8}-[0-9A-F]{6}/) // referencia automatica
+    expect(informe).toHaveTextContent('Informe de evaluación de riesgos de incidentes — Mayecy Demo') // titulo automatico
+    expect(screen.queryByLabelText('Destinatario')).toBeNull() // campos eliminados
+    expect(screen.queryByLabelText('Resumen ejecutivo')).toBeNull()
+    expect(screen.queryByText('Anexos')).toBeNull()
+    expect(within(informe).queryByText('Antecedentes')).toBeNull() // sin redactar no se imprime
+    await usuario.type(screen.getByLabelText(/^Alcance/), 'Alcance escrito por la persona')
+    await usuario.click(screen.getByRole('button', { name: 'Generar borrador con Nexo' }))
+    expect(await within(informe).findByText(/1\. Antecedentes/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('6 de 6 secciones'))
+    expect(within(informe).getByText('Alcance escrito por la persona')).toBeInTheDocument() // no se pisa el texto manual
+    expect(within(informe).getByText(/3\. Objetivo/)).toBeInTheDocument()
+    expect(within(informe).getByText(/7\. Recomendaciones/)).toBeInTheDocument()
+    expect(within(informe).getByText('4. Desarrollo por incidente y solución propuesta')).toBeInTheDocument()
+    const llamadasNexo = api.llamadas.filter((l) => l.clave === 'POST /api/riesgos/registro/redaccion-nexo')
+    expect(llamadasNexo).toHaveLength(5) // 6 secciones - alcance ya escrito
+    // editar el informe no escribe nada en el servidor salvo las propuestas de Nexo
+    expect(api.llamadas.filter((l) => !l.clave.startsWith('GET ') && l.clave !== 'POST /api/auth/login' && l.clave !== 'POST /api/riesgos/registro/redaccion-nexo').map((l) => l.clave)).toEqual([])
   })
 
   it('Nexo propone un apartado: se acepta, no pisa el texto manual sin confirmar y rechazar descarta; no se guarda nada', async () => {

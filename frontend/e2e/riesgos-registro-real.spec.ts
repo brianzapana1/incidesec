@@ -135,6 +135,25 @@ test('registro de riesgos: Nexo, aprobacion por otra persona, control, evidencia
   await expect(informe.getByText(/CONTROL_RIESGO_ESTADO/).first()).toBeVisible()
   await foto(ana, '04-informe-consolidado')
 
+  // 8b. informe gerencial automatico (S105): Nexo (Qwen real) redacta el borrador seccion por seccion y se genera el PDF del navegador
+  await ana.goto('/riesgos/consolidado')
+  const cajas = ana.getByRole('checkbox')
+  await ana.waitForTimeout(1500)
+  if ((await cajas.count()) > 0) {
+    for (let i = 0; i < Math.min(2, await cajas.count()); i++) await cajas.nth(i).check()
+    const informeG = ana.getByRole('article', { name: 'Informe de riesgos de incidentes' })
+    await expect(informeG).toContainText(/INF-\d{8}-[0-9A-F]{6}/, { timeout: 30_000 })
+    await ana.getByRole('button', { name: 'Generar borrador con Nexo' }).click()
+    await expect(ana.getByRole('status').filter({ hasText: /secciones/ })).toContainText(/(\d+) de  secciones/, { timeout: 360_000 })
+    await expect(informeG.getByText(/^4\. Desarrollo por incidente/)).toBeVisible()
+    await foto(ana, '06-informe-gerencial')
+    if (CAPTURAS) {
+      await ana.emulateMedia({ media: 'print' })
+      await ana.pdf({ path: `${CAPTURAS}/informe-gerencial.pdf`, format: 'A4', printBackground: true, margin: { top: '16mm', bottom: '16mm', left: '14mm', right: '14mm' } })
+      await ana.emulateMedia({ media: 'screen' })
+    }
+  } else test.info().annotations.push({ type: 'omitido', description: 'sin incidentes evaluados en la semilla: informe gerencial no recorrido' })
+
   // 9. aislamiento multiempresa: otra organizacion no ve ni consulta este riesgo
   const idRiesgo = await ana.evaluate(async () => {
     const r = await fetch('/api/riesgos/registro?pagina=0&tamano=50', { credentials: 'include' })

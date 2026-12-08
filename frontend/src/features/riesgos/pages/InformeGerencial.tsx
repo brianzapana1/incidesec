@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components -- constantes y fabrica del borrador junto a sus componentes */
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
@@ -11,31 +12,29 @@ import { NivelBadge } from '../components/NivelBadge'
 import { registroApi, registroExtra, type Informe, type Valor } from '../registro/registroApi'
 
 /**
- * Informe gerencial editable (S101). SEPARA lo factual (datos que el servidor ya tiene para la organizacion de la sesion: incidentes, riesgos del registro, controles) de la narrativa
- * (texto que redacta la persona). Editar el informe NO modifica incidentes ni riesgos: todo el texto vive solo en esta pantalla y se pierde al salir (no se guarda en el navegador ni
- * en el servidor). Lo que no consta se dice «no registrado»; no se inventa. Estructura general institucional (antecedentes, resumen, alcance, objetivos, marco, desarrollo,
- * analisis, matriz, planes, conclusiones, recomendaciones, anexos); no copia ningun documento externo.
+ * Informe gerencial (S105). SEPARA lo factual (cabecera, incidentes, riesgos y controles: datos del servidor) de la narrativa, que Nexo (Qwen local) REDACTA AUTOMATICAMENTE a partir
+ * de los incidentes elegidos y que la persona revisa y edita antes de imprimir. Editar NO modifica incidentes ni riesgos. Nada se guarda en el navegador ni en el servidor: el borrador vive
+ * en la memoria de la pestana (sobrevive a navegar dentro de la aplicacion; el navegador avisa antes de perderlo al recargar). Lo que no consta no se inventa.
+ * Estructura: antecedentes, alcance, objetivo, desarrollo por incidente (un parrafo integrado y su solucion propuesta), matriz y evaluacion de riesgos, planes de tratamiento y recomendaciones.
  */
 export interface Borrador {
-  referencia: string; titulo: string; destinatario: string; cargoDestinatario: string; autor: string; cargoAutor: string; fecha: string; periodo: string
-  antecedentes: string; resumen: string; alcance: string; objetivos: string; marco: string; conclusiones: string; recomendaciones: string; anexos: string
-  incidentes: Record<string, { descripcion: string; analisis: string; solucion: string; medidas: string; pendientes: string; seguimiento: string }>
+  antecedentes: string; alcance: string; objetivo: string; recomendaciones: string
+  incidentes: Record<string, { parrafo: string; solucion: string }>
 }
-export const borradorVacio = (autor: string): Borrador => ({
-  referencia: '', titulo: '', destinatario: '', cargoDestinatario: '', autor, cargoAutor: '', fecha: new Date().toISOString().slice(0, 10), periodo: '',
-  antecedentes: '', resumen: '', alcance: '', objetivos: '', marco: '', conclusiones: '', recomendaciones: '', anexos: '', incidentes: {},
-})
+export const borradorVacio = (): Borrador => ({ antecedentes: '', alcance: '', objetivo: '', recomendaciones: '', incidentes: {} })
 /**
- * Borrador EN MEMORIA de la pestana (no se escribe en localStorage ni en el servidor: puede contener informacion sensible). Sobrevive a navegar dentro de la aplicacion y se separa por
- * usuario; se pierde al recargar o cerrar la pestana, y para eso el navegador avisa mientras haya texto sin imprimir. No hay persistencia en el servidor (requeriria tablas nuevas y autorizacion).
+ * Borrador EN MEMORIA de la pestana (no se escribe en localStorage ni en el servidor: puede contener informacion sensible), separado por usuario. Persistirlo en el servidor requeriria
+ * tablas nuevas y autorizacion expresa.
  */
 let enMemoria: { usuario: string; b: Borrador } | null = null
 export const limpiarBorrador = () => { enMemoria = null }
-export const tieneTexto = (b: Borrador) => [b.referencia, b.titulo, b.destinatario, b.cargoDestinatario, b.cargoAutor, b.periodo, ...SECCIONES.map((k) => b[k]),
-  ...Object.values(b.incidentes).flatMap((x) => Object.values(x))].some((x) => x.trim() !== '')
-export function useBorrador(usuario: string, autor: string): [Borrador, (b: Borrador) => void] {
-  const [b, setB] = useState<Borrador>(() => (enMemoria && enMemoria.usuario === usuario ? enMemoria.b : borradorVacio(autor)))
-  const poner = (n: Borrador) => { enMemoria = { usuario, b: n }; setB(n) }
+export const SECCIONES = ['antecedentes', 'alcance', 'objetivo', 'recomendaciones'] as const
+export const CAMPOS_INCIDENTE = ['parrafo', 'solucion'] as const
+type CampoInc = (typeof CAMPOS_INCIDENTE)[number]
+export const tieneTexto = (b: Borrador) => [...SECCIONES.map((k) => b[k]), ...Object.values(b.incidentes).flatMap((x) => Object.values(x))].some((x) => x.trim() !== '')
+export function useBorrador(usuario: string): [Borrador, (f: (prev: Borrador) => Borrador) => void] {
+  const [b, setB] = useState<Borrador>(() => (enMemoria && enMemoria.usuario === usuario ? enMemoria.b : borradorVacio()))
+  const poner = (f: (prev: Borrador) => Borrador) => setB((prev) => { const n = f(prev); enMemoria = { usuario, b: n }; return n })
   const sucio = tieneTexto(b)
   useEffect(() => {
     if (!sucio) return
@@ -46,9 +45,13 @@ export function useBorrador(usuario: string, autor: string): [Borrador, (b: Borr
   return [b, poner]
 }
 
-export const SECCIONES = ['antecedentes', 'resumen', 'alcance', 'objetivos', 'marco', 'conclusiones', 'recomendaciones', 'anexos'] as const
-export const CAMPOS_INCIDENTE = ['descripcion', 'analisis', 'solucion', 'medidas', 'pendientes', 'seguimiento'] as const
-type CampoInc = (typeof CAMPOS_INCIDENTE)[number]
+/** Identificador del informe generado por el cliente a partir de la fecha y de los codigos elegidos (FNV-1a): reproducible y sin consecutivo persistente (no existe un registro que lo garantice). */
+export function referenciaInforme(codigos: string[], fecha: Date): string {
+  let h = 0x811c9dc5
+  for (const c of [...codigos].sort().join('|')) { h ^= c.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0 }
+  const d = `${fecha.getFullYear()}${String(fecha.getMonth() + 1).padStart(2, '0')}${String(fecha.getDate()).padStart(2, '0')}`
+  return `INF-${d}-${h.toString(16).toUpperCase().padStart(8, '0').slice(0, 6)}`
+}
 
 const area = 'w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm'
 
@@ -85,56 +88,94 @@ function NexoApartado({ seccion, ids, actual, onTexto }: { seccion: string; ids:
     </div>
   )
 }
-const SECCION_NEXO: Record<string, string | undefined> = { antecedentes: 'antecedentes', resumen: 'resumen', alcance: 'alcance', objetivos: 'objetivos', conclusiones: 'conclusiones', recomendaciones: 'recomendaciones' }
-const CAMPO_NEXO: Partial<Record<string, string>> = { descripcion: 'descripcion', analisis: 'analisis', solucion: 'solucion' }
+/** Secciones y campos que Nexo redacta (clave del apartado del backend). */
+const SECCION_NEXO: Record<string, string | undefined> = { antecedentes: 'antecedentes', alcance: 'alcance', objetivo: 'objetivos', recomendaciones: 'recomendaciones' }
+const CAMPO_NEXO: Record<CampoInc, string> = { parrafo: 'parrafo', solucion: 'solucion' }
 
-/** Formulario de elaboracion (no se imprime). Cada texto es editable y distinto de los datos oficiales. */
-export function FormularioInforme({ b, onB, incidentes }: { b: Borrador; onB: (b: Borrador) => void; incidentes: { id: string; codigo: string }[] }) {
-  const { t } = useTranslation()
-  const set = <K extends keyof Borrador>(k: K, v: Borrador[K]) => onB({ ...b, [k]: v })
-  const setInc = (id: string, k: CampoInc, v: string) => onB({ ...b, incidentes: { ...b.incidentes, [id]: { ...vacioInc, ...b.incidentes[id], [k]: v } } })
-  const campo = (k: 'referencia' | 'titulo' | 'destinatario' | 'cargoDestinatario' | 'autor' | 'cargoAutor' | 'periodo') => (
-    <label className="block text-sm">{t(`risk.report.f.${k}`)}<input value={b[k]} onChange={(e) => set(k, e.target.value)} maxLength={200} className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3" /></label>
-  )
+type Tarea = { clave: string; etiqueta: string; seccion: string; ids: string[]; vacio: (b: Borrador) => boolean; poner: (prev: Borrador, texto: string) => Borrador }
+
+/** Plan de generacion: antecedentes, alcance, objetivo, por incidente parrafo y solucion, y recomendaciones. Solo se rellenan los campos VACIOS (no se pisa texto manual). */
+function plan(incidentes: { id: string; codigo: string }[], t: TFunction): Tarea[] {
+  const todos = incidentes.map((x) => x.id)
+  const campo = (k: (typeof SECCIONES)[number], seccion: string): Tarea => ({ clave: k, etiqueta: t(`risk.report.s.${k}`), seccion, ids: todos, vacio: (b) => !b[k].trim(), poner: (p, x) => ({ ...p, [k]: x }) })
+  const porInc = incidentes.flatMap((i) => CAMPOS_INCIDENTE.map((k): Tarea => ({ clave: `${i.id}:${k}`, etiqueta: `${i.codigo} · ${t(`risk.report.inc.${k}`)}`, seccion: CAMPO_NEXO[k], ids: [i.id],
+    vacio: (b) => !(b.incidentes[i.id]?.[k] ?? '').trim(), poner: (p, x) => ({ ...p, incidentes: { ...p.incidentes, [i.id]: { ...(p.incidentes[i.id] ?? { parrafo: '', solucion: '' }), [k]: x } } }) })))
+  return [campo('antecedentes', 'antecedentes'), campo('alcance', 'alcance'), campo('objetivo', 'objetivos'), ...porInc, campo('recomendaciones', 'recomendaciones')]
+}
+
+/**
+ * Elaboracion del informe: un boton genera TODO el borrador con Nexo, UNA seccion a la vez (nunca varias inferencias simultaneas a Ollama), con progreso por seccion y sin pisar texto ya
+ * escrito. Si una seccion falla, el resto continua y solo esa se reintenta. Debajo, cada texto es editable y puede regenerarse (aceptar, añadir, reemplazar con confirmacion o rechazar).
+ */
+export function FormularioInforme({ b, onB, incidentes }: { b: Borrador; onB: (f: (prev: Borrador) => Borrador) => void; incidentes: { id: string; codigo: string }[] }) {
+  const { t, i18n } = useTranslation()
+  const idioma = i18n.language?.startsWith('en') ? 'en' : 'es'
+  const [estado, setEstado] = useState<Record<string, 'pendiente' | 'generando' | 'hecho' | 'omitido' | 'error'>>({})
+  const [corriendo, setCorriendo] = useState(false)
+  const set = (k: (typeof SECCIONES)[number], v: string) => onB((p) => ({ ...p, [k]: v }))
+  const setInc = (id: string, k: CampoInc, v: string) => onB((p) => ({ ...p, incidentes: { ...p.incidentes, [id]: { ...(p.incidentes[id] ?? { parrafo: '', solucion: '' }), [k]: v } } }))
+
+  const generar = async (soloErrores: boolean) => {
+    if (corriendo) return
+    setCorriendo(true)
+    const tareas = plan(incidentes, t)
+    for (const tarea of tareas) {
+      if (soloErrores && estado[tarea.clave] !== 'error') continue
+      if (!tarea.vacio(b) && !soloErrores) { setEstado((e) => ({ ...e, [tarea.clave]: 'omitido' })); continue }
+      setEstado((e) => ({ ...e, [tarea.clave]: 'generando' }))
+      try {
+        const r = await registroExtra.redaccionNexo(tarea.ids, tarea.seccion, idioma)
+        onB((p) => (tarea.vacio(p) ? tarea.poner(p, r.texto) : p)) // si la persona escribio mientras tanto, se respeta
+        setEstado((e) => ({ ...e, [tarea.clave]: 'hecho' }))
+      } catch {
+        setEstado((e) => ({ ...e, [tarea.clave]: 'error' }))
+      }
+    }
+    setCorriendo(false)
+  }
+  const tareas = plan(incidentes, t)
+  const hechas = tareas.filter((x) => ['hecho', 'omitido'].includes(estado[x.clave])).length
+  const hayError = tareas.some((x) => estado[x.clave] === 'error')
+  const marca = (clave: string) => (estado[clave] === 'generando' ? t('risk.report.auto.generating') : estado[clave] === 'error' ? t('risk.report.auto.failed') : estado[clave] === 'hecho' ? t('risk.report.auto.done') : '')
   return (
     <section aria-labelledby="inf-form" className="space-y-4 rounded-xl border border-line bg-surface p-4 print:hidden">
       <div><h2 id="inf-form" className="font-semibold">{t('risk.report.formTitle')}</h2><p className="text-sm text-fg-muted">{t('risk.report.formHelp')}</p></div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {campo('referencia')}{campo('titulo')}{campo('destinatario')}{campo('cargoDestinatario')}{campo('autor')}{campo('cargoAutor')}{campo('periodo')}
-        <label className="block text-sm">{t('risk.report.f.fecha')}<input type="date" value={b.fecha} onChange={(e) => set('fecha', e.target.value)} className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3" /></label>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" cargando={corriendo} disabled={incidentes.length === 0} onClick={() => void generar(false)}>{t('risk.report.auto.generate')}</Button>
+        {hayError && !corriendo && <Button type="button" variante="secondary" onClick={() => void generar(true)}>{t('risk.report.auto.retryFailed')}</Button>}
+        {(corriendo || hechas > 0) && <span role="status" aria-live="polite" className="text-sm text-fg-muted">{t('risk.report.auto.progress', { hechas, total: tareas.length })}</span>}
       </div>
       {SECCIONES.map((k) => (
-        <label key={k} className="block text-sm font-medium">{t(`risk.report.s.${k}`)}{k === 'marco' ? ` ${t('risk.report.optional')}` : ''}
+        <label key={k} className="block text-sm font-medium">{t(`risk.report.s.${k}`)} <span className="font-normal text-fg-muted">{marca(k)}</span>
           <textarea value={b[k]} onChange={(e) => set(k, e.target.value)} rows={4} maxLength={8000} className={`${area} mt-1 font-normal`} />
-          {SECCION_NEXO[k] && <span className="mt-1 block font-normal"><NexoApartado seccion={SECCION_NEXO[k]!} ids={incidentes.map((x) => x.id)} actual={b[k]} onTexto={(x) => set(k, x)} /></span>}</label>
+          <span className="mt-1 block font-normal"><NexoApartado seccion={SECCION_NEXO[k]!} ids={incidentes.map((x) => x.id)} actual={b[k]} onTexto={(x) => set(k, x)} /></span></label>
       ))}
       {incidentes.map((i) => (
         <fieldset key={i.id} className="space-y-2 rounded-lg border border-line p-3">
           <legend className="px-1 text-sm font-semibold">{t('risk.report.incidentLegend', { codigo: i.codigo })}</legend>
           {CAMPOS_INCIDENTE.map((k) => (
-            <label key={k} className="block text-sm font-medium">{t(`risk.report.inc.${k}`)}
-              <textarea value={b.incidentes[i.id]?.[k] ?? ''} onChange={(e) => setInc(i.id, k, e.target.value)} rows={3} maxLength={8000} className={`${area} mt-1 font-normal`} />
-              {CAMPO_NEXO[k] && <span className="mt-1 block font-normal"><NexoApartado seccion={CAMPO_NEXO[k]!} ids={[i.id]} actual={b.incidentes[i.id]?.[k] ?? ''} onTexto={(x) => setInc(i.id, k, x)} /></span>}</label>
+            <label key={k} className="block text-sm font-medium">{t(`risk.report.inc.${k}`)} <span className="font-normal text-fg-muted">{marca(`${i.id}:${k}`)}</span>
+              <textarea value={b.incidentes[i.id]?.[k] ?? ''} onChange={(e) => setInc(i.id, k, e.target.value)} rows={k === 'parrafo' ? 6 : 4} maxLength={8000} className={`${area} mt-1 font-normal`} />
+              <span className="mt-1 block font-normal"><NexoApartado seccion={CAMPO_NEXO[k]} ids={[i.id]} actual={b.incidentes[i.id]?.[k] ?? ''} onTexto={(x) => setInc(i.id, k, x)} /></span></label>
           ))}
         </fieldset>
       ))}
     </section>
   )
 }
-const vacioInc = { descripcion: '', analisis: '', solucion: '', medidas: '', pendientes: '', seguimiento: '' }
 
 function Texto({ titulo, texto }: { titulo: string; texto: string }) {
   if (!texto.trim()) return null // lo no redactado no se inventa ni se imprime como seccion vacia
   return <section className="space-y-1 text-sm [break-inside:avoid-page]"><h3 className="font-semibold">{titulo}</h3><p className="whitespace-pre-wrap">{texto}</p></section>
 }
 
-/** Encabezado institucional del informe: referencia, destinatario, autor y fecha del formulario. */
-export function CabeceraInforme({ b }: { b: Borrador }) {
+/** Cabecera AUTOMATICA: referencia, titulo, autor (sesion), fecha y organizacion salen del sistema, no de campos que haya que escribir. */
+export function CabeceraInforme({ referencia, titulo, autor, fecha, organizacion }: { referencia: string; titulo: string; autor: string; fecha: string; organizacion: string }) {
   const { t } = useTranslation()
-  const filas: [string, string][] = [['referencia', b.referencia], ['destinatario', [b.destinatario, b.cargoDestinatario].filter(Boolean).join(' — ')], ['autor', [b.autor, b.cargoAutor].filter(Boolean).join(' — ')], ['fecha', b.fecha], ['periodo', b.periodo]]
+  const filas: [string, string][] = [['referencia', referencia], ['organizacion', organizacion], ['autor', autor], ['fecha', fecha]]
   return (
     <section className="space-y-1 text-sm">
-      {b.titulo && <h2 className="text-xl font-semibold">{b.titulo}</h2>}
+      <h2 className="text-xl font-semibold">{titulo}</h2>
       <dl className="grid grid-cols-[9rem_1fr] gap-x-3 gap-y-0.5">
         {filas.filter(([, v]) => v).map(([k, v]) => <div key={k} className="contents"><dt className="text-fg-muted">{t(`risk.report.f.${k}`)}</dt><dd>{v}</dd></div>)}
       </dl>
@@ -142,38 +183,29 @@ export function CabeceraInforme({ b }: { b: Borrador }) {
   )
 }
 
-export function NarrativaInforme({ b, clave }: { b: Borrador; clave: (typeof SECCIONES)[number] }) {
+export function NarrativaInforme({ b, clave, numero }: { b: Borrador; clave: (typeof SECCIONES)[number]; numero: number }) {
   const { t } = useTranslation()
-  return <Texto titulo={t(`risk.report.s.${clave}`)} texto={b[clave]} />
+  return <Texto titulo={`${numero}. ${t(`risk.report.s.${clave}`)}`} texto={b[clave]} />
 }
 
-/** Desarrollo de UN incidente: hechos registrados (solo lectura) + redaccion del autor. */
-export function DesarrolloIncidente({ id, b, n }: { id: string; b: Borrador; n: number }) {
+/** Desarrollo de UN incidente: codigo y titulo (hechos del servidor) y, redactados por Nexo y editables, un PARRAFO integrado y la solucion propuesta. */
+export function DesarrolloIncidente({ id, b, n }: { id: string; b: Borrador; n: string }) {
   const { t } = useTranslation()
   const q = useQuery({ queryKey: ['incidentes', 'informe', id], queryFn: () => incidentsApi.obtener(id), retry: false })
   const x = q.data
   const r = b.incidentes[id]
-  const no = t('risk.report.notRecorded')
   return (
     <section className="space-y-2 text-sm [break-inside:avoid-page]">
-      <h3 className="font-semibold">{n}. {x ? `${x.codigo} — ${x.titulo}` : t('common.loading')}</h3>
-      {x && (
-        <>
-          <p className="text-xs text-fg-muted">{t('risk.report.facts')}</p>
-          <dl className="grid grid-cols-[9rem_1fr] gap-x-3 gap-y-0.5">
-            <dt className="text-fg-muted">{t('risk.report.inc.fecha')}</dt><dd>{fechaHora(x.abiertoAt)}</dd>
-            <dt className="text-fg-muted">{t('risk.report.inc.estado')}</dt><dd>{t(`incidents.states.${x.estado}`, { defaultValue: x.estado })}</dd>
-            <dt className="text-fg-muted">{t('risk.report.inc.responsable')}</dt><dd>{x.responsableId ? t('risk.report.assigned') : t('risk.report.unassigned')}</dd>
-            <dt className="text-fg-muted">{t('risk.report.inc.registro')}</dt><dd className="whitespace-pre-wrap">{x.descripcion || no}</dd>
-          </dl>
-        </>
-      )}
-      {CAMPOS_INCIDENTE.filter((k) => r?.[k]?.trim()).map((k) => <div key={k}><h4 className="font-medium">{t(`risk.report.inc.${k}`)}</h4><p className="whitespace-pre-wrap">{r![k]}</p></div>)}
+      <h3 className="font-semibold [break-after:avoid]">{n} {x ? `${x.codigo} — ${x.titulo}` : t('common.loading')}</h3>
+      {x && <p className="text-xs text-fg-muted">{fechaHora(x.abiertoAt)} · {t(`incidents.states.${x.estado}`, { defaultValue: x.estado })}</p>}
+      {r?.parrafo?.trim() && <p className="whitespace-pre-wrap text-justify">{r.parrafo}</p>}
+      {r?.solucion?.trim() && <div><h4 className="font-medium">{t('risk.report.inc.solucion')}</h4><p className="whitespace-pre-wrap text-justify">{r.solucion}</p></div>}
     </section>
   )
 }
 
 /** Mapa de calor 5x5 de los riesgos del registro: cada codigo aparece en la celda de su valoracion INHERENTE (I), RESIDUAL (R, solo si existe) y OBJETIVO (O, meta). No se inventan posiciones. */
+const CLASE_NIVEL_REG: Record<string, string> = { BAJO: 'bg-ok/25', MEDIO: 'bg-warn/30', ALTO: 'bg-danger/25', CRITICO: 'bg-danger/50' }
 function MapaCalorRegistro({ vinculados, celdas }: { vinculados: Informe[]; celdas: { probabilidad: number; impacto: number; valor: number; nivel: string }[] }) {
   const { t } = useTranslation()
   const escala = [1, 2, 3, 4, 5]
@@ -191,7 +223,7 @@ function MapaCalorRegistro({ vinculados, celdas }: { vinculados: Informe[]; celd
               {escala.map((i) => {
                 const c = celdas.find((x) => x.probabilidad === p && x.impacto === i)
                 return (
-                  <td key={i} data-celda={`${p}-${i}`} className="h-14 border border-line p-1 align-top">
+                  <td key={i} data-celda={`${p}-${i}`} className={`h-14 border border-line p-1 align-top ${c ? CLASE_NIVEL_REG[c.nivel] ?? '' : ''}`} style={{ printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as React.CSSProperties}>
                     <div className="text-fg-muted">{c ? `${c.valor} · ${t(`risk.levels.${c.nivel}`, { defaultValue: c.nivel })}` : ''}</div>
                     {marcas(p, i).map((s) => <div key={s} className="font-mono font-semibold">{s}</div>)}
                   </td>
