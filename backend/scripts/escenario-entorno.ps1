@@ -31,6 +31,21 @@ function Obtener-EntornoBackendEscenario([Parameter(Mandatory)][string]$Dir, [Pa
             INCIDESEC_IA_PERMITIR_NO_VALIDADO = 'true' }
     $kf = Join-Path $Dir 'clave-cifrado.txt'
     if (Test-Path $kf) { $e.INCIDESEC_CREDENCIALES_CLAVE_ARCHIVO = $kf }
+    # S105: configuracion PERSISTENTE de la base PRINCIPAL definitiva (V13+V14 aplicadas): el arranque ordinario ya no depende de recordar -ConRetencionPorPolitica ni -ConEntregaPrivadaMfa.
+    # Solo para esa base: una base de ensayo con el esquema congelado no tiene V14 y la propiedad de retencion por politica fallaria al guardar la decision.
+    if ($Base -ceq 'incidesec_recon_43r5oi3t') {
+        $e.INCIDESEC_CORREO_EVALUACION_RETENCION_POR_POLITICA_DECIDE = 'true'   # incidesec.correo.evaluacion.retencion-por-politica-decide
+        $ej = Join-Path $Dir 'escenario.json'
+        if (Test-Path $ej) {
+            $j = Get-Content $ej -Raw | ConvertFrom-Json
+            $doms = @($j.dominioA, $j.dominioB) | Where-Object { $_ -and $_ -match '\.test$' }
+            if ($doms) {   # incidesec.mfa.entrega-privada.{dominios,host,puerto}: OTP por el SMTP propio (loopback/tunel) solo a estos dominios; Gmail sigue para el resto
+                $e.INCIDESEC_MFA_ENTREGA_PRIVADA_DOMINIOS = ($doms -join ','); $e.INCIDESEC_MFA_ENTREGA_PRIVADA_HOST = '127.0.0.1'
+                $e.INCIDESEC_MFA_ENTREGA_PRIVADA_PUERTO = $(if ($j.smtpPuerto) { [string]$j.smtpPuerto } else { '2530' })
+            }
+        }
+    }
+
 
     # --- Wazuh local (wazuh-local.ps1 Configurar): destino administrado + truststore con CA de huella verificada. Sin config.json no se activa nada.
     $wzc = Join-Path $local 'wazuh-local\config.json'

@@ -45,6 +45,14 @@ if ($Accion -eq 'Estado') {
     $dn = Get-NetTCPConnection -State Listen -LocalPort $PS_ -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName }   # sin listener no hay -Id nulo
     $txtSmtp = if (-not (Ocupado $PS_)) { 'no escucha (correcto en modalidad distribuida)' } elseif ($dn -eq 'ssh') { 'el puerto lo ocupa un reenvio ssh de correo hacia Ubuntu (NO es un SMTP de Windows)' } else { 'escucha el proceso ' + $dn }
     Write-Host ('SMTP de Windows en 127.0.0.1:{0} : {1}' -f $PS_, $txtSmtp)
+    # S105: modelo IA 1 REALMENTE cargado por FastAPI (version, hash y estado) y backend (PID/JAR), no solo «el puerto escucha»
+    try {
+        $tk = (Get-Content (Join-Path $e.carpeta 'ia-token.txt') -Raw -ErrorAction Stop).Trim()
+        $ia = Invoke-RestMethod "http://127.0.0.1:$($e.puertos.fastapi)/v1/estado" -Headers @{ 'X-Incidesec-Ia-Token' = $tk } -TimeoutSec 5
+        $m = $ia.clasificador_correo.modelos | Select-Object -First 1
+        if ($ia.clasificador_correo.disponible -and $m) { Write-Host ("modelo IA 1 cargado: {0} sha256 {1}... estado {2} (BORRADOR = modelo no validado)" -f $m.version_modelo, $m.sha256_modelo.Substring(0, 12), $m.estado) }
+        else { Write-Host ("modelo IA 1: NO disponible ({0})" -f $ia.clasificador_correo.motivo) -ForegroundColor Yellow }
+    } catch { Write-Host 'modelo IA 1: no se pudo consultar /v1/estado de FastAPI' -ForegroundColor Yellow }
     # S101: la base definitiva del escenario no es desechable (las demas incidesec_recon_* de ensayo si)
     if ($e.base -ceq 'incidesec_recon_43r5oi3t') { Write-Host "Base principal definitiva: $($e.base)" } else { Write-Host "Base desechable: $($e.base)" }
     return
