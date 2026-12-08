@@ -332,7 +332,8 @@ class EvaluacionCorreoIT extends IntegracionBase {
         // la senal sigue sin asociar (la persona decide si registra un incidente) y un BLOQUEAR nunca se libera; la lista lo marca
         assertNotEquals("ASOCIADA", jdbc.queryForObject("SELECT estado FROM senales WHERE id = ?", String.class, senal));
         web(post("/api/correo/senales/" + senal + "/liberar"), solicita, Map.of("motivo", "x")).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("NO_LIBERABLE"));
-        web(get("/api/correo/retenidos"), solicita, null).andExpect(jsonPath("$[0].evaluacionVeredicto").value("BLOQUEAR")).andExpect(jsonPath("$[0].liberable").value(false));
+        web(get("/api/correo/retenidos"), solicita, null).andExpect(jsonPath("$[0].evaluacionVeredicto").value("BLOQUEAR")).andExpect(jsonPath("$[0].liberable").value(false))
+                .andExpect(jsonPath("$[0].evaluacionClasificacionIa").value("PHISHING")); // lo que predijo IA 1 (no la categoria persistida)
         web(get("/api/correo/senales/" + senal + "/evaluacion"), solicita, null).andExpect(jsonPath("$.incidenteId").doesNotExist())
                 .andExpect(jsonPath("$.clasificador.margen").value(0.5)); // margen del clasificador de phishing (no es una probabilidad)
     }

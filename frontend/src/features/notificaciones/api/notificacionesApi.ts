@@ -12,6 +12,8 @@ export interface Notificacion {
   leida: boolean
   creadaAt: string
   leidaAt: string | null
+  /** Datos reales y autorizados del evento (codigo, equipo, motivo...) para las plantillas; vacio en avisos anteriores. */
+  datos?: Record<string, string>
 }
 export interface PaginaNotificaciones { contenido: Notificacion[]; pagina: number; tamano: number; total: number }
 

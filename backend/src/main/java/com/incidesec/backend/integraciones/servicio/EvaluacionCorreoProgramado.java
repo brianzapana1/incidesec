@@ -422,7 +422,9 @@ public class EvaluacionCorreoProgramado {
         });
         if (n == null || n != 1) throw new IllegalStateException("evaluacion ya cerrada por otra instancia");
         if (eventos != null && ("INCIERTA".equals(estado) || (r.veredicto() != null && !"ENTREGAR".equals(r.veredicto())))) {
-            eventos.correoRetenido(t.organizacionId(), t.id(), senal, "BLOQUEAR".equals(r.veredicto()) || r.motivos().contains("SOSPECHA_ALTA"));
+            eventos.correoRetenido(t.organizacionId(), t.id(), senal, "BLOQUEAR".equals(r.veredicto()) || r.motivos().contains("SOSPECHA_ALTA"),
+                    c == null ? null : c.abstencion() || c.categoria() == null ? "ABSTIENE" : c.categoria(),
+                    r.motivos().contains("INTERNO_NO_VERIFICABLE") ? "INTERNO_NO_VERIFICABLE" : r.motivos().contains("POLITICA_RETENER") ? "POLITICA_RETENER" : null);
         }
     }
 

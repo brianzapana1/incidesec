@@ -93,7 +93,14 @@ public class NotificacionService {
 
     private static Notificacion dto(NotificacionRepositorio.Fila f) {
         JsonNode c = JSON.readTree(f.contenido());
+        Map<String, String> datos = new java.util.LinkedHashMap<>();
+        JsonNode d = c.path("datos");
+        for (String k : DATOS_PERMITIDOS) { // lista cerrada: nada mas sale por la API aunque la fila tuviera otras claves
+            if (d.path(k).isString() || d.path(k).isBoolean() || d.path(k).isNumber()) datos.put(k, d.path(k).asString());
+        }
         return new Notificacion(f.id(), f.tipo(), c.path("subtipo").asString(null), c.path("prioridad").asString(null), c.path("titulo").asString(null),
-                c.path("equipo").asString(null), c.path("enlace").asString(null), f.leida(), f.creadaAt(), f.leidaAt());
+                c.path("equipo").asString(null), c.path("enlace").asString(null), f.leida(), f.creadaAt(), f.leidaAt(), Map.copyOf(datos));
     }
+
+    private static final List<String> DATOS_PERMITIDOS = List.of("codigo", "equipo", "motivo", "categoria", "amenaza", "clasificacion", "aprobada");
 }

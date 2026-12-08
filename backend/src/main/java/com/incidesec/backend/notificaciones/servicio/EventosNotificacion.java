@@ -1,5 +1,6 @@
 package com.incidesec.backend.notificaciones.servicio;
 
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -30,6 +31,7 @@ public class EventosNotificacion {
     public static final String SOLICITUD_LIBERACION = "SOLICITUD_LIBERACION";
     public static final String LIBERACION_DECIDIDA = "LIBERACION_DECIDIDA";
 
+    private static final tools.jackson.databind.json.JsonMapper JSON_DATOS = tools.jackson.databind.json.JsonMapper.builder().build();
     private final NotificacionRepositorio repo;
     /**
      * Transaccion PROPIA (REQUIRES_NEW) para el INSERT del aviso. En afterCommit el recurso JDBC del hecho sigue enlazado: sin esto el INSERT corria en la transaccion ya
@@ -55,25 +57,49 @@ public class EventosNotificacion {
 
     /** Con la senal, el enlace lleva a la fila exacta del mensaje (la pantalla la localiza por identificador y la resalta). */
     public void correoRetenido(UUID org, UUID evaluacion, UUID senal, boolean altaSospecha) {
+        correoRetenido(org, evaluacion, senal, altaSospecha, null, null);
+    }
+
+    /** clasificacion: lo que IA 1 predijo (PHISHING, SPAM, LEGITIMO) o ABSTIENE; motivo: INTERNO_NO_VERIFICABLE, POLITICA_RETENER... Solo es una sospecha para revision humana. */
+    public void correoRetenido(UUID org, UUID evaluacion, UUID senal, boolean altaSospecha, String clasificacion, String motivo) {
         emitir(org, CORREO_RETENIDO, altaSospecha ? "ALTA" : "MEDIA", senal == null ? "/correo/retenidos" : "/correo/retenidos?senal=" + senal, Permisos.CORREO_LIBERAR_SOLICITAR,
-                Set.of(Permisos.CORREO_LIBERAR_SOLICITAR), "CR:" + evaluacion, null, null);
+                Set.of(Permisos.CORREO_LIBERAR_SOLICITAR), "CR:" + evaluacion, null, null, () -> {
+                    Map<String, String> d = new java.util.LinkedHashMap<>();
+                    poner(d, "clasificacion", clasificacion);
+                    poner(d, "motivo", motivo);
+                    return d;
+                });
     }
 
     /** Incidente registrado a mano: avisa a quien asigna incidentes (responsables), no a quien lo registro. */
     public void incidenteRegistrado(UUID org, UUID incidente, UUID autor) {
         emitir(org, INCIDENTE_REGISTRADO, "MEDIA", "/incidentes/" + incidente, Permisos.INCIDENTES_LEER, Set.of(Permisos.INCIDENTES_LEER, Permisos.INCIDENTES_ASIGNAR),
-                "IR:" + incidente, null, autor);
+                "IR:" + incidente, null, autor, () -> datosIncidente(org, incidente));
     }
 
     /** Incidente creado por el sistema (correo bloqueado o Wazuh): pendiente de confirmacion humana. */
     public void incidenteAutomatico(UUID org, UUID incidente) {
+        incidenteAutomatico(org, incidente, null, null, null);
+    }
+
+    /**
+     * Con datos reales y autorizados: motivo (FALLOS_AUTENTICACION_REPETIDOS, DEFENDER_DETECCION o IA), equipo supervisado y, si lo hay, la amenaza que informo el antivirus. Los textos los construyen
+     * plantillas deterministas de la interfaz (sin Nexo); nunca se inventa un dato ausente.
+     */
+    public void incidenteAutomatico(UUID org, UUID incidente, String motivo, String equipo, String amenaza) {
         emitir(org, INCIDENTE_AUTOMATICO, "ALTA", "/incidentes/" + incidente, Permisos.INCIDENTES_LEER, Set.of(Permisos.INCIDENTES_LEER, Permisos.INCIDENTES_ASIGNAR),
-                "IA:" + incidente, null, null);
+                "IA:" + incidente, null, null, () -> {
+                    Map<String, String> d = datosIncidente(org, incidente);
+                    poner(d, "motivo", motivo);
+                    poner(d, "equipo", equipo);
+                    poner(d, "amenaza", amenaza);
+                    return d;
+                });
     }
 
     public void incidenteAsignado(UUID org, UUID incidente, UUID responsable, UUID quienAsigna) {
         emitir(org, INCIDENTE_ASIGNADO, "MEDIA", "/incidentes/" + incidente, Permisos.INCIDENTES_LEER, Set.of(Permisos.INCIDENTES_LEER), "AS:" + incidente + ":" + responsable,
-                responsable, quienAsigna);
+                responsable, quienAsigna, () -> datosIncidente(org, incidente));
     }
 
     /** Solicitud de liberacion de un correo retenido: avisa a quien puede aprobarla (no al solicitante). */
@@ -84,14 +110,46 @@ public class EventosNotificacion {
     /** Aprobacion o rechazo de una solicitud: avisa a quien la pidio. */
     public void liberacionDecidida(UUID org, UUID orden, UUID solicitante, UUID quienDecide, boolean aprobada) {
         emitir(org, LIBERACION_DECIDIDA, "MEDIA", "/correo/retenidos?orden=" + orden, Permisos.CORREO_LIBERAR_SOLICITAR, Set.of(Permisos.CORREO_LIBERAR_SOLICITAR),
-                "LD:" + orden + ":" + (aprobada ? "A" : "R"), solicitante, quienDecide);
+                "LD:" + orden + ":" + (aprobada ? "A" : "R"), solicitante, quienDecide, () -> {
+                    Map<String, String> d = new java.util.LinkedHashMap<>();
+                    d.put("aprobada", Boolean.toString(aprobada));
+                    return d;
+                });
     }
 
     private void emitir(UUID org, String subtipo, String prioridad, String enlace, String permisoVer, Set<String> destino, String clave, UUID solo, UUID excluir) {
+        emitir(org, subtipo, prioridad, enlace, permisoVer, destino, clave, solo, excluir, null);
+    }
+
+    /** Datos descriptivos NO sensibles: valores cortos y de caracteres seguros (en parte vienen de fuentes externas); jamas contenido de correo ni de la alerta. */
+    private static void poner(Map<String, String> d, String clave, String valor) {
+        if (valor == null) return;
+        String v = valor.strip();
+        if (!v.isEmpty() && v.length() <= 80 && v.matches("[\\p{L}\\p{N} ._:/-]+")) d.put(clave, v);
+    }
+
+    private Map<String, String> datosIncidente(UUID org, UUID incidente) {
+        Map<String, String> d = new java.util.LinkedHashMap<>();
+        poner(d, "codigo", repo.codigoIncidente(org, incidente));
+        return d;
+    }
+
+    private void emitir(UUID org, String subtipo, String prioridad, String enlace, String permisoVer, Set<String> destino, String clave, UUID solo, UUID excluir,
+            java.util.function.Supplier<Map<String, String>> datos) {
         Runnable r = () -> {
             try {
-                Integer hechos = propia == null ? null : propia.execute(st -> repo.emitirEvento(org, subtipo, prioridad, enlace, permisoVer, destino, clave, solo, excluir));
-                int n = hechos != null ? hechos : propia == null ? repo.emitirEvento(org, subtipo, prioridad, enlace, permisoVer, destino, clave, solo, excluir) : 0;
+                String jsonFinal = null;
+                if (datos != null) {
+                    try { // los datos descriptivos son un extra: si fallan, el aviso sale generico (nunca se pierde)
+                        Map<String, String> d = datos.get();
+                        if (d != null && !d.isEmpty()) jsonFinal = JSON_DATOS.writeValueAsString(d);
+                    } catch (RuntimeException e) {
+                        log.warn("notificaciones: datos descriptivos no disponibles para {} ({})", subtipo, e.getClass().getSimpleName());
+                    }
+                }
+                final String jsonFinal2 = jsonFinal;
+                Integer hechos = propia == null ? null : propia.execute(st -> repo.emitirEvento(org, subtipo, prioridad, enlace, permisoVer, destino, clave, solo, excluir, jsonFinal2));
+                int n = hechos != null ? hechos : propia == null ? repo.emitirEvento(org, subtipo, prioridad, enlace, permisoVer, destino, clave, solo, excluir, jsonFinal) : 0;
                 if (n > 0) log.info("notificaciones: {} avisos {}", n, subtipo);
             } catch (RuntimeException e) {
                 log.warn("notificaciones: no se pudo emitir el aviso {} ({})", subtipo, e.getClass().getSimpleName());

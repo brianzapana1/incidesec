@@ -58,6 +58,8 @@ export interface RetenidoCorreo {
   /** Categoria que asigno el motor de correo (LEGITIMO, SPAM, PHISHING, MALWARE_INDICIO, INCIERTO) y los codigos de motivo que registro; solo lo que consta, nada inferido. */
   evaluacionCategoria?: string | null
   evaluacionMotivos?: string[]
+  /** Lo que IA 1 PREDIJO (PHISHING, SPAM, LEGITIMO) o ABSTIENE; no es la categoria persistida ni una amenaza confirmada. */
+  evaluacionClasificacionIa?: string | null
 }
 
 /** DOBLE (otra persona aprueba) o DIRECTA; maxPuntuacion: por encima, siempre doble (null = sin tope). */

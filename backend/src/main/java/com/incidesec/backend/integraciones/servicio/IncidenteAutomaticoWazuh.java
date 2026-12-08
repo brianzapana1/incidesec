@@ -283,7 +283,10 @@ public class IncidenteAutomaticoWazuh {
             String titulo = "Alerta Wazuh: " + recortar(c.titulo() == null ? "regla " + nz(c.reglaId()) : c.titulo(), 200);
             id = incidentes.crear(new UsuarioAutenticado(responsable, org, null, null, null), new CrearIncidenteRequest(titulo, texto, cat, null)).id();
             estado = "CREADO";
-            if (eventos != null) eventos.incidenteAutomatico(org, id);
+            if (eventos != null) {
+                String motivoAviso = extraAuditoria.getOrDefault("codigo", "IA"); // FALLOS_AUTENTICACION_REPETIDOS, DEFENDER_DETECCION o IA
+                eventos.incidenteAutomatico(org, id, motivoAviso, c.agente(), "DEFENDER_DETECCION".equals(motivoAviso) ? c.amenazaDefender() : null);
+            }
         }
         senales.asociar(org, id, c.senal(), responsable, motivoAsociacion);
         senales.cambiarEstado(org, c.senal(), "ASOCIADA");

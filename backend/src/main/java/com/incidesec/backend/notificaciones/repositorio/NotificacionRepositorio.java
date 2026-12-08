@@ -193,10 +193,16 @@ public class NotificacionRepositorio {
      * (clave, usuario): repetir el evento no duplica el aviso. Devuelve cuantos avisos nacieron.
      */
     public int emitirEvento(UUID org, String subtipo, String prioridad, String enlace, String permisoVer, Set<String> destino, String clave, UUID soloUsuario, UUID excluir) {
+        return emitirEvento(org, subtipo, prioridad, enlace, permisoVer, destino, clave, soloUsuario, excluir, null);
+    }
+
+    /** datosJson: objeto JSON con datos NO sensibles que describen el evento (codigo del incidente, equipo, motivo...); null = aviso generico como antes. */
+    public int emitirEvento(UUID org, String subtipo, String prioridad, String enlace, String permisoVer, Set<String> destino, String clave, UUID soloUsuario, UUID excluir, String datosJson) {
         return jdbc.update("""
                 INSERT INTO notificaciones (organizacion_id, usuario_destino_id, tipo, canal, idempotencia_clave, contenido)
                 SELECT u.organizacion_id, u.id, 'OTRA', 'IN_APP', 'EVT:' || ? || ':' || u.id,
                        jsonb_build_object('subtipo', ?::text, 'prioridad', ?::text, 'enlace', ?::text, 'permiso', ?::text)
+                         || CASE WHEN ?::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('datos', ?::jsonb) END
                   FROM usuarios u
                   JOIN organizaciones o ON o.id = u.organizacion_id AND o.activa AND o.deleted_at IS NULL
                  WHERE u.organizacion_id = ? AND u.activo AND u.deleted_at IS NULL
@@ -207,7 +213,12 @@ public class NotificacionRepositorio {
                                  JOIN permisos p ON p.id = rp.permiso_id AND p.codigo = ANY (?)
                                 WHERE ur.organizacion_id = u.organizacion_id AND ur.usuario_id = u.id) = ?
                 ON CONFLICT (organizacion_id, idempotencia_clave) WHERE idempotencia_clave IS NOT NULL DO NOTHING
-                """, clave, subtipo, prioridad, enlace, permisoVer, org, soloUsuario, soloUsuario, excluir, excluir, arreglo(destino), destino.size());
+                """, clave, subtipo, prioridad, enlace, permisoVer, datosJson, datosJson, org, soloUsuario, soloUsuario, excluir, excluir, arreglo(destino), destino.size());
+    }
+
+    /** Codigo legible (INC-000017) de un incidente de la organizacion; null si no existe. */
+    public String codigoIncidente(UUID org, UUID incidente) {
+        return jdbc.queryForList("SELECT codigo FROM incidentes WHERE organizacion_id = ? AND id = ?", String.class, org, incidente).stream().findFirst().orElse(null);
     }
 
     /** Una fila EMAIL por cada aviso de evento (subtipos indicados) aun sin leer. Idempotente como encolarCorreos. */

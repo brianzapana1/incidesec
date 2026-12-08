@@ -5,6 +5,7 @@ import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Actualizar } from '@/shared/ui/Actualizar'
 import { Button } from '@/shared/ui/Button'
+import { textoDeAviso } from '../lib/plantillas'
 import { TAMANO_NOTIFICACIONES, useLeerNotificacion, useLeerTodas, useNotificaciones } from '../hooks/useNotificaciones'
 
 /** Notificaciones del usuario autenticado. Un aviso no es un incidente: enlaza a lo que una persona debe revisar. */
@@ -50,15 +51,19 @@ export default function NotificacionesPage() {
 
       {data && data.contenido.length > 0 && (
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
-          {data.contenido.map((n) => (
+          {data.contenido.map((n) => {
+            const aviso = n.titulo ? null : textoDeAviso(n, t)
+            const titulo = n.titulo ?? aviso?.titulo ?? t(`notif.events.${n.subtipo ?? ''}`, { defaultValue: t('notif.untitled') })
+            return (
             <li key={n.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
               <div className="min-w-0 flex-1">
                 <p className={n.leida ? 'truncate text-fg-muted' : 'truncate font-semibold'}>
                   {/* El enlace lo escribe el servidor; solo se sigue si es una ruta interna. */}
                   {n.enlace && /^\/(?![/\\])/.test(n.enlace)
-                    ? <Link to={n.enlace} className="text-accent hover:underline" onClick={() => { if (!n.leida) leer.mutate(n.id) }}>{n.titulo ?? t(`notif.events.${n.subtipo ?? ''}`, { defaultValue: t('notif.untitled') })}</Link>
-                    : (n.titulo ?? t(`notif.events.${n.subtipo ?? ''}`, { defaultValue: t('notif.untitled') }))}
+                    ? <Link to={n.enlace} className="text-accent hover:underline" onClick={() => { if (!n.leida) leer.mutate(n.id) }}>{titulo}</Link>
+                    : titulo}
                 </p>
+                {aviso && <p className="text-sm text-fg" data-testid="detalle-aviso">{aviso.detalle}</p>}
                 <p className="text-xs text-fg-muted">
                   {t(`notif.kinds.${n.subtipo ?? 'OTRA'}`, { defaultValue: t('notif.kinds.OTRA') })}
                   {n.prioridad && <> · {t('notif.priority')}: {t(`notif.priorities.${n.prioridad}`, { defaultValue: n.prioridad })}</>}
@@ -70,7 +75,8 @@ export default function NotificacionesPage() {
                 ? <span className="text-sm text-fg-muted">{t('notif.read')}</span>
                 : <Button variante="secondary" onClick={() => leer.mutate(n.id)} disabled={leer.isPending}>{t('notif.markRead')}</Button>}
             </li>
-          ))}
+            )
+          })}
         </ul>
       )}
 

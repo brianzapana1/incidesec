@@ -271,7 +271,7 @@ public class EvaluacionCorreoService {
             String clave = f + "|" + colas.get(i);
             Resumen r = porClave.get(clave);
             boolean obl = f != null && obligatorias.computeIfAbsent(f, x -> obligatoria(org, x));
-            salida.put(clave, new Evaluado(r == null ? null : r.veredicto(), bloqueo(obl, r) == null, r == null ? null : r.categoria(), motivos(r)));
+            salida.put(clave, new Evaluado(r == null ? null : r.veredicto(), bloqueo(obl, r) == null, r == null ? null : r.categoria(), motivos(r), r == null ? null : r.clasificacionIa()));
         }
         return salida;
     }
@@ -289,6 +289,7 @@ public class EvaluacionCorreoService {
         }
     }
 
-    public record Evaluado(String veredicto, boolean liberable, String categoria, List<String> motivos) {
+    /** clasificacionIa: lo que IA 1 PREDIJO (PHISHING, SPAM, LEGITIMO) o ABSTIENE; null si no hubo clasificacion. No es la categoria persistida ni una amenaza confirmada. */
+    public record Evaluado(String veredicto, boolean liberable, String categoria, List<String> motivos, String clasificacionIa) {
     }
 }

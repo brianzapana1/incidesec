@@ -587,3 +587,30 @@ describe('ordenes: paginacion de 7 desde el servidor y fecha a la derecha (S97)'
     await vi.waitFor(() => expect(document.getElementById('orden-o-10')).toHaveClass('fila-resaltada'))
   })
 })
+
+describe('Sospecha de IA 1 en Correo retenido (S107.12)', () => {
+  it('V15: DECIDIDA / INCIERTO / RETENER_LIBERABLE con IA1 PHISHING muestra «Sospecha de phishing» (no «Incierto») y conserva liberar', async () => {
+    await entrar(['SENALES_LEER', 'CORREO_LIBERAR_SOLICITAR'], {
+      'GET /api/correo/retenidos': () => respuesta(200, [retenido({ evaluacionVeredicto: 'RETENER_LIBERABLE', evaluacionCategoria: 'INCIERTO', liberable: true, evaluacionMotivos: ['IA1_PHISHING_PILOTO'], evaluacionClasificacionIa: 'PHISHING' })]),
+      'GET /api/correo/ordenes': () => respuesta(200, []),
+    })
+    expect(await screen.findByTestId('sospecha')).toHaveTextContent('Sospecha de phishing')
+    expect(screen.queryByText('Incierto')).toBeNull()
+    expect(screen.getByText(/retuvo de forma preventiva para revisión humana/)).toBeInTheDocument() // el motivo sigue visible
+    expect(screen.getByRole('button', { name: 'Solicitar liberación' })).toBeInTheDocument()
+  })
+
+  it('SPAM y abstencion usan su propia etiqueta; un mensaje interno no verificable no se presenta como amenaza', async () => {
+    await entrar(['SENALES_LEER'], {
+      'GET /api/correo/retenidos': () => respuesta(200, [
+        retenido({ senalId: 's-spam', smtpQueueId: 'SPAMSPAMSPAMSPAMSPAM', evaluacionVeredicto: 'RETENER_LIBERABLE', evaluacionCategoria: 'INCIERTO', liberable: true, evaluacionMotivos: ['IA1_SPAM_PILOTO'], evaluacionClasificacionIa: 'SPAM' }),
+        retenido({ senalId: 's-abs', smtpQueueId: 'ABSABSABSABSABSABSAB', evaluacionVeredicto: null, evaluacionCategoria: 'INCIERTO', liberable: true, evaluacionMotivos: ['ABSTENCION'], evaluacionClasificacionIa: 'ABSTIENE' }),
+        retenido({ senalId: 's-int', smtpQueueId: 'INTINTINTINTINTINTIN', evaluacionVeredicto: null, evaluacionCategoria: 'INCIERTO', liberable: false, evaluacionMotivos: ['INTERNO_NO_VERIFICABLE'], evaluacionClasificacionIa: null }),
+      ]),
+      'GET /api/correo/ordenes': () => respuesta(200, []),
+    })
+    const etiquetas = (await screen.findAllByTestId('sospecha')).map((x) => x.textContent?.trim())
+    expect(etiquetas).toEqual(expect.arrayContaining(['Sospecha de correo no deseado', 'Clasificación no concluyente', 'Mensaje interno no verificable']))
+    expect(etiquetas.join(' ')).not.toMatch(/confirmad/i)
+  })
+})

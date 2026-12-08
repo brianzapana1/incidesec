@@ -8,6 +8,8 @@ import { leerMotivoTecnico } from '../lib/motivoTecnico'
 import type { OrdenCorreo, RetenidoCorreo } from '../types'
 import { claseTarjeta, estadoDeRetenido } from '../lib/estadoCorreo'
 import { faseLiberacion } from '../lib/faseLiberacion'
+import { sospechaDeRetenido } from '../lib/sospechaIa'
+import { textoMotivo } from '../lib/motivos'
 import { EstadoCorreoBadge } from './EstadoCorreoBadge'
 import { VeredictoBadge } from './VeredictoBadge'
 
@@ -43,8 +45,9 @@ export function RetenidoCard({ r, elementoId, resaltado, orden, estadoSolicitud,
   const { t } = useTranslation()
   const isc = leerMotivoTecnico(r.motivoTecnico)
   const porPolitica = (r.evaluacionMotivos ?? []).includes('POLITICA_RETENER') && r.evaluacionCategoria === 'INCIERTO'
+  const sospecha = sospechaDeRetenido(r)
   // con una politica concluyente la causa principal es la politica; la abstencion de la IA queda en «Evaluacion automatica» y en los detalles tecnicos
-  const motivos = (r.evaluacionMotivos ?? []).filter((m) => !(porPolitica && m === 'ABSTENCION')).map((m) => t(`mail.motives.${m}`, { defaultValue: m }))
+  const motivos = (r.evaluacionMotivos ?? []).filter((m) => !(porPolitica && m === 'ABSTENCION')).map((m) => textoMotivo(t, 'mail.motives', m))
   const puedeOfrecerLiberar = puedeSolicitar && !r.entregaConfirmada && !yaPedida && r.liberable !== false
   const esPropia = orden?.solicitadaPor != null && orden.solicitadaPor === miId
   const esperaAprobacion = orden?.tipo === 'LIBERAR' && orden.estado === 'SOLICITADA'
@@ -76,7 +79,7 @@ export function RetenidoCard({ r, elementoId, resaltado, orden, estadoSolicitud,
         </dd>
         <dt className="text-fg-muted">{t('mail.classification')}</dt>
         <dd>
-          {porPolitica ? null : r.evaluacionCategoria ? <>{t(`mail.eval.categories.${r.evaluacionCategoria}`, { defaultValue: r.evaluacionCategoria })}{' '}</> : <>—{' '}</>}
+          {porPolitica ? null : sospecha ? <span data-testid="sospecha">{t(`mail.eval.suspicion.${sospecha}`)}{' '}</span> : r.evaluacionCategoria ? <>{t(`mail.eval.categories.${r.evaluacionCategoria}`, { defaultValue: r.evaluacionCategoria })}{' '}</> : <>—{' '}</>}
           <VeredictoBadge veredicto={r.evaluacionVeredicto} porPolitica={porPolitica} />
         </dd>
         <dt className="text-fg-muted">{t('mail.retentionReason')}</dt>

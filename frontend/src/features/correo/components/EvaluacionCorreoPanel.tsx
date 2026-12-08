@@ -6,6 +6,8 @@ import { mensajeDeError } from '@/shared/lib/errores'
 import { fechaHora } from '@/shared/lib/format'
 import { Alert } from '@/shared/ui/Alert'
 import { correoApi } from '../api/correoApi'
+import { sospechaDe } from '../lib/sospechaIa'
+import { textoMotivo } from '../lib/motivos'
 import { VeredictoBadge } from './VeredictoBadge'
 
 function Fila({ k, children }: { k: string; children: React.ReactNode }) {
@@ -23,15 +25,17 @@ export function EvaluacionCorreoPanel({ senalId, puedeVerIncidente }: { senalId:
   const c = e.clasificador
   const l = e.llm
   const cat = (x: string | null) => (x ? t(`mail.eval.categories.${x}`, { defaultValue: x }) : t('common.none'))
+  // categoria persistida INCIERTO + lo que IA 1 predijo realmente: se muestra la SOSPECHA (nunca una amenaza confirmada); la categoria tecnica sigue en los detalles
+  const sospecha = sospechaDe(e.categoria, e.motivos, c ? (c.abstencion ? 'ABSTIENE' : c.categoria) : null)
   return (
     <div className="space-y-3 text-sm">
       <p className="text-fg-muted">{t(e.versionMotor === 'motor-correo-v1' ? 'mail.eval.noteV1' : 'mail.eval.note')}</p>
       <dl className="space-y-1.5">
         <Fila k={t('mail.eval.verdict')}><VeredictoBadge veredicto={e.veredicto} porPolitica={!e.veredicto && e.motivos.includes('POLITICA_RETENER')} /></Fila>
-        <Fila k={t('mail.eval.category')}>{cat(e.categoria)}</Fila>
+        <Fila k={t('mail.eval.category')}>{sospecha ? <span data-testid="sospecha">{t(`mail.eval.suspicion.${sospecha}`)}</span> : cat(e.categoria)}</Fila>
         <Fila k={t('mail.eval.state')}>{t(`mail.eval.states.${e.estado}`, { defaultValue: e.estado })}</Fila>
         <Fila k={t('mail.eval.reasons')}>
-          {e.motivos.length ? e.motivos.map((m) => t(`mail.eval.reasonNames.${m}`, { defaultValue: m })).join(' · ') : t('common.none')}
+          {e.motivos.length ? e.motivos.map((m) => textoMotivo(t, 'mail.eval.reasonNames', m)).join(' · ') : t('common.none')}
         </Fila>
         <Fila k={t('mail.eval.engine')}><span className="font-mono text-xs">{e.versionMotor ?? '—'}</span></Fila>
         <Fila k={t('mail.eval.modelStatus')}>{e.modeloValidado === true ? t('mail.eval.validated') : t('mail.eval.notValidatedShort')}</Fila>
