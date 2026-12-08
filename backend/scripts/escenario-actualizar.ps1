@@ -12,9 +12,11 @@
      ARCHIVO (escenario-real\clave-cifrado.txt, creada una vez, ACL solo de su usuario; nunca se imprime).
   -ConRetencionPorPolitica (S99): activa incidesec.correo.evaluacion.retencion-por-politica-decide=true (variable INCIDESEC_CORREO_EVALUACION_RETENCION_POR_POLITICA_DECIDE) SOLO si la base ya
      tiene V14 (evaluaciones_correo_check3 menciona POLITICA_RETENER); si no, ABORTA antes de tocar nada. Sin el interruptor la propiedad queda en su valor por defecto (false).
+  -JarExistente <ruta> (S100, RECUPERACION): no compila; relanza el backend con ese JAR ya existente en ejecucion\ (p. ej. el anterior). Los esquemas V13/V14 son ADITIVOS: el JAR anterior
+     sigue funcionando con la base ya migrada. Ejemplo: .\backend\scripts\escenario-actualizar.ps1 -SinRespaldo -JarExistente $env:LOCALAPPDATA\IncideSec\ejecucion\backend-2226f40aec086f0e.jar
   No toca Incidesec_test ni incidesec_dev, no mata procesos ajenos, no ejecuta migraciones salvo -ConV12. Retroceso: relanzar el JAR anterior (carpeta ejecucion\).
 #>
-param([switch]$ConV12, [switch]$SinRespaldo, [switch]$BootstrapSuperadmin, [switch]$ConRetencionPorPolitica)
+param([switch]$ConV12, [switch]$SinRespaldo, [switch]$BootstrapSuperadmin, [switch]$ConRetencionPorPolitica, [string]$JarExistente)
 $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'entorno-pruebas.ps1') | Out-Null
@@ -33,7 +35,9 @@ if ($ConRetencionPorPolitica -and (Q "SELECT pg_get_constraintdef(oid) LIKE '%PO
 }
 $dueno = (Get-NetTCPConnection -State Listen -LocalPort 18090 -ErrorAction Stop).OwningProcess
 $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$dueno"
-if ($proc.CommandLine -notmatch 'server\.port=18090' -or $proc.CommandLine -notmatch 'ejecucion') { throw "El 18090 no es el backend del escenario: $($proc.CommandLine)" }
+# S100: si la linea de comandos es ILEGIBLE (proceso de otra sesion/elevado) se acepta solo si es hijo del PID registrado en estado.json (el del escenario); un 18090 de otro dueño sigue rechazado
+$esDelEscenario = if ($proc.CommandLine) { $proc.CommandLine -match 'server\.port=18090' -and $proc.CommandLine -match 'ejecucion' } else { $proc.ParentProcessId -eq $st.pids.backend -or $dueno -eq $st.pids.backend }
+if (-not $esDelEscenario) { throw "El 18090 no es el backend del escenario (linea de comandos: '$($proc.CommandLine)', PID $dueno, padre $($proc.ParentProcessId), registrado $($st.pids.backend))." }
 
 if (-not $SinRespaldo) {
     $carpeta = Join-Path $env:LOCALAPPDATA 'IncideSec\respaldos'; New-Item -ItemType Directory -Force $carpeta | Out-Null
@@ -49,13 +53,20 @@ if ($ConV12 -and (Q "SELECT to_regclass('public.perfiles_riesgo') IS NULL") -eq 
     Write-Host 'V12 aplicada en la base desechable del escenario'
 }
 
+if ($JarExistente) {
+    $jar = (Resolve-Path -LiteralPath $JarExistente).Path
+    if ($jar -notmatch 'IncideSec\\ejecucion\\backend-[0-9a-f]{16}\.jar$') { throw '-JarExistente debe ser un JAR de %LOCALAPPDATA%\IncideSec\ejecucion\backend-<huella>.jar' }
+    $motivo = Test-JarEjecutable $jar; if ($motivo) { throw "JAR no ejecutable: $motivo" }
+    Write-Host "RECUPERACION: se usa el JAR existente $(Split-Path $jar -Leaf) (sin compilar)"
+} else {
 $build = Join-Path $env:LOCALAPPDATA 'IncideSec\build-aislado'; New-Item -ItemType Directory -Force $build | Out-Null
 Push-Location $backend; try { & mvn -B -ntp -q -DskipTests package "-Dincidesec.build.dir=$build"; if ($LASTEXITCODE -ne 0) { throw 'mvn package fallo' } } finally { Pop-Location }
 $jarBuild = Join-Path $build 'backend-0.0.1-SNAPSHOT.jar'
 $motivo = Test-JarEjecutable $jarBuild; if ($motivo) { throw "JAR no ejecutable: $motivo" }
 $jar = Copiar-JarDeEjecucion $jarBuild
+}
 # S99: trazabilidad JAR -> commit (la huella SHA-256 ya esta en el nombre del JAR)
-"commit=$((& git -C $backend rev-parse HEAD).Trim())`nsha256=$((Get-FileHash $jar -Algorithm SHA256).Hash)`ncompilado=$(Get-Date -Format s)" | Set-Content (Join-Path (Split-Path $jar -Parent) ((Split-Path $jar -Leaf) + '.commit.txt')) -Encoding ASCII
+if (-not $JarExistente) { "commit=$((& git -C $backend rev-parse HEAD).Trim())`nsha256=$((Get-FileHash $jar -Algorithm SHA256).Hash)`ncompilado=$(Get-Date -Format s)" | Set-Content (Join-Path (Split-Path $jar -Parent) ((Split-Path $jar -Leaf) + '.commit.txt')) -Encoding ASCII }
 
 $kf = Join-Path $dir 'clave-cifrado.txt'
 if (-not (Test-Path $kf)) {
