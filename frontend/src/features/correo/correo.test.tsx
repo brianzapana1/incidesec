@@ -466,12 +466,15 @@ describe('correo retenido', () => {
       const siete = Array.from({ length: 7 }, (_, i) => retenido({ senalId: 's-' + (i + 1), smtpQueueId: 'COLA00000' + (i + 1) }))
       const { usuario } = await entrar(['SENALES_LEER'], { 'GET /api/correo/retenidos': () => respuesta(200, siete), 'GET /api/correo/ordenes': () => respuesta(200, []) })
       expect(await screen.findAllByRole('link', { name: 'Ver señal' })).toHaveLength(5)
-      expect(screen.getByText(/Mostrando 1–5 de 7/)).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled()
-      await usuario.click(screen.getByRole('button', { name: 'Siguiente' }))
+      expect(screen.getAllByText(/Mostrando 1–5 de 7/)).toHaveLength(2) // paginacion ARRIBA y ABAJO, mismo estado
+      expect(screen.getAllByRole('button', { name: 'Anterior' })).toHaveLength(2)
+      screen.getAllByRole('button', { name: 'Anterior' }).forEach((b) => expect(b).toBeDisabled())
+      await usuario.click(screen.getAllByRole('button', { name: 'Siguiente' })[0]) // el de arriba
       expect(await screen.findAllByRole('link', { name: 'Ver señal' })).toHaveLength(2)
-      expect(screen.getByText(/Mostrando 6–7 de 7/)).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled()
+      expect(screen.getAllByText(/Mostrando 6–7 de 7/)).toHaveLength(2) // el de abajo quedo sincronizado
+      screen.getAllByRole('button', { name: 'Siguiente' }).forEach((b) => expect(b).toBeDisabled())
+      await usuario.click(screen.getAllByRole('button', { name: 'Anterior' })[1]) // y se puede volver desde el de abajo
+      expect(await screen.findAllByRole('link', { name: 'Ver señal' })).toHaveLength(5)
     })
 
     it('quien solo tiene lectura ve los mensajes pero ningun boton de liberar, solicitar ni aprobar', async () => {
@@ -566,13 +569,13 @@ describe('ordenes: paginacion de 7 desde el servidor y fecha a la derecha (S97)'
     const { usuario, api } = await entrar(['SENALES_LEER'], rutas)
     expect(await screen.findByText('COLAORD01')).toBeInTheDocument()
     expect(screen.queryByText('COLAORD08')).toBeNull()
-    expect(screen.getByText(/Mostrando 1–7 de 12/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Mostrando 1–7 de 12/)).toHaveLength(2)
     expect(document.querySelectorAll('li time').length).toBe(7)
     expect(document.querySelector('li time')!.textContent).toBe('7 dic 2026, 04:59 PM')
     await usuario.click(screen.getAllByRole('button', { name: 'Siguiente' }).at(-1)!)
     expect(await screen.findByText('COLAORD08')).toBeInTheDocument()
     expect(screen.queryByText('COLAORD01')).toBeNull()
-    expect(screen.getByText(/Mostrando 8–12 de 12/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Mostrando 8–12 de 12/)).toHaveLength(2)
     expect(api.llamadas.some((l) => l.clave === 'GET /api/correo/ordenes/pagina' && l.url.searchParams.get('pagina') === '1')).toBe(true) // paginacion real, no recorte en React
   })
 

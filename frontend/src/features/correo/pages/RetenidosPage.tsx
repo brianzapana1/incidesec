@@ -11,6 +11,7 @@ import { fechaHora } from '@/shared/lib/format'
 import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
+import { ListaPaginada } from '@/shared/ui/ListaPaginada'
 import { correoApi } from '../api/correoApi'
 import { RetenidoCard } from '../components/RetenidoCard'
 import { VisorCorreoDialog } from '../components/VisorCorreoDialog'
@@ -148,6 +149,7 @@ export default function RetenidosPage() {
         <h2 id="rt-titulo" className="text-lg font-semibold">{t('mail.held')}</h2>
         {retenidos.isPending && <p className="text-fg-muted" role="status">{t('common.loading')}</p>}
         {retenidos.data?.length === 0 && <p className="text-sm text-fg-muted">{t('mail.noHeld')}</p>}
+        <ListaPaginada total={lista.length} pagina={pag - 1} porPagina={POR_PAGINA} onPagina={(n) => setPagina(n + 1)} remPorElemento={9} etiqueta={t('mail.held')}>
         <ul className="grid gap-3">
           {visibles.map((r) => {
             const o = ordenDe(r)
@@ -160,21 +162,14 @@ export default function RetenidosPage() {
             )
           })}
         </ul>
-        {lista.length > POR_PAGINA && (
-          <nav aria-label={t('mail.pager.range', { desde: desde + 1, hasta: Math.min(desde + POR_PAGINA, lista.length), total: lista.length })} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span className="text-fg-muted">{t('mail.pager.range', { desde: desde + 1, hasta: Math.min(desde + POR_PAGINA, lista.length), total: lista.length })} · {t('mail.pager.page', { n: pag, total: totalPaginas })}</span>
-            <span className="flex gap-2">
-              <Button variante="secondary" className="h-8 px-2" disabled={pag <= 1} onClick={() => setPagina(pag - 1)}>{t('mail.pager.prev')}</Button>
-              <Button variante="secondary" className="h-8 px-2" disabled={pag >= totalPaginas} onClick={() => setPagina(pag + 1)}>{t('mail.pager.next')}</Button>
-            </span>
-          </nav>
-        )}
+        </ListaPaginada>
       </section>
 
       <section aria-labelledby="or-titulo" className="space-y-2">
         <h2 id="or-titulo" className="flex items-center gap-2 text-lg font-semibold">{t('mail.orders')}<AyudaNexo tema="liberaciones" /></h2>
         <p className="text-sm text-fg-muted">{t('mail.ordersHelp')}</p>
         {ordenesPag.data?.total === 0 && <p className="text-sm text-fg-muted">{t('mail.noOrders')}</p>}
+        <ListaPaginada total={ordenesPag.data?.total ?? 0} pagina={ordenesPag.data?.pagina ?? paginaOrd} porPagina={POR_PAGINA_ORDENES} onPagina={setPaginaOrd} remPorElemento={4.5} etiqueta={t('mail.orders')}>
         <ul className="space-y-2 text-sm">
           {ordenesPag.data?.contenido.map((o) => (
             <li key={o.id} id={`orden-${o.id}`} className={`flex flex-wrap items-start justify-between gap-2 rounded-lg border border-line px-3 py-2${resaltadoId === `orden-${o.id}` ? ' fila-resaltada' : ''}`}>
@@ -201,19 +196,7 @@ export default function RetenidosPage() {
             </li>
           ))}
         </ul>
-        {ordenesPag.data && ordenesPag.data.total > POR_PAGINA_ORDENES && (() => {
-          const total = ordenesPag.data.total, paginas = Math.max(1, Math.ceil(total / POR_PAGINA_ORDENES)), actual = Math.min(ordenesPag.data.pagina, paginas - 1)
-          const desdeO = actual * POR_PAGINA_ORDENES + 1, hastaO = Math.min(total, desdeO + POR_PAGINA_ORDENES - 1)
-          return (
-            <nav aria-label={t('mail.ordersPager', { desde: desdeO, hasta: hastaO, total })} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="text-fg-muted">{t('mail.pager.range', { desde: desdeO, hasta: hastaO, total })} · {t('mail.pager.page', { n: actual + 1, total: paginas })}</span>
-              <span className="flex gap-2">
-                <Button variante="secondary" className="h-8 px-2" disabled={actual <= 0} onClick={() => setPaginaOrd(actual - 1)}>{t('mail.pager.prev')}</Button>
-                <Button variante="secondary" className="h-8 px-2" disabled={actual >= paginas - 1} onClick={() => setPaginaOrd(actual + 1)}>{t('mail.pager.next')}</Button>
-              </span>
-            </nav>
-          )
-        })()}
+        </ListaPaginada>
       </section>
 
       {accion && (

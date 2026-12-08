@@ -6,6 +6,7 @@ import { fechaHora } from '@/shared/lib/format'
 import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
+import { ListaPaginada } from '@/shared/ui/ListaPaginada'
 import { fuentesApi } from '../api/fuentesApi'
 import type { CandidataSimulacion, Fuente, PoliticaCorreo } from '../types'
 import { AsistentePolitica } from './AsistentePolitica'
@@ -15,6 +16,7 @@ import { Conflictos, ProbarRegla } from './SimuladorPoliticas'
 
 type Cambio = { p: PoliticaCorreo; tipo: 'activar' | 'desactivar' | 'publicar' }
 const AUTENTICACION = ['spf', 'dkim', 'dmarc'] as const
+const POR_PAGINA_POLITICAS = 5
 const ordenar = (a: PoliticaCorreo, b: PoliticaCorreo) => a.prioridad - b.prioridad || (a.codigo < b.codigo ? -1 : a.codigo > b.codigo ? 1 : 0)
 
 /** Codigo que el gateway informo al fallar un despliegue (p. ej. CARGA_DISTINTA, FALLO:rspamadm configtest) en lenguaje comprensible. */
@@ -63,6 +65,7 @@ export function PoliticasCorreoPanel({ fuente, puedeGestionar, puedePublicar }: 
   const [cambio, setCambio] = useState<Cambio | null>(null)
   const [historial, setHistorial] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
+  const [paginaPol, setPaginaPol] = useState(0) // solo presentacion: el motor y el gateway aplican TODAS las politicas vigentes
   const despliegues = useQuery({ queryKey: [...clave, historial], queryFn: () => fuentesApi.desplieguesPolitica(fuente.id, historial!), enabled: historial != null })
   const refrescar = () => void qc.invalidateQueries({ queryKey: clave })
   const aplicar = useMutation({
@@ -122,8 +125,10 @@ export function PoliticasCorreoPanel({ fuente, puedeGestionar, puedePublicar }: 
       <Conflictos fuenteId={fuente.id} clave={clave} politicas={lista} />
       {lista.length > 1 && <p className="text-xs text-fg-muted">{t('sources.protect.orderHelp')}</p>}
 
+      <ListaPaginada total={lista.length} pagina={paginaPol} porPagina={POR_PAGINA_POLITICAS} onPagina={setPaginaPol} remPorElemento={7} etiqueta={t('sources.protect.title', { defaultValue: 'Politicas' })}>
       <ul className="space-y-2">
-        {lista.map((p, i) => {
+        {lista.slice(Math.min(paginaPol, Math.max(0, Math.ceil(lista.length / POR_PAGINA_POLITICAS) - 1)) * POR_PAGINA_POLITICAS).slice(0, POR_PAGINA_POLITICAS).map((p, k) => {
+          const i = Math.min(paginaPol, Math.max(0, Math.ceil(lista.length / POR_PAGINA_POLITICAS) - 1)) * POR_PAGINA_POLITICAS + k // posicion GLOBAL por prioridad
           const pendiente = p.estado === 'PENDIENTE'
           const sinPublicar = p.estado === 'BORRADOR' && p.versionVigente != null
           const criterios = resumen(p)
@@ -192,6 +197,7 @@ export function PoliticasCorreoPanel({ fuente, puedeGestionar, puedePublicar }: 
           )
         })}
       </ul>
+      </ListaPaginada>
 
       {cambio && (
         <Modal titulo={t(`sources.protect.confirm.${{ activar: 'activate', desactivar: 'deactivate', publicar: 'publish' }[cambio.tipo]}Title`, { nombre: cambio.p.nombre })} ocupado={aplicar.isPending} alCerrar={() => setCambio(null)}>
