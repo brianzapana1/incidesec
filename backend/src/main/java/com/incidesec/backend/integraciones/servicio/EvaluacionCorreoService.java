@@ -87,6 +87,14 @@ public class EvaluacionCorreoService {
             entrada.put("texto", "[mensaje interno de autenticacion: contenido no conservado]");
             entrada.putArray("urls");
         }
+        // Presentado como interno pero NO verificable (referencia vencida, inexistente, manipulada, reutilizada, de otro destinatario o perdida por reinicio): no se analiza ni se conserva su
+        // contenido (puede llevar un codigo o un enlace) y no se envia a la IA; queda retenido sin entrega (INTERNO_NO_VERIFICABLE). No es un bypass: no hay veredicto ni entrega.
+        else if (InternoAutenticacion.declaraReferencia(req.asunto())) {
+            entrada.put("internoNoVerificable", true);
+            entrada.put("asunto", InternoAutenticacion.asuntoSinReferencia(req.asunto()));
+            entrada.put("texto", "[mensaje presentado como interno de autenticacion: referencia no verificable; contenido no conservado]");
+            entrada.putArray("urls");
+        }
         fuenteGateway(c);
         UUID org = c.contexto().organizacionId(), fuente = c.contexto().fuenteId();
         var nueva = repo.insertar(org, fuente, req.smtpQueueId(), req.sha256(), req.versionPolitica(), entrada.toString());

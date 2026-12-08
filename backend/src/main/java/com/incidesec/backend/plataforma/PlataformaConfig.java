@@ -66,12 +66,11 @@ public class PlataformaConfig {
 
     @Bean
     PlataformaService plataformaService(PlataformaRepositorio repo, PasswordEncoder encoder, MfaCripto cripto, MfaDisponibilidad disp,
-            LimitadorLogin limitador, PlatformTransactionManager tm, ObjectProvider<JavaMailSender> mail, SeguridadProperties props,
+            LimitadorLogin limitador, PlatformTransactionManager tm, com.incidesec.backend.seguridad.mfa.MfaMailer mailer, SeguridadProperties props,
             @Value("${incidesec.plataforma.url-publica:}") String urlPublica, @Value("${incidesec.plataforma.invitacion-horas:72}") long horas,
             @Value("${incidesec.plataforma.sesion-minutos:120}") long minutos) {
         if (!disp.totp()) throw new IllegalStateException("La plataforma exige TOTP disponible: el SUPERADMIN siempre usa segundo factor.");
-        return new PlataformaService(repo, encoder, cripto, limitador, new TransactionTemplate(tm), EnvioInvitacion.smtp(mail.getIfAvailable(),
-                props.mfa().remitente()), validarUrl(urlPublica, props.sesion().modoLocal()), Duration.ofHours(Math.max(1, Math.min(horas, 168))),
+        return new PlataformaService(repo, encoder, cripto, limitador, new TransactionTemplate(tm), EnvioInvitacion.porMailer(mailer), validarUrl(urlPublica, props.sesion().modoLocal()), Duration.ofHours(Math.max(1, Math.min(horas, 168))),
                 Duration.ofMinutes(Math.max(5, Math.min(minutos, 480))));
     }
 

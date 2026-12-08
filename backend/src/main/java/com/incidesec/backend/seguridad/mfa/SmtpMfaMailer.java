@@ -147,6 +147,36 @@ public class SmtpMfaMailer implements MfaMailer {
                 dominio, capturaLocal());
     }
 
+    @Override
+    public void enviarTexto(String correoDestino, String asunto, String texto) {
+        String dom = correoDestino == null || correoDestino.indexOf('@') < 0 ? "" : correoDestino.substring(correoDestino.lastIndexOf('@') + 1).trim().toLowerCase(Locale.ROOT);
+        SimpleMailMessage m = new SimpleMailMessage();
+        m.setFrom(remitente);
+        m.setTo(correoDestino);
+        m.setText(texto);
+        JavaMailSender via;
+        if (privado != null && dominiosPrivados.contains(dom)) {
+            via = privado;
+            m.setSubject(asunto + " [ref:" + interno.reservar(correoDestino) + "]"); // la referencia (no el remitente) permite al backend reconocer SU mensaje y no enviarlo a la IA
+        } else {
+            if (sender == null) throw new MfaEnvioException("SMTP_NO_CONFIGURADO", "No hay servidor SMTP configurado", null);
+            if (!capturaLocal() && reservado(dom)) {
+                log.warn("Correo interno: NO ENVIADO codigo=SMTP_DESTINO_RESERVADO destino=***@{}", dom);
+                throw new MfaEnvioException("SMTP_DESTINO_RESERVADO", "Destino de un dominio reservado para pruebas", null);
+            }
+            via = sender;
+            m.setSubject(asunto);
+        }
+        try {
+            via.send(m);
+        } catch (RuntimeException e) {
+            String c = clasificar(e);
+            log.warn("Correo interno: RECHAZADO codigo={} destino=***@{}", c, dom);
+            throw new MfaEnvioException(c, "No se pudo entregar el mensaje (" + e.getClass().getSimpleName() + ")", e);
+        }
+        log.info("Correo interno: ACEPTADO destino=***@{} privado={} (aceptado no es leido en el buzon)", dom, via == privado);
+    }
+
     /** Entrega por el SMTP propio (buzon Dovecot). Aceptado por ese SMTP != leido: igual que el SMTP real, no se marca como recibido. */
     private void enviarPrivado(String correoDestino, String codigo, Duration vigencia, String dominio) {
         SimpleMailMessage m = new SimpleMailMessage();

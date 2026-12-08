@@ -45,6 +45,15 @@ public class InternoAutenticacion {
         return ref;
     }
 
+    /**
+     * true si el asunto DECLARA una referencia interna (tenga o no vigencia). Se usa para el caso en que {@link #consumir} falla (vencida por caida prolongada del backend o reinicio,
+     * inexistente, manipulada, reutilizada o de otro destinatario): un mensaje que se presenta como interno de autenticacion NUNCA debe pasar a la IA como correo ordinario, porque
+     * puede llevar un codigo o un enlace de activacion. Declarar la marca no otorga ningun privilegio: solo hace que el contenido no se analice ni se conserve y que el mensaje quede retenido.
+     */
+    public static boolean declaraReferencia(String asunto) {
+        return asunto != null && REF.matcher(asunto).find();
+    }
+
     /** Quita la referencia del asunto (no se guarda ni se muestra mas alla del buzon). */
     public static String asuntoSinReferencia(String asunto) {
         return asunto == null ? "" : REF.matcher(asunto).replaceAll("").trim();

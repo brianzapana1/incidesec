@@ -59,4 +59,35 @@ class InternoAutenticacionTest {
         assertFalse(asunto.contains("135790"), "el codigo nunca va en el asunto");
         assertTrue(interno.consumir(asunto, List.of("admin@laboratorio-a.test")));
     }
+
+    @Test
+    void laInvitacionVaPorLaRutaPrivadaConReferenciaYSinRelayAbierto() throws Exception {
+        var interno = new InternoAutenticacion();
+        var privado = new JavaMailSenderImpl();
+        privado.setHost("localhost");
+        privado.setPort(greenMail.getSmtp().getPort());
+        var mailer = new SmtpMfaMailer(new JavaMailSenderImpl(), "noreply@incidesec.test", false, privado, "laboratorio-a.test", interno);
+        mailer.enviarTexto("admin@laboratorio-a.test", "IncideSec: active la cuenta", "Abra https://x.local/activar#t=SECRETO-DE-PRUEBA");
+        var recibido = greenMail.getReceivedMessages()[0];
+        assertTrue(recibido.getSubject().contains("[ref:"));
+        assertFalse(recibido.getSubject().contains("SECRETO-DE-PRUEBA"), "el enlace nunca va en el asunto");
+        assertTrue(interno.consumir(recibido.getSubject(), List.of("admin@laboratorio-a.test")), "el backend reconoce SU mensaje y no lo manda a la IA");
+        // un dominio reservado SIN ruta privada no sale por el proveedor real (no es relay abierto): .test no es automaticamente privado
+        var e = org.junit.jupiter.api.Assertions.assertThrows(MfaEnvioException.class,
+                () -> mailer.enviarTexto("alguien@otro-laboratorio.test", "IncideSec: x", "y"));
+        assertEquals("SMTP_DESTINO_RESERVADO", e.codigo());
+        assertEquals(1, greenMail.getReceivedMessages().length, "nada se envio al segundo destinatario");
+    }
+
+    @Test
+    void unaReferenciaDeclaradaPeroNoVerificableSeDetectaParaNoEnviarloALaIa() {
+        assertTrue(InternoAutenticacion.declaraReferencia("IncideSec: codigo [ref:AAAAAAAAAAAAAAAAAAAAAA]"));
+        assertFalse(InternoAutenticacion.declaraReferencia("Hola, reunion el lunes"));
+        assertFalse(InternoAutenticacion.declaraReferencia(null));
+        var i = new InternoAutenticacion();
+        String asunto = "x [ref:" + i.reservar("a@laboratorio-a.test") + "]";
+        assertTrue(i.consumir(asunto, List.of("a@laboratorio-a.test")));
+        assertFalse(i.consumir(asunto, List.of("a@laboratorio-a.test")), "reutilizada: ya no se reconoce...");
+        assertTrue(InternoAutenticacion.declaraReferencia(asunto), "...pero sigue DECLARANDO ser interna: debe tratarse como no verificable, no como correo ordinario");
+    }
 }

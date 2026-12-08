@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -21,6 +24,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Assumptions;
+import org.mockito.ArgumentMatchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -424,5 +428,29 @@ class EvaluacionCorreoIT extends IntegracionBase {
         assertEquals("DECIDIDA", procesar(id));
         assertEquals(senal, jdbc.queryForObject("SELECT senal_id FROM evaluaciones_correo WHERE id = ?", UUID.class, id));
         assertEquals("ENTREGAR", jdbc.queryForObject("SELECT veredicto FROM evaluaciones_correo WHERE id = ?", String.class, id));
+    }
+
+    /** Referencia interna vencida/inexistente/manipulada (p. ej. el backend estuvo caido mas de 3 min): el mensaje NO va a la IA, no se conserva su texto, queda retenido y no es liberable. */
+    @Test
+    void mensajeQueSePresentaComoInternoPeroNoSePuedeVerificarNoVaALaIaYQuedaRetenido() throws Exception {
+        OrgPrueba org = crearOrg();
+        Usuario admin = usuario(org, Permisos.SENALES_LEER, Permisos.FUENTES_GESTIONAR, Permisos.CORREO_LIBERAR_APROBAR);
+        Usuario solicita = usuario(org, Permisos.SENALES_LEER, Permisos.CORREO_LIBERAR_SOLICITAR);
+        UUID f = fuente(org, "{}");
+        String ingesta = clave(admin, f, "INGESTA");
+        String cola = cola();
+        UUID senal = senal(org, f, cola);
+        Map<String, Object> e = entrada(cola, "IncideSec: codigo de verificacion [ref:AAAAAAAAAAAAAAAAAAAAAA]", "ENTREGAR", List.of());
+        e.put("texto", "Su codigo de verificacion es: 482913 https://x.local/activar#t=SECRETO");
+        UUID id = enviar(ingesta, e);
+        assertEquals("INCIERTA", procesar(id));
+        assertEquals("[\"INTERNO_NO_VERIFICABLE\"]", jdbc.queryForObject("SELECT motivos::text FROM evaluaciones_correo WHERE id = ?", String.class, id).replace(" ", ""));
+        assertNull(jdbc.queryForObject("SELECT veredicto FROM evaluaciones_correo WHERE id = ?", String.class, id));
+        assertNull(jdbc.queryForObject("SELECT resultado_clasificador::text FROM evaluaciones_correo WHERE id = ?", String.class, id), "sin IA 1");
+        verify(clienteIa, never()).clasificarCorreo(contains("codigo de verificacion"), any(), any());
+        verify(evaluadorLlm, never()).evaluar(ArgumentMatchers.<JsonNode>argThat(n -> n != null && (n.toString().contains("482913") || n.toString().contains("SECRETO"))), any());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM evaluaciones_correo WHERE id = ? AND (entrada::text LIKE '%482913%' OR entrada::text LIKE '%SECRETO%')", Integer.class, id), "el codigo y el enlace no se conservan");
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM incidentes WHERE organizacion_id = ?", Integer.class, org.id()));
+        web(post("/api/correo/senales/" + senal + "/liberar"), solicita, Map.of("motivo", "x")).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("NO_LIBERABLE"));
     }
 }

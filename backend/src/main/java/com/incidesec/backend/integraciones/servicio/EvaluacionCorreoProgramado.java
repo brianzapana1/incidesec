@@ -48,7 +48,7 @@ import tools.jackson.databind.node.ObjectNode;
  * Reglas: sin senal en la base (la crea el evento FILTRADO de F5) no se decide: se pospone {@code senal-espera-s} sin gastar intentos y, pasados
  * {@code senal-espera-max-min} desde la recepcion, queda INCIERTA (SENAL_AUSENTE). Fallo de una IA: reintentos tras 1, 2, 4, 8 y 16 min (como maximo 5
  * reintentos, 6 intentos en total); al agotarse, INCIERTA (IA_NO_DISPONIBLE o SALIDA_INVALIDA). Al cerrar se eliminan texto y urls de la entrada.
- * Incidente automatico (criterio-incidente-correo-v1): solo con BLOQUEAR y fuente configurada; sin responsable valido no se crea y se anota el motivo.
+ * El CORREO NO crea incidentes automaticos (decision definitiva 2026-12-08; solo Wazuh): bloquea o retiene y deja la senal; el incidente se registra a mano.
  * Apagado por defecto (incidesec.correo.evaluacion.habilitada=false). Nunca registra el cuerpo del correo ni la respuesta de las IA. No escribe en
  * incidesec_dev. permitir-modelo-no-validado solo se admite con el perfil lab o test; fuera, el arranque falla (como IaService).
  */
@@ -244,6 +244,12 @@ public class EvaluacionCorreoProgramado {
         if (entrada.path("internoAuth").asBoolean(false)) {
             // OTP del propio backend (referencia de un solo uso verificada al recibirlo): se entrega sin clasificar, sin IA 1, sin Nexo y sin conservar el texto (cerrar lo elimina).
             cerrar(t, senal, "DECIDIDA", null, null, new MotorCorreo.Resultado(MotorCorreo.Tipo.DECIDIDA, "LEGITIMO", "ENTREGAR", java.util.List.of("AUTENTICACION_INTERNA")),
+                    t.intentos(), "interno-auth-1", false);
+            return;
+        }
+        if (entrada.path("internoNoVerificable").asBoolean(false)) {
+            // Sin IA 1 ni Nexo: el contenido pudo llevar un codigo o un enlace. Retenido sin veredicto (no se entrega, no es liberable: no hay contenido que revisar) y se elimina el texto.
+            cerrar(t, senal, "INCIERTA", null, null, new MotorCorreo.Resultado(MotorCorreo.Tipo.INCIERTA, "INCIERTO", null, java.util.List.of("INTERNO_NO_VERIFICABLE")),
                     t.intentos(), "interno-auth-1", false);
             return;
         }
