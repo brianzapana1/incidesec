@@ -45,7 +45,8 @@ if ($Accion -eq 'Estado') {
     $dn = Get-NetTCPConnection -State Listen -LocalPort $PS_ -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName }   # sin listener no hay -Id nulo
     $txtSmtp = if (-not (Ocupado $PS_)) { 'no escucha (correcto en modalidad distribuida)' } elseif ($dn -eq 'ssh') { 'el puerto lo ocupa un reenvio ssh de correo hacia Ubuntu (NO es un SMTP de Windows)' } else { 'escucha el proceso ' + $dn }
     Write-Host ('SMTP de Windows en 127.0.0.1:{0} : {1}' -f $PS_, $txtSmtp)
-    Write-Host "Base desechable: $($e.base)"
+    # S101: la base definitiva del escenario no es desechable (las demas incidesec_recon_* de ensayo si)
+    if ($e.base -ceq 'incidesec_recon_43r5oi3t') { Write-Host "Base principal definitiva: $($e.base)" } else { Write-Host "Base desechable: $($e.base)" }
     return
 }
 
