@@ -67,7 +67,16 @@ public class RegistroRiesgoRepositorio {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT to_regclass('public.riesgos_registro') IS NOT NULL AND to_regclass('public.controles_riesgo') IS NOT NULL", Boolean.class));
     }
 
+    /**
+     * Bloqueo de ASESOR transaccional (se libera al terminar la transaccion del servicio) por organizacion: serializa la lectura de max()+1 y el INSERT de dos altas simultaneas de la
+     * misma organizacion (antes la segunda recibia 409 por colision de codigo) sin bloquear a otras organizaciones. Debe llamarse dentro de la transaccion que inserta.
+     */
+    private void bloquear(String clave) {
+        jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))::text", String.class, clave);
+    }
+
     public String siguienteCodigo(UUID org) {
+        bloquear("riesgos_registro:" + org);
         return jdbc.queryForObject("SELECT 'RR-' || lpad((coalesce(max(substring(codigo from 4)::int), 0) + 1)::text, 6, '0') FROM riesgos_registro WHERE organizacion_id = ? AND codigo ~ '^RR-[0-9]+$'",
                 String.class, org);
     }
@@ -119,6 +128,7 @@ public class RegistroRiesgoRepositorio {
     }
 
     public String siguienteCodigoControl(UUID org, UUID riesgo) {
+        bloquear("controles_riesgo:" + org + ":" + riesgo);
         return jdbc.queryForObject("SELECT 'C-' || lpad((coalesce(max(substring(codigo from 3)::int), 0) + 1)::text, 2, '0') FROM controles_riesgo WHERE organizacion_id = ? AND riesgo_id = ? AND codigo ~ '^C-[0-9]+$'",
                 String.class, org, riesgo);
     }

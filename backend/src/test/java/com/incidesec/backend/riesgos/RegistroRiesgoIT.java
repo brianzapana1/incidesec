@@ -77,6 +77,58 @@ class RegistroRiesgoIT extends IntegracionBase {
     }
 
     @Test
+    void altasConcurrentesGeneranCodigosDistintosSinColisionNiConflictoEnRiesgosYControlesYSinMezclarOrganizaciones() throws Exception {
+        Assumptions.assumeTrue(Boolean.TRUE.equals(jdbc.queryForObject("SELECT to_regclass('public.riesgos_registro') IS NOT NULL", Boolean.class)), "V13 no esta aplicada en esta base");
+        OrgPrueba a = crearOrg(), b = crearOrg();
+        modeloVigente(a);
+        modeloVigente(b);
+        String[] permisos = { Permisos.RIESGOS_LEER, Permisos.RIESGOS_EVALUAR, Permisos.INCIDENTES_LEER, Permisos.INCIDENTES_CREAR };
+        Persona pa = persona(a, permisos), pb = persona(b, permisos);
+        int n = 8;
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(n * 2);
+        var listos = new java.util.concurrent.CountDownLatch(1);
+        java.util.List<java.util.concurrent.Future<Integer>> fs = new java.util.ArrayList<>();
+        java.util.List<java.util.concurrent.Future<String>> codigos = new java.util.ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            final int k = i;
+            for (Persona quien : java.util.List.of(pa, pb)) {
+                java.util.concurrent.Future<String> f = pool.submit(() -> {
+                    listos.await();
+                    var res = enviar(post("/api/riesgos/registro"), quien, nuevo("Concurrente " + k, 3, 3)).andReturn().getResponse();
+                    return res.getStatus() == 201 ? JSON.readTree(res.getContentAsString()).get("codigo").asString() : "HTTP" + res.getStatus();
+                });
+                codigos.add(f);
+            }
+        }
+        listos.countDown();
+        java.util.Set<String> deA = new java.util.TreeSet<>(), deB = new java.util.TreeSet<>();
+        for (int i = 0; i < codigos.size(); i++) (i % 2 == 0 ? deA : deB).add(codigos.get(i).get());
+        pool.shutdown();
+        var esperados = new java.util.TreeSet<String>();
+        for (int i = 1; i <= n; i++) esperados.add("RR-" + String.format("%06d", i));
+        assertEquals(esperados, deA, "organizacion A: " + n + " codigos distintos y correlativos, sin HTTP 409/500");
+        assertEquals(esperados, deB, "organizacion B: su propia secuencia, sin mezclar con A");
+        // controles concurrentes sobre un mismo riesgo
+        String riesgoId = cuerpo(enviar(post("/api/riesgos/registro"), pa, nuevo("Para controles", 2, 2)).andExpect(status().isCreated())).get("id").asString();
+        var pool2 = java.util.concurrent.Executors.newFixedThreadPool(6);
+        var go = new java.util.concurrent.CountDownLatch(1);
+        java.util.List<java.util.concurrent.Future<String>> cs = new java.util.ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            final int k = i;
+            cs.add(pool2.submit(() -> {
+                go.await();
+                var res = enviar(post("/api/riesgos/registro/" + riesgoId + "/controles"), pa, Map.of("descripcion", "Control " + k, "tipo", "PREVENTIVO")).andReturn().getResponse();
+                return res.getStatus() == 201 ? JSON.readTree(res.getContentAsString()).get("codigo").asString() : "HTTP" + res.getStatus();
+            }));
+        }
+        go.countDown();
+        java.util.Set<String> ctrl = new java.util.TreeSet<>();
+        for (var f : cs) ctrl.add(f.get());
+        pool2.shutdown();
+        assertEquals(java.util.Set.of("C-01", "C-02", "C-03", "C-04", "C-05", "C-06"), ctrl);
+    }
+
+    @Test
     void recorridoCompletoDelRegistroDeRiesgos() throws Exception {
         Assumptions.assumeTrue(Boolean.TRUE.equals(jdbc.queryForObject("SELECT to_regclass('public.riesgos_registro') IS NOT NULL", Boolean.class)), "V13 no esta aplicada en esta base");
         OrgPrueba org = crearOrg();
