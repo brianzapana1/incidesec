@@ -3,6 +3,7 @@ package com.incidesec.backend.seguridad.mfa;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -39,8 +40,7 @@ public class SmtpMfaMailer implements MfaMailer {
      * + Dovecot. Para esos dominios (y solo ellos) el codigo se entrega por ese SMTP (loopback, tunel SSH) y no por el proveedor real.
      * Vacio = desactivado (comportamiento anterior: SMTP_DESTINO_RESERVADO).
      */
-    private final JavaMailSender privado;
-    private final Set<String> dominiosPrivados;
+    private final Map<String, JavaMailSender> rutas; // dominio autorizado -> SMTP propio (loopback) que atiende SUS buzones: un SMTP distinto por organizacion/servidor, nunca el sufijo
     /** Referencias de un solo uso que permiten al backend reconocer SU propio mensaje al evaluarlo (sin confiar en el remitente). */
     private final InternoAutenticacion interno;
 
@@ -49,9 +49,31 @@ public class SmtpMfaMailer implements MfaMailer {
             @Value("${incidesec.mfa.captura-local:false}") boolean capturaDeclarada,
             @Value("${incidesec.mfa.entrega-privada.dominios:}") String dominios,
             @Value("${incidesec.mfa.entrega-privada.host:}") String hostPrivado,
-            @Value("${incidesec.mfa.entrega-privada.puerto:2530}") int puertoPrivado, InternoAutenticacion interno) {
+            @Value("${incidesec.mfa.entrega-privada.puerto:2530}") int puertoPrivado, InternoAutenticacion interno,
+            @Value("${incidesec.mfa.entrega-privada.rutas:}") String rutasExtra) {
         // Sin SMTP configurado el bean existe igual (MfaDisponibilidad impide declarar disponible el correo sin remitente real).
-        this(sender.getIfAvailable(), props.mfa().remitente(), capturaDeclarada, crearPrivado(dominios, hostPrivado, puertoPrivado), dominios, interno);
+        this(sender.getIfAvailable(), props.mfa().remitente(), capturaDeclarada, construirRutas(dominios, hostPrivado, puertoPrivado, rutasExtra), interno);
+    }
+
+    /**
+     * Rutas privadas: la forma antigua (dominios + host + puerto: un solo SMTP) y/o {@code rutas}= "dominio=host:puerto,otro.test=127.0.0.1:2531". Cada dominio tiene SU SMTP (p. ej. el de Mayecy por
+     * otro reenvio SSH): un dominio ausente NO se enruta, aunque termine en .test. Todo host debe ser loopback (sin TLS ni autenticacion). Un dominio repetido con otro destino es un error de arranque.
+     */
+    static Map<String, JavaMailSender> construirRutas(String dominios, String host, int puerto, String rutas) {
+        Map<String, JavaMailSender> m = new java.util.HashMap<>();
+        JavaMailSender unico = crearPrivado(dominios, host, puerto);
+        if (unico != null) conjunto(dominios).forEach(d -> m.put(d, unico));
+        if (rutas != null && !rutas.isBlank()) {
+            for (String r : rutas.split(",")) {
+                String t = r.trim();
+                if (t.isEmpty()) continue;
+                java.util.regex.Matcher x = java.util.regex.Pattern.compile("([a-z0-9.-]+)=([^:]+):([0-9]{2,5})").matcher(t.toLowerCase(Locale.ROOT));
+                if (!x.matches()) throw new IllegalStateException("incidesec.mfa.entrega-privada.rutas: formato invalido (use dominio=host:puerto)");
+                if (m.containsKey(x.group(1))) throw new IllegalStateException("incidesec.mfa.entrega-privada.rutas: dominio repetido " + x.group(1));
+                m.put(x.group(1), crearPrivado(x.group(1), x.group(2), Integer.parseInt(x.group(3))));
+            }
+        }
+        return Map.copyOf(m);
     }
 
     /** Sender hacia el SMTP propio: sin autenticacion ni TLS, por eso SOLO loopback (el arranque falla si no lo es). */
@@ -84,12 +106,15 @@ public class SmtpMfaMailer implements MfaMailer {
     }
 
     public SmtpMfaMailer(JavaMailSender sender, String remitente, boolean capturaDeclarada, JavaMailSender privado, String dominiosPrivados, InternoAutenticacion interno) {
+        this(sender, remitente, capturaDeclarada, privado == null ? Map.of() : conjunto(dominiosPrivados).stream().collect(java.util.stream.Collectors.toUnmodifiableMap(d -> d, d -> privado)), interno);
+    }
+
+    public SmtpMfaMailer(JavaMailSender sender, String remitente, boolean capturaDeclarada, Map<String, JavaMailSender> rutas, InternoAutenticacion interno) {
         this.interno = interno;
         this.sender = sender;
         this.remitente = remitente;
         this.capturaDeclarada = capturaDeclarada;
-        this.privado = privado;
-        this.dominiosPrivados = privado == null ? Set.of() : conjunto(dominiosPrivados);
+        this.rutas = rutas;
     }
 
     /** Para pruebas con un JavaMailSender explicito (captura local declarada: equivale a Mailpit si el host es loopback). */
@@ -114,8 +139,8 @@ public class SmtpMfaMailer implements MfaMailer {
     @Override
     public void enviar(String correoDestino, String codigo, Duration vigencia) {
         String dom = correoDestino == null || correoDestino.indexOf('@') < 0 ? "" : correoDestino.substring(correoDestino.lastIndexOf('@') + 1).trim().toLowerCase(Locale.ROOT);
-        if (privado != null && dominiosPrivados.contains(dom)) {
-            enviarPrivado(correoDestino, codigo, vigencia, dom);
+        if (rutas.containsKey(dom)) {
+            enviarPrivado(rutas.get(dom), correoDestino, codigo, vigencia, dom);
             return;
         }
         if (sender == null) {
@@ -155,8 +180,8 @@ public class SmtpMfaMailer implements MfaMailer {
         m.setTo(correoDestino);
         m.setText(texto);
         JavaMailSender via;
-        if (privado != null && dominiosPrivados.contains(dom)) {
-            via = privado;
+        if (rutas.containsKey(dom)) {
+            via = rutas.get(dom);
             m.setSubject(asunto + " [ref:" + interno.reservar(correoDestino) + "]"); // la referencia (no el remitente) permite al backend reconocer SU mensaje y no enviarlo a la IA
         } else {
             if (sender == null) throw new MfaEnvioException("SMTP_NO_CONFIGURADO", "No hay servidor SMTP configurado", null);
@@ -174,11 +199,11 @@ public class SmtpMfaMailer implements MfaMailer {
             log.warn("Correo interno: RECHAZADO codigo={} destino=***@{}", c, dom);
             throw new MfaEnvioException(c, "No se pudo entregar el mensaje (" + e.getClass().getSimpleName() + ")", e);
         }
-        log.info("Correo interno: ACEPTADO destino=***@{} privado={} (aceptado no es leido en el buzon)", dom, via == privado);
+        log.info("Correo interno: ACEPTADO destino=***@{} privado={} (aceptado no es leido en el buzon)", dom, rutas.containsKey(dom));
     }
 
     /** Entrega por el SMTP propio (buzon Dovecot). Aceptado por ese SMTP != leido: igual que el SMTP real, no se marca como recibido. */
-    private void enviarPrivado(String correoDestino, String codigo, Duration vigencia, String dominio) {
+    private void enviarPrivado(JavaMailSender privado, String correoDestino, String codigo, Duration vigencia, String dominio) {
         SimpleMailMessage m = new SimpleMailMessage();
         m.setFrom(remitente);
         m.setTo(correoDestino);
