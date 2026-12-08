@@ -26,7 +26,19 @@ escucha 2530 && echo "2530 escucha ahora (SMTP manual o servicio)"; escucha 1143
 
 echo "== 1. SMTP Java: unidad de usuario y transicion"
 mkdir -p "$UNIDADES" && cp "$AQUI/incidesec-smtp.service" "$UNIDADES/" && systemctl --user daemon-reload || fallo "no se pudo instalar la unidad del SMTP"
-if systemctl --user is-active --quiet incidesec-smtp.service; then ok "incidesec-smtp.service ya esta activo (no se duplica)"; else
+mp0=$(systemctl --user show incidesec-smtp.service -p MainPID --value 2>/dev/null)
+supervisado=0; [ -n "$mp0" ] && [ "$mp0" != "0" ] && ps -p "$mp0" -o args= 2>/dev/null | grep -q 'incidesec-smtp.*[.]jar' && supervisado=1
+if systemctl --user is-active --quiet incidesec-smtp.service && [ "$supervisado" -eq 1 ]; then ok "incidesec-smtp.service ya esta activo y supervisa Java directamente (no se duplica)"
+elif systemctl --user is-active --quiet incidesec-smtp.service; then
+  # S101: unidad ANTERIOR (oneshot) activa: Java NO es su proceso principal, asi que no se recuperaria sola. Se transiciona solo si no hay recepcion en curso.
+  ocupadas=$(ss -tn state established '( sport = :2530 )' 2>/dev/null | tail -n +2 | wc -l)
+  [ "$ocupadas" -eq 0 ] || fallo "hay $ocupadas conexion(es) SMTP activa(s) en 2530: espere a que terminen y repita (no se interrumpe una recepcion)."
+  echo "unidad oneshot anterior activa: se detiene y se reemplaza por la supervisada (la cola durable, el Maildir y las cuentas no se tocan)"
+  systemctl --user stop incidesec-smtp.service; bash "$UBU/smtp.sh" detener >/dev/null 2>&1; sleep 2
+  escucha 2530 && fallo "el 2530 sigue ocupado tras detener la unidad anterior: no se inicia la nueva"
+  systemctl --user enable --now incidesec-smtp.service || fallo "no arranco incidesec-smtp.service (journalctl --user -u incidesec-smtp -n 40)"
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do escucha 2530 && break; sleep 2; done
+else
   bash "$UBU/smtp.sh" detener >/dev/null 2>&1; sleep 2   # solo el SMTP lanzado por operar-smtp.sh; la cola y el Maildir se conservan
   escucha 2530 && fallo "el 2530 sigue ocupado por un proceso que no es el SMTP de IncideSec: no se inicia el servicio"
   systemctl --user enable --now incidesec-smtp.service || fallo "no arranco incidesec-smtp.service (journalctl --user -u incidesec-smtp -n 40)"
