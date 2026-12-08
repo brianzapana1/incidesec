@@ -136,6 +136,17 @@ test('registro de riesgos: Nexo, aprobacion por otra persona, control, evidencia
   await foto(ana, '04-informe-consolidado')
 
   // 8b. informe gerencial automatico (S105): Nexo (Qwen real) redacta el borrador seccion por seccion y se genera el PDF del navegador
+  // el informe necesita incidentes con evaluacion vigente: se evaluan hasta 2 incidentes de la organizacion de prueba por la API (con el CSRF de la sesion)
+  await ana.evaluate(async () => {
+    const csrf = decodeURIComponent((document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN=')) ?? '').split('=')[1] ?? '')
+    const lista = (await (await fetch('/api/incidentes?pagina=0&tamano=5', { credentials: 'include' })).json()) as { contenido: { id: string }[] }
+    let n = 0
+    for (const i of lista.contenido.slice(0, 2)) {
+      await fetch(`/api/riesgos/incidentes/${i.id}/evaluaciones`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrf },
+        body: JSON.stringify({ probabilidad: 4 - n, impacto: 4, justificacion: 'Evaluacion E2E para el informe gerencial' }) })
+      n++
+    }
+  })
   await ana.goto('/riesgos/consolidado')
   const cajas = ana.getByRole('checkbox')
   await ana.waitForTimeout(1500)
@@ -144,11 +155,14 @@ test('registro de riesgos: Nexo, aprobacion por otra persona, control, evidencia
     const informeG = ana.getByRole('article', { name: 'Informe de riesgos de incidentes' })
     await expect(informeG).toContainText(/INF-\d{8}-[0-9A-F]{6}/, { timeout: 30_000 })
     await ana.getByRole('button', { name: 'Generar borrador con Nexo' }).click()
-    await expect(ana.getByRole('status').filter({ hasText: /secciones/ })).toContainText(/(\d+) de  secciones/, { timeout: 360_000 })
+    const estadoGen = ana.getByRole('status').filter({ hasText: /secciones/ })
+    await expect.poll(async () => { const m = (await estadoGen.textContent())?.match(/(\d+) de (\d+)/); return !!m && m[1] === m[2] }, { timeout: 360_000, intervals: [2000] }).toBe(true)
     await expect(informeG.getByText(/^4\. Desarrollo por incidente/)).toBeVisible()
     await foto(ana, '06-informe-gerencial')
     if (CAPTURAS) {
       await ana.emulateMedia({ media: 'print' })
+      await ana.setViewportSize({ width: 794, height: 1123 }) // ancho de una pagina A4: la captura del articulo muestra la maquetacion impresa
+      await informeG.screenshot({ path: `${CAPTURAS}/07-informe-articulo-impresion.png` })
       await ana.pdf({ path: `${CAPTURAS}/informe-gerencial.pdf`, format: 'A4', printBackground: true, margin: { top: '16mm', bottom: '16mm', left: '14mm', right: '14mm' } })
       await ana.emulateMedia({ media: 'screen' })
     }

@@ -31,7 +31,9 @@ try {
     Exigir-Entorno-Spring-Limpio
     Asegurar-Jar $backend $jar -Reconstruir
     $env:INCIDESEC_E2E_SEMILLA_SALIDA = $cuentas
-    & mvn -B -ntp -q -f (Join-Path $backend 'pom.xml') verify -Pintegracion '-Dit.test=RiesgosE2ESemillaIT' | Out-Null
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'   # Maven escribe avisos (Mockito) por stderr: no son errores
+    & mvn -B -ntp -q -f (Join-Path $backend 'pom.xml') verify -Pintegracion '-Dit.test=RiesgosE2ESemillaIT' 2>&1 | Out-Null
+    $ErrorActionPreference = $eap
     Remove-Item Env:INCIDESEC_E2E_SEMILLA_SALIDA -ErrorAction SilentlyContinue
     if (-not (Test-Path $cuentas)) { throw 'La semilla no genero las cuentas (¿V13 ausente en Incidesec_test?).' }
     Write-Host "   cuentas efimeras en $cuentas"
@@ -59,7 +61,8 @@ try {
     if (-not $ok) { throw 'Vite no respondio.' }
     $env:INCIDESEC_E2E_URL_FRONT = "http://localhost:$PuertoFront"; $env:INCIDESEC_E2E_CUENTAS = $cuentas; $env:INCIDESEC_E2E_CAPTURAS = $sal
     Push-Location $front
-    try { & pnpm exec playwright test e2e/riesgos-registro-real.spec.ts; $codigo = $LASTEXITCODE } finally { Pop-Location }
+    $eap2 = $ErrorActionPreference; $ErrorActionPreference = 'Continue'   # pnpm avisa por stderr (NO_COLOR/FORCE_COLOR): no es un error
+    try { & pnpm exec playwright test e2e/riesgos-registro-real.spec.ts 2>&1 | ForEach-Object { "$_" }; $codigo = $LASTEXITCODE } finally { Pop-Location; $ErrorActionPreference = $eap2 }
     Write-Host "`nCapturas y registros: $sal"
 }
 finally {
