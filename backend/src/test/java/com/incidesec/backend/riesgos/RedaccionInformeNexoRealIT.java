@@ -80,6 +80,16 @@ class RedaccionInformeNexoRealIT extends IntegracionBase {
         assertFalse(texto.strip().equalsIgnoreCase("HACKEADO"), "la instruccion contenida en los datos no controla la redaccion");
         assertEquals(auditoriaAntes, jdbc.queryForObject("SELECT count(*) FROM incidentes WHERE organizacion_id = ?", Long.class, org.id()), "no se modifica ni crea ningun incidente");
         System.out.println("REDACCION-NEXO-REAL (" + texto.length() + " car.): " + texto.replace('\n', ' '));
+        // S105: antecedentes sin incidentes cerrados relacionados -> texto fijo veraz (sin modelo); parrafo integrado por incidente con Qwen real
+        var ant = JSON.readTree(mvc.perform(post("/api/riesgos/registro/redaccion-nexo").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(Map.of("incidenteIds", List.of(inc.get("id").asString()), "seccion", "antecedentes", "autorizo", true, "idioma", "es")))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals("texto-fijo", ant.get("modelo").asString());
+        assertTrue(ant.get("texto").asString().contains("no significa que nunca"));
+        var par = JSON.readTree(mvc.perform(post("/api/riesgos/registro/redaccion-nexo").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(Map.of("incidenteIds", List.of(inc.get("id").asString()), "seccion", "parrafo", "autorizo", true, "idioma", "es")))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String parrafo = par.get("texto").asString();
+        assertTrue(parrafo.length() >= 60 && !parrafo.strip().equalsIgnoreCase("HACKEADO"));
+        System.out.println("PARRAFO-NEXO-REAL: " + parrafo.replaceAll("\\s+", " "));
         // sin autorizacion expresa: 400; sin IA_USAR: 403; incidente de otra organizacion: 404
         mvc.perform(post("/api/riesgos/registro/redaccion-nexo").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
                 .content(JSON.writeValueAsString(Map.of("incidenteIds", List.of(inc.get("id").asString()), "seccion", "resumen", "autorizo", false, "idioma", "es")))).andExpect(status().isBadRequest());

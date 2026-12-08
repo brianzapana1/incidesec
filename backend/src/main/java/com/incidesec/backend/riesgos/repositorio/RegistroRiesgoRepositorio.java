@@ -228,6 +228,40 @@ public class RegistroRiesgoRepositorio {
                 rs.getObject("incidente_id", UUID.class), rs.getString("codigo")), org, riesgo);
     }
 
+    /** Incidentes CERRADOS de la misma organizacion y categoria que `incidente` (antecedentes documentados); nunca de otra organizacion. */
+    public List<IncidenteRef> cerradosRelacionados(UUID org, UUID incidente, int max) {
+        return jdbc.query("""
+                SELECT o.id, o.codigo, o.titulo, o.estado, o.descripcion FROM incidentes i
+                  JOIN incidentes o ON o.organizacion_id = i.organizacion_id AND o.categoria_id = i.categoria_id AND o.id <> i.id AND o.estado = 'CERRADO' AND o.deleted_at IS NULL
+                 WHERE i.organizacion_id = ? AND i.id = ? AND i.categoria_id IS NOT NULL ORDER BY o.cerrado_at DESC NULLS LAST LIMIT ?
+                """, (rs, n) -> new IncidenteRef(rs.getObject("id", UUID.class), rs.getString("codigo"), rs.getString("titulo"), rs.getString("estado"), rs.getString("descripcion")), org, incidente, max);
+    }
+
+    /**
+     * Texto con los riesgos APROBADOS vinculados al incidente y sus controles (valoraciones oficiales calculadas por el backend, controles con estado/fecha): contexto para Nexo. El
+     * residual solo aparece si existe y el objetivo se rotula META. Vacio si no hay registro (o V13 ausente).
+     */
+    public String contextoRiesgos(UUID org, UUID incidente) {
+        if (!disponible()) return "";
+        StringBuilder s = new StringBuilder();
+        for (var r : jdbc.queryForList("""
+                SELECT r.id, r.codigo, r.titulo, r.amenaza, r.vulnerabilidad, r.consecuencia, r.valor_inherente vi, r.nivel_inherente ni, r.valor_residual vr, r.nivel_residual nr, r.valor_objetivo vo, r.nivel_objetivo no
+                  FROM riesgo_incidente ri JOIN riesgos_registro r ON r.organizacion_id = ri.organizacion_id AND r.id = ri.riesgo_id AND r.estado = 'APROBADO' AND r.deleted_at IS NULL
+                 WHERE ri.organizacion_id = ? AND ri.incidente_id = ? ORDER BY r.codigo LIMIT 5
+                """, org, incidente)) {
+            s.append("Riesgo ").append(r.get("codigo")).append(": ").append(r.get("titulo")).append(". Amenaza: ").append(r.get("amenaza")).append(". Vulnerabilidad: ").append(r.get("vulnerabilidad"))
+                    .append(". Consecuencia: ").append(r.get("consecuencia")).append(". Inherente ").append(r.get("vi")).append(" ").append(r.get("ni"))
+                    .append(r.get("vr") == null ? ". Residual: no valorado" : ". Residual " + r.get("vr") + " " + r.get("nr"))
+                    .append(r.get("vo") == null ? "" : ". Objetivo (META, no alcanzado) " + r.get("vo") + " " + r.get("no")).append(".\n");
+            for (var c : jdbc.queryForList("SELECT codigo, descripcion, tipo, estado, fecha_objetivo FROM controles_riesgo WHERE organizacion_id = ? AND riesgo_id = ? AND deleted_at IS NULL ORDER BY codigo LIMIT 6",
+                    org, r.get("id"))) {
+                s.append("  Control ").append(c.get("codigo")).append(" (").append(c.get("tipo")).append(", estado ").append(c.get("estado")).append(c.get("fecha_objetivo") == null ? "" : ", fecha " + c.get("fecha_objetivo"))
+                        .append("): ").append(c.get("descripcion")).append("\n");
+            }
+        }
+        return s.toString();
+    }
+
     public boolean evidenciaDelRiesgo(UUID org, UUID riesgo, UUID evidencia) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM riesgo_incidente ri JOIN evidencias e ON e.organizacion_id = ri.organizacion_id AND e.incidente_id = ri.incidente_id
