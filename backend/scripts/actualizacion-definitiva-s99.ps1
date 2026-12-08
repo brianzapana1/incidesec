@@ -19,7 +19,7 @@ param([Parameter(Mandatory)][string]$Confirmo)
 $ErrorActionPreference = 'Stop'
 $s = $PSScriptRoot
 function Paso($t) { Write-Host "`n########## $t" -ForegroundColor Cyan }
-foreach ($n in 'INCIDESEC_TEST_DB_USER', 'INCIDESEC_TEST_DB_PASSWORD') { if (-not [Environment]::GetEnvironmentVariable($n)) { throw "Falta $n: ejecute antes . .\backend\scripts\entorno-pruebas.ps1" } }
+foreach ($n in 'INCIDESEC_TEST_DB_USER', 'INCIDESEC_TEST_DB_PASSWORD') { if (-not [Environment]::GetEnvironmentVariable($n)) { throw "Falta ${n}: ejecute antes . .\backend\scripts\entorno-pruebas.ps1" } }
 $env:PGPASSWORD = $env:INCIDESEC_TEST_DB_PASSWORD
 $psql = 'D:\Program Files\bin\psql.exe'
 $cat = (& $psql -h localhost -U $env:INCIDESEC_TEST_DB_USER -d incidesec_recon_43r5oi3t -X -A -t -c "select (select count(*) from information_schema.tables where table_schema='public' and table_type='BASE TABLE') || '/' || (select count(*) from information_schema.columns where table_schema='public')").Trim()
