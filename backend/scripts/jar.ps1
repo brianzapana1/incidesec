@@ -25,6 +25,18 @@ function Test-JarEjecutable([string]$Jar) {
         $nombres = $zip.Entries | ForEach-Object { $_.FullName }
         if ($nombres -notcontains ('BOOT-INF/classes/' + $script:StartClass.Replace('.', '/') + '.class')) { return 'falta BOOT-INF/classes con la clase principal' }
         if (-not ($nombres | Where-Object { $_ -like 'BOOT-INF/lib/*.jar' } | Select-Object -First 1)) { return 'falta BOOT-INF/lib (dependencias)' }
+        # S107.8: una clase generada por el compilador de un IDE (JDT) con un error de sintaxis/tipos compila y EMPAQUETA, y falla al ejecutarse con «Unresolved compilation problem»:
+        # un JAR asi NO es apto (el contexto Spring no arranca o falla en una ruta concreta). javac nunca las genera; se rechaza el artefacto completo.
+        $marca = [Text.Encoding]::ASCII.GetBytes('Unresolved compilation problem')
+        foreach ($e in ($zip.Entries | Where-Object { $_.FullName -like 'BOOT-INF/classes/*.class' })) {
+            $ms = New-Object IO.MemoryStream
+            try { $f = $e.Open(); try { $f.CopyTo($ms) } finally { $f.Dispose() }; $b = $ms.ToArray() } finally { $ms.Dispose() }
+            for ($i = 0; $i -le $b.Length - $marca.Length; $i++) {
+                if ($b[$i] -ne $marca[0]) { continue }
+                $ok = $true; for ($k = 1; $k -lt $marca.Length; $k++) { if ($b[$i + $k] -ne $marca[$k]) { $ok = $false; break } }
+                if ($ok) { return "la clase $($e.FullName) contiene «Unresolved compilation problem» (compilada por un IDE con errores): compile con Maven desde una copia limpia" }
+            }
+        }
         return $null
     } finally { if ($zip) { $zip.Dispose() } }
 }
