@@ -69,9 +69,8 @@ describe('pantalla de riesgos', () => {
   it('con lectura muestra el modelo, la matriz 5x5 con nivel en texto y la nota oficial', async () => {
     const { api } = await entrar(LEER, {}, '/riesgos', 'Riesgos')
     expect(screen.getAllByRole('link', { name: 'Riesgos' }).length).toBeGreaterThan(0)
-    const info = await screen.findByRole('region', { name: 'Modelo vigente' })
-    expect(within(info).getByText('MOD-PRUEBA')).toBeInTheDocument()
-    expect(within(info).getByText('Modelo de laboratorio')).toBeInTheDocument()
+    const info = await screen.findByRole('region', { name: 'Criterios de probabilidad e impacto' })
+    expect(within(info).queryByText('MOD-PRUEBA')).toBeNull() // el codigo tecnico del modelo ya no se muestra en la pantalla principal
     expect(within(info).getByText('1: Muy baja')).toBeInTheDocument()
     expect(within(info).getByText('5: Catastrófico')).toBeInTheDocument()
     const tabla = await screen.findByRole('table', { name: /Valor \(probabilidad/ })
@@ -80,8 +79,11 @@ describe('pantalla de riesgos', () => {
     const celda25 = within(tabla).getByRole('cell', { name: /25.*Crítico/ })
     expect(celda25).toBeInTheDocument()
     expect(within(tabla).getAllByRole('cell')).toHaveLength(25)
-    expect(screen.getByText(/lo calcula el servidor con el modelo vigente \(MOD-PRUEBA, versión 2\)/)).toBeInTheDocument()
-    expect(screen.getByText(/ningún modelo se presenta aquí como aprobado/)).toBeInTheDocument()
+    const met = screen.getByRole('region', { name: 'Metodología de valoración' })
+    expect(within(met).getByText(/Riesgo = probabilidad \(1 a 5\) × impacto \(1 a 5\)/)).toBeInTheDocument()
+    expect(within(met).getByText(/matriz determinista, no una inteligencia artificial/)).toBeInTheDocument()
+    expect(screen.queryByText(/aprobación académica|ningún modelo se presenta/)).toBeNull()
+    expect(screen.queryByText(/MOD-PRUEBA/)).toBeNull()
     // La lista exige `nivel`: por defecto el mas urgente.
     await screen.findByRole('link', { name: 'INC-00007' })
     expect(api.llamadas.find((l) => l.clave === 'GET /api/riesgos/incidentes')!.url.searchParams.get('nivel')).toBe('CRITICO')

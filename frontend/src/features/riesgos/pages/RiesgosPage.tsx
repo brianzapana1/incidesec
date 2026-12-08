@@ -61,7 +61,7 @@ export default function RiesgosPage() {
 
       {!noConfigurado && modelo.data && (
         <details className="rounded-xl border border-line bg-surface p-4">
-          <summary className="cursor-pointer text-sm font-medium">{t('risk.model.technicalInfo', { code: modelo.data.codigo, version: modelo.data.version })}</summary>
+          <summary className="cursor-pointer text-sm font-medium">{t('risk.model.criteriaTitle')}</summary>
           <div className="mt-3"><InfoModelo m={modelo.data} /></div>
         </details>
       )}
@@ -75,11 +75,7 @@ export default function RiesgosPage() {
 
       {!noConfigurado && (modelo.data || matriz.data) && <RegistroRiesgos />}
 
-      {!noConfigurado && (modelo.data || matriz.data) && (
-        <Alert tipo="info">
-          {t('risk.officialNote', { code: (modelo.data ?? matriz.data!.modelo).codigo, version: (modelo.data ?? matriz.data!.modelo).version })}
-        </Alert>
-      )}
+      {!noConfigurado && matriz.data && <Metodologia celdas={matriz.data.celdas} />}
 
       {!noConfigurado && (
         <section aria-labelledby="lista-titulo" className="space-y-3">
@@ -144,6 +140,27 @@ export default function RiesgosPage() {
   )
 }
 
+/** Metodologia operativa: la formula y los rangos salen de las celdas REALES de la matriz del servidor (no se escriben a mano); el codigo y la version del modelo siguen en el historico y la auditoria. */
+function Metodologia({ celdas }: { celdas: { valor: number; nivel: string }[] }) {
+  const { t } = useTranslation()
+  const rangos = new Map<string, [number, number]>()
+  for (const c of celdas) {
+    const r = rangos.get(c.nivel)
+    rangos.set(c.nivel, r ? [Math.min(r[0], c.valor), Math.max(r[1], c.valor)] : [c.valor, c.valor])
+  }
+  const orden = [...rangos.entries()].sort((a, b) => a[1][0] - b[1][0])
+  return (
+    <section aria-labelledby="metodologia-titulo" className="space-y-1 rounded-xl border border-line bg-surface p-4 text-sm">
+      <h2 id="metodologia-titulo" className="font-semibold">{t('risk.method.title')}</h2>
+      <p>{t('risk.method.formula')}</p>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-fg-muted">
+        {orden.map(([nivel, [a, b]]) => <li key={nivel}><span className="font-medium text-fg">{t(`risk.levels.${nivel}`, { defaultValue: nivel })}</span>: {a === b ? a : `${a}–${b}`}</li>)}
+      </ul>
+      <p className="text-fg-muted">{t('risk.method.status')}</p>
+    </section>
+  )
+}
+
 function InfoModelo({ m }: { m: ModeloRiesgo }) {
   const { t } = useTranslation()
   const bloque = (titulo: string, json: unknown) => {
@@ -160,13 +177,7 @@ function InfoModelo({ m }: { m: ModeloRiesgo }) {
   }
   return (
     <section aria-labelledby="modelo-titulo" className="space-y-3">
-      <h2 id="modelo-titulo" className="font-semibold">{t('risk.model.title')}</h2>
-      <dl className="grid gap-3 text-sm sm:grid-cols-3">
-        <div><dt className="text-fg-muted">{t('risk.model.code')}</dt><dd className="font-mono">{m.codigo}</dd></div>
-        <div><dt className="text-fg-muted">{t('risk.model.version')}</dt><dd>{m.version}</dd></div>
-        <div><dt className="text-fg-muted">{t('risk.model.since')}</dt><dd>{fechaHora(m.vigenteDesde)}</dd></div>
-      </dl>
-      {m.descripcion && <p className="text-sm">{m.descripcion}</p>}
+      <h2 id="modelo-titulo" className="font-semibold">{t('risk.model.criteriaTitle')}</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         {bloque(t('risk.model.probabilityCriteria'), m.criteriosProbabilidad)}
         {bloque(t('risk.model.impactCriteria'), m.criteriosImpacto)}
