@@ -193,7 +193,7 @@ const en: Recursos = {
     PARAMETRO_INVALIDO: 'A request parameter is not valid.',
     AGENTE_NO_ASIGNADO: 'That agent is not assigned to your organization on this Wazuh instance. Ask the platform operator for the assignment.',
     ERROR_INTERNO: 'The server had a problem. Try again in a few minutes.',
-    tooManyAttempts: 'Too many attempts. Wait {{seconds}} s before trying again.',
+    tooManyAttempts: 'Too many attempts. Wait {{time}} before trying again.',
     tooManyAttemptsNoTime: 'Too many attempts. Wait a few minutes before trying again.',
     network: 'Could not reach the server. Check your connection and that the service is running.',
     unknown: 'An unexpected error occurred.',

@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { authApi } from '../api/authApi'
 import { mensajeDeError } from '@/shared/lib/errores'
+import { useEspera } from '@/shared/lib/useEspera'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { Field } from '@/shared/ui/Field'
@@ -27,7 +28,11 @@ export function MfaStep({ desafio, alCompletar, alCancelar }: { desafio: Desafio
     formState: { errors, isSubmitting },
   } = useForm<{ codigo: string }>({ defaultValues: { codigo: '' } })
 
+  const restante = useEspera(fallo)
+  const bloqueado = restante !== null && restante > 0
+
   const enviar = handleSubmit(async ({ codigo }) => {
+    if (bloqueado) return
     setFallo(null)
     try {
       await completarMfa(desafio.desafioId, codigo.trim())
@@ -38,6 +43,7 @@ export function MfaStep({ desafio, alCompletar, alCancelar }: { desafio: Desafio
   })
 
   const reenviar = async () => {
+    if (bloqueado) return
     setFallo(null)
     try {
       await authApi.reenviarMfa(desafio.desafioId)
@@ -54,7 +60,8 @@ export function MfaStep({ desafio, alCompletar, alCancelar }: { desafio: Desafio
   }
 
   const totp = desafio.metodo === 'TOTP'
-  const detalle = fallo ? mensajeDeError(fallo, t) : null
+  // Vencida la espera el aviso desaparece y la accion vuelve a estar disponible.
+  const detalle = fallo && restante !== 0 ? mensajeDeError(fallo, t, restante ?? undefined) : null
   const patron = recuperacion ? CODIGO_RECUPERACION : CODIGO_6
   return (
     <form onSubmit={enviar} noValidate className="space-y-5">
@@ -78,7 +85,7 @@ export function MfaStep({ desafio, alCompletar, alCancelar }: { desafio: Desafio
         error={errors.codigo ? t(recuperacion ? 'validation.recoveryCode' : 'validation.code') : undefined}
         {...register('codigo', { validate: (v) => patron.test(v.trim()) })}
       />
-      <Button type="submit" cargando={isSubmitting} className="h-11 w-full">
+      <Button type="submit" cargando={isSubmitting} disabled={bloqueado} className="h-11 w-full">
         {t('auth.mfaSubmit')}
       </Button>
       <div className="flex flex-wrap justify-between gap-x-4 gap-y-2 text-sm">
@@ -87,7 +94,7 @@ export function MfaStep({ desafio, alCompletar, alCancelar }: { desafio: Desafio
             {t(recuperacion ? 'auth.mfaUseApp' : 'auth.mfaUseRecovery')}
           </button>
         ) : (
-          <button type="button" onClick={() => void reenviar()} className="text-accent underline-offset-2 hover:underline">
+          <button type="button" onClick={() => void reenviar()} disabled={bloqueado} className="text-accent underline-offset-2 hover:underline disabled:opacity-55">
             {t('auth.mfaResend')}
           </button>
         )}

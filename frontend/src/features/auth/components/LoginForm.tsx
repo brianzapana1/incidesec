@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { mensajeDeError } from '@/shared/lib/errores'
+import { useEspera } from '@/shared/lib/useEspera'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { Field } from '@/shared/ui/Field'
@@ -30,7 +31,11 @@ export function LoginForm({ alIniciar, alRequerirMfa }: Props) {
   // Los errores de validacion guardan una CLAVE i18n; se traducen al renderizar, asi siguen el idioma activo.
   const msg = (e?: { message?: string }) => (e?.message ? t(e.message) : undefined)
 
+  const restante = useEspera(fallo)
+  const bloqueado = restante !== null && restante > 0
+
   const enviar = handleSubmit(async (datos) => {
+    if (bloqueado) return
     setFallo(null)
     try {
       const desafio = await iniciarSesion({ dominio: datos.dominio.trim(), correo: datos.correo.trim(), password: datos.password })
@@ -41,7 +46,8 @@ export function LoginForm({ alIniciar, alRequerirMfa }: Props) {
     }
   })
 
-  const detalle = fallo ? mensajeDeError(fallo, t) : null
+  // Vencida la espera el aviso desaparece y la accion vuelve a estar disponible.
+  const detalle = fallo && restante !== 0 ? mensajeDeError(fallo, t, restante ?? undefined) : null
 
   return (
     <form onSubmit={enviar} noValidate className="space-y-5">
@@ -83,7 +89,7 @@ export function LoginForm({ alIniciar, alRequerirMfa }: Props) {
         }
         {...register('password')}
       />
-      <Button type="submit" cargando={isSubmitting} className="h-11 w-full">
+      <Button type="submit" cargando={isSubmitting} disabled={bloqueado} className="h-11 w-full">
         {isSubmitting ? t('auth.submitting') : t('auth.submit')}
       </Button>
     </form>

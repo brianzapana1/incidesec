@@ -190,7 +190,7 @@ const es = {
     PARAMETRO_INVALIDO: 'Un parámetro de la solicitud no es válido.',
     AGENTE_NO_ASIGNADO: 'Ese agente no está asignado a su organización en esta instancia de Wazuh. Solicite la asignación al operador de la plataforma.',
     ERROR_INTERNO: 'El servidor tuvo un problema. Intente de nuevo en unos minutos.',
-    tooManyAttempts: 'Demasiados intentos. Espere {{seconds}} s antes de volver a intentarlo.',
+    tooManyAttempts: 'Demasiados intentos. Espere {{time}} antes de volver a intentarlo.',
     tooManyAttemptsNoTime: 'Demasiados intentos. Espere unos minutos antes de volver a intentarlo.',
     network: 'No se pudo conectar con el servidor. Compruebe su conexión y que el servicio esté activo.',
     unknown: 'Ocurrió un error inesperado.',

@@ -28,6 +28,7 @@ import com.incidesec.backend.seguridad.seguridad.RotadorSesion;
 import com.incidesec.backend.seguridad.servicio.EmisorSesion;
 import com.incidesec.backend.seguridad.servicio.ResultadoLogin;
 import com.incidesec.backend.seguridad.servicio.LimitadorLogin;
+import com.incidesec.backend.seguridad.servicio.LimitadorLogin.Cupo;
 import com.incidesec.backend.seguridad.servicio.PoliticaAutenticacionService;
 import com.incidesec.backend.seguridad.web.ApiException;
 import com.incidesec.backend.seguridad.web.dto.Dtos.CodigosRecuperacionResponse;
@@ -51,6 +52,7 @@ public class MfaService {
 
     private static final Logger log = LoggerFactory.getLogger(MfaService.class);
     private static final int MAX_DESAFIOS_POR_VENTANA = 5;
+    private static final int MAX_FALLOS_ENVIO_POR_VENTANA = 20;
     /** Verificaciones por USUARIO y ventana: no se reinicia por login ni por desafio nuevo, solo tras verificar bien. */
     private static final int MAX_VERIFICACIONES_POR_USUARIO = 10;
     private static final int MAX_INSCRIPCIONES_POR_VENTANA = 10;
@@ -156,11 +158,15 @@ public class MfaService {
             return Optional.empty();
         }
         // Quien conozca la contrasena no puede usar el login para inundar de correos al titular.
-        if (limitador.reservar("mfaini:" + u.getId(), MAX_DESAFIOS_POR_VENTANA) > 0) {
-            throw demasiados();
-        }
         FactorMfa f = factor.get();
         boolean correo = FactorMfa.CORREO.equals(f.tipo());
+        // Todo o nada y atomico: con correo se reserva ademas el tope de ENVIOS FALLIDOS (mfaenvf); si el envio sale bien se devuelve.
+        Cupo desafio = new Cupo("mfaini:" + u.getId(), MAX_DESAFIOS_POR_VENTANA);
+        long espera = limitador.reservarTodos(correo
+                ? List.of(desafio, new Cupo("mfaenvf:" + u.getId(), MAX_FALLOS_ENVIO_POR_VENTANA)) : List.of(desafio));
+        if (espera > 0) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "DEMASIADOS_INTENTOS", "Demasiados intentos. Intente de nuevo mas tarde.", espera);
+        }
         Instant ahora = Instant.now();
         desafios.invalidarPendientes(org.getId(), u.getId(), Desafio.MFA_LOGIN, ahora);
         UUID id = UUID.randomUUID();
@@ -169,7 +175,14 @@ public class MfaService {
         desafios.crear(new Desafio(id, org.getId(), u.getId(), f.id(), Desafio.MFA_LOGIN, hash, ahora, ahora.plus(vigencia), 0,
                 maxIntentos, 0, maxReenvios, null, null));
         if (correo) {
-            enviarOInvalidar(id, org.getId(), u, codigo, ahora);
+            try {
+                enviarOInvalidar(id, org.getId(), u, codigo, ahora);
+            } catch (ApiException e) {
+                // Fallo de infraestructura (SMTP caido), no abuso: no gasta el cupo de desafios; queda contado en mfaenvf.
+                limitador.liberar("mfaini:" + u.getId());
+                throw e;
+            }
+            limitador.liberar("mfaenvf:" + u.getId());
         }
         auditoria.registrar(org.getId(), u.getId(), "MFA_DESAFIO_CREADO", "desafio", id, f.tipo());
         return Optional.of(LoginResponse.requiereMfa(id, f.tipo(), correo && mailer.capturaLocal()));
@@ -177,9 +190,7 @@ public class MfaService {
 
     public ResultadoLogin verificar(UUID desafioId, String codigo, String ip) {
         if (!disp.alguno()) throw noDisponible();
-        if (limitador.reservar("mfa:" + ip, maxVerificacionesIp) > 0) {
-            throw demasiados();
-        }
+        limitar("mfa:" + ip, maxVerificacionesIp);
         Instant ahora = Instant.now();
         Desafio d = desafios.buscar(desafioId).orElse(null);
         // Se calcula siempre un HMAC para no distinguir por tiempo "no existe" de "codigo incorrecto".
@@ -187,9 +198,7 @@ public class MfaService {
         if (d == null || !Desafio.MFA_LOGIN.equals(d.finalidad())) {
             throw invalido();
         }
-        if (limitador.reservar("mfa:u:" + d.usuarioId(), MAX_VERIFICACIONES_POR_USUARIO) > 0) {
-            throw demasiados();
-        }
+        limitar("mfa:u:" + d.usuarioId(), MAX_VERIFICACIONES_POR_USUARIO);
         int intento = desafios.registrarIntento(desafioId, ahora);
         if (intento < 0) {
             throw falloDesafio(d, "DESAFIO_NO_ACTIVO");
@@ -261,9 +270,7 @@ public class MfaService {
     /** Responde igual (429) exista o no el desafio, para no permitir su enumeracion. Solo para factores CORREO. */
     public void reenviar(UUID desafioId, String ip) {
         if (!disp.correo()) throw noDisponible();
-        if (limitador.reservar("mfa:" + ip, maxVerificacionesIp) > 0) {
-            throw demasiados();
-        }
+        limitar("mfa:" + ip, maxVerificacionesIp);
         Instant ahora = Instant.now();
         Desafio d = desafios.buscar(desafioId).orElse(null);
         Usuario u = d == null ? null : usuarios.findByIdAndOrganizacionIdAndDeletedAtIsNull(d.usuarioId(), d.organizacionId())
@@ -303,10 +310,8 @@ public class MfaService {
     public CodigosRecuperacionResponse confirmarTotp(UsuarioAutenticado actor, UUID factorId, String codigo) {
         UUID org = actor.organizacionId();
         exigirMetodo(org, FactorMfa.TOTP);
-        if (limitador.reservar("mfaconf:" + factorId, maxIntentos) > 0
-                || limitador.reservar("mfaconfu:" + actor.usuarioId(), MAX_VERIFICACIONES_POR_USUARIO) > 0) {
-            throw demasiados();
-        }
+        limitar("mfaconf:" + factorId, maxIntentos);
+        limitar("mfaconfu:" + actor.usuarioId(), MAX_VERIFICACIONES_POR_USUARIO);
         FactorMfa f = factores.buscar(org, actor.usuarioId(), factorId)
                 .filter(x -> FactorMfa.TOTP.equals(x.tipo()) && FactorMfa.PENDIENTE.equals(x.estado()))
                 .orElseThrow(() -> ApiException.noEncontrado("Factor"));
@@ -375,9 +380,7 @@ public class MfaService {
     public FactorMfaResponse confirmarCorreo(UsuarioAutenticado actor, UUID desafioId, String codigo) {
         UUID org = actor.organizacionId();
         exigirMetodo(org, FactorMfa.CORREO);
-        if (limitador.reservar("mfaconfu:" + actor.usuarioId(), MAX_VERIFICACIONES_POR_USUARIO) > 0) {
-            throw demasiados();
-        }
+        limitar("mfaconfu:" + actor.usuarioId(), MAX_VERIFICACIONES_POR_USUARIO);
         Instant ahora = Instant.now();
         String calculado = cripto.hashCodigoCorreo(desafioId, codigo);
         // El desafio debe ser de ESTE usuario y esta organizacion y de alta; cualquier otro es "no encontrado".
@@ -471,9 +474,7 @@ public class MfaService {
 
     /** Operaciones sensibles: 403 SEGUNDO_FACTOR_INVALIDO (nunca 401: no debe cerrar la sesion) y limite por usuario. */
     private void exigirSegundoFactor(UsuarioAutenticado actor, FactorMfa totp, String codigo) {
-        if (limitador.reservar("mfaop:" + actor.usuarioId(), MAX_VERIFICACIONES_POR_USUARIO) > 0) {
-            throw demasiados();
-        }
+        limitar("mfaop:" + actor.usuarioId(), MAX_VERIFICACIONES_POR_USUARIO);
         String metodo = codigo == null ? null : comprobarTotpORecuperacion(totp, codigo, Instant.now());
         if (metodo == null) {
             auditarFalloAcotado(actor.organizacionId(), actor.usuarioId(), "factor_mfa", totp.id(), "SEGUNDO_FACTOR_OPERACION");
@@ -493,9 +494,7 @@ public class MfaService {
     }
 
     private void limitarInscripciones(UsuarioAutenticado actor) {
-        if (limitador.reservar("mfains:" + actor.usuarioId(), MAX_INSCRIPCIONES_POR_VENTANA) > 0) {
-            throw demasiados();
-        }
+        limitar("mfains:" + actor.usuarioId(), MAX_INSCRIPCIONES_POR_VENTANA);
     }
 
     /** Descarta el pendiente anterior del tipo y crea el nuevo (y lo extra, p. ej. el desafio de alta) en UNA transaccion. */
@@ -544,8 +543,12 @@ public class MfaService {
         return invalido();
     }
 
-    private static ApiException demasiados() {
-        return new ApiException(HttpStatus.TOO_MANY_REQUESTS, "DEMASIADOS_INTENTOS", "Demasiados intentos. Intente de nuevo mas tarde.", 60L);
+    /** Reserva un cupo; si la clave esta agotada responde 429 con la espera REAL restante de la ventana (Retry-After). */
+    private void limitar(String clave, int maximo) {
+        long espera = limitador.reservar(clave, maximo);
+        if (espera > 0) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "DEMASIADOS_INTENTOS", "Demasiados intentos. Intente de nuevo mas tarde.", espera);
+        }
     }
 
     private static ApiException invalido() {

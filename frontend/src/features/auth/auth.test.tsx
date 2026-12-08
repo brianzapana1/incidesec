@@ -76,6 +76,16 @@ describe('login', () => {
     await completarLogin(usuario)
     await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Espere 42 s')
+    expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toBeDisabled()
+  })
+
+  it('muestra minutos y segundos reales cuando la espera es larga (el servidor manda 872 s)', async () => {
+    simularApi({ 'POST /api/auth/login': () => respuesta(429, { codigo: 'DEMASIADOS_INTENTOS', mensaje: 'x' }, { 'Retry-After': '872' }) })
+    const usuario = userEvent.setup()
+    await montar('/login')
+    await completarLogin(usuario)
+    await usuario.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Espere 14 min (31|32) s/)
   })
 
   it('informa un error de conexion cuando no hay respuesta del servidor', async () => {
