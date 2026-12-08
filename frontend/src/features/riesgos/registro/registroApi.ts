@@ -52,5 +52,7 @@ export const registroExtra = {
   evidencias: (id: string) => peticion<EvidenciaRef[]>(`${r(id)}/evidencias`),
   informe: (id: string) => peticion<Informe>(`${r(id)}/informe`),
   vincular: (id: string, incidenteId: string) => peticion<string[]>(`${r(id)}/incidentes/${encodeURIComponent(incidenteId)}`, { metodo: 'POST', cuerpo: {} }),
+  redaccionNexo: (incidenteIds: string[], seccion: string, idioma: 'es' | 'en') =>
+    peticion<{ texto: string; modelo: string; aviso: string }>(`${base}/redaccion-nexo`, { metodo: 'POST', cuerpo: { incidenteIds, seccion, autorizo: true, idioma } }),
   propuestaNexo: (incidenteId: string, idioma: 'es' | 'en') => peticion<PropuestaNexo>(`${base}/propuesta-nexo`, { metodo: 'POST', cuerpo: { incidenteId, autorizo: true, idioma } }),
 }

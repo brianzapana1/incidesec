@@ -1,6 +1,10 @@
 /* eslint-disable react-refresh/only-export-components -- constantes y fabrica del borrador junto a sus componentes */
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { mensajeDeError } from '@/shared/lib/errores'
+import { Alert } from '@/shared/ui/Alert'
+import { Button } from '@/shared/ui/Button'
 import { incidentsApi } from '@/features/incidents/api/incidentsApi'
 import { fechaHora } from '@/shared/lib/format'
 import { NivelBadge } from '../components/NivelBadge'
@@ -21,11 +25,68 @@ export const borradorVacio = (autor: string): Borrador => ({
   referencia: '', titulo: '', destinatario: '', cargoDestinatario: '', autor, cargoAutor: '', fecha: new Date().toISOString().slice(0, 10), periodo: '',
   antecedentes: '', resumen: '', alcance: '', objetivos: '', marco: '', conclusiones: '', recomendaciones: '', anexos: '', incidentes: {},
 })
+/**
+ * Borrador EN MEMORIA de la pestana (no se escribe en localStorage ni en el servidor: puede contener informacion sensible). Sobrevive a navegar dentro de la aplicacion y se separa por
+ * usuario; se pierde al recargar o cerrar la pestana, y para eso el navegador avisa mientras haya texto sin imprimir. No hay persistencia en el servidor (requeriria tablas nuevas y autorizacion).
+ */
+let enMemoria: { usuario: string; b: Borrador } | null = null
+export const limpiarBorrador = () => { enMemoria = null }
+export const tieneTexto = (b: Borrador) => [b.referencia, b.titulo, b.destinatario, b.cargoDestinatario, b.cargoAutor, b.periodo, ...SECCIONES.map((k) => b[k]),
+  ...Object.values(b.incidentes).flatMap((x) => Object.values(x))].some((x) => x.trim() !== '')
+export function useBorrador(usuario: string, autor: string): [Borrador, (b: Borrador) => void] {
+  const [b, setB] = useState<Borrador>(() => (enMemoria && enMemoria.usuario === usuario ? enMemoria.b : borradorVacio(autor)))
+  const poner = (n: Borrador) => { enMemoria = { usuario, b: n }; setB(n) }
+  const sucio = tieneTexto(b)
+  useEffect(() => {
+    if (!sucio) return
+    const f = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', f)
+    return () => window.removeEventListener('beforeunload', f)
+  }, [sucio])
+  return [b, poner]
+}
+
 export const SECCIONES = ['antecedentes', 'resumen', 'alcance', 'objetivos', 'marco', 'conclusiones', 'recomendaciones', 'anexos'] as const
 export const CAMPOS_INCIDENTE = ['descripcion', 'analisis', 'solucion', 'medidas', 'pendientes', 'seguimiento'] as const
 type CampoInc = (typeof CAMPOS_INCIDENTE)[number]
 
 const area = 'w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm'
+
+/**
+ * Nexo propone el texto de UN apartado (Qwen local, a partir de los incidentes elegidos). Es una propuesta: se puede aceptar (si ya hay texto manual pide confirmar y ofrece AÑADIR o
+ * REEMPLAZAR), editar en la caja o rechazar, y reintentar solo a peticion. No guarda nada, no modifica incidentes ni riesgos y no abre conversaciones.
+ */
+function NexoApartado({ seccion, ids, actual, onTexto }: { seccion: string; ids: string[]; actual: string; onTexto: (t: string) => void }) {
+  const { t, i18n } = useTranslation()
+  const idioma = i18n.language?.startsWith('en') ? 'en' : 'es'
+  const [propuesta, setPropuesta] = useState<{ texto: string; aviso: string } | null>(null)
+  const m = useMutation({ mutationFn: () => registroExtra.redaccionNexo(ids, seccion, idioma), onSuccess: (r) => setPropuesta({ texto: r.texto, aviso: r.aviso }) })
+  const aceptar = (modo: 'anadir' | 'reemplazar') => { if (propuesta) { onTexto(modo === 'anadir' && actual.trim() ? `${actual.trimEnd()}\n\n${propuesta.texto}` : propuesta.texto); setPropuesta(null) } }
+  return (
+    <div className="space-y-2">
+      <Button type="button" variante="secondary" className="h-8 px-2 text-xs" cargando={m.isPending} disabled={ids.length === 0} onClick={() => { setPropuesta(null); m.mutate() }}>{t('risk.report.nexo.ask')}</Button>
+      {m.isError && <Alert tipo="error" referencia={mensajeDeError(m.error, t).referencia}>{mensajeDeError(m.error, t).texto}</Alert>}
+      {propuesta && (
+        <div role="group" aria-label={t('risk.report.nexo.proposal')} className="space-y-2 rounded-lg border border-line bg-surface-2 p-3 text-sm">
+          <p className="text-xs text-fg-muted">{propuesta.aviso}</p>
+          <textarea value={propuesta.texto} onChange={(e) => setPropuesta({ ...propuesta, texto: e.target.value })} rows={5} maxLength={2500} className={area} aria-label={t('risk.report.nexo.proposal')} />
+          <div className="flex flex-wrap gap-2">
+            {actual.trim() ? (
+              <>
+                <Button type="button" className="h-8 px-2 text-xs" onClick={() => aceptar('anadir')}>{t('risk.report.nexo.append')}</Button>
+                <Button type="button" variante="danger" className="h-8 px-2 text-xs" onClick={() => { if (window.confirm(t('risk.report.nexo.confirmReplace'))) aceptar('reemplazar') }}>{t('risk.report.nexo.replace')}</Button>
+              </>
+            ) : <Button type="button" className="h-8 px-2 text-xs" onClick={() => aceptar('reemplazar')}>{t('risk.report.nexo.accept')}</Button>}
+            <Button type="button" variante="secondary" className="h-8 px-2 text-xs" onClick={() => { setPropuesta(null); m.mutate() }}>{t('risk.report.nexo.retry')}</Button>
+            <Button type="button" variante="ghost" className="h-8 px-2 text-xs" onClick={() => setPropuesta(null)}>{t('risk.report.nexo.reject')}</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+const SECCION_NEXO: Record<string, string | undefined> = { antecedentes: 'antecedentes', resumen: 'resumen', alcance: 'alcance', objetivos: 'objetivos', conclusiones: 'conclusiones', recomendaciones: 'recomendaciones' }
+const CAMPO_NEXO: Partial<Record<string, string>> = { descripcion: 'descripcion', analisis: 'analisis', solucion: 'solucion' }
 
 /** Formulario de elaboracion (no se imprime). Cada texto es editable y distinto de los datos oficiales. */
 export function FormularioInforme({ b, onB, incidentes }: { b: Borrador; onB: (b: Borrador) => void; incidentes: { id: string; codigo: string }[] }) {
@@ -44,14 +105,16 @@ export function FormularioInforme({ b, onB, incidentes }: { b: Borrador; onB: (b
       </div>
       {SECCIONES.map((k) => (
         <label key={k} className="block text-sm font-medium">{t(`risk.report.s.${k}`)}{k === 'marco' ? ` ${t('risk.report.optional')}` : ''}
-          <textarea value={b[k]} onChange={(e) => set(k, e.target.value)} rows={4} maxLength={8000} className={`${area} mt-1 font-normal`} /></label>
+          <textarea value={b[k]} onChange={(e) => set(k, e.target.value)} rows={4} maxLength={8000} className={`${area} mt-1 font-normal`} />
+          {SECCION_NEXO[k] && <span className="mt-1 block font-normal"><NexoApartado seccion={SECCION_NEXO[k]!} ids={incidentes.map((x) => x.id)} actual={b[k]} onTexto={(x) => set(k, x)} /></span>}</label>
       ))}
       {incidentes.map((i) => (
         <fieldset key={i.id} className="space-y-2 rounded-lg border border-line p-3">
           <legend className="px-1 text-sm font-semibold">{t('risk.report.incidentLegend', { codigo: i.codigo })}</legend>
           {CAMPOS_INCIDENTE.map((k) => (
             <label key={k} className="block text-sm font-medium">{t(`risk.report.inc.${k}`)}
-              <textarea value={b.incidentes[i.id]?.[k] ?? ''} onChange={(e) => setInc(i.id, k, e.target.value)} rows={3} maxLength={8000} className={`${area} mt-1 font-normal`} /></label>
+              <textarea value={b.incidentes[i.id]?.[k] ?? ''} onChange={(e) => setInc(i.id, k, e.target.value)} rows={3} maxLength={8000} className={`${area} mt-1 font-normal`} />
+              {CAMPO_NEXO[k] && <span className="mt-1 block font-normal"><NexoApartado seccion={CAMPO_NEXO[k]!} ids={[i.id]} actual={b.incidentes[i.id]?.[k] ?? ''} onTexto={(x) => setInc(i.id, k, x)} /></span>}</label>
           ))}
         </fieldset>
       ))}
@@ -110,13 +173,46 @@ export function DesarrolloIncidente({ id, b, n }: { id: string; b: Borrador; n: 
   )
 }
 
+/** Mapa de calor 5x5 de los riesgos del registro: cada codigo aparece en la celda de su valoracion INHERENTE (I), RESIDUAL (R, solo si existe) y OBJETIVO (O, meta). No se inventan posiciones. */
+function MapaCalorRegistro({ vinculados, celdas }: { vinculados: Informe[]; celdas: { probabilidad: number; impacto: number; valor: number; nivel: string }[] }) {
+  const { t } = useTranslation()
+  const escala = [1, 2, 3, 4, 5]
+  const marcas = (p: number, i: number) => vinculados.flatMap((x) => ([['I', x.riesgo.inherente], ['R', x.riesgo.residual], ['O', x.riesgo.objetivo]] as const)
+    .map(([m, v]) => (v && v.probabilidad === p && v.impacto === i ? `${x.riesgo.codigo} ${m}` : null)).filter((s): s is string => s !== null))
+  return (
+    <div>
+      <table className="w-full border-collapse text-center" data-testid="mapa-registro">
+        <caption className="pb-1 text-left text-sm font-medium">{t('risk.report.heatTitle')}</caption>
+        <thead><tr><th scope="col" className="p-1 text-left font-medium text-fg-muted">{t('risk.matrix.corner')}</th>{escala.map((i) => <th key={i} scope="col" className="p-1 font-medium">{t('risk.matrix.impact', { n: i })}</th>)}</tr></thead>
+        <tbody>
+          {[...escala].reverse().map((p) => (
+            <tr key={p}>
+              <th scope="row" className="p-1 text-left font-medium">{t('risk.matrix.probability', { n: p })}</th>
+              {escala.map((i) => {
+                const c = celdas.find((x) => x.probabilidad === p && x.impacto === i)
+                return (
+                  <td key={i} data-celda={`${p}-${i}`} className="h-14 border border-line p-1 align-top">
+                    <div className="text-fg-muted">{c ? `${c.valor} · ${t(`risk.levels.${c.nivel}`, { defaultValue: c.nivel })}` : ''}</div>
+                    {marcas(p, i).map((s) => <div key={s} className="font-mono font-semibold">{s}</div>)}
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="pt-1 text-fg-muted">{t('risk.report.heatLegend')}</p>
+    </div>
+  )
+}
+
 const V = ({ v }: { v: Valor | null }) => (v ? <span className="whitespace-nowrap font-mono">{v.probabilidad}×{v.impacto}={v.valor} <NivelBadge nivel={v.nivel} /></span> : <span className="text-fg-muted">—</span>)
 
 /**
  * Matriz y planes de accion de los riesgos APROBADOS del registro vinculados a los incidentes elegidos. Dividida en dos tablas relacionadas (valoracion; controles y plan) para que
  * nada quede cortado. El residual solo aparece si existe (con control verificado) y el objetivo se rotula como meta; sin registros se dice, no se inventa.
  */
-export function MatrizYPlanes({ ids }: { ids: string[] }) {
+export function MatrizYPlanes({ ids, celdas }: { ids: string[]; celdas?: { probabilidad: number; impacto: number; valor: number; nivel: string }[] }) {
   const { t } = useTranslation()
   const lista = useQuery({ queryKey: ['riesgos', 'registro', 'lista', 0, 'informe'], queryFn: () => registroApi.listar(0, 50), retry: false })
   const aprobados = (lista.data?.contenido ?? []).filter((r) => r.estado === 'APROBADO')
@@ -141,6 +237,7 @@ export function MatrizYPlanes({ ids }: { ids: string[] }) {
         </tbody>
       </table>
       <p className="text-fg-muted">{t('risk.report.targetNote')}</p>
+      <MapaCalorRegistro vinculados={vinculados} celdas={celdas ?? []} />
       <table className="w-full text-left">
         <caption className="pb-1 text-left text-sm font-medium">{t('risk.report.tablePlans')}</caption>
         <thead className="border-b border-line text-fg-muted"><tr>{['id', 'control', 'owner', 'due', 'status', 'evidence'].map((k) => <th key={k} scope="col" className="px-1 py-1 font-medium">{t(`risk.report.col.${k}`)}</th>)}</tr></thead>

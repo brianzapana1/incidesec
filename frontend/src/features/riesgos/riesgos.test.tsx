@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { LOGIN_OK, montar, perfilDe, respuesta, simularApi, type Rutas } from '@/test/helpers'
+import { limpiarBorrador } from './pages/InformeGerencial'
 
 // Mocks de fetch con el contrato real de RiesgoController: NO son pruebas contra Spring Boot.
 const LEER = ['INCIDENTES_LEER', 'RIESGOS_LEER']
@@ -234,6 +235,7 @@ describe('riesgo en el detalle del incidente', () => {
 })
 
 describe('evaluacion consolidada e informe', () => {
+  beforeEach(() => limpiarBorrador())
   // Cuatro incidentes: INC-1 e INC-2 comparten celda (P5 x I4), INC-3 en P3 x I3 y INC-4 en P1 x I2. Mock del contrato real, no Spring Boot.
   const filas = [
     { n: 1, p: 5, i: 4 }, { n: 2, p: 5, i: 4 }, { n: 3, p: 3, i: 3 }, { n: 4, p: 1, i: 2 },
@@ -273,6 +275,26 @@ describe('evaluacion consolidada e informe', () => {
     expect(within(informe).getByText('Desarrollo por incidente')).toBeInTheDocument()
     // editar el informe no escribe nada en el servidor
     expect(api.llamadas.filter((l) => !l.clave.startsWith('GET ') && l.clave !== 'POST /api/auth/login').map((l) => l.clave)).toEqual([])
+  })
+
+  it('Nexo propone un apartado: se acepta, no pisa el texto manual sin confirmar y rechazar descarta; no se guarda nada', async () => {
+    const { api, usuario } = await entrar(LEER, { ...rutas, 'POST /api/riesgos/registro/redaccion-nexo': () => respuesta(200, { texto: 'Texto propuesto por Nexo para los antecedentes del informe.', modelo: 'qwen2.5:7b-instruct', aviso: 'Propuesta de Nexo: revise.' }) }, '/riesgos/consolidado', 'Evaluación consolidada e informe')
+    await usuario.click(await screen.findByRole('checkbox', { name: /INC-000001/ }))
+    const informe = await screen.findByRole('article', { name: 'Informe de riesgos de incidentes' })
+    await usuario.click((await screen.findAllByRole('button', { name: 'Proponer con Nexo' }))[0])
+    const prop = await screen.findByRole('group', { name: 'Propuesta de Nexo' })
+    await usuario.click(within(prop).getByRole('button', { name: 'Rechazar' }))
+    expect(screen.queryByRole('group', { name: 'Propuesta de Nexo' })).toBeNull()
+    expect(within(informe).queryByText(/Texto propuesto por Nexo/)).toBeNull() // rechazada: nada cambia
+    await usuario.click((await screen.findAllByRole('button', { name: 'Proponer con Nexo' }))[0])
+    await usuario.click(within(await screen.findByRole('group', { name: 'Propuesta de Nexo' })).getByRole('button', { name: 'Aceptar' }))
+    expect(within(informe).getByText(/Texto propuesto por Nexo/)).toBeInTheDocument()
+    // con texto manual ya escrito se ofrece AÑADIR o REEMPLAZAR (nunca sobrescribe a ciegas)
+    await usuario.click((await screen.findAllByRole('button', { name: 'Proponer con Nexo' }))[0])
+    const prop2 = await screen.findByRole('group', { name: 'Propuesta de Nexo' })
+    expect(within(prop2).getByRole('button', { name: 'Añadir al texto' })).toBeInTheDocument()
+    expect(within(prop2).getByRole('button', { name: 'Reemplazar mi texto' })).toBeInTheDocument()
+    expect(api.llamadas.filter((l) => !l.clave.startsWith('GET ') && l.clave !== 'POST /api/auth/login' && l.clave !== 'POST /api/riesgos/registro/redaccion-nexo')).toEqual([])
   })
 
   it('el informe no incluye ninguna llamada al cuestionario organizacional', async () => {
