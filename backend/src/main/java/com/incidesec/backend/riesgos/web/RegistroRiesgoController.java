@@ -17,6 +17,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.incidesec.backend.riesgos.servicio.PropuestaRiesgoNexoService;
+import com.incidesec.backend.riesgos.servicio.RedaccionInformeNexoService;
+import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.RedaccionNexoRequest;
+import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.RedaccionNexoResponse;
 import com.incidesec.backend.riesgos.servicio.RegistroRiesgoService;
 import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.ControlEstadoRequest;
 import com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.ControlRequest;
@@ -46,10 +49,12 @@ public class RegistroRiesgoController {
 
     private final RegistroRiesgoService servicio;
     private final PropuestaRiesgoNexoService nexo;
+    private final RedaccionInformeNexoService redaccion;
 
-    public RegistroRiesgoController(RegistroRiesgoService servicio, PropuestaRiesgoNexoService nexo) {
+    public RegistroRiesgoController(RegistroRiesgoService servicio, PropuestaRiesgoNexoService nexo, RedaccionInformeNexoService redaccion) {
         this.servicio = servicio;
         this.nexo = nexo;
+        this.redaccion = redaccion;
     }
 
     @GetMapping
@@ -138,5 +143,12 @@ public class RegistroRiesgoController {
     @PreAuthorize("hasAuthority('PERM_RIESGOS_EVALUAR') and hasAuthority('PERM_IA_USAR') and hasAuthority('PERM_INCIDENTES_LEER')")
     public PropuestaNexoResponse propuestaNexo(@AuthenticationPrincipal UsuarioAutenticado actor, @Valid @RequestBody PropuestaNexoRequest req) {
         return nexo.proponer(actor, req);
+    }
+
+    /** Propuesta de Nexo para un apartado del informe gerencial (no se guarda ni modifica nada). Exige lectura de riesgos e incidentes y permiso de IA. */
+    @PostMapping("/redaccion-nexo")
+    @PreAuthorize("hasAuthority('PERM_RIESGOS_LEER') and hasAuthority('PERM_IA_USAR') and hasAuthority('PERM_INCIDENTES_LEER')")
+    public RedaccionNexoResponse redaccionNexo(@AuthenticationPrincipal UsuarioAutenticado actor, @Valid @RequestBody RedaccionNexoRequest req) {
+        return redaccion.proponer(actor, req);
     }
 }

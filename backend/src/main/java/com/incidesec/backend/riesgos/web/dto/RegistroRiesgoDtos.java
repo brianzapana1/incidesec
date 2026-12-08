@@ -28,6 +28,14 @@ public final class RegistroRiesgoDtos {
     public record PropuestaNexoRequest(@jakarta.validation.constraints.NotNull UUID incidenteId, boolean autorizo, @Pattern(regexp = "es|en") String idioma) {
     }
 
+    /** Redaccion de UN apartado del informe gerencial por Nexo (propuesta efimera). seccion: antecedentes, resumen, alcance, objetivos, conclusiones, recomendaciones, descripcion, analisis o solucion. */
+    public record RedaccionNexoRequest(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Size(min = 1, max = 12) List<UUID> incidenteIds, @jakarta.validation.constraints.NotBlank String seccion,
+            boolean autorizo, @Pattern(regexp = "es|en") String idioma) {
+    }
+
+    public record RedaccionNexoResponse(String texto, String modelo, String aviso) {
+    }
+
     public record ControlSugerido(String descripcion, String tipo) {
     }
 
