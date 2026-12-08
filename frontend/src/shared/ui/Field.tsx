@@ -5,19 +5,24 @@ interface Props extends InputHTMLAttributes<HTMLInputElement> {
   etiqueta: string
   error?: string
   ayuda?: string
+  /** Elemento junto a la etiqueta (p. ej. el boton de ayuda de Nexo). */
+  etiquetaExtra?: ReactNode
   /** Contenido a la derecha dentro del campo (p. ej. boton mostrar contrasena). */
   derecha?: ReactNode
 }
 
 /** Etiqueta + input + mensajes, con ids enlazados (aria-describedby / aria-invalid) para lectores de pantalla. */
-export const Field = forwardRef<HTMLInputElement, Props>(function Field({ etiqueta, error, ayuda, derecha, className, ...resto }, ref) {
+export const Field = forwardRef<HTMLInputElement, Props>(function Field({ etiqueta, error, ayuda, etiquetaExtra, derecha, className, ...resto }, ref) {
   const id = useId()
   const descr = error ? `${id}-err` : ayuda ? `${id}-ayuda` : undefined
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-medium">
-        {etiqueta}
-      </label>
+      <div className="flex items-start gap-2">
+        <label htmlFor={id} className="block text-sm font-medium">
+          {etiqueta}
+        </label>
+        {etiquetaExtra}
+      </div>
       <div className="relative">
         <input
           {...resto}

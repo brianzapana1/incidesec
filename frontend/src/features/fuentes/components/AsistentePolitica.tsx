@@ -8,6 +8,7 @@ import { Button } from '@/shared/ui/Button'
 import { Field } from '@/shared/ui/Field'
 import { fuentesApi } from '../api/fuentesApi'
 import { ACCIONES_POLITICA, type AccionPolitica, type CandidataSimulacion, type Fuente, type PoliticaCorreo } from '../types'
+import { AyudaCampo } from './AyudaCampo'
 import { Modal } from './Modal'
 import {
   PRIORIDAD_DEFECTO, RESULTADOS_AUTENTICACION, admiteIa, aFormulario, condiciones, exigeDmarcPass, formularioVacio, generarCodigo, lista, sujeto, tieneCriterios, type FormPolitica,
@@ -73,6 +74,7 @@ export function AsistentePolitica({ fuente, politicas, editar, duplicar, puedePu
       {paso === 1 && (
         <fieldset className="space-y-2">
           <legend className="sr-only">{t('sources.protect.wizard.s1')}</legend>
+          <p className="flex items-center gap-2 text-sm font-medium">{t('sources.policies.actionLabel')}<AyudaCampo campo="accion" /></p>
           <div className="grid gap-2 sm:grid-cols-2">
             {TARJETAS.map((a) => (
               <label key={a} className={`flex cursor-pointer flex-col gap-1 rounded-lg border p-3 text-sm has-[:checked]:border-brand has-[:checked]:bg-surface-2 has-[:focus-visible]:outline-2 ${f.accion === a ? 'border-brand' : 'border-line'}`}>
@@ -87,13 +89,14 @@ export function AsistentePolitica({ fuente, politicas, editar, duplicar, puedePu
           <p className="text-xs text-fg-muted">{t('sources.protect.wizard.rejectVsHold')}</p>
           {admiteIa(f.accion) && (
             <fieldset className="space-y-2 rounded-lg border border-line p-3">
-              <legend className="flex items-center gap-2 px-1 text-sm font-medium">{t('sources.protect.ia.title')}</legend>
+              <legend className="flex items-center gap-2 px-1 text-sm font-medium">{t('sources.protect.ia.title')}<AyudaCampo campo="ia" /></legend>
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-0.5" checked={f.usarIa} disabled={ocupado} onChange={(e) => set('usarIa', e.target.checked)} />
                 <span><span className="block font-medium">{t('sources.protect.ia.use')}</span><span className="block text-fg-muted">{t(`sources.protect.ia.help.${f.accion}`)}</span></span>
               </label>
               {f.usarIa && f.accion === 'RETENER' && (
                 <div className="space-y-1 pl-6 text-sm">
+                  <p className="flex items-center gap-2 text-xs text-fg-muted">{t('sources.fieldHelp.iaNiveles.title')}<AyudaCampo campo="iaNiveles" /></p>
                   <label className="flex items-center gap-2"><input type="checkbox" checked={f.sospechosos} disabled={ocupado} onChange={(e) => set('sospechosos', e.target.checked)} />{t('sources.protect.ia.levels.SOSPECHOSO')}</label>
                   <label className="flex items-center gap-2"><input type="checkbox" checked={f.altos} disabled={ocupado} onChange={(e) => set('altos', e.target.checked)} />{t('sources.protect.ia.levels.ALTA')}</label>
                 </div>
@@ -107,19 +110,19 @@ export function AsistentePolitica({ fuente, politicas, editar, duplicar, puedePu
 
       {paso === 2 && (
         <div className="space-y-4">
-          <Field etiqueta={t('sources.protect.wizard.senders')} value={f.remitentes} ayuda={t('sources.protect.wizard.sendersHelp')} disabled={ocupado}
+          <Field etiqueta={t('sources.protect.wizard.senders')} etiquetaExtra={<AyudaCampo campo="remitentes" />} value={f.remitentes} ayuda={t('sources.protect.wizard.sendersHelp')} disabled={ocupado}
             placeholder="empresa.com, persona@gmail.com" onChange={(e) => set('remitentes', e.target.value)} />
           {f.usarIa && admiteIa(f.accion) && <Alert tipo="info">{t('sources.protect.ia.step2')}</Alert>}
           {exigeDmarcPass(f) && <Alert tipo="info">{t('sources.protect.wizard.dmarcAuto')}</Alert>}
-          {!f.usarIa && <Field etiqueta={t('sources.protect.wizard.recipients')} value={f.destinos} ayuda={t('sources.protect.wizard.recipientsHelp')} disabled={ocupado}
+          {!f.usarIa && <Field etiqueta={t('sources.protect.wizard.recipients')} etiquetaExtra={<AyudaCampo campo="destinos" />} value={f.destinos} ayuda={t('sources.protect.wizard.recipientsHelp')} disabled={ocupado}
             placeholder="mayecy.com" onChange={(e) => set('destinos', e.target.value)} />}
           {!f.usarIa && <fieldset className="space-y-1.5">
-            <legend className="text-sm font-medium">{t('sources.protect.wizard.risk')}</legend>
+            <legend className="flex items-center gap-2 text-sm font-medium">{t('sources.protect.wizard.risk')}<AyudaCampo campo="condiciones" /></legend>
             <p className="text-xs text-fg-muted">{t('sources.protect.wizard.riskHelp')}</p>
             {AUTENTICACION.map((k) => (
               <label key={k} className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={f[k] === 'FAIL'} disabled={ocupado || (k === 'dmarc' && exigeDmarcPass(f))} onChange={(e) => set(k, e.target.checked ? 'FAIL' : '')} />
-                {t(`sources.protect.wizard.riskFail.${k}`)}
+                {t(`sources.protect.wizard.riskFail.${k}`)}<AyudaCampo campo={k} />
               </label>
             ))}
           </fieldset>}
@@ -127,22 +130,23 @@ export function AsistentePolitica({ fuente, politicas, editar, duplicar, puedePu
 
           {!f.usarIa && <details className="rounded-lg border border-line px-3 py-2">
             <summary className="cursor-pointer text-sm font-medium">{t('sources.protect.wizard.advanced')}</summary>
+            <div className="mt-2"><AyudaCampo campo="avanzada" /></div>
             <p className="mt-2 text-xs text-fg-muted">{t('sources.protect.wizard.advancedHelp')}</p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <Field etiqueta={t('sources.policies.priority')} type="number" min={1} max={100000} value={prioridad} disabled={ocupado}
+              <Field etiqueta={t('sources.policies.priority')} etiquetaExtra={<AyudaCampo campo="prioridad" />} type="number" min={1} max={100000} value={prioridad} disabled={ocupado}
                 ayuda={f.prioridadManual ? t('sources.policies.priorityHelp') : t('sources.protect.wizard.priorityAuto')}
                 error={prioridadValida ? undefined : t('sources.protect.wizard.priorityInvalid')}
                 onChange={(e) => setF((x) => ({ ...x, prioridad: e.target.value, prioridadManual: true }))} />
               <div className="space-y-1.5">
-                <label htmlFor="as-accion" className="block text-sm font-medium">{t('sources.policies.actionLabel')}</label>
+                <div className="flex items-start gap-2"><label htmlFor="as-accion" className="block text-sm font-medium">{t('sources.policies.actionLabel')}</label><AyudaCampo campo="accion" /></div>
                 <select id="as-accion" className={select} value={f.accion} disabled={ocupado} onChange={(e) => set('accion', e.target.value as AccionPolitica)}>
                   {ACCIONES_POLITICA.map((a) => <option key={a} value={a}>{t(`sources.policies.actions.${a}`)}</option>)}
                 </select>
               </div>
-              <Field etiqueta={t('sources.policies.symbols')} value={f.simbolos} ayuda={t('sources.policies.symbolsHelp')} disabled={ocupado} onChange={(e) => set('simbolos', e.target.value)} />
+              <Field etiqueta={t('sources.policies.symbols')} etiquetaExtra={<AyudaCampo campo="simbolos" />} value={f.simbolos} ayuda={t('sources.policies.symbolsHelp')} disabled={ocupado} onChange={(e) => set('simbolos', e.target.value)} />
               {AUTENTICACION.map((k) => (
                 <div key={k} className="space-y-1.5">
-                  <label htmlFor={`as-${k}`} className="block text-sm font-medium">{t(`sources.policies.${k}`)}</label>
+                  <div className="flex items-start gap-2"><label htmlFor={`as-${k}`} className="block text-sm font-medium">{t(`sources.policies.${k}`)}</label><AyudaCampo campo={k} /><AyudaCampo campo="resultadoAuth" /></div>
                   <select id={`as-${k}`} className={select} value={exigeDmarcPass(f) && k === 'dmarc' ? 'PASS' : f[k]} disabled={ocupado || (k === 'dmarc' && exigeDmarcPass(f))}
                     aria-describedby={`as-${k}-ayuda`} onChange={(e) => set(k, e.target.value)}>
                     <option value="">{t('sources.policies.any')}</option>
@@ -176,6 +180,7 @@ export function AsistentePolitica({ fuente, politicas, editar, duplicar, puedePu
               {antes.length > 0 ? t('sources.protect.wizard.after', { nombres: antes.map((p) => p.nombre).join(', ') }) : t('sources.protect.wizard.first')}</p>
             <p className="font-mono text-xs text-fg-muted">{editar ? t('sources.protect.wizard.codeFixed', { codigo: editar.codigo }) : t('sources.protect.wizard.codeAuto')}</p>
           </section>
+          <p className="flex items-center gap-2 text-xs text-fg-muted">{t('sources.fieldHelp.publicar.title')}<AyudaCampo campo="publicar" /></p>
           {confirmando && (
             <Alert tipo="info">{t('sources.protect.wizard.confirmPublish', { efecto: t(`sources.protect.effect.${f.accion}`) })}</Alert>
           )}

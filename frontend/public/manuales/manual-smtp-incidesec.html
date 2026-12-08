@@ -1,0 +1,749 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual de instalación e integración del servidor SMTP IncideSec</title>
+<style>
+:root{
+  --fondo:#ffffff; --texto:#1b1f24; --suave:#57606a; --borde:#d0d7de; --panel:#f6f8fa;
+  --acento:#0b5cad; --codigo-fondo:#f3f4f6; --codigo-texto:#1f2328;
+  --ok-f:#e3f4e8; --ok-t:#14532d; --dis-f:#fdeccc; --dis-t:#7a4a00; --pen-f:#e4ecfb; --pen-t:#1e3a8a;
+  --adv-f:#fde4e4; --adv-t:#7f1d1d;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --fondo:#0f1419; --texto:#e6e9ee; --suave:#9aa5b1; --borde:#2f3842; --panel:#161c23;
+    --acento:#6cb2ff; --codigo-fondo:#1b222b; --codigo-texto:#e6edf3;
+    --ok-f:#12361f; --ok-t:#8be0a8; --dis-f:#3a2a08; --dis-t:#f5c26b; --pen-f:#172a52; --pen-t:#a9c4ff;
+    --adv-f:#3d1616; --adv-t:#ffb4b4;
+  }
+}
+*{box-sizing:border-box}
+html{font-size:16px}
+body{margin:0;background:var(--fondo);color:var(--texto);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;line-height:1.55}
+main{max-width:56rem;margin:0 auto;padding:1.5rem 1rem 4rem}
+h1,h2,h3{line-height:1.25;break-after:avoid;page-break-after:avoid}
+h1{font-size:2rem;margin:0 0 .25rem}
+h2{font-size:1.45rem;margin:2.6rem 0 .8rem;padding-bottom:.3rem;border-bottom:2px solid var(--borde)}
+h3{font-size:1.1rem;margin:1.6rem 0 .5rem}
+p,ul,ol,table,pre,.caja{margin:.7rem 0}
+a{color:var(--acento)}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:.88em;background:var(--codigo-fondo);color:var(--codigo-texto);padding:.08em .3em;border-radius:3px}
+pre{background:var(--codigo-fondo);color:var(--codigo-texto);border:1px solid var(--borde);border-radius:6px;padding:.7rem .85rem;overflow-x:auto;line-height:1.4;break-inside:avoid;page-break-inside:avoid}
+pre code{background:none;padding:0;font-size:.82rem;white-space:pre}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{border:1px solid var(--borde);padding:.4rem .55rem;text-align:left;vertical-align:top}
+th{background:var(--panel)}
+tr{break-inside:avoid;page-break-inside:avoid}
+.tabla{overflow-x:auto}
+.portada{padding:1.2rem 1.2rem 1rem;border:1px solid var(--borde);border-radius:8px;background:var(--panel)}
+.meta{color:var(--suave);font-size:.92rem}
+.etq{display:inline-block;font-size:.78rem;font-weight:600;padding:.12rem .55rem;border-radius:999px;white-space:nowrap}
+.ok{background:var(--ok-f);color:var(--ok-t)}
+.dis{background:var(--dis-f);color:var(--dis-t)}
+.pen{background:var(--pen-f);color:var(--pen-t)}
+.adv{background:var(--adv-f);color:var(--adv-t)}
+.caja{border-left:4px solid var(--acento);background:var(--panel);padding:.6rem .9rem;border-radius:0 6px 6px 0;break-inside:avoid;page-break-inside:avoid}
+.caja.alerta{border-left-color:#c0392b}
+.caja.nota-no{border-left-color:#b7791f}
+.caja p{margin:.3rem 0}
+nav.indice{border:1px solid var(--borde);border-radius:8px;padding:.8rem 1.2rem;background:var(--panel)}
+nav.indice ol{columns:2;column-gap:2rem;margin:.4rem 0;padding-left:1.4rem}
+nav.indice li{break-inside:avoid;margin:.12rem 0}
+.diagrama{font-size:.78rem}
+@media (max-width:40rem){ nav.indice ol{columns:1} h1{font-size:1.6rem} }
+@media print{
+  @page{size:A4;margin:18mm 16mm 20mm 16mm}
+  :root{--fondo:#fff;--texto:#000;--suave:#444;--borde:#999;--panel:#f2f2f2;--acento:#000;--codigo-fondo:#f2f2f2;--codigo-texto:#000;
+        --ok-f:#fff;--ok-t:#000;--dis-f:#fff;--dis-t:#000;--pen-f:#fff;--pen-t:#000;--adv-f:#fff;--adv-t:#000}
+  html{font-size:10.5pt}
+  body{background:#fff;color:#000}
+  main{max-width:none;padding:0}
+  .etq{border:1px solid #000}
+  a{text-decoration:none;color:#000}
+  pre{overflow:visible}
+  pre code{white-space:pre-wrap;word-break:break-word;font-size:8.6pt}
+  h2.salto{break-before:page;page-break-before:always;margin-top:0}
+  h2{margin-top:1.6rem}
+  p,li{orphans:3;widows:3}
+  .tabla{overflow:visible}
+  nav.indice{break-after:page;page-break-after:always}
+}
+</style>
+</head>
+<body>
+<main>
+
+<header class="portada">
+  <h1>Manual de instalación e integración del servidor SMTP IncideSec</h1>
+  <p class="meta">Servidor SMTP propio en Java 21 (versión 0.8.0-F8). Documento elaborado a partir del código y de la documentación del repositorio, con corte al 2026-12-07.</p>
+  <p>
+    <span class="etq ok">Implementado y probado</span>
+    <span class="etq pen">Implementado, validación física pendiente</span>
+    <span class="etq dis">Diseñado, no validado</span>
+  </p>
+  <p class="meta">Cada sección declara su estado con estas etiquetas. Cuando un dato no figura en el código ni en la documentación del repositorio, el manual dice «no consta en el repositorio» y no lo supone. Las rutas son genéricas (<code>~/proyectos/incidesec</code>); el manual no contiene contraseñas, claves, tokens ni datos de clientes.</p>
+</header>
+
+<nav class="indice" aria-label="Índice">
+  <h2 style="margin-top:0;border:0">Índice</h2>
+  <ol>
+    <li><a href="#s1">Qué es el servidor SMTP IncideSec y qué no es</a></li>
+    <li><a href="#s2">Arquitectura y flujo</a></li>
+    <li><a href="#s3">Requisitos</a></li>
+    <li><a href="#s4">Compilación y JAR</a></li>
+    <li><a href="#s5">Configuración</a></li>
+    <li><a href="#s6">Integración con Spring Boot</a></li>
+    <li><a href="#s7">Cola durable y Maildir</a></li>
+    <li><a href="#s8">Dovecot</a></li>
+    <li><a href="#s9">Thunderbird</a></li>
+    <li><a href="#s10">systemd</a></li>
+    <li><a href="#s11">Permisos y seguridad</a></li>
+    <li><a href="#s12">TLS y SSH</a></li>
+    <li><a href="#s13">Pruebas</a></li>
+    <li><a href="#s14">Logs y diagnóstico</a></li>
+    <li><a href="#s15">Recuperación</a></li>
+    <li><a href="#s16">Despliegue privado frente a público</a></li>
+    <li><a href="#s17">Limitaciones reales y glosario</a></li>
+  </ol>
+</nav>
+
+<!-- ============================================================ 1 -->
+<h2 id="s1" class="salto">1. Qué es el servidor SMTP IncideSec y qué no es</h2>
+<p><span class="etq ok">Implementado y probado</span> (laboratorio local; ver sección 16)</p>
+
+<p>El servidor SMTP IncideSec es un programa <strong>propio, escrito en Java 21 y sin dependencias de terceros</strong> (<code>smtp/README.md</code>), independiente del backend Spring Boot. Recibe correo por SMTP, lo guarda en una cola durable en disco, lo somete a una <strong>evaluación previa obligatoria</strong> en IncideSec (clasificación de IA 1 y motor determinista) y, según el veredicto, lo entrega a un buzón Maildir, lo retiene o lo bloquea. Su versión es <code>0.8.0-F8</code> (<code>Principal.VERSION</code>).</p>
+
+<h3>Qué es</h3>
+<ul>
+  <li>Un receptor SMTP con los comandos <code>HELO</code>, <code>EHLO</code>, <code>MAIL</code>, <code>RCPT</code>, <code>DATA</code>, <code>RSET</code>, <code>NOOP</code>, <code>VRFY</code> (responde 252 sin revelar usuarios), <code>QUIT</code> y, si se configura, <code>STARTTLS</code>.</li>
+  <li>Una cola durable en archivos con punto de aceptación explícito: un <code>250</code> solo se envía después de que el mensaje está confirmado en disco.</li>
+  <li>Un cliente de la API del colector de IncideSec (<code>/api/ingesta/correo</code>) que envía eventos, trae políticas, órdenes y veredictos.</li>
+  <li>Una entrega local en buzones Maildir, más un visor de buzones (<code>VisorBuzon</code>).</li>
+</ul>
+
+<h3>Qué NO es</h3>
+<ul>
+  <li><strong>No es Postfix, Rspamd ni Dovecot.</strong> Esas herramientas pertenecen al gateway histórico de Azure (<code>docs_maestra/MODULOS/14_GATEWAY_SMTP_LINUX</code>), que se conserva como respaldo y no se reinstala (<code>escenarios/02-azure/README.md</code>). El servidor Java es un componente distinto.</li>
+  <li><strong>No es un servidor IMAP, POP3 ni webmail.</strong> La entrega es un almacén de archivos Maildir. Para leerlo con un cliente de correo se usa un Dovecot auxiliar (sección 8) que no forma parte de IncideSec.</li>
+  <li><strong>No autentica clientes:</strong> <code>AUTH</code>, <code>BDAT</code>, <code>ETRN</code>, <code>TURN</code>, <code>EXPN</code> y <code>HELP</code> responden <code>502 5.5.1 Command not implemented</code>.</li>
+  <li><strong>No reenvía correo a otros servidores.</strong> En el código no consta ningún cliente SMTP saliente: la única entrega es local en Maildir.</li>
+  <li><strong>No anuncia 8BITMIME:</strong> el contenido de DATA debe ser de 7 bits; un octeto de 8 bits se rechaza con <code>550 5.6.0</code>.</li>
+  <li><strong>No es el SMTP saliente del backend</strong> que envía los códigos OTP de autenticación (<code>docs/arquitectura/GUIA_SMTP_Y_OTP_CORREO.md</code>, con Mailpit o un proveedor). Es otro componente, con otra finalidad.</li>
+  <li><strong>Un <code>250</code> no es una entrega.</strong> Significa «aceptado y en cola durable». La entrega efectiva ocurre solo cuando IncideSec decide ENTREGAR y el mensaje aparece en <code>buzones/&lt;dirección&gt;/new/</code>.</li>
+</ul>
+
+<!-- ============================================================ 2 -->
+<h2 id="s2" class="salto">2. Arquitectura y flujo</h2>
+<p><span class="etq ok">Implementado y probado</span> (corrida F8 en Ubuntu del 2026-12-01 y suite del SMTP)</p>
+
+<h3>2.1 Componentes y paquetes</h3>
+<div class="tabla"><table>
+<thead><tr><th>Paquete (<code>com.incidesec.smtp</code>)</th><th>Función</th></tr></thead>
+<tbody>
+<tr><td><code>arranque</code></td><td><code>Principal</code> (punto de entrada), <code>Configuracion</code> y <code>Opciones</code> (argumentos <code>--clave=valor</code>)</td></tr>
+<tr><td><code>red</code>, <code>sesion</code>, <code>protocolo</code></td><td><code>ServidorSmtp</code> (escucha TCP, hilos virtuales, límites de conexión), <code>SesionSmtp</code> (máquina de estados SMTP), <code>ContextoTls</code> (STARTTLS)</td></tr>
+<tr><td><code>destinatarios</code></td><td><code>PoliticaDestinatarios</code>: antirrelay por lista explícita</td></tr>
+<tr><td><code>recepcion</code>, <code>cola</code></td><td>Lectura de DATA y <code>ColaDurable</code> (estados, recuperación, cuotas)</td></tr>
+<tr><td><code>analisis</code>, <code>politicas</code>, <code>autenticacion</code></td><td>Análisis local del mensaje, motor de políticas (<code>Accion</code>) y SPF, DKIM, DMARC</td></tr>
+<tr><td><code>integracion</code></td><td><code>ClienteIncideSec</code>, <code>Integracion</code> (hilo único por turnos), <code>Outbox</code>, <code>Ordenes</code>, <code>Evaluaciones</code>, <code>PoliticasRemotas</code></td></tr>
+<tr><td><code>entrega</code></td><td><code>EntregaMaildir</code> y <code>VisorBuzon</code></td></tr>
+</tbody></table></div>
+
+<h3>2.2 Flujo extremo a extremo</h3>
+<pre class="diagrama"><code>Cliente SMTP (Thunderbird, smtp.sh enviar)
+   | 127.0.0.1:2530  (o por túnel SSH desde Windows)
+   v
+[ServidorSmtp / SesionSmtp]  EHLO, MAIL, RCPT (antirrelay), DATA
+   v
+[ColaDurable]  clasifica ANTES del 250 --> PENDIENTE_EVALUACION --> 250
+   |
+   |  hilo "smtp-integracion" (por turnos, nunca bloquea la recepción)
+   v
+[IncideSec Spring Boot]  POST evento FILTRADO + POST /evaluaciones (clave INGESTA)
+   |   IA 1 + motor determinista  ->  veredicto
+   v
+GET /ordenes/veredictos (clave ORDENES) --> aplica con comparar-y-cambiar y mismo sha256
+   |
+   +-- ENTREGAR --------------------> PENDIENTE_ENTREGA --> [EntregaMaildir] --> ENTREGADO
+   +-- RETENER_LIBERABLE -----------> RETENIDO   (espera orden LIBERAR de una persona)
+   +-- RETENER_NO_LIBERABLE/BLOQUEAR -> BLOQUEADO (cuarentena; ninguna orden lo libera)
+
+buzones/&lt;dirección&gt;/{tmp,new,cur}  --&gt;  Dovecot auxiliar (IMAP 127.0.0.1:1143)  --&gt;  Thunderbird</code></pre>
+
+<h3>2.3 Pasos del flujo</h3>
+<ol>
+  <li><strong>Recepción.</strong> <code>ServidorSmtp</code> abre un <code>ServerSocket</code> en <code>127.0.0.1</code> (salvo el perfil público F9) y atiende cada conexión en un hilo virtual, con límite global y por IP. El saludo es <code>220 &lt;nombre&gt; ESMTP IncideSec-SMTP laboratorio</code>.</li>
+  <li><strong>Antirrelay.</strong> En <code>RCPT</code>, un destinatario fuera de la lista da <code>550 5.7.1 Relaying denied</code> (dominio no protegido) o <code>550 5.1.1 Mailbox unavailable</code> (dominio propio, buzón inexistente).</li>
+  <li><strong>DATA.</strong> El contenido se escribe en <code>tmp/</code> de la cola y se valida (tamaño, NUL, CR o LF sueltos, 8 bits).</li>
+  <li><strong>Evaluación obligatoria.</strong> Con <code>--evaluacion-obligatoria=true</code>, todo lo que la política local acepta (ENTREGAR, ADVERTIR, RETENER) queda en <code>PENDIENTE_EVALUACION</code>: no se entrega ni se libera hasta recibir un veredicto autenticado. La acción de la política local se conserva en <code>decision.accion</code> y viaja a IncideSec.</li>
+  <li><strong>Decisión.</strong> Las acciones de política del servidor son <code>ENTREGAR</code>, <code>ADVERTIR</code>, <code>RETENER</code>, <code>RECHAZAR</code> (550 5.7.1, nada se guarda) y <code>DIFERIR</code> (451 4.7.1). Después del <code>250</code> nunca se rechaza ni se genera rebote: un bloqueo es una cuarentena (<code>BLOQUEADO</code>). Los veredictos del backend son <code>ENTREGAR</code>, <code>RETENER_LIBERABLE</code>, <code>RETENER_NO_LIBERABLE</code> y <code>BLOQUEAR</code>; <code>ADVERTIR</code> es una acción de política que, al entregar, añade la cabecera <code>X-IncideSec-Advertencia</code>.</li>
+  <li><strong>Entrega Maildir</strong> de los mensajes <code>PENDIENTE_ENTREGA</code> o <code>LIBERADO</code>.</li>
+  <li><strong>Lectura.</strong> Un Dovecot auxiliar de usuario sirve esos Maildir por IMAP en <code>127.0.0.1:1143</code>; Thunderbird (Windows) lo alcanza por un túnel SSH. Thunderbird es solo el cliente de demostración.</li>
+</ol>
+
+<div class="caja">
+  <p><strong>Reglas de coherencia del veredicto (código de <code>Evaluaciones</code>).</strong> ENTREGAR y RETENER_LIBERABLE solo valen para la categoría LEGITIMO; RETENER_NO_LIBERABLE solo para SPAM; BLOQUEAR solo para PHISHING o MALWARE_INDICIO. Un veredicto incoherente se rechaza. Si la política local había decidido RETENER y llega ENTREGAR, el mensaje queda RETENIDO (H-F8-07): el backend no anula una retención local.</p>
+</div>
+
+<h3>2.4 Estados de un mensaje aceptado</h3>
+<div class="tabla"><table>
+<thead><tr><th>Estado</th><th>Significado</th></tr></thead>
+<tbody>
+<tr><td><code>PENDIENTE_EVALUACION</code></td><td>Aceptado; espera el veredicto de IncideSec. No se entrega.</td></tr>
+<tr><td><code>PENDIENTE_ENTREGA</code></td><td>Política o veredicto decidió ENTREGAR o ADVERTIR; espera la entrega Maildir.</td></tr>
+<tr><td><code>RETENIDO</code></td><td>Retenido; solo una orden LIBERAR autorizada en IncideSec lo saca.</td></tr>
+<tr><td><code>LIBERADO</code></td><td>Una orden LIBERAR lo sacó de la retención. Liberado no es entregado.</td></tr>
+<tr><td><code>ENTREGADO</code> / <code>ENTREGA_FALLIDA</code></td><td>Hay copia en el buzón de cada destinatario / al menos un destinatario falló de forma permanente.</td></tr>
+<tr><td><code>BLOQUEADO</code></td><td>Cuarentena no liberable (spam, phishing o indicio de malware). Se conserva como evidencia.</td></tr>
+<tr><td><code>RECHAZADO</code>, <code>DIFERIDO</code></td><td>Solo describen eventos de mensajes que no se aceptaron (550 o 451); no existen en <code>estado/</code>.</td></tr>
+</tbody></table></div>
+
+<!-- ============================================================ 3 -->
+<h2 id="s3" class="salto">3. Requisitos</h2>
+<p><span class="etq ok">Implementado y probado</span> (entorno de laboratorio Ubuntu documentado)</p>
+
+<div class="tabla"><table>
+<thead><tr><th>Elemento</th><th>Requisito según el repositorio</th></tr></thead>
+<tbody>
+<tr><td>Sistema operativo</td><td>Ubuntu. La documentación del Dovecot auxiliar cita Ubuntu 24.04 con Dovecot 2.3.21. Se ejecuta sin root con el usuario normal (<code>operar-smtp.sh</code> se niega a correr como root).</td></tr>
+<tr><td>Java</td><td>Java 21 (<code>maven.compiler.release=21</code>). Sin dependencias de terceros.</td></tr>
+<tr><td>Maven</td><td>Se usa <code>mvn -B -ntp -f smtp/pom.xml clean verify</code>. La versión mínima de Maven no consta en el repositorio.</td></tr>
+<tr><td>Herramientas auxiliares</td><td><code>bash</code>, <code>ss</code>, <code>curl</code>, <code>sha256sum</code>, <code>python3</code> (para <code>smtp.sh enviar</code> y para <code>demo-correo.sh probar</code>), <code>openssl</code> (hash de contraseñas IMAP), <code>systemctl --user</code> y <code>loginctl</code> (persistencia).</td></tr>
+<tr><td>Dovecot (solo si se leerá el correo con un cliente)</td><td>Paquetes <code>dovecot-core</code> y <code>dovecot-imapd</code> 2.3.x. La plantilla de configuración usa la sintaxis 2.3; la 2.4 usa otra y no está cubierta.</td></tr>
+<tr><td>Memoria</td><td>No consta una cifra mínima de RAM ni opciones de montículo de la JVM. Sí consta el tope de carga simultánea: <code>max-conexiones × max-octetos-mensaje ≤ 32 MiB</code>.</td></tr>
+<tr><td>Disco</td><td>La cola deja siempre 64 MiB libres (<code>min-libre-octetos</code>) y admite por defecto 1000 mensajes o 256 MiB.</td></tr>
+<tr><td>Backend IncideSec</td><td>Debe estar alcanzable desde Ubuntu (en el laboratorio, por túnel inverso SSH en <code>127.0.0.1:18080</code>). Sin él, el SMTP acepta pero no entrega (sección 15).</td></tr>
+</tbody></table></div>
+
+<h3>Puertos</h3>
+<div class="tabla"><table>
+<thead><tr><th>Puerto</th><th>Dónde</th><th>Uso</th></tr></thead>
+<tbody>
+<tr><td>2530</td><td>Ubuntu, <code>127.0.0.1</code></td><td>SMTP Java en el laboratorio (<code>INCIDESEC_SMTP_PUERTO</code>). El JAR, sin argumento, usa 2525.</td></tr>
+<tr><td>1143</td><td>Ubuntu, <code>127.0.0.1</code></td><td>IMAP del Dovecot auxiliar</td></tr>
+<tr><td>18080</td><td>Ubuntu, <code>127.0.0.1</code></td><td>Backend de Windows visto desde Ubuntu (reenvío remoto SSH hacia el 18090 de Windows, según <code>escenarios/01-local/ssh/README.md</code>)</td></tr>
+<tr><td>2530 y 1143</td><td>Windows, <code>127.0.0.1</code></td><td>Reenvíos locales SSH hacia Ubuntu para Thunderbird</td></tr>
+<tr><td>143, 993, 110, 995</td><td>Ubuntu</td><td>Deben estar <strong>libres</strong>: son los del Dovecot del paquete, que no se usa (sección 8)</td></tr>
+<tr><td>25</td><td>—</td><td>No se abre. Solo aparece en el diseño público F9 (sección 16)</td></tr>
+</tbody></table></div>
+<p>Los puertos del servidor deben estar entre 1024 y 65535 (o 0, efímero): no se necesita root.</p>
+
+<!-- ============================================================ 4 -->
+<h2 id="s4">4. Compilación y JAR</h2>
+<p><span class="etq ok">Implementado y probado</span></p>
+<pre><code>cd ~/proyectos/incidesec
+git pull --ff-only
+mvn -B -ntp -f smtp/pom.xml clean verify
+ls -l smtp/target/incidesec-smtp-*.jar
+sha256sum smtp/target/incidesec-smtp-0.8.0-F8.jar</code></pre>
+<ul>
+  <li>El artefacto es <code>smtp/target/incidesec-smtp-0.8.0-F8.jar</code> (ejecutable, <code>java -jar</code>).</li>
+  <li><code>verify</code> (y también <code>test</code> y <code>package</code>) ejecuta toda la suite mediante <code>PruebasSmtpTest</code>. Debe verse <code>Pruebas ejecutadas: N, correctas: N, fallos: 0</code> y <code>Tests run: 1, Failures: 0</code>. Si una prueba falla, Maven termina con código distinto de 0. <strong>No use <code>-DskipTests</code> para validar.</strong></li>
+  <li>Ejecución directa de la misma suite, sin Maven: <code>java -cp target/classes:target/test-classes com.incidesec.smtp.PruebasSmtp</code> (código de salida 0 si todo pasa).</li>
+  <li>El script <code>smtp/scripts/lab/operar-smtp.sh</code> elige el JAR más reciente de <code>smtp/target/</code>; <code>INCIDESEC_SMTP_JAR</code> fija otro. <code>smtp.sh config</code> muestra el SHA-256 del JAR elegido.</li>
+</ul>
+<p>Ejecución mínima manual (sin cola ni integración, el servidor responde <code>451</code> a todo DATA válido, modo F1):</p>
+<pre><code>java -jar smtp/target/incidesec-smtp-0.8.0-F8.jar --puerto=2525 --destinatarios=buzon@lab.invalid,postmaster@lab.invalid</code></pre>
+<p>Para operación real no se arranca a mano: se usa <code>smtp.sh iniciar</code> o la unidad systemd (sección 10), que añaden cola, buzones, claves y evaluación obligatoria.</p>
+
+<!-- ============================================================ 5 -->
+<h2 id="s5" class="salto">5. Configuración</h2>
+<p><span class="etq ok">Implementado y probado</span></p>
+
+<h3>5.1 Argumentos del JAR</h3>
+<p>Todos tienen la forma <code>--clave=valor</code>. Una clave desconocida o un valor fuera de rango impide el arranque con código 2.</p>
+<div class="tabla"><table>
+<thead><tr><th>Clave</th><th>Valor por defecto</th><th>Rango o regla</th></tr></thead>
+<tbody>
+<tr><td><code>puerto</code></td><td>2525</td><td>0 o 1024–65535</td></tr>
+<tr><td><code>nombre-servidor</code></td><td><code>smtp.lab.invalid</code></td><td><code>[A-Za-z0-9.-]{1,253}</code></td></tr>
+<tr><td><code>destinatarios</code></td><td><code>buzon@lab.invalid,postmaster@lab.invalid</code></td><td>Lista separada por comas; sin repetir con otras mayúsculas</td></tr>
+<tr><td><code>max-conexiones</code></td><td>8</td><td>1–64</td></tr>
+<tr><td><code>max-conexiones-por-ip</code></td><td>4 (o <code>max-conexiones</code> si es menor)</td><td>1–<code>max-conexiones</code></td></tr>
+<tr><td><code>max-destinatarios</code></td><td>10</td><td>1–100</td></tr>
+<tr><td><code>max-octetos-mensaje</code></td><td>1 MiB</td><td>1–10 MiB; <code>max-conexiones × max-octetos-mensaje ≤ 32 MiB</code></td></tr>
+<tr><td><code>timeout-lectura-ms</code></td><td>30 000</td><td>100–600 000</td></tr>
+<tr><td><code>duracion-max-sesion-ms</code></td><td>300 000</td><td>100–3 600 000</td></tr>
+<tr><td><code>max-errores</code></td><td>10</td><td>1–100</td></tr>
+<tr><td><code>max-comandos-sesion</code> / <code>max-mensajes-sesion</code></td><td>1000 / 20</td><td>10–100 000 / 1–1000</td></tr>
+<tr><td><code>directorio-cola</code></td><td>sin cola (modo F1)</td><td>Activa la cola durable</td></tr>
+<tr><td><code>max-mensajes-cola</code>, <code>max-octetos-cola</code>, <code>min-libre-octetos</code></td><td>1000, 256 MiB, 64 MiB</td><td>Cuotas de la cola</td></tr>
+<tr><td><code>politicas</code></td><td>—</td><td>Archivo de política local; exige cola y es excluyente con <code>--incidesec-url</code></td></tr>
+<tr><td><code>incidesec-url</code></td><td>—</td><td>URL de <code>/api/ingesta/correo</code>; exige cola</td></tr>
+<tr><td><code>integracion-intervalo-ms</code> / <code>integracion-timeout-ms</code></td><td>10 000 / 15 000</td><td>500–600 000 / 500–120 000 (el script de laboratorio usa 2000 de intervalo)</td></tr>
+<tr><td><code>evaluacion-obligatoria</code></td><td>false</td><td>Exige <code>--incidesec-url</code> y las claves INGESTA y ORDENES</td></tr>
+<tr><td><code>buzones</code></td><td>sin entrega</td><td>Raíz de los Maildir; exige cola</td></tr>
+<tr><td><code>tls-almacen</code>, <code>tls-obligatorio</code></td><td>sin STARTTLS, false</td><td>Almacén PKCS12; la clave va en <code>INCIDESEC_SMTP_TLS_CLAVE</code></td></tr>
+<tr><td><code>dns-zona</code> / <code>dns-sistema</code></td><td>sin SPF/DKIM/DMARC</td><td>Mutuamente excluyentes: zona de laboratorio o resolutor del sistema</td></tr>
+<tr><td><code>escucha</code>, <code>dominios-piloto</code></td><td>loopback, vacío</td><td>Perfil público F9 (sección 16)</td></tr>
+</tbody></table></div>
+
+<h3>5.2 Dominios y destinatarios aceptados (antirrelay)</h3>
+<ul>
+  <li>Solo se aceptan destinatarios de la lista <code>--destinatarios</code>. Los dominios protegidos se deducen de esa lista.</li>
+  <li>Por defecto, los destinatarios deben pertenecer a dominios reservados (<code>.invalid</code>, <code>.test</code>, <code>.example</code>, <code>.localhost</code>); un dominio real solo se admite como <code>--dominios-piloto</code> explícito, nunca con comodín.</li>
+  <li>La comparación no distingue mayúsculas, ni en el dominio ni en la parte local.</li>
+  <li>El script de laboratorio usa por defecto siete destinatarios: <code>buzon@lab.invalid</code>, <code>postmaster@lab.invalid</code> y cinco cuentas <code>@laboratorio-a.test</code> (<code>admin</code>, <code>ventas</code>, <code>contabilidad</code>, <code>soporte</code>, <code>proveedor</code>). La variable <code>INCIDESEC_SMTP_DESTINATARIOS</code> los sustituye por completo: si la define, incluya los siete.</li>
+</ul>
+
+<h3>5.3 Variables del script de laboratorio (<code>smtp.sh</code>, no secretas)</h3>
+<div class="tabla"><table>
+<thead><tr><th>Variable</th><th>Efecto</th></tr></thead>
+<tbody>
+<tr><td><code>INCIDESEC_SMTP_JAR</code></td><td>Ruta del JAR (por defecto, el más reciente de <code>smtp/target</code>)</td></tr>
+<tr><td><code>INCIDESEC_LAB_DIR</code></td><td>Raíz de datos; por defecto <code>~/incidesec-lab/smtp</code> con <code>cola/</code>, <code>buzones/</code>, <code>logs/</code> y <code>smtp.pid</code></td></tr>
+<tr><td><code>INCIDESEC_COLA</code>, <code>INCIDESEC_BUZONES</code></td><td>Sustituyen cola y buzones (para adoptar a propósito una cola existente)</td></tr>
+<tr><td><code>INCIDESEC_SMTP_PUERTO</code></td><td>2530 por defecto</td></tr>
+<tr><td><code>INCIDESEC_F8_URL</code></td><td>URL de ingesta vista desde Ubuntu: <code>http://127.0.0.1:18080/api/ingesta/correo</code></td></tr>
+<tr><td><code>INCIDESEC_CRED_DIR</code></td><td>Directorio de claves (<code>~/.config/incidesec/smtp</code>)</td></tr>
+</tbody></table></div>
+<p>El comando real que construye el script es: <code>java -jar &lt;jar&gt; --puerto=2530 --directorio-cola=… --buzones=… --dns-zona=… --destinatarios=… --incidesec-url=… --evaluacion-obligatoria=true --integracion-intervalo-ms=2000</code>. <code>smtp.sh config</code> lo imprime sin claves.</p>
+
+<h3>5.4 Claves API del colector</h3>
+<p>El servidor se autentica ante IncideSec con <strong>una clave por ámbito</strong>: <code>INGESTA</code> (enviar eventos y evaluaciones), <code>POLITICAS</code> (descargar y confirmar políticas) y <code>ORDENES</code> (órdenes, veredictos y contenido). Cada petición HTTP lleva la clave en la cabecera <code>X-Incidesec-Api-Key</code> y el agente <code>User-Agent: IncideSec-SMTP</code>.</p>
+<ul>
+  <li><strong>Origen:</strong> las claves se crean en la interfaz de IncideSec (fuente de tipo CORREO, tres credenciales). El valor se muestra una sola vez; el SMTP solo las guarda, comprueba y sustituye.</li>
+  <li><strong>Forma:</strong> <code>isc_&lt;identificador&gt;.&lt;secreto&gt;</code>. Una clave con otra forma impide el arranque, sin imprimir su valor.</li>
+  <li><strong>Almacenamiento en Ubuntu:</strong> archivos <code>ingesta.key</code>, <code>politicas.key</code> y <code>ordenes.key</code> en <code>~/.config/incidesec/smtp/</code> (directorio 700, archivos 600), fuera del repositorio. Se cargan a variables de entorno <strong>solo del proceso Java</strong> (<code>INCIDESEC_SMTP_CLAVE_INGESTA</code>, <code>_POLITICAS</code>, <code>_ORDENES</code>); nunca van en argumentos, logs ni Git.</li>
+  <li><strong>Gestión:</strong> <code>smtp/scripts/lab/credenciales-smtp.sh</code> con las órdenes <code>configurar</code> (las pide sin eco), <code>estado</code>, <code>probar</code> (200 = vigente; 401 = inválida, revocada o caducada), <code>vigencia</code>, <code>rotar</code> (conserva la anterior como <code>.prev</code>), <code>recuperar</code> y <code>descartar-prev</code>.</li>
+  <li><strong>Cabeceras opcionales de Cloudflare Access:</strong> <code>INCIDESEC_CF_ACCESS_CLIENT_ID</code> e <code>INCIDESEC_CF_ACCESS_CLIENT_SECRET</code> se envían juntas o ninguna.</li>
+</ul>
+<pre><code>bash smtp/scripts/lab/credenciales-smtp.sh configurar     # primera vez, sin eco
+bash smtp/scripts/lab/credenciales-smtp.sh estado         # permisos y forma; no imprime claves
+bash smtp/scripts/lab/credenciales-smtp.sh probar         # 200 = vigentes</code></pre>
+
+<h3>5.5 Políticas y resincronización</h3>
+<ul>
+  <li>Con integración, la política la administra IncideSec (<code>PoliticasRemotas</code>): el SMTP descarga cada despliegue, comprueba su huella, lo traduce a su formato, lo valida con un esquema cerrado y solo entonces lo activa de forma atómica en una caché durable; después confirma el resultado real a IncideSec.</li>
+  <li>Un despliegue con símbolos de Rspamd, <code>puntuacionMinima</code> o condiciones SPF, DKIM y DMARC que el servidor no evalúa se confirma como <strong>FALLIDO</strong>; nunca se ignora en silencio.</li>
+  <li>Si IncideSec no responde, se sigue aplicando la última política válida confirmada.</li>
+  <li><strong>Resincronización:</strong> si la caché está vacía (servidor nuevo, cola nueva o caché perdida), el SMTP llama a <code>POST /politicas/resincronizar</code> para que IncideSec reenvíe lo que ese gateway tuvo confirmado, y <strong>no acepta correo hasta sincronizar</strong>. Un 404 se interpreta como backend anterior sin ese endpoint.</li>
+  <li><code>--politicas</code> (archivo local, para laboratorio) y <code>--incidesec-url</code> son excluyentes: una sola fuente de verdad.</li>
+</ul>
+
+<!-- ============================================================ 6 -->
+<h2 id="s6" class="salto">6. Integración con Spring Boot</h2>
+<p><span class="etq ok">Implementado y probado</span> (corrida F8 real del 2026-12-01: 10/10 etapas, 6 correos; modelos de IA aún en estado BORRADOR)</p>
+
+<h3>6.1 Un solo hilo, varios canales</h3>
+<p><code>Integracion</code> ejecuta un hilo (<code>smtp-integracion</code>) que recorre por turnos los canales; la recepción SMTP nunca espera a ese hilo. Un solo hilo evita carreras entre una orden RETENER y la entrega del mismo mensaje. Cada canal tiene reintento con espera exponencial y respeta <code>Retry-After</code>. El orden de cada vuelta es: órdenes, veredictos, contenido, políticas, entrega, ingesta y evaluación.</p>
+
+<div class="tabla"><table>
+<thead><tr><th>Canal</th><th>Petición (base <code>/api/ingesta/correo</code>)</th><th>Clave</th><th>Para qué</th></tr></thead>
+<tbody>
+<tr><td>Ingesta</td><td><code>POST</code> a la base (lote de eventos)</td><td>INGESTA</td><td>Eventos FILTRADO por destinatario y ENTREGA</td></tr>
+<tr><td>Evaluación</td><td><code>POST /evaluaciones</code></td><td>INGESTA</td><td>Entrada mínima para las IA (asunto, texto, URL como texto, adjuntos sin contenido, autenticación)</td></tr>
+<tr><td>Veredictos</td><td><code>GET /ordenes/veredictos</code>; <code>POST /ordenes/veredictos/{id}/resultado</code></td><td>ORDENES</td><td>Traer el veredicto y confirmar su aplicación</td></tr>
+<tr><td>Órdenes</td><td><code>GET /ordenes</code>; <code>POST /ordenes/{id}/resultado</code></td><td>ORDENES</td><td>Órdenes LIBERAR y RETENER autorizadas en IncideSec</td></tr>
+<tr><td>Contenido</td><td><code>GET /ordenes/contenido</code>; <code>POST /ordenes/contenido/{id}</code></td><td>ORDENES</td><td>Contenido de un mensaje bajo demanda</td></tr>
+<tr><td>Políticas</td><td><code>GET /politicas</code>; <code>POST /politicas/{id}/resultado</code>; <code>POST /politicas/resincronizar</code></td><td>POLITICAS</td><td>Despliegues de política y su confirmación</td></tr>
+</tbody></table></div>
+
+<h3>6.2 Reglas del cliente HTTP (<code>ClienteIncideSec</code>)</h3>
+<ul>
+  <li>Destino fijo indicado por el operador (<code>--incidesec-url</code>); nunca derivado de un correo.</li>
+  <li><strong>HTTPS</strong> con la validación de certificado y de nombre del JDK. <strong>HTTP solo hacia una IP de loopback literal</strong> (<code>127.0.0.1</code> o <code>[::1]</code>); un nombre, incluido <code>localhost</code>, no se acepta para HTTP.</li>
+  <li>Sin redirecciones, sin usuario ni consulta en la URL; respuestas limitadas a 1 MiB y tiempo total acotado.</li>
+</ul>
+
+<h3>6.3 Evaluación obligatoria</h3>
+<ul>
+  <li>El backend decide el veredicto; el SMTP lo guarda el veredicto en <code>veredictos/&lt;id&gt;</code> antes de confirmarlo, y solo lo aplica si el mensaje sigue en <code>PENDIENTE_EVALUACION</code> y el <code>sha256</code> coincide (comparar-y-cambiar). Si la confirmación se pierde, la vuelta siguiente reconfirma sin repetir.</li>
+  <li>Un mensaje sin veredicto concluyente (IA 1 se abstiene, el backend no responde, evaluación INCIERTA) <strong>no se entrega</strong>. Si pasan más de 60 minutos en <code>PENDIENTE_EVALUACION</code> se registra una alerta; no se cambia estado ni se borra nada.</li>
+  <li>En el backend deben estar activadas la evaluación de correo y las IA, y la fuente CORREO debe tener marcada la opción de exigir el veredicto antes de entregar o liberar (<code>docs_maestra/MODULOS/18_SERVIDOR_SMTP_PROPIO/23_F8_VALIDACION_REAL.md</code>). Solo en laboratorio se permite que decida un modelo no validado.</li>
+</ul>
+
+<h3>6.4 Órdenes de liberación</h3>
+<p>IncideSec decide quién puede liberar (permisos, doble aprobación o liberación directa, auditoría). El SMTP solo ejecuta las órdenes que le entrega la API con la clave ORDENES de su fuente y verifica antes el estado real del mensaje: identificador UUID y de cola con forma estricta; el mensaje existe y, si se indica destinatario, figura entre los suyos; <code>LIBERAR</code> solo sobre <code>RETENIDO</code>; <code>RETENER</code> solo sobre lo que aún no se entregó. El resultado se guarda en <code>ordenes/&lt;id&gt;</code> antes de confirmarlo. <strong>Liberar no es entregar:</strong> la entrega es un hecho posterior que se informa aparte (evento ENTREGA).</p>
+
+<h3>6.5 Outbox durable de eventos</h3>
+<ul>
+  <li><strong>El estado aceptado es el outbox:</strong> cada <code>estado/&lt;id&gt;.properties</code> genera de forma determinista sus eventos FILTRADO (uno por destinatario) y, tras la entrega, sus eventos ENTREGA. Solo se guarda aparte un marcador vacío en <code>outbox/enviados/</code> cuando IncideSec ya los recibió.</li>
+  <li>Así no existe ventana entre «aceptar» y «encolar el evento»: tras un <code>kill -9</code> la reconciliación recompone lo pendiente.</li>
+  <li>Entrega <strong>al menos una vez</strong>: si se pierde la confirmación, el evento se reenvía con la misma identidad y el backend lo cuenta como DUPLICADA. No se promete «exactamente una vez».</li>
+  <li>Los mensajes no aceptados (RECHAZAR, DIFERIR) escriben su evento en <code>outbox/rechazos/</code> (tope de 10 000, mejor esfuerzo; si falla, la respuesta SMTP no cambia).</li>
+</ul>
+
+<!-- ============================================================ 7 -->
+<h2 id="s7" class="salto">7. Cola durable y Maildir</h2>
+<p><span class="etq ok">Implementado y probado</span> (recuperación tras <code>kill -9</code> sin duplicados observada en la corrida F8)</p>
+
+<h3>7.1 Estructura de la cola</h3>
+<pre><code>&lt;directorio-cola&gt;/
+  cola.lock          cerrojo: un solo proceso usa la cola
+  tmp/               recepción en curso (nunca aceptado); se borra al arrancar
+  mensajes/&lt;id&gt;.eml contenido tal como se recibió; inmutable
+  estado/&lt;id&gt;.properties   metadatos; su publicación es el PUNTO DE ACEPTACIÓN
+  corruptos/         pares inconsistentes detectados al arrancar (nunca se borran)
+  huerfanos/         contenidos sin estado: nunca recibieron 250 (se conservan)
+  outbox/, evaluaciones/, veredictos/, ordenes/   estado de la integración con IncideSec</code></pre>
+<p>Orden de compromiso: se escribe y fuerza a disco (<code>fsync</code>) contenido y estado en <code>tmp/</code>; se renombra el contenido a <code>mensajes/</code> y se sincroniza el directorio; se renombra el estado a <code>estado/</code> y se sincroniza el directorio; <strong>solo entonces se responde 250</strong>. Un estado publicado siempre tiene su contenido completo. La cola rechaza enlaces simbólicos y fija permisos <code>rwx------</code>.</p>
+
+<h3>7.2 Maildir</h3>
+<ul>
+  <li>Cada destinatario tiene <code>&lt;raíz-buzones&gt;/&lt;dirección&gt;/{tmp,new,cur}</code>. El mensaje se escribe en <code>tmp/</code>, se fuerza a disco y se <strong>renombra</strong> a <code>new/</code> (atómico: un lector nunca ve un archivo a medias).</li>
+  <li>Solo se entregan mensajes <code>PENDIENTE_ENTREGA</code> o <code>LIBERADO</code>; un <code>RETENIDO</code> nunca. Cada destinatario tiene su estado; el mensaje pasa a <code>ENTREGADO</code> solo cuando todos tienen copia.</li>
+  <li>El nombre del archivo es determinista (<code>&lt;id&gt;.&lt;n&gt;.incidesec</code>): si el proceso cae entre publicar y anotar, la vuelta siguiente la encuentra y no duplica. La búsqueda de duplicados mira <code>new/</code> y <code>cur/</code> (un lector pudo mover el archivo).</li>
+  <li>Antes de entregar se comprueba la integridad del original (longitud y SHA-256 guardados al aceptar). Hasta 8 intentos con espera base de 30 s.</li>
+  <li>La <strong>copia entregada</strong> contiene: <code>Return-Path</code>, <code>Received</code>, <code>Authentication-Results</code> (si hay autenticación), <code>X-IncideSec-Advertencia</code> (si la acción fue ADVERTIR), <code>X-IncideSec-Cola</code> (con el SHA-256 del original) y el mensaje original. Un <code>Authentication-Results</code> falso que el original traiga con el mismo identificador de este servidor se renombra a <code>X-IncideSec-AR-Externo</code> en la copia. El original y su hash se conservan en la cola como evidencia; por eso los hashes de copia y original difieren por diseño.</li>
+  <li>Para ver los buzones sin Dovecot: <code>bash escenarios/01-local/ubuntu/smtp.sh buzon</code> (usa <code>VisorBuzon</code> del propio JAR).</li>
+</ul>
+
+<h3>7.3 Persistencia y recuperación tras un reinicio</h3>
+<p>La durabilidad no depende del <em>shutdown hook</em>. Al abrir la cola, el servidor: toma el cerrojo; borra <code>tmp/</code>; aparta a <code>corruptos/</code> los pares inconsistentes y a <code>huerfanos/</code> los contenidos sin estado; y registra el resultado (por ejemplo «recuperación de cola válidos=3»). El outbox, las órdenes y las políticas se reconcilian solos. Con SIGTERM el apagado es ordenado (código de salida 143, que el instalador de systemd trata como éxito). Los datos viven bajo <code>~/incidesec-lab/smtp</code> y se conservan entre reinicios.</p>
+<p>Códigos de salida del JAR: <code>2</code> configuración inválida, <code>1</code> puerto ocupado, <code>3</code> cola inutilizable. Los scripts añaden <code>78</code> (claves ausentes o con permisos incorrectos).</p>
+
+<!-- ============================================================ 8 -->
+<h2 id="s8" class="salto">8. Dovecot</h2>
+<p><span class="etq pen">Implementado, validación física pendiente</span> (<code>DEMO_CORREO.md</code> §7 declara «NO validado físicamente» la instalación, el login IMAP, Thunderbird y los 9 casos; no consta en el repositorio una confirmación posterior de esos puntos)</p>
+
+<div class="caja alerta">
+  <p><strong>Advertencia: no active el Dovecot predeterminado del sistema.</strong> El servicio del paquete (<code>/etc/dovecot</code>) con su configuración por defecto escucha en todas las interfaces y autentica contra PAM, es decir, contra los usuarios de Linux. IncideSec no lo usa: se usa una <strong>instancia propia de usuario</strong>. Si el paquete lo dejó activo, la documentación indica apagarlo y comprobar que no queda ningún puerto 143, 993, 110 ni 995 escuchando.</p>
+</div>
+<pre><code>sudo systemctl disable --now dovecot dovecot.socket 2&gt;/dev/null; systemctl is-active dovecot   # debe decir inactive
+ss -ltn | grep -E ':(143|993|110|995)' || echo "ningun puerto IMAP/POP3 del paquete escuchando"</code></pre>
+
+<h3>8.1 Qué es y qué no es</h3>
+<ul>
+  <li>Es una herramienta <strong>auxiliar</strong> (no es software de IncideSec) para ver en un cliente gráfico los Maildir que entrega el SMTP Java. Solo ve <code>buzones/&lt;dirección&gt;/</code>: nunca la cola, los originales, el outbox ni los retenidos.</li>
+  <li><strong>No es de «solo lectura».</strong> Dovecot escribe en el Maildir del usuario: marca leído (<code>new/</code> a <code>cur/</code> con <code>:2,S</code>), crea <code>.Sent</code>, <code>.Drafts</code> y <code>.Trash</code> y permite borrar. Lo que un cliente guarde por IMAP no es una entrega autorizada por el gateway; la evidencia original queda en la cola.</li>
+  <li>Corre con <strong>su mismo usuario de Ubuntu</strong>, sin root. La separación es de configuración, no de usuario del sistema: no es aislamiento fuerte.</li>
+</ul>
+
+<h3>8.2 Cuentas y buzones</h3>
+<ul>
+  <li><code>demo-correo.sh usuarios</code> crea siete cuentas IMAP: cinco de <code>laboratorio-a.test</code> (<code>admin</code>, <code>ventas</code>, <code>contabilidad</code>, <code>soporte</code>, <code>proveedor</code>) más los históricos <code>buzon@lab.invalid</code> y <code>postmaster@lab.invalid</code>.</li>
+  <li>Cada cuenta tiene una contraseña aleatoria propia. El hash (<code>SHA512-CRYPT</code>) se calcula con <code>openssl passwd -6 -stdin</code> (la contraseña no pasa por argumentos) y se guarda en <code>usuarios.passwd</code> con permisos 600. Si la cuenta ya existe, no se cambia su clave. El script nunca imprime contraseñas; <code>contrasena &lt;dirección&gt;</code> muestra la de <em>esa</em> cuenta para pegarla en el cliente.</li>
+  <li>La autenticación es por archivo propio, <strong>sin PAM</strong>: los usuarios de Linux no pueden iniciar sesión por IMAP.</li>
+  <li>Cada usuario ve solo su Maildir: <code>mail_location = maildir:&lt;buzones&gt;/%u</code>.</li>
+</ul>
+
+<h3>8.3 IMAP en loopback</h3>
+<div class="tabla"><table>
+<thead><tr><th>Directiva de la plantilla</th><th>Efecto</th></tr></thead>
+<tbody>
+<tr><td><code>protocols = imap</code>, <code>listen = 127.0.0.1</code></td><td>Solo IMAP y solo loopback: sin LMTP, POP3, submission ni relay</td></tr>
+<tr><td><code>service imap-login</code> en 127.0.0.1:1143; <code>imaps</code> puerto 0</td><td>Solo el 1143; el 993 queda deshabilitado</td></tr>
+<tr><td><code>ssl = no</code>, <code>auth_mechanisms = plain login</code></td><td>Sin TLS porque solo escucha en loopback y se alcanza por túnel SSH</td></tr>
+<tr><td><code>base_dir</code>, <code>state_dir</code>, <code>log_path</code> en <code>~/.config/incidesec/demo-correo</code></td><td>Instancia propia; no toca <code>/var</code> ni <code>/run</code> del sistema</td></tr>
+<tr><td><code>mmap_disable = yes</code>, <code>lock_method = dotlock</code></td><td>Compatible con el Maildir que escribe el SMTP Java</td></tr>
+</tbody></table></div>
+
+<h3>8.4 Orden de trabajo</h3>
+<pre><code>D=escenarios/01-local/ubuntu/demo-correo/demo-correo.sh
+bash $D inspeccionar    # solo lectura: versiones, rutas, puertos
+bash $D usuarios        # crea las cuentas (no imprime contraseñas)
+bash $D configurar      # genera dovecot.conf y lo valida con doveconf -n
+bash $D iniciar         # instancia propia en 127.0.0.1:1143 (no inicia otra si el 1143 ya escucha)
+bash $D estado
+bash $D permisos        # solo lectura: permisos efectivos
+bash $D probar buzon@lab.invalid     # login IMAP real y conteo de INBOX
+ss -ltnp | grep ':1143'              # debe verse solo 127.0.0.1:1143</code></pre>
+<p>No ejecute <code>chmod -R</code> sobre <code>~/incidesec-lab/smtp</code>. Para que Dovecot sobreviva a reinicios use la unidad de usuario (sección 10): <code>demo-correo.sh servicio</code>.</p>
+
+<!-- ============================================================ 9 -->
+<h2 id="s9">9. Thunderbird</h2>
+<p><span class="etq pen">Implementado, validación física pendiente</span> (Thunderbird es un cliente de demostración, no parte de IncideSec; ver la advertencia de la sección 8)</p>
+<p>Prerrequisito en Windows: la sesión SSH con los reenvíos locales 2530 y 1143 activos (sección 12). Cree <em>cuentas nuevas</em> e independientes; no modifique cuentas existentes del usuario.</p>
+<p>Menú, Nueva cuenta de correo, <strong>Configurar manualmente</strong>. Use <code>127.0.0.1</code> y <strong>no</strong> <code>localhost</code>: en Windows este último resuelve primero a <code>::1</code> y el túnel solo enlaza IPv4.</p>
+<div class="tabla"><table>
+<thead><tr><th></th><th>Servidor</th><th>Puerto</th><th>Seguridad</th><th>Autenticación</th><th>Usuario</th></tr></thead>
+<tbody>
+<tr><td>Entrada IMAP</td><td><code>127.0.0.1</code></td><td>1143</td><td>Ninguna</td><td>Contraseña normal</td><td>La dirección completa</td></tr>
+<tr><td>Saliente SMTP</td><td><code>127.0.0.1</code></td><td>2530</td><td>Ninguna</td><td>Ninguna</td><td>(vacío)</td></tr>
+</tbody></table></div>
+<ul>
+  <li>Contraseña IMAP: la que muestra <code>demo-correo.sh contrasena &lt;dirección&gt;</code>. Thunderbird avisará de que la conexión no está cifrada: es loopback más túnel SSH. <strong>No use un servidor SMTP externo.</strong></li>
+  <li><strong>Ajuste obligatorio por los 8 bits:</strong> Configuración, General, Editor de configuración, <code>mail.strictly_mime = true</code> (fuerza quoted-printable o base64; si no, un acento puede producir <code>550 5.6.0 8-bit data not allowed</code>).</li>
+  <li>Para ver el buzón histórico, añada también <code>buzon@lab.invalid</code> por IMAP (solo entrada).</li>
+</ul>
+<h3>Casos gráficos previstos</h3>
+<ol>
+  <li>Legítimo (ventas a admin): llega a admin.</li>
+  <li>Retención por política sobre un remitente de la cuenta de salida: no llega; aparece en correo retenido.</li>
+  <li>Liberación (directa o con solicitud y aprobación): llega una sola vez.</li>
+  <li>Advertencia: «Ver origen» muestra la cabecera <code>X-IncideSec-Advertencia</code>.</li>
+  <li>Bloqueo: no llega; IncideSec registra la decisión.</li>
+  <li>Política con y sin la casilla de IA, mismos datos.</li>
+  <li>Destinatario inexistente: 550.</li>
+  <li>Antirrelay, destino externo: 550.</li>
+  <li>Recuperación: detener el backend, enviar, reiniciar; la cola reevalúa sin duplicados.</li>
+</ol>
+
+<!-- ============================================================ 10 -->
+<h2 id="s10" class="salto">10. systemd</h2>
+<p><span class="etq pen">Implementado, validación física pendiente</span> (unidades e instaladores versionados y autorizados por el propietario; <code>systemd/README.md</code> dice «Sigue sin probarse en Ubuntu: lo ejecuta el propietario» y no consta en el repositorio una instalación ni una prueba de recuperación ejecutadas)</p>
+
+<h3>10.1 Por qué</h3>
+<p>Sin unidad, los procesos lanzados a mano con <code>nohup</code> mueren al reiniciar Ubuntu (evidencia del 2026-12-07: tras el arranque ni SMTP ni Dovecot volvieron). Una unidad de <strong>usuario</strong> (sin root, sin tocar <code>/etc</code>) los reinicia.</p>
+
+<h3>10.2 La unidad del SMTP (<code>incidesec-smtp.service</code>)</h3>
+<pre><code>[Unit]
+Description=SMTP Java de IncideSec (127.0.0.1:2530, cola durable y Maildir)
+After=network.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=%h/proyectos/incidesec
+ExecStart=/usr/bin/bash %h/proyectos/incidesec/escenarios/01-local/ubuntu/smtp.sh primer-plano
+Restart=on-failure
+RestartSec=10
+SuccessExitStatus=143
+TimeoutStopSec=45
+
+[Install]
+WantedBy=default.target</code></pre>
+<ul>
+  <li><strong><code>Type=simple</code> supervisado:</strong> <code>smtp.sh primer-plano</code> hace <code>exec java …</code>, de modo que el proceso principal de la unidad <em>es</em> Java. Si Java muere (caída, SIGKILL, memoria), systemd lo reinicia: <code>Restart=on-failure</code>, 10 s de espera, máximo 5 reinicios en 5 minutos. <code>systemctl --user stop</code> envía SIGTERM (apagado ordenado; 143 cuenta como éxito).</li>
+  <li><strong>Corrección histórica:</strong> la primera versión era <code>Type=oneshot</code> con <code>RemainAfterExit=yes</code>; systemd la daba por «activa» aunque Java muriera, sin recuperación. Se sustituyó.</li>
+  <li><strong>Sin duplicados:</strong> <code>primer-plano</code> se niega a arrancar si ya hay otro SMTP de IncideSec o el 2530 está ocupado. No toca cola, Maildir ni claves (las lee de <code>~/.config/incidesec/smtp</code>).</li>
+  <li><strong>Con la unidad activa no use</strong> <code>smtp.sh iniciar</code> ni <code>detener</code>: use <code>systemctl --user start|stop|restart incidesec-smtp</code>.</li>
+  <li>La unidad asume el repositorio en <code>~/proyectos/incidesec</code>; si está en otra ruta, edite <code>WorkingDirectory</code> y <code>ExecStart</code>.</li>
+  <li>La unidad del Dovecot auxiliar la genera <code>demo-correo.sh servicio</code> (<code>ExecStart=&lt;dovecot&gt; -F -c &lt;DIR&gt;/dovecot.conf</code>, <code>Restart=on-failure</code>); detiene antes la instancia manual y no duplica.</li>
+</ul>
+
+<h3>10.3 Instalar</h3>
+<pre><code>cd ~/proyectos/incidesec &amp;&amp; git pull --ff-only
+bash escenarios/01-local/ubuntu/systemd/instalar-persistencia.sh            # unidades de usuario + verificación (SIN linger)
+bash escenarios/01-local/ubuntu/systemd/instalar-persistencia.sh --linger   # solo cuando lo anterior salió OK</code></pre>
+<p>El instalador comprueba: usuario no root; <code>systemctl --user</code> operativo; repositorio en <code>~/proyectos/incidesec</code>; Dovecot auxiliar ya configurado; que no haya duplicados (un solo proceso SMTP); que la unidad sea <code>Type=simple</code> con <code>Restart=on-failure</code> y que su proceso principal sea Java; y que 2530 y 1143 escuchen solo en 127.0.0.1. Antes de instalar detiene <strong>solo</strong> el SMTP lanzado a mano (<code>smtp.sh detener</code>, SIGTERM). No toca Wazuh ni el firewall y no usa sudo salvo <code>loginctl enable-linger</code>.</p>
+
+<h3>10.4 Linger</h3>
+<p>Sin <code>linger</code>, las unidades de usuario arrancan al abrir sesión y se detienen al cerrar la última. Para que arranquen al encender el equipo sin sesión: <code>loginctl enable-linger $(id -un)</code> (lo hace <code>--linger</code>). Es la única acción con efecto de sistema y puede pedir la contraseña del propio usuario en esa consola.</p>
+
+<h3>10.5 Revertir</h3>
+<pre><code>bash escenarios/01-local/ubuntu/systemd/revertir-persistencia.sh [--linger]</code></pre>
+<p>Desactiva y borra solo las dos unidades de IncideSec, ejecuta <code>daemon-reload</code>, opcionalmente deshabilita linger y deja SMTP y Dovecot arrancados a mano. No toca cola, Maildir, cuentas ni claves.</p>
+
+<h3>10.6 Prueba de recuperación controlada</h3>
+<p>Se ejecuta tras instalar, sin reiniciar el equipo. <strong>Es una prueba que provoca la caída del SMTP a propósito:</strong> hágala solo en el laboratorio y con la cola respaldada si contiene correo que importe.</p>
+<pre><code>systemctl --user is-active incidesec-smtp incidesec-dovecot          # active active
+systemctl --user show incidesec-smtp -p MainPID                        # anote el PID
+kill -9 &lt;ese PID&gt;
+# esperar ~12 s
+systemctl --user show incidesec-smtp -p MainPID,NRestarts,ActiveState  # otro PID, NRestarts=1, active
+ss -ltn | grep 2530                                                    # vuelve a escuchar
+journalctl --user -u incidesec-smtp -n 50</code></pre>
+<p>Esperado según el diseño: otro PID, <code>NRestarts=1</code>, estado <code>active</code>, el puerto 2530 de nuevo en escucha y cola y Maildir intactos (se recuperan al arrancar). También: <code>systemctl --user restart incidesec-smtp</code> y comprobar que el backend vuelve a recibir entregas; cerrar la consola, abrir otra y ver que siguen <code>active</code>. La prueba con reinicio completo del equipo queda para después. <strong>Estos resultados son los esperados por diseño; no hay constancia en el repositorio de que se hayan obtenido.</strong></p>
+
+<h3>10.7 Variante de sistema (solo ejemplo)</h3>
+<p><code>smtp/scripts/lab/incidesec-smtp.service.ejemplo</code> es una unidad de <em>sistema</em> endurecida (<code>NoNewPrivileges</code>, <code>ProtectSystem=strict</code>, credenciales por <code>LoadCredential</code>). Está marcada «no instalada»: copiarla a <code>/etc/systemd/system</code> exige sudo y autorización. <span class="etq dis">Diseñado, no validado</span></p>
+
+<!-- ============================================================ 11 -->
+<h2 id="s11" class="salto">11. Permisos y seguridad</h2>
+<p><span class="etq ok">Implementado y probado</span> (controles de código y scripts) · aislamiento de Dovecot: <span class="etq pen">validación física pendiente</span></p>
+<div class="tabla"><table>
+<thead><tr><th>Aspecto</th><th>Control</th></tr></thead>
+<tbody>
+<tr><td>Usuario</td><td>Nunca root. El script termina con código 2 si se ejecuta como root; el puerto 2530 no lo necesita.</td></tr>
+<tr><td>Escucha</td><td>Solo <code>127.0.0.1</code> por defecto. <code>--escucha</code> no admite <code>0.0.0.0</code> ni <code>::</code>. Fuera de loopback, el servidor se niega a arrancar sin cola, TLS, evaluación obligatoria, DNS del sistema y dominio piloto.</td></tr>
+<tr><td>Directorios</td><td>Laboratorio, cola, buzones y logs en 700; cola y Maildir rechazan enlaces simbólicos; directorio de configuración de Dovecot en 700 y archivos de claves en 600.</td></tr>
+<tr><td>Secretos</td><td>Claves por ámbito en archivos 600 fuera del repositorio; llegan solo al entorno del proceso Java, nunca a argumentos (<code>ps</code>), logs ni Git. Permisos 600/700 limitan <em>quién lee</em> en ese equipo; no cifran: root o quien tenga el disco puede leerlos.</td></tr>
+<tr><td>Antirrelay</td><td>Lista explícita de destinatarios; el resto, 550. Sin <code>AUTH</code>: el control es de red (loopback o túnel).</td></tr>
+<tr><td>Abuso</td><td>Límites de conexiones global y por IP (<code>421</code>), de comandos, errores, mensajes y destinatarios por sesión, tamaño y duración; cuotas de cola; <code>452 4.3.1</code> si falta espacio.</td></tr>
+<tr><td>Un solo consumidor</td><td><code>iniciar</code> y <code>primer-plano</code> se niegan a arrancar si ya hay otro SMTP de IncideSec vivo (usaría las mismas claves y órdenes).</td></tr>
+<tr><td>Integridad</td><td>Veredictos y órdenes con comparar-y-cambiar y <code>sha256</code>; la copia entregada lleva el hash del original; una <code>Authentication-Results</code> falsa se neutraliza.</td></tr>
+<tr><td>Contenido hostil</td><td>No se abren adjuntos ni enlaces; los adjuntos viajan a la evaluación sin contenido y las URL como texto.</td></tr>
+<tr><td>Dovecot</td><td>Instancia de usuario, sin PAM, solo loopback; no es aislamiento fuerte (mismo usuario del sistema).</td></tr>
+</tbody></table></div>
+
+<!-- ============================================================ 12 -->
+<h2 id="s12">12. TLS y SSH</h2>
+
+<h3>12.1 TLS (STARTTLS)</h3>
+<p><span class="etq ok">Implementado y probado</span> (suite del SMTP) · uso real con certificado público: <span class="etq dis">Diseñado, no validado</span></p>
+<ul>
+  <li>Se activa con <code>--tls-almacen=&lt;PKCS12&gt;</code> y la variable <code>INCIDESEC_SMTP_TLS_CLAVE</code>; sin la variable el arranque falla. <code>EHLO</code> anuncia <code>STARTTLS</code> solo si está configurado y la sesión aún no es TLS.</li>
+  <li><code>--tls-obligatorio=true</code> exige STARTTLS antes de <code>MAIL</code> (<code>530 5.7.0 Must issue a STARTTLS command first</code>) y requiere el almacén.</li>
+  <li><strong>El laboratorio local no usa TLS en el SMTP</strong> (el script no pasa <code>--tls-almacen</code>): el tráfico es loopback y el cifrado lo aporta el túnel SSH hacia Windows. El Dovecot auxiliar tampoco usa TLS (<code>ssl = no</code>) por la misma razón.</li>
+  <li>SPF, DKIM y DMARC se evalúan con <code>--dns-zona</code> (zona de laboratorio, <code>smtp/scripts/zona-laboratorio.txt</code>) o <code>--dns-sistema=true</code>. Para dominios <code>.test</code>, sin DNS público, el resultado real es NONE; no se falsea.</li>
+</ul>
+
+<h3>12.2 Túnel SSH Windows y Ubuntu</h3>
+<p><span class="etq pen">Implementado, validación física pendiente</span> (<code>ssh/README.md</code>: la prueba física de una sesión nueva de más de 5 minutos sigue pendiente)</p>
+<p>Una sola sesión <code>ssh</code> administrada con cinco reenvíos, <strong>todos enlazados a <code>127.0.0.1</code></strong>; ningún puerto queda expuesto a la red.</p>
+<div class="tabla"><table>
+<thead><tr><th>Reenvío</th><th>Sentido</th><th>Para qué</th></tr></thead>
+<tbody>
+<tr><td><code>-R 127.0.0.1:18080:127.0.0.1:18090</code></td><td>Ubuntu hacia Windows</td><td>El SMTP Java entrega al backend</td></tr>
+<tr><td><code>-L 127.0.0.1:2530:127.0.0.1:2530</code></td><td>Windows hacia Ubuntu</td><td>Thunderbird envía al SMTP Java</td></tr>
+<tr><td><code>-L 127.0.0.1:1143:127.0.0.1:1143</code></td><td>Windows hacia Ubuntu</td><td>Thunderbird lee el Dovecot auxiliar</td></tr>
+<tr><td><code>-L 127.0.0.1:9200</code> y <code>:55000</code></td><td>Windows hacia Ubuntu</td><td>El backend lee Wazuh Indexer y Manager (no relacionado con el SMTP)</td></tr>
+</tbody></table></div>
+<ul>
+  <li>Opciones de seguridad: <code>-N -T</code>, <code>ExitOnForwardFailure=yes</code>, <code>StrictHostKeyChecking=yes</code> (no acepta un host desconocido), <code>ServerAliveInterval=30</code> y <code>ServerAliveCountMax=3</code> (detecta una sesión muerta en unos 90 s).</li>
+  <li>Operación desde Windows: <code>Conectar.bat</code> (idempotente: no duplica el túnel), <code>Estado.bat</code> (salud real: saludo <code>220</code> en 2530 y <code>* OK</code> en 1143; un socket abierto no basta), <code>Desconectar.bat</code> (cierra solo la sesión propia), <code>Reconectar.bat</code>. La configuración del host va en un archivo local fuera de Git y sin contraseñas; la contraseña se escribe en la ventana de ssh.</li>
+  <li>Reiniciar el backend, el SMTP o Dovecot no cierra la sesión: un reenvío sin servicio remoto se informa como CAÍDO, pero la sesión propia se conserva.</li>
+  <li><strong>No exponga puertos:</strong> no use <code>0.0.0.0</code> ni abra 2530, 1143 o 18080 en el firewall.</li>
+</ul>
+
+<!-- ============================================================ 13 -->
+<h2 id="s13" class="salto">13. Pruebas</h2>
+<p><span class="etq ok">Implementado y probado</span> (las órdenes existen y se usaron en el laboratorio; los resultados dependen de la política y del modelo vigentes)</p>
+
+<h3>13.1 Estado y arranque</h3>
+<pre><code>bash escenarios/01-local/ubuntu/smtp.sh config      # configuración efectiva, SHA-256 del JAR, comando java sin claves
+bash escenarios/01-local/ubuntu/smtp.sh iniciar
+bash escenarios/01-local/ubuntu/smtp.sh estado      # proceso, puerto, cola, Maildir, claves, backend (401 = vivo); código 0 = SMTP vivo y escuchando
+bash escenarios/01-local/ubuntu/estado.sh           # visión global; 0 = todo lo esperado activo</code></pre>
+
+<h3>13.2 Envío con <code>smtp.sh enviar</code></h3>
+<pre><code>bash escenarios/01-local/ubuntu/smtp.sh enviar \
+  --de prueba@remitente.example --para ventas@laboratorio-a.test \
+  --asunto "Prueba" --texto "Hola" --tipo legitimo</code></pre>
+<p>Envía un solo correo por el SMTP real (<code>python3 smtplib</code>), con un sobre real y remitente simulado. <code>--tipo</code> admite <code>legitimo</code> (por defecto), <code>phishing</code> y <code>spam</code>; solo cambia el <em>texto</em>, que es sintético e inocuo y sin enlaces. Use siempre contenido inocuo. La salida termina recordando que <strong>250 es «en cola durable», no entregado</strong>.</p>
+
+<h3>13.3 Casos</h3>
+<div class="tabla"><table>
+<thead><tr><th>Caso</th><th>Cómo</th><th>Resultado esperado</th></tr></thead>
+<tbody>
+<tr><td>ENTREGAR</td><td><code>--tipo legitimo</code> a una cuenta de la lista; backend alcanzable</td><td>250; el mensaje pasa por <code>PENDIENTE_EVALUACION</code> y, con veredicto ENTREGAR, aparece en <code>buzones/&lt;dirección&gt;/new/</code> (verifique con <code>smtp.sh buzon</code> o <code>estado</code>)</td></tr>
+<tr><td>RETENER</td><td>Política Retener en IncideSec sobre el remitente de prueba, o veredicto RETENER_LIBERABLE</td><td>250; estado <code>RETENIDO</code>; no llega al buzón hasta una orden LIBERAR; liberado, llega una sola vez</td></tr>
+<tr><td>BLOQUEAR</td><td><code>--tipo phishing</code> (o política Bloquear sobre un remitente propio inocuo)</td><td>250 (el rechazo SMTP no ocurre tras aceptar); estado <code>BLOQUEADO</code>; no llega; IncideSec registra la decisión</td></tr>
+<tr><td>Antirrelay</td><td><code>--para alguien@example.com</code> (dominio no protegido)</td><td><code>550 5.7.1 Relaying denied</code>; el script informa «RECHAZADO por el SMTP»</td></tr>
+<tr><td>Destinatario inexistente</td><td><code>--para nadie@laboratorio-a.test</code></td><td><code>550 5.1.1 Mailbox unavailable</code></td></tr>
+<tr><td>Backend caído</td><td>Detener el backend o el túnel y enviar</td><td>250 igualmente; queda <code>PENDIENTE_EVALUACION</code> sin entregar; al volver el backend se evalúa sin duplicar</td></tr>
+</tbody></table></div>
+<div class="caja nota-no">
+  <p><strong>Lectura honesta del resultado.</strong> El tipo solo cambia el texto; lo que IncideSec decida depende de las políticas y del modelo, que está en estado BORRADOR. En la corrida F8 del 2026-12-01 un correo de spam quedó <em>INCIERTO</em> (abstención: no se entrega) y no bloqueado. Una abstención nunca se entrega.</p>
+</div>
+
+<h3>13.4 Suites de validación incluidas</h3>
+<ul>
+  <li><code>mvn -B -ntp -f smtp/pom.xml clean verify</code>: suite completa del SMTP (sección 4).</li>
+  <li><code>smtp/scripts/validar-f2-f4-ubuntu.sh</code>, <code>validar-f5-f7-ubuntu.sh</code> y <code>validar-f8-real.sh</code>: validaciones en Ubuntu (F8 con el backend real por túnel privado).</li>
+  <li><strong>Evidencia registrada de la corrida F8 real (2026-12-01):</strong> 10 de 10 etapas, 194 de 194 pruebas Maven, 6 correos aceptados con 250, 0 entregas antes de la evaluación, 2 entregados, 2 bloqueados, 2 inciertos, 0 duplicados tras <code>kill -9</code> y cierre con SIGTERM (143). Esto prueba el flujo; <strong>no valida estadísticamente el modelo</strong>.</li>
+</ul>
+
+<!-- ============================================================ 14 -->
+<h2 id="s14">14. Logs y diagnóstico</h2>
+<p><span class="etq ok">Implementado y probado</span></p>
+<ul>
+  <li><strong>Registro:</strong> <code>~/incidesec-lab/smtp/logs/smtp.log</code> (formato de una línea con fecha, nivel y origen). Ver: <code>smtp.sh logs [N]</code> o <code>smtp.sh logs -f</code> (Ctrl+C sale). Con systemd: <code>journalctl --user -u incidesec-smtp -n 50</code>.</li>
+  <li>El registro no contiene claves. El log de Dovecot está en <code>~/.config/incidesec/demo-correo/dovecot.log</code>.</li>
+  <li><code>smtp.sh descubrir</code> es solo lectura: busca colas y buzones anteriores y procesos o unidades activas.</li>
+</ul>
+<h3>Mensajes de arranque que debe ver</h3>
+<ul>
+  <li><code>escuchando en /127.0.0.1:2530</code></li>
+  <li><code>cola durable activa: un DATA valido recibe 250 solo tras el compromiso en disco</code></li>
+  <li><code>evaluacion obligatoria: lo aceptado queda PENDIENTE_EVALUACION …</code></li>
+  <li><code>integracion con IncideSec activa: http://127.0.0.1 (claves: [INGESTA, POLITICAS, ORDENES])</code> (solo nombres de ámbito, nunca valores)</li>
+  <li><code>entrega local Maildir activa (laboratorio; no es IMAP ni webmail)</code> y <code>politicas IncideSec en cache: N sha256=…</code></li>
+</ul>
+<h3>Síntomas frecuentes</h3>
+<div class="tabla"><table>
+<thead><tr><th>Síntoma</th><th>Causa probable (según el código y los scripts)</th><th>Qué hacer</th></tr></thead>
+<tbody>
+<tr><td>250 pero no llega al buzón</td><td>Mensaje en <code>PENDIENTE_EVALUACION</code>, <code>RETENIDO</code> o <code>BLOQUEADO</code>; backend o túnel caídos</td><td><code>smtp.sh estado</code> (línea «backend (tunel)»); <code>Estado.bat</code> en Windows; <code>smtp.sh logs</code></td></tr>
+<tr><td>«Ya hay OTRO proceso SMTP de IncideSec»</td><td>Un segundo consumidor usaría las mismas claves</td><td><code>pgrep -af incidesec-smtp</code>; detenga el otro (o deje que lo supervise la unidad)</td></tr>
+<tr><td>«El puerto 2530 ya está en uso por OTRO proceso»</td><td>Otro programa ocupa el puerto; no se termina nada ajeno</td><td><code>ss -ltnp 'sport = :2530'</code></td></tr>
+<tr><td>Código 78 o «claves faltan»</td><td>Archivos de claves ausentes o con permisos o forma incorrectos</td><td><code>credenciales-smtp.sh estado</code> y, si hace falta, <code>configurar</code></td></tr>
+<tr><td>Código 2 al arrancar</td><td>Configuración inválida (clave desconocida, rango, dominio no reservado, política inválida)</td><td>Leer la línea «Configuracion invalida: …» en stderr</td></tr>
+<tr><td>Código 3</td><td>Cola inutilizable (enlace simbólico, otro proceso con el cerrojo, disco)</td><td>Revisar la línea «No se pudo abrir la cola: …»</td></tr>
+<tr><td><code>550 5.6.0 8-bit data not allowed</code></td><td>Cliente enviando 8 bits (no se anuncia 8BITMIME)</td><td>En Thunderbird, <code>mail.strictly_mime=true</code></td></tr>
+<tr><td><code>530 5.7.0</code></td><td>TLS obligatorio y la sesión no usó STARTTLS</td><td>Iniciar STARTTLS o no exigirlo en laboratorio</td></tr>
+<tr><td><code>451 4.3.0</code> / <code>452 4.3.1</code></td><td>Fallo temporal de aceptación o poco espacio en disco</td><td>Revisar disco y cuotas de la cola</td></tr>
+<tr><td><code>IOException</code> en canales ORDENES o VEREDICTOS</td><td>Backend reiniciándose; los canales reintentan</td><td>Esperar; comprobar el backend por el túnel</td></tr>
+<tr><td><code>EOFException</code> en SALUDO</td><td>Comprobación de conectividad que abre y cierra sin enviar</td><td>Sin acción</td></tr>
+</tbody></table></div>
+
+<!-- ============================================================ 15 -->
+<h2 id="s15">15. Recuperación</h2>
+<p><span class="etq ok">Implementado y probado</span> (cola y reinicio) · reinicio automático por systemd: <span class="etq pen">validación física pendiente</span></p>
+<div class="tabla"><table>
+<thead><tr><th>Situación</th><th>Comportamiento</th><th>Acción</th></tr></thead>
+<tbody>
+<tr><td>El proceso muere (<code>kill -9</code>, corte)</td><td>Lo aceptado con 250 está en <code>estado/</code> con su contenido; <code>tmp/</code> se limpia; outbox, órdenes y políticas se reconcilian. Sin duplicados observados en F8.</td><td><code>smtp.sh iniciar</code> (o la unidad lo reinicia)</td></tr>
+<tr><td>Reinicio de Ubuntu</td><td>Los procesos manuales no vuelven. Cola, Maildir, claves y cuentas se conservan.</td><td><code>estado.sh</code>, luego <code>iniciar.sh smtp</code> y <code>demo-correo.sh iniciar</code>; o instalar la persistencia (sección 10)</td></tr>
+<tr><td>Backend o Windows apagados, túnel caído</td><td>El SMTP sigue aceptando y deja el correo en la cola durable; los canales reintentan con espera exponencial. Nada se entrega sin evaluar.</td><td>Restablecer el túnel (<code>Reconectar.bat</code>) y comprobar 401 en <code>smtp.sh estado</code></td></tr>
+<tr><td>Falla de Java (no hay <code>java</code>, versión incorrecta, JAR ausente)</td><td>Los scripts salen con código 2 y un mensaje claro; <code>iniciar</code> espera hasta 30 s el puerto y, si el proceso terminó, imprime las últimas líneas del log y sale con 3. Con systemd, <code>Restart=on-failure</code> reintenta con tope de 5 en 5 minutos.</td><td>Instalar Java 21 o recompilar (<code>mvn -f smtp/pom.xml clean verify</code>); leer <code>smtp.sh logs</code></td></tr>
+<tr><td>Java vivo pero sin puerto en 30 s</td><td>El script no mata nada: informa y sale con 3</td><td><code>smtp.sh logs</code></td></tr>
+<tr><td>Apagado ordenado</td><td><code>smtp.sh detener</code> envía SIGTERM y espera hasta 20 s; <strong>no fuerza</strong> con <code>kill -9</code>. Si sigue vivo, lo informa.</td><td>Revisar el log; la cola se recupera al volver a iniciar</td></tr>
+<tr><td>Pares corruptos o huérfanos</td><td>Se apartan a <code>corruptos/</code> y <code>huerfanos/</code>; nunca se borran</td><td>Revisión manual; son evidencia</td></tr>
+<tr><td>Cola de una corrida F8 anterior</td><td>Pertenece a otra base y backend; adoptarla (<code>INCIDESEC_COLA</code>) enviaría sus pendientes al backend actual</td><td>No adoptarla sin revisar</td></tr>
+<tr><td>Persistencia instalada y se desea volver atrás</td><td>—</td><td><code>revertir-persistencia.sh [--linger]</code> (sección 10.5)</td></tr>
+</tbody></table></div>
+<p>Recuperación general sugerida: <code>estado.sh</code>, <code>iniciar.sh smtp</code>, <code>smtp.sh logs -f</code>.</p>
+
+<!-- ============================================================ 16 -->
+<h2 id="s16" class="salto">16. Despliegue privado frente a público</h2>
+
+<div class="tabla"><table>
+<thead><tr><th></th><th>Privado (laboratorio local)</th><th>Público (Azure, DNS, MX)</th></tr></thead>
+<tbody>
+<tr><td>Estado</td><td><span class="etq ok">Implementado y probado</span> en el laboratorio</td><td><span class="etq dis">Diseñado, no validado</span></td></tr>
+<tr><td>Dónde corre</td><td>Ubuntu, SMTP en <code>127.0.0.1:2530</code>; backend en Windows; túnel SSH</td><td>VM o equipo con IP pública alcanzable; recepción desde Internet</td></tr>
+<tr><td>Alcance del correo</td><td>Dominios reservados (<code>.test</code>, <code>.invalid</code>); remitentes simulados; sin DNS ni Internet</td><td>Dominio real (propuesto <code>incidesec.mayecy.com</code>) con <code>--dominios-piloto</code></td></tr>
+<tr><td>Escucha</td><td>Solo loopback</td><td><code>--escucha=&lt;IP literal&gt;</code> con perfil completo</td></tr>
+<tr><td>TLS</td><td>No usado en el SMTP; cifra el túnel SSH</td><td>Certificado público, almacén PKCS12 y renovación (no definidos)</td></tr>
+<tr><td>Autenticación de remitente</td><td>Zona de laboratorio; <code>.test</code> da NONE</td><td><code>--dns-sistema=true</code> con DNS real</td></tr>
+</tbody></table></div>
+
+<div class="caja alerta">
+  <p><strong>El despliegue público NO está validado físicamente.</strong> El piloto de recepción pública (F9) está en estado <strong>NO-GO vigente</strong> (<code>smtp/scripts/f9/README.md</code>): está preparado y documentado, pero no se ha publicado ningún registro DNS, ningún MX ni se ha abierto el puerto 25, ni se ha tocado el router o el firewall. Los servicios de Azure del escenario 2 están apagados por decisión del propietario (<code>escenarios/02-azure/README.md</code>). Todo lo que sigue es diseño.</p>
+</div>
+
+<h3>16.1 Qué dice el diseño público (F9)</h3>
+<ul>
+  <li><strong>Perfil público del código</strong> <span class="etq ok">Implementado y probado</span>: <code>--escucha=&lt;IP literal&gt;</code> y <code>--dominios-piloto=&lt;dominio&gt;</code>. Fuera de loopback el JAR exige cola durable, <code>--tls-almacen</code>, <code>--evaluacion-obligatoria=true</code>, <code>--dns-sistema=true</code> y dominio piloto; si falta algo, no arranca. Esto está cubierto por la suite; su uso real en Internet no se ha ejecutado.</li>
+  <li><strong>DNS propuesto, no publicado</strong> <span class="etq dis">Diseñado, no validado</span>: un registro A (solo DNS, sin proxy) para <code>mx-incidesec.mayecy.com</code> con una IP pública que <em>no consta</em> («por obtener; no se inventa»); TXT SPF <code>v=spf1 -all</code> y TXT DMARC <code>p=reject</code>; MX <code>10 mx-incidesec.mayecy.com</code> al final, tras el GO; PTR a cargo de quien entregue la IP. El MX del dominio raíz no se toca. Reversa: borrar el MX, esperar el TTL, detener el servicio y retirar la regla.</li>
+  <li><strong>Puerto 25:</strong> SMTP Java sin privilegios en 2525 con redirección 25 a 2525 (<code>reglas-nft-puerto25.nft.ejemplo</code>) y unidad <code>incidesec-smtp-publico.service.ejemplo</code>. Ambos son ejemplos, no instalados. El bloqueo de Azure es del puerto 25 <em>saliente</em>; la recepción entrante depende del NSG y del firewall de la VM.</li>
+  <li><strong>Diagnóstico previo:</strong> <code>smtp/scripts/f9/diagnostico-f9.sh</code> (solo lectura, tabla PASS/FALLA/MANUAL). Si detecta CGNAT, la recepción en el puerto 25 desde esa red es imposible.</li>
+  <li><strong>Condiciones GO/NO-GO</strong> (todas deben ser «sí» y firmadas por el propietario): corrida F8 real y validación Ubuntu F2–F7, modelo de correo VALIDADO (hoy BORRADOR), IP pública alcanzable, TLS, DNS real probado, respaldo y rollback, costos y permisos. Hoy casi todas están en NO.</li>
+  <li><strong>Mensajes que el modelo no puede evaluar:</strong> en el piloto público los modelos BORRADOR no deben decidir la entrega; sin un modelo validado, todo mensaje real quedaría retenido para revisión humana.</li>
+  <li><strong>Gateway histórico de Azure</strong> (Postfix, Rspamd, adaptador Python): existe, se conserva como respaldo y no se reinstala. Es el contraste: allí Postfix y Rspamd hacen la recepción y el análisis; en el servidor propio lo hace el programa Java descrito en este manual.</li>
+</ul>
+<p>El Nivel 2 de buzones y destinos SMTP empresariales (<code>docs/arquitectura/NIVEL2_BUZONES_Y_DESTINOS_SMTP.md</code>) es «DISEÑO Y PLAN, NO EJECUTADO» y corresponde a la línea Postfix, no a este servidor.</p>
+
+<!-- ============================================================ 17 -->
+<h2 id="s17">17. Limitaciones reales y glosario</h2>
+
+<h3>17.1 Limitaciones</h3>
+<ul>
+  <li><strong>Sin <code>AUTH</code> ni envío saliente:</strong> solo recibe y entrega localmente; la autorización es de red (loopback o túnel).</li>
+  <li><strong>Sin 8BITMIME:</strong> DATA solo de 7 bits; sin <code>BDAT</code>.</li>
+  <li><strong>Dominios reservados por defecto:</strong> usar un dominio real exige el perfil público completo.</li>
+  <li><strong>250 no es entrega:</strong> la entrega depende de la evaluación de IncideSec; sin backend alcanzable el correo queda pendiente y no se entrega.</li>
+  <li><strong>Modelos de IA en estado BORRADOR:</strong> en laboratorio pueden decidir solo con una opción explícita; un modelo no validado no se presenta como aprobado. Los resultados de F8 no validan estadísticamente el modelo. Las abstenciones no se entregan.</li>
+  <li><strong>Cola con tope:</strong> 1000 mensajes o 256 MiB por defecto; carga simultánea máxima de 32 MiB.</li>
+  <li><strong>Eventos al menos una vez:</strong> el backend puede ver duplicados y los marca DUPLICADA.</li>
+  <li><strong>Un único consumidor por fuente:</strong> no se admiten dos SMTP de IncideSec con las mismas claves.</li>
+  <li><strong>Dovecot auxiliar:</strong> no es solo lectura, no está aislado a nivel de usuario del sistema, sin TLS (loopback) y no forma parte de IncideSec.</li>
+  <li><strong>Validación física pendiente:</strong> persistencia systemd (instalación y prueba de recuperación), Dovecot, Thunderbird y los nueve casos gráficos, y la sesión SSH de más de 5 minutos. También sigue pendiente la comparación byte a byte del par copia y original de cada mensaje de F8.</li>
+  <li><strong>No consta en el repositorio:</strong> memoria mínima de la JVM, versión mínima de Maven, certificado público, IP pública, resultado del piloto F9.</li>
+  <li>Windows desarrolla y publica; Ubuntu solo descarga (<code>git pull --ff-only</code>), compila, ejecuta y prueba.</li>
+</ul>
+
+<h3>17.2 Glosario</h3>
+<div class="tabla"><table>
+<thead><tr><th>Término</th><th>Significado</th></tr></thead>
+<tbody>
+<tr><td>Antirrelay</td><td>Rechazo de destinatarios fuera de la lista permitida, para que el servidor no sirva de relé.</td></tr>
+<tr><td>Cola durable</td><td>Almacén en archivos donde un mensaje solo se acepta (250) tras quedar confirmado en disco.</td></tr>
+<tr><td>Comparar-y-cambiar</td><td>Cambio de estado que solo se aplica si el estado actual es el esperado y el hash coincide.</td></tr>
+<tr><td>Dovecot</td><td>Servidor IMAP/POP3 de terceros; aquí, una instancia auxiliar de usuario para leer los Maildir.</td></tr>
+<tr><td>Evaluación obligatoria</td><td>Modo en que nada se entrega sin el veredicto de IncideSec.</td></tr>
+<tr><td>F8, F9</td><td>Fases del proyecto: F8, integración real y evaluación previa; F9, piloto de recepción pública (NO-GO).</td></tr>
+<tr><td>fsync</td><td>Orden que fuerza la escritura a disco de un archivo o directorio.</td></tr>
+<tr><td>IMAP</td><td>Protocolo para que un cliente lea buzones en el servidor.</td></tr>
+<tr><td>Linger</td><td>Opción de systemd/loginctl para que las unidades de usuario arranquen sin sesión abierta.</td></tr>
+<tr><td>Loopback</td><td>Dirección <code>127.0.0.1</code>: solo accesible desde el propio equipo.</td></tr>
+<tr><td>Maildir</td><td>Formato de buzón con un archivo por mensaje y carpetas <code>tmp</code>, <code>new</code> y <code>cur</code>.</td></tr>
+<tr><td>MX</td><td>Registro DNS que indica qué servidor recibe el correo de un dominio.</td></tr>
+<tr><td>Outbox</td><td>Registro durable de eventos pendientes de enviar a IncideSec.</td></tr>
+<tr><td>STARTTLS</td><td>Extensión SMTP que convierte la conexión en cifrada.</td></tr>
+<tr><td>SPF, DKIM, DMARC</td><td>Mecanismos de autenticación del remitente basados en DNS.</td></tr>
+<tr><td>Veredicto</td><td>Decisión de IncideSec sobre un mensaje: ENTREGAR, RETENER_LIBERABLE, RETENER_NO_LIBERABLE o BLOQUEAR.</td></tr>
+</tbody></table></div>
+
+<h3>Fuentes</h3>
+<p class="meta"><code>smtp/README.md</code>, <code>smtp/src/main/java/com/incidesec/smtp/**</code>, <code>smtp/scripts/lab/*</code>, <code>smtp/scripts/f9/README.md</code>, <code>escenarios/01-local/ubuntu/README.md</code>, <code>…/systemd/*</code>, <code>…/demo-correo/*</code>, <code>escenarios/01-local/ssh/README.md</code>, <code>escenarios/02-azure/README.md</code>, <code>docs/arquitectura/GUIA_SMTP_Y_OTP_CORREO.md</code>, <code>DECISION_GATEWAY_SMTP_A_B_C.md</code>, <code>NIVEL2_BUZONES_Y_DESTINOS_SMTP.md</code> y <code>docs_maestra/MODULOS/14_GATEWAY_SMTP_LINUX</code> y <code>18_SERVIDOR_SMTP_PROPIO</code>.</p>
+
+</main>
+</body>
+</html>

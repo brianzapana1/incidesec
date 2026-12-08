@@ -8,6 +8,7 @@ import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
 import { ListaPaginada } from '@/shared/ui/ListaPaginada'
 import { fuentesApi } from '../api/fuentesApi'
+import { AyudaCampo } from './AyudaCampo'
 import type { CandidataSimulacion, Fuente, PoliticaCorreo } from '../types'
 import { AsistentePolitica } from './AsistentePolitica'
 import { Interruptor } from './Interruptor'
@@ -38,10 +39,10 @@ function ErrorGateway({ fuenteId, p }: { fuenteId: string; p: PoliticaCorreo }) 
   )
 }
 
-function Tarjeta({ titulo, valor, detalle }: { titulo: string; valor: string; detalle?: string }) {
+function Tarjeta({ titulo, valor, detalle, ayuda }: { titulo: string; valor: string; detalle?: string; ayuda?: React.ReactNode }) {
   return (
     <div className="rounded-lg border border-line px-3 py-2">
-      <p className="text-xs text-fg-muted">{titulo}</p>
+      <p className="flex items-center gap-2 text-xs text-fg-muted">{titulo}{ayuda}</p>
       <p className="text-lg font-semibold">{valor}</p>
       {detalle && <p className="text-xs text-fg-muted">{detalle}</p>}
     </div>
@@ -106,7 +107,7 @@ export function PoliticasCorreoPanel({ fuente, puedeGestionar, puedePublicar }: 
           <Tarjeta titulo={t('sources.protect.summary.source')} valor={t(fuente.activa ? 'sources.protect.summary.sourceActive' : 'sources.protect.summary.sourceInactive')}
             detalle={t('sources.protect.summary.sourceHelp')} />
           <Tarjeta titulo={t('sources.protect.summary.policies')} valor={String(lista.length)} detalle={t('sources.protect.summary.policiesDetail', { activas: activas.length, inactivas: lista.length - activas.length })} />
-          <Tarjeta titulo={t('sources.protect.summary.applied')} valor={`${aplicadas.length}/${activas.length}`} detalle={t('sources.protect.summary.appliedDetail')} />
+          <Tarjeta titulo={t('sources.protect.summary.applied')} valor={`${aplicadas.length}/${activas.length}`} detalle={t('sources.protect.summary.appliedDetail')} ayuda={<AyudaCampo campo="sincronizacion" />} />
           <Tarjeta titulo={t('sources.protect.summary.lastConfirm')} valor={ultima ? fechaHora(ultima) : t('sources.protect.summary.none')} />
         </section>
       )}

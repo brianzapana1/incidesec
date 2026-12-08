@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Manual de instalación e integración de Wazuh con IncideSec</title>
+<style>
+:root {
+  --bg: #ffffff; --fg: #1b2430; --muted: #55606e; --line: #d5dbe3; --card: #f4f6f9;
+  --accent: #0b5cad; --code-bg: #eef1f5; --code-fg: #14202e;
+  --ok-bg: #e2f4e7; --ok-fg: #14622b; --dis-bg: #fdf0d5; --dis-fg: #7a4b00;
+  --no-bg: #fbe3e3; --no-fg: #8a1c1c; --warn-bg: #fff6e0; --warn-line: #e3b341;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12171e; --fg: #e3e8ee; --muted: #9aa6b4; --line: #2f3a47; --card: #1a222c;
+    --accent: #6fb1ff; --code-bg: #1c2530; --code-fg: #dbe6f3;
+    --ok-bg: #153322; --ok-fg: #7fdc9c; --dis-bg: #3a2c10; --dis-fg: #f1c76b;
+    --no-bg: #3a1a1a; --no-fg: #ff9c9c; --warn-bg: #2d2610; --warn-line: #8a6d1d;
+  }
+}
+* { box-sizing: border-box; }
+html { font-size: 16px; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; line-height: 1.55; }
+main { max-width: 52rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 .5rem; }
+h2 { font-size: 1.4rem; margin: 2.4rem 0 .6rem; padding-bottom: .3rem; border-bottom: 2px solid var(--line); break-after: avoid; page-break-after: avoid; }
+h3 { font-size: 1.1rem; margin: 1.4rem 0 .4rem; break-after: avoid; page-break-after: avoid; }
+p, li { orphans: 3; widows: 3; }
+a { color: var(--accent); }
+code { font-family: Consolas, "Cascadia Mono", Menlo, monospace; font-size: .9em; background: var(--code-bg); color: var(--code-fg); padding: .08em .3em; border-radius: 3px; }
+pre { background: var(--code-bg); color: var(--code-fg); border: 1px solid var(--line); border-radius: 6px; padding: .7rem .9rem; overflow-x: auto; font-size: .85rem; line-height: 1.45; break-inside: avoid; page-break-inside: avoid; white-space: pre-wrap; word-break: break-word; }
+pre code { background: none; padding: 0; font-size: inherit; }
+table { border-collapse: collapse; width: 100%; margin: .8rem 0 1.1rem; font-size: .92rem; }
+th, td { border: 1px solid var(--line); padding: .4rem .6rem; text-align: left; vertical-align: top; }
+th { background: var(--card); }
+tr { break-inside: avoid; page-break-inside: avoid; }
+.tabla { overflow-x: auto; }
+.portada { padding: 1rem 0 1.5rem; border-bottom: 3px solid var(--accent); margin-bottom: 1.5rem; }
+.sub { color: var(--muted); margin: 0; }
+.meta { color: var(--muted); font-size: .9rem; margin-top: .8rem; }
+.caja { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; margin: 1rem 0; break-inside: avoid; page-break-inside: avoid; }
+.aviso { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 8px; padding: .8rem 1rem; margin: 1rem 0; break-inside: avoid; page-break-inside: avoid; }
+.estado { display: inline-block; font-size: .78rem; font-weight: 600; padding: .1rem .5rem; border-radius: 999px; white-space: nowrap; }
+.ok { background: var(--ok-bg); color: var(--ok-fg); }
+.dis { background: var(--dis-bg); color: var(--dis-fg); }
+.no { background: var(--no-bg); color: var(--no-fg); }
+.fuente { color: var(--muted); font-size: .82rem; margin-top: .3rem; }
+nav.indice { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1.2rem; }
+nav.indice ol { columns: 2; column-gap: 2rem; margin: .3rem 0; padding-left: 1.2rem; }
+nav.indice li { break-inside: avoid; }
+@media (max-width: 600px) { nav.indice ol { columns: 1; } h1 { font-size: 1.6rem; } }
+@page { size: A4; margin: 18mm 16mm 20mm; }
+@media print {
+  :root { --bg: #fff; --fg: #111; --muted: #444; --line: #bbb; --card: #f3f3f3; --accent: #0b4f95; --code-bg: #f1f1f1; --code-fg: #111;
+    --ok-bg: #e2f4e7; --ok-fg: #14622b; --dis-bg: #fdf0d5; --dis-fg: #7a4b00; --no-bg: #fbe3e3; --no-fg: #8a1c1c; --warn-bg: #fff6e0; --warn-line: #c9962b; }
+  html { font-size: 10.5pt; }
+  body { background: #fff; color: #111; }
+  main { max-width: none; padding: 0; }
+  h1 { break-before: page; page-break-before: always; }
+  h1:first-of-type { break-before: auto; page-break-before: auto; }
+  h2 { break-before: auto; }
+  h2.pg { break-before: page; page-break-before: always; }
+  nav.indice { break-after: page; page-break-after: always; }
+  a { color: inherit; text-decoration: none; }
+  a[href^="https://"]::after { content: " (" attr(href) ")"; font-size: .78em; color: #444; word-break: break-all; }
+  nav.indice a::after { content: none; }
+  pre { overflow: visible; }
+  .tabla { overflow: visible; }
+}
+</style>
+</head>
+<body>
+<main>
+
+<header class="portada">
+  <h1>Manual de instalación e integración de Wazuh con IncideSec</h1>
+  <p class="sub">Cómo preparar Wazuh en una organización y conectarlo, en solo lectura, con IncideSec.</p>
+  <p class="meta">Basado en el código y la documentación del repositorio de IncideSec, estado al 2026-12-07. Wazuh de referencia en el laboratorio: 4.14.10.</p>
+</header>
+
+<div class="caja">
+  <strong>Cómo leer las marcas de estado</strong>
+  <ul>
+    <li><span class="estado ok">Implementado y probado</span> el código existe y tiene pruebas automáticas citadas en el repositorio (unitarias o de integración, con un simulador de Wazuh). No equivale a haberlo observado contra una instalación real de Wazuh de una empresa.</li>
+    <li><span class="estado dis">Diseñado, no validado</span> está descrito en documentos de diseño o procedimientos del repositorio, pero no se ejecutó ni se verificó contra un Wazuh real.</li>
+    <li>Donde el repositorio no dice algo, este manual escribe «no consta en el repositorio». Los comandos con <code>&lt;…&gt;</code> son plantillas: sustituya los valores por los de su instalación y nunca escriba contraseñas en archivos ni en el chat.</li>
+  </ul>
+</div>
+
+<nav class="indice" aria-label="Índice">
+  <strong>Índice</strong>
+  <ol>
+    <li><a href="#s1">Qué es la integración</a></li>
+    <li><a href="#s2">Arquitectura</a></li>
+    <li><a href="#s3">Requisitos y dimensionamiento</a></li>
+    <li><a href="#s4">Agentes</a></li>
+    <li><a href="#s5">Credenciales de mínimo privilegio</a></li>
+    <li><a href="#s6">Certificados y TLS</a></li>
+    <li><a href="#s7">API del Manager e Indexer</a></li>
+    <li><a href="#s8">Consulta incremental e intervalo de sondeo</a></li>
+    <li><a href="#s9">Normalización y deduplicación</a></li>
+    <li><a href="#s10">Relevancia de las señales</a></li>
+    <li><a href="#s11">Aislamiento entre organizaciones</a></li>
+    <li><a href="#s12">Incidentes automáticos</a></li>
+    <li><a href="#s13">Verificación desde IncideSec</a></li>
+    <li><a href="#s14">Túnel SSH y laboratorio local</a></li>
+    <li><a href="#s15">Diagnóstico y errores comunes</a></li>
+    <li><a href="#s16">Limitaciones reales</a></li>
+    <li><a href="#s17">Glosario</a></li>
+  </ol>
+</nav>
+
+<!-- 1 -->
+<h2 id="s1">1. Qué es la integración</h2>
+<p><span class="estado ok">Implementado y probado</span></p>
+<ul>
+  <li><strong>IncideSec consulta, no administra.</strong> Solo lee alertas del Wazuh Indexer y el estado de los agentes del Wazuh Manager. La lista de operaciones permitidas es cerrada (§7): no puede borrar agentes, cambiar grupos o reglas, lanzar Active Response, reiniciar servicios ni escribir o borrar índices, aunque la credencial tuviera esos privilegios.</li>
+  <li><strong>No sustituye al Wazuh Dashboard.</strong> El Dashboard sigue siendo la herramienta para investigar y administrar Wazuh. IncideSec convierte alertas en <em>señales</em> trazables, las evalúa y deja que una persona decida si hay incidente.</li>
+  <li><strong>Wazuh lo instala y administra cada organización</strong> (o su proveedor). IncideSec no instala Wazuh, no instala agentes y no ejecuta contención automática de equipos. Es un componente opcional: el correo es el canal obligatorio de la plataforma.</li>
+  <li><strong>Una alerta es una señal pendiente, no un incidente.</strong> Su nivel de Wazuh (0 a 15) no es el riesgo oficial de IncideSec; ese riesgo lo calcula el backend con la matriz de probabilidad e impacto.</li>
+  <li><strong>Apagado por defecto.</strong> El cliente de consulta (PULL) solo funciona con <code>INCIDESEC_WAZUH_PULL_HABILITADO=true</code> en el servidor de IncideSec (por defecto <code>false</code>).</li>
+</ul>
+<p class="fuente">Fuentes: Javadoc de <code>WazuhPullService</code> y <code>OperacionesWazuh</code>; <code>application.properties</code>; guía de la interfaz (clave i18n <code>sources.guide</code>).</p>
+
+<!-- 2 -->
+<h2 id="s2" class="pg">2. Arquitectura</h2>
+<h3>2.1 Componentes de Wazuh</h3>
+<div class="tabla"><table>
+<tr><th>Componente</th><th>Papel</th><th>Puerto (según los documentos del repositorio)</th></tr>
+<tr><td>Agente</td><td>Instalado en cada equipo; recolecta eventos (p. ej. canal de Windows Defender) y los envía al Manager.</td><td>1514/tcp eventos, 1515/tcp registro</td></tr>
+<tr><td>Manager</td><td>Recibe y analiza eventos, aplica reglas, administra agentes y grupos. Expone la API del Manager.</td><td>55000/tcp (API)</td></tr>
+<tr><td>Filebeat</td><td>Envía las alertas del Manager al Indexer. Figura entre los servicios que se revisan en el procedimiento de diagnóstico; su configuración no la modifica IncideSec.</td><td>no consta en el repositorio</td></tr>
+<tr><td>Indexer</td><td>Almacena e indexa las alertas (índices <code>wazuh-alerts-4.x-*</code>). IncideSec lo consulta con <code>_search</code>.</td><td>9200/tcp</td></tr>
+<tr><td>Dashboard</td><td>Interfaz web de Wazuh. IncideSec no depende de ella.</td><td>443/tcp</td></tr>
+</table></div>
+<p class="fuente">Puertos: <code>docs/arquitectura/DISENO_ACCESO_PLATAFORMA_Y_WAZUH_LOCAL.md</code> §2 («documentación Wazuh; verificar») y <code>deploy/wazuh/README.md</code>. Confirme los puertos contra la documentación oficial vigente.</p>
+
+<h3>2.2 Flujo de datos hacia IncideSec</h3>
+<pre><code>Equipo con agente ──1514/1515──► Manager ──Filebeat──► Indexer (wazuh-alerts-4.x-*)
+                                   ▲  API 55000                 ▲  _search 9200
+                                   │  (JWT, agentes)            │  (alertas)
+                                   └───────── IncideSec (backend) ─────────┘
+                                     solo lectura · TLS verificado · credencial ligada a la organización
+IncideSec: alerta ─► señal (PENDIENTE) ─► relevancia ─► (opcional) incidente NUEVO ─► revisión humana</code></pre>
+<p>IncideSec abre las conexiones hacia Wazuh (modelo PULL). Wazuh no necesita alcanzar a IncideSec, y los agentes nunca hablan con IncideSec.</p>
+
+<!-- 3 -->
+<h2 id="s3">3. Requisitos y dimensionamiento</h2>
+<p><span class="estado dis">Diseñado, no validado</span> Esta sección cita solo lo que consta en el repositorio; las cifras de Wazuh no se midieron aquí.</p>
+<ul>
+  <li><strong>Instalación todo en uno:</strong> los documentos de diseño indican «del orden de» 4 vCPU, 8 GB de RAM y 50 GB de disco libres para 1 a 25 agentes, y advierten que <strong>no está verificado</strong> contra la documentación oficial vigente: compruébelo antes de instalar. La guía de inicio rápido de Wazuh se cita para 4 vCPU y 8 GiB en una instalación todo en uno pequeña (el tamaño de la VM del laboratorio).</li>
+  <li><strong>Estimación sin medición:</strong> el análisis de multiempresa estima que una PYME de 10 a 50 equipos cabe en una instalación pequeña. Es una evaluación de diseño, no una prueba de carga.</li>
+  <li><strong>Crecimiento:</strong> el Indexer usa JVM y crece con los índices; el riesgo principal es RAM y disco. El consumo real no se midió.</li>
+  <li><strong>Versiones:</strong> el Manager debe ser igual o posterior a la versión de los agentes que le reportan (laboratorio: agentes 4.14.10 contra Manager 4.14.10).</li>
+  <li><strong>Sistema operativo del servidor Wazuh:</strong> el laboratorio usa Ubuntu 24.04 (instalación asistida de Wazuh). No consta en el repositorio una lista oficial de sistemas compatibles: consulte la <a href="https://documentation.wazuh.com/current/installation-guide/index.html" rel="noopener">guía de instalación de Wazuh</a>.</li>
+  <li><strong>Lado IncideSec:</strong> backend Java 21, PostgreSQL, y las variables del operador de §6 y §8. Con Wazuh en la misma máquina que el SMTP de IncideSec, no ejecutar a la vez suites de pruebas pesadas.</li>
+  <li><strong>Red:</strong> el backend debe alcanzar el Indexer (9200) y, si se configura, la API del Manager (55000). Los agentes deben alcanzar 1514 y 1515 del Manager.</li>
+</ul>
+<p>Referencias oficiales: <a href="https://documentation.wazuh.com/current/quickstart.html" rel="noopener">inicio rápido</a> · <a href="https://documentation.wazuh.com/current/installation-guide/index.html" rel="noopener">guía de instalación</a>.</p>
+
+<h3>3.1 Instalación del servidor Wazuh en Ubuntu (procedimiento del repositorio)</h3>
+<p><span class="estado dis">Diseñado, no validado</span> El script <code>deploy/wazuh/wazuh-ubuntu.sh</code> existe y su regresión usa <code>sudo</code>, <code>curl</code> y <code>systemctl</code> falsos; el repositorio declara que <strong>no se ejecutó una instalación real</strong> con él. Úselo como guía revisable, no como prueba.</p>
+<pre><code>bash wazuh-ubuntu.sh verificar      # solo lectura: recursos, puertos y SHA-256 del asistente frente al aprobado
+bash wazuh-ubuntu.sh antes          # PASS/FALLA/MANUAL previos a instalar
+INCIDESEC_CONFIRMO_INSTALAR=si bash wazuh-ubuntu.sh instalar   # instala servicios (sudo); se niega si el SHA-256 no es el aprobado
+bash wazuh-ubuntu.sh despues        # NO_INSTALADO / PARCIAL / COMPLETO
+bash wazuh-ubuntu.sh certificados &lt;IP_UBUNTU&gt; --ca &lt;root-ca.pem&gt;
+bash wazuh-ubuntu.sh firewall --agentes &lt;CIDR&gt; --backend &lt;IP_BACKEND&gt;   # con INCIDESEC_CONFIRMO_FIREWALL=si para aplicar</code></pre>
+<p>El script nunca ejecuta <code>ufw enable</code>; el hash aprobado del instalador se calculó localmente y el propio repositorio advierte que no es una prueba independiente de autenticidad.</p>
+
+<!-- 4 -->
+<h2 id="s4" class="pg">4. Agentes</h2>
+<h3>4.1 Agentes de Windows y Microsoft Defender</h3>
+<p><span class="estado ok">Implementado y probado</span> (normalización de alertas) · <span class="estado dis">Diseñado, no validado</span> (despliegue en una empresa real)</p>
+<ul>
+  <li>Instale el agente de Windows siguiendo la <a href="https://documentation.wazuh.com/current/installation-guide/wazuh-agent/wazuh-agent-package-windows.html" rel="noopener">guía oficial</a>.</li>
+  <li><strong>Defender:</strong> el agente lee el canal <code>Microsoft-Windows-Windows Defender/Operational</code> si el bloque <code>&lt;localfile&gt;</code> correspondiente está activo. Verifique en el Dashboard de Wazuh que llegan eventos de Defender antes de esperar señales en IncideSec. Referencia: <a href="https://documentation.wazuh.com/current/user-manual/capabilities/malware-detection/win-defender-logs-collection.html" rel="noopener">registros de Microsoft Defender</a>.</li>
+  <li><strong>Qué extrae IncideSec de un evento de Defender:</strong> el nombre de la amenaza (<code>threatName</code>) y su severidad (<code>severityName</code>) cuando el proveedor del evento contiene «windows defender». Los eventos 1116 (detección) y 1117 (acción del antivirus) se interpretan en el texto del incidente; cualquier otro evento de Defender no se interpreta.</li>
+  <li>Una detección de Defender <strong>no prueba</strong> que la amenaza se ejecutara ni que siga activa: IncideSec lo dice así en el texto del incidente.</li>
+</ul>
+<h3>4.2 Formas de despliegue</h3>
+<ul>
+  <li><strong>Manual</strong> (laboratorio: dos equipos Windows).</li>
+  <li><strong>GPO de Active Directory, Microsoft Intune o una herramienta RMM/MDM:</strong> opciones citadas en el procedimiento de despliegue; ninguna es obligatoria y <strong>IncideSec no instala agentes ni lo hará</strong>. Variables de despliegue de Windows: <a href="https://documentation.wazuh.com/current/user-manual/agent/agent-enrollment/deployment-variables/deployment-variables-windows.html" rel="noopener">documentación oficial</a>.</li>
+  <li>Instalar el agente y configurarlo son pasos distintos: lo primero lo hace su herramienta de despliegue; lo segundo llega desde el Manager por el grupo (§4.3).</li>
+</ul>
+<h3>4.3 Grupos y <code>agent.conf</code></h3>
+<ul>
+  <li>Un grupo de Wazuh agrupa equipos por perfil y distribuye una configuración de recolección (<code>agent.conf</code>) que el agente sincroniza solo. Referencia: <a href="https://documentation.wazuh.com/current/user-manual/reference/centralized-configuration.html" rel="noopener">configuración centralizada</a>.</li>
+  <li>El laboratorio usó el grupo <code>incidesec-lab-windows</code> con el canal de Defender.</li>
+  <li><strong>Un grupo no es una frontera entre empresas.</strong> Pertenecer a un grupo no autoriza a IncideSec a importar nada; solo cuenta el agente aprobado (§11). Tampoco valen como prueba de pertenencia las <code>labels</code> de <code>ossec.conf</code>, que controla quien administra el equipo.</li>
+</ul>
+<h3>4.4 Alta, cambio de Manager y baja</h3>
+<ul>
+  <li><strong>Alta en IncideSec:</strong> después de que el agente exista en Wazuh, en <em>Agentes</em> se solicita (permiso <code>AGENTES_SOLICITAR</code>) y se aprueba (permiso <code>AGENTES_APROBAR</code> con reautenticación) con el id técnico del agente (p. ej. <code>001</code>). El nombre, la IP o el grupo no identifican al agente.</li>
+  <li><strong>Mover un agente a otro Manager</strong> (el agente informa a uno solo). Respalde primero <code>ossec.conf</code> y <code>client.keys</code>; para revertir, restáurelos y reinicie el servicio. Ejemplo del repositorio, en PowerShell elevado en el equipo del agente:</li>
+</ul>
+<pre><code>$o = 'C:\Program Files (x86)\ossec-agent'
+$b = "$env:USERPROFILE\Documents\respaldo-wazuh-agente-$(Get-Date -Format yyyyMMdd-HHmmss)"
+New-Item -ItemType Directory $b | Out-Null; Copy-Item "$o\ossec.conf","$o\client.keys" $b
+(Get-Content "$o\ossec.conf") -replace '&lt;address&gt;.*?&lt;/address&gt;','&lt;address&gt;&lt;IP_MANAGER&gt;&lt;/address&gt;' | Set-Content "$o\ossec.conf"
+& "$o\agent-auth.exe" -m &lt;IP_MANAGER&gt;
+Restart-Service WazuhSvc; Get-Content "$o\ossec.log" -Tail 20</code></pre>
+<ul>
+  <li><strong>Baja:</strong> elimine el agente en Wazuh (<code>manage_agents -r</code>) y <strong>revoque</strong> su aprobación en IncideSec. Un agente revocado deja de importarse desde el sondeo siguiente.</li>
+</ul>
+
+<!-- 5 -->
+<h2 id="s5" class="pg">5. Credenciales de mínimo privilegio</h2>
+<p><span class="estado ok">Implementado y probado</span> (almacenamiento y uso en IncideSec) · <span class="estado dis">Diseñado, no validado</span> (creación de los roles en un Wazuh real)</p>
+<div class="aviso"><strong>Regla:</strong> use dos identidades de servicio de solo lectura, una para el Indexer y otra para la API del Manager. Nunca el usuario <code>admin</code> del Indexer, nunca <code>wazuh-wui</code> y nunca cuentas personales. Una por organización y servicio si el Wazuh es compartido.</div>
+
+<h3>5.1 Identidad del Indexer (lee alertas)</h3>
+<p>Procedimiento del repositorio (<strong>no ejecutado</strong> contra un Wazuh real). El rol solo permite lectura de <code>wazuh-alerts-4.x-*</code> y el monitoreo mínimo que IncideSec necesita para identificar la instalación (<code>GET /</code>):</p>
+<pre><code>CA=/etc/wazuh-indexer/certs/root-ca.pem
+curl --cacert "$CA" -u admin -X PUT "https://127.0.0.1:9200/_plugins/_security/api/roles/incidesec_lector_alertas" \
+  -H 'Content-Type: application/json' \
+  -d '{"cluster_permissions": ["cluster:monitor/main"],
+       "index_permissions": [{"index_patterns": ["wazuh-alerts-4.x-*"], "allowed_actions": ["read"]}]}'
+# usuario interno (la contraseña se teclea en un aviso oculto, nunca en el comando)
+read -rs -p 'Contrasena para incidesec_lector: ' P; echo
+curl --cacert "$CA" -u admin -X PUT "https://127.0.0.1:9200/_plugins/_security/api/internalusers/incidesec_lector" \
+  -H 'Content-Type: application/json' --data-binary @- &lt;&lt;&lt; "{\"password\": \"$P\", \"backend_roles\": []}"; unset P
+curl --cacert "$CA" -u admin -X PUT "https://127.0.0.1:9200/_plugins/_security/api/rolesmapping/incidesec_lector_alertas" \
+  -H 'Content-Type: application/json' -d '{"users": ["incidesec_lector"]}'</code></pre>
+<ul>
+  <li>Comprobación esperada (según el procedimiento): con ese usuario, <code>GET /</code> y <code>_search</code> sobre <code>wazuh-alerts-4.x-*</code> responden 200; sobre <code>wazuh-archives-*</code> o <code>.opendistro_security</code>, 403.</li>
+  <li><strong>Por verificar:</strong> que <code>cluster:monitor/main</code> sea suficiente para <code>GET /</code> en su versión. Si IncideSec recibe 403 en ese paso, la verificación de conexión falla (§13).</li>
+  <li>Volver a ejecutar <code>securityadmin.sh</code> con los YAML del instalador puede sobrescribir usuarios creados por la API.</li>
+</ul>
+<h3>5.2 Identidad de la API del Manager (lee agentes) y RBAC</h3>
+<p>La API usa RBAC: una <em>política</em> (acciones y recursos) se asocia a un <em>rol</em> y el rol a un <em>usuario</em>. El procedimiento del repositorio propone una política <code>agent:read</code> limitada a los ids de los agentes de la organización. Referencia: <a href="https://documentation.wazuh.com/current/user-manual/api/rbac/index.html" rel="noopener">permisos (RBAC) de la API</a>.</p>
+<pre><code># Con un token de un administrador de la API; todo con la CA verificada (sin -k)
+POST /security/users      {"username": "incidesec_api_ro", "password": "&lt;contraseña&gt;"}
+POST /security/policies   {"name": "incidesec_agentes", "policy": {"actions": ["agent:read"],
+                           "resources": ["agent:id:001", "agent:id:002"], "effect": "allow"}}
+POST /security/roles      {"name": "incidesec_agentes_ro"}
+POST /security/roles/&lt;rol_id&gt;/policies?policy_ids=&lt;politica_id&gt;
+POST /security/users/&lt;usuario_id&gt;/roles?role_ids=&lt;rol_id&gt;</code></pre>
+<p>Una política por grupo (<code>agent:group:…</code>) sería más escalable, pero <strong>no se verificó</strong> en la documentación leída; use ids hasta comprobarlo. Importante: IncideSec pide los datos <code>id</code>, <code>name</code>, <code>os.name</code>, <code>os.version</code>, <code>status</code> y <code>lastKeepAlive</code>; con esta política solo verá los agentes listados.</p>
+<h3>5.3 Cómo guarda IncideSec las credenciales</h3>
+<ul>
+  <li><strong>Vía preferida (V7):</strong> en <em>Integraciones › Fuentes › Credenciales de servicio</em> se registra una credencial por propósito (<code>INDEXER</code> o <code>MANAGER</code>). Se cifra (AES-256-GCM) con una clave maestra que el operador carga fuera del repositorio, y queda ligada a la organización, la fuente, el propósito y el destino actual: si cambia la URL, hay que registrarla otra vez. El secreto no se vuelve a mostrar. Sin clave maestra el registro responde 503.</li>
+  <li><strong>Revocar corta el acceso:</strong> si una credencial V7 se revoca o es ilegible, IncideSec no vuelve a la referencia del operador (error <code>CREDENCIAL_NO_DISPONIBLE</code>).</li>
+  <li><strong>Alternativa de laboratorio (referencia del operador):</strong> variable de entorno <code>INCIDESEC_WAZUH_CRED_*</code> con un JSON <code>{organizacion, destino, usuario, password}</code>. Solo vale si coinciden la organización y el destino <code>host:puerto</code>. La contraseña se teclea en un aviso oculto; nunca va a Git.</li>
+  <li><strong>Rotación:</strong> cambiar la contraseña en Wazuh y registrar la nueva en IncideSec. <strong>Revocación:</strong> borrar el usuario o quitarle el rol en Wazuh y revocar la credencial en IncideSec.</li>
+  <li>Registrar o revocar exige el permiso <code>FUENTES_GESTIONAR</code>.</li>
+</ul>
+
+<!-- 6 -->
+<h2 id="s6">6. Certificados y TLS</h2>
+<p><span class="estado ok">Implementado y probado</span> (cliente HTTPS, validación de destinos) · <span class="estado dis">Diseñado, no validado</span> (emisión de certificados en un Wazuh real)</p>
+<h3>6.1 Qué exige IncideSec</h3>
+<ul>
+  <li><strong>Solo HTTPS</strong>, sin credenciales, consulta ni fragmento en la URL, puertos permitidos <code>443, 9200, 55000</code>, TLS 1.2 o 1.3, sin seguir redirecciones.</li>
+  <li><strong>Nombre de conexión válido:</strong> el certificado debe contener, como SAN, el nombre (o la IP) que usa la fuente. IncideSec verifica el certificado contra el nombre original (SNI e identificación de endpoint HTTPS), nunca acepta «confiar en todo». Si no coincide, el error es <code>TLS_NOMBRE_NO_COINCIDE</code>.</li>
+  <li><strong>«Fijación» en IncideSec:</strong> se fija la <em>dirección IP</em> resuelta al validar el destino y se conecta a ella sin volver a resolver el nombre (evita el DNS rebinding); el certificado se sigue comprobando contra el nombre. <strong>No existe fijación del certificado</strong> (pinning de huella) como tal: la confianza viene de la CA.</li>
+  <li><strong>CA privada:</strong> si el Wazuh usa la CA que genera su instalador, el operador de IncideSec debe importar solo la CA pública (<code>root-ca.pem</code>, nunca la clave) en un truststore PKCS12 y apuntar <code>INCIDESEC_WAZUH_TRUSTSTORE</code> (con <code>INCIDESEC_WAZUH_TRUSTSTORE_PASSWORD</code>). Sin ella, el error es <code>TLS_CA_NO_CONFIABLE</code>.</li>
+  <li><strong>Destinos internos:</strong> un destino de red privada solo se admite si el operador lo declara en <code>INCIDESEC_SALIENTES_CONFIABLES</code> con el formato <code>host:puerto=ip</code> (protección contra SSRF). Nunca se admiten loopback (salvo el «loopback administrado» de §14), direcciones «any», link-local ni metadatos de nube.</li>
+</ul>
+<h3>6.2 Emitir un certificado válido en Wazuh</h3>
+<p>Ejemplo del repositorio (no ejecutado en un Wazuh real; respalde <code>opensearch.yml</code> y <code>api.yaml</code> antes). Se emite un certificado nuevo firmado por la CA del despliegue, con SAN del nombre de conexión y sin regenerar la CA ni los certificados de transporte:</p>
+<pre><code>openssl req -new -nodes -newkey rsa:2048 -keyout incidesec-http.key -out incidesec-http.csr \
+  -subj "/O=&lt;Empresa&gt;/CN=&lt;nombre-wazuh&gt;"
+printf 'subjectAltName=DNS:&lt;nombre-wazuh&gt;,DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\nkeyUsage=digitalSignature,keyEncipherment\n' &gt; san.ext
+openssl x509 -req -in incidesec-http.csr -CA root-ca.pem -CAkey root-ca.key -CAcreateserial \
+  -out incidesec-http.pem -days 365 -sha256 -extfile san.ext
+openssl verify -CAfile root-ca.pem incidesec-http.pem</code></pre>
+<ul>
+  <li>Se incluyen <code>localhost</code> y <code>127.0.0.1</code> para que el Dashboard y Filebeat, que hablan con 127.0.0.1, sigan validando.</li>
+  <li><strong>Indexer:</strong> cambie solo la capa HTTP (<code>plugins.security.ssl.http.pemcert_filepath</code> y <code>pemkey_filepath</code> en <code>opensearch.yml</code>); el transporte no cambia. <strong>Manager API:</strong> use el mismo par en <code>api.yaml</code>. Reinicie cada servicio y conserve los respaldos para revertir.</li>
+  <li>Con la CA propia de Wazuh, la clave de la CA no debe quedar suelta en el servidor tras emitir el certificado.</li>
+  <li>Referencia: <a href="https://documentation.wazuh.com/current/user-manual/wazuh-dashboard/certificates.html" rel="noopener">certificados de Wazuh</a>.</li>
+</ul>
+<h3>6.3 No exponer 9200 ni 55000 a Internet</h3>
+<div class="aviso">Ninguna regla de entrada de su cortafuegos o grupo de seguridad en la nube debe permitir 9200 ni 55000 desde Internet o <code>*</code>. En el laboratorio el grupo de seguridad de la nube quedó sin verificar, y no se afirma que el Manager esté o no expuesto: compruébelo en su entorno.</div>
+<ul>
+  <li><strong>Mínimo privilegio de red</strong> (propuesta del repositorio, aplicada solo con confirmación): 1514 y 1515 solo desde los equipos con agente; 9200 y 55000 solo desde la IP del servidor de IncideSec; 443 solo desde la red de administración; 22 desde la red de administración.</li>
+  <li><strong>Indexer en loopback:</strong> el diagnóstico del laboratorio encontró el Indexer escuchando solo en <code>127.0.0.1:9200</code> y el Manager en <code>0.0.0.0:55000</code>. Para exponer el Indexer solo a la red privada, el repositorio analiza (a) un proxy Nginx que permite solo <code>GET /</code> y <code>POST /wazuh-alerts-4.x-*/_search</code>, o (b) <code>http.host</code> con la IP privada manteniendo <code>transport.host: 127.0.0.1</code>. <strong>No</strong> se debe usar <code>network.host: 0.0.0.0</code>, que además cambia la capa de transporte. Ambas están <span class="estado dis">Diseñadas, no validadas</span>.</li>
+</ul>
+
+<!-- 7 -->
+<h2 id="s7" class="pg">7. API del Manager e Indexer</h2>
+<p><span class="estado ok">Implementado y probado</span> (contra simuladores en las pruebas de integración) · <span class="estado dis">Diseñado, no validado</span> (contra el contrato de un Wazuh real en producción)</p>
+<h3>7.1 Lista cerrada de operaciones (solo lectura)</h3>
+<p>Toda llamada saliente pasa por <code>OperacionesWazuh</code>. Cualquier otra combinación de método y ruta se rechaza antes de salir del servidor (<code>OPERACION_NO_PERMITIDA</code>).</p>
+<div class="tabla"><table>
+<tr><th>Destino</th><th>Método y ruta</th><th>Para qué</th></tr>
+<tr><td>Manager</td><td><code>POST /security/user/authenticate</code></td><td>Obtener un JWT (no modifica recursos)</td></tr>
+<tr><td>Manager e Indexer</td><td><code>GET /</code></td><td>Identificación: versión de la API del Manager; <code>cluster_uuid</code> y versión del Indexer</td></tr>
+<tr><td>Manager</td><td><code>GET /agents?select=…&amp;limit=…[&amp;agents_list=…]</code></td><td>Estado de agentes, con parámetros acotados (hasta 100 ids)</td></tr>
+<tr><td>Indexer</td><td><code>POST /wazuh-alerts-…/_search</code></td><td>Consulta de alertas; el índice debe empezar por <code>wazuh-alerts-</code></td></tr>
+</table></div>
+<h3>7.2 API del Manager: JWT y agentes</h3>
+<ul>
+  <li><strong>Autenticación:</strong> <code>POST /security/user/authenticate</code> con la credencial del Manager (Basic). La respuesta trae un JWT en <code>data.token</code>, que IncideSec valida con un patrón estricto y usa como <code>Bearer</code> solo durante esa operación: <strong>no lo guarda</strong>. La duración del token la define Wazuh; no consta en el repositorio.</li>
+  <li><strong>Listado de agentes</strong> en la verificación: <code>GET /agents?select=id,name,os.name,os.version,status&amp;limit=500</code>. Se descarta el agente <code>000</code> (el propio Manager). Los textos remotos se sanean (sin caracteres de control, longitud acotada).</li>
+  <li><strong>Sincronización de estado</strong> en cada sondeo: solo para los agentes aprobados y autorizados, en lotes de 100 (<code>agents_list=…</code>). Equivalencias: <code>active</code> con último latido = <strong>CONECTADO</strong>; <code>disconnected</code> con último latido = <strong>DESCONECTADO</strong>; <code>never_connected</code> = <strong>NUNCA_CONECTADO</strong>; cualquier otro caso = DESCONOCIDO. Un agente no aprobado nunca se registra.</li>
+  <li>La API del Manager es <strong>opcional</strong> en la fuente (<code>managerUrl</code>). Sin ella, IncideSec importa alertas, pero no ve el estado de conexión de los agentes. Si el Manager falla, el sondeo de alertas continúa.</li>
+</ul>
+<h3>7.3 Indexer: consulta de alertas</h3>
+<p>Se consulta <code>POST {endpoint}/{índice}/_search</code>. El índice por defecto de la fuente es <code>wazuh-alerts-*</code> (el patrón del procedimiento es <code>wazuh-alerts-4.x-*</code>). La consulta incluye, en filtro:</p>
+<ul>
+  <li><code>terms</code> sobre <code>agent.id</code> con los agentes <strong>aprobados y autorizados</strong> de la fuente;</li>
+  <li><code>exists</code> de <code>id</code> y <code>timestamp</code>;</li>
+  <li>un <code>range</code> de <code>timestamp</code> en milisegundos, cuando aplica;</li>
+  <li>orden ascendente por (<code>timestamp</code>, <code>id</code>) y <code>search_after</code> exacto sobre ese par;</li>
+  <li><code>_source</code> con <code>full_log</code> <strong>excluido</strong>: el registro bruto nunca se descarga.</li>
+</ul>
+<p>El contrato asume <code>wazuh-template.json</code> de la versión 4.14 (<code>timestamp</code> de tipo fecha; <code>id</code> y <code>agent.id</code> de tipo keyword). Si su índice tiene otro tipo, el sondeo falla con <code>RESPUESTA_INVALIDA</code> o devuelve resultados inesperados.</p>
+
+<!-- 8 -->
+<h2 id="s8">8. Consulta incremental e intervalo de sondeo</h2>
+<p><span class="estado ok">Implementado y probado</span> (<code>WazuhPullIT</code>, <code>PlanificadorTest</code>) · el comportamiento en vivo contra un Wazuh de empresa <span class="estado dis">no se observó</span></p>
+<h3>8.1 Qué hace <code>WazuhPullService</code></h3>
+<ol>
+  <li>Comprueba la fuente: tipo WAZUH, modo PULL, activa y con endpoint; el índice debe cumplir el patrón <code>wazuh-alerts-…</code>.</li>
+  <li>Valida el destino (§6) y obtiene la credencial ligada a la organización (§5).</li>
+  <li>Lee los agentes aprobados de la fuente y deja solo los autorizados por la vinculación (§11). <strong>Sin agentes autorizados no se descarga ninguna alerta</strong> (minimización).</li>
+  <li><strong>Barrido de solape:</strong> vuelve a leer los 10 minutos previos al cursor (o las horas pedidas en una recuperación) para capturar alertas indexadas tarde, excluyendo los ids ya registrados en esa ventana. No mueve el cursor.</li>
+  <li><strong>Avance:</strong> lee desde el cursor con <code>search_after</code>, páginas de 100 alertas, hasta 10 páginas por sondeo (1000 alertas). Tras cada página procesada guarda el cursor (<code>epoch_ms|id</code>), de modo que un fallo intermedio relee esa página y la deduplicación la absorbe.</li>
+  <li>Si hay Manager configurado, sincroniza el estado de conexión de los agentes aprobados.</li>
+  <li>Audita el resultado (<code>WAZUH_SONDEO</code>) con conteos: páginas, nuevas, recuperadas, duplicadas, rechazadas, aprobados, <code>SIN_ASIGNAR</code> y si <code>HAY_MAS</code>.</li>
+</ol>
+<h3>8.2 Ventana, cursor y límites</h3>
+<div class="tabla"><table>
+<tr><th>Parámetro</th><th>Valor en el código</th></tr>
+<tr><td>Ventana inicial (primer sondeo sin cursor)</td><td>24 horas</td></tr>
+<tr><td>Solape de seguridad</td><td>600 s (10 min) antes del cursor</td></tr>
+<tr><td>Tamaño de página / páginas por sondeo</td><td>100 / 10</td></tr>
+<tr><td>Presupuesto de tiempo de un sondeo</td><td>120 s; al agotarse se detiene entre páginas y responde <code>hayMas = true</code></td></tr>
+<tr><td>Recuperación manual (<code>recuperarHoras</code>)</td><td>1 a 72 h; hasta 50 páginas</td></tr>
+<tr><td>Ids ya vistos que se excluyen en el solape</td><td>hasta 10 000</td></tr>
+<tr><td>Exclusión entre sondeos de una fuente</td><td>un sondeo a la vez; el segundo recibe <code>SONDEO_EN_CURSO</code> (409). La exclusión es en memoria: válida para una sola instancia del backend</td></tr>
+</table></div>
+<p>Si <code>hayMas</code> es verdadero, el sondeo no estaba completo: se completa en el siguiente (los límites son intencionales para no ocupar un hilo HTTP indefinidamente). Con muy alto volumen (más de 10 000 ids vistos en la ventana de recuperación) el barrido relee siempre las primeras páginas; es un límite declarado en el código.</p>
+<h3>8.3 Intervalo configurable por fuente</h3>
+<ul>
+  <li>Cada fuente PULL tiene su <code>intervaloSegundos</code>: <strong>entre 30 y 86 400 s</strong>. Una fuente creada sin valor nace con <strong>3600 s</strong>. Se cambia sin perder credenciales, confirmación de propiedad ni cursor, con el permiso <code>FUENTES_GESTIONAR</code>.</li>
+  <li>El planificador (<code>SondeoWazuhProgramado</code>) revisa qué fuentes vencieron su intervalo cada <code>incidesec.integraciones.wazuh.sondeo-automatico-revision-ms</code> (<strong>5000 ms</strong> en el código). Se apaga con <code>INCIDESEC_WAZUH_SONDEO_AUTOMATICO=false</code>. Requiere además el cliente PULL habilitado.</li>
+  <li><strong>Discrepancia registrada:</strong> el texto de ayuda de la interfaz dice que el servidor revisa los vencimientos «cada 2 minutos»; el código y <code>application.properties</code> usan 5 s (el valor de 2 min era el anterior). El intervalo efectivo de consulta es el de la fuente.</li>
+  <li><strong>Retroceso tras fallos:</strong> la espera es <code>intervalo × 2^min(fallos seguidos, 6)</code>, con tope de 24 h (o el intervalo si es mayor). Una fuente que falla no detiene a las demás. Una fuente sin agentes autorizados no se toca: ni red ni auditoría.</li>
+  <li>El sondeo automático se ejecuta como el sistema (actor sin usuario) y deja el mismo rastro de auditoría que el manual.</li>
+</ul>
+<h3>8.4 «Consultar ahora»</h3>
+<p>Acción manual (<code>POST /api/integraciones/fuentes/{id}/sondear</code>, permiso <code>FUENTES_GESTIONAR</code>) que ejecuta el mismo código que el sondeo automático, con parámetro opcional <code>recuperarHoras</code> (1 a 72). Úsela tras aprobar un agente nuevo, para comprobar un cambio de credencial o para recuperar alertas tardías. Si ya hay un sondeo en curso de esa fuente, responde 409. Repetirla no duplica señales.</p>
+
+<!-- 9 -->
+<h2 id="s9" class="pg">9. Normalización y deduplicación de señales</h2>
+<p><span class="estado ok">Implementado y probado</span> (<code>WazuhNormalizador</code>, <code>NormalizadorSenal</code>, <code>WazuhPullIT</code>)</p>
+<h3>9.1 Qué se guarda</h3>
+<ul>
+  <li><strong>Datos de la señal:</strong> título (<code>Wazuh regla &lt;id&gt;: &lt;descripción&gt;</code>), descripción técnica, fecha del evento, y una severidad técnica 0–100 = <code>round(nivel × 100 / 15)</code> (nivel 10 → 67; nivel 11 → 73). El nivel 16 (reservado por Wazuh a reglas personalizadas) se acepta y se guarda como 15 en la columna del nivel.</li>
+  <li><strong>Datos propios de Wazuh:</strong> id de alerta, id de regla, nivel, id y nombre del agente, id de evento y canal de Windows, amenaza y severidad de Defender, IP de origen (solo literales IPv4/IPv6 válidos), resultado SCA (<code>passed</code>, <code>failed</code>, <code>not applicable</code>), evento FIM y clave del registro de Windows (solo claves <code>HKEY_*</code>), tipo de inicio de sesión (0–13), grupos de la regla (hasta 20), decoder, ubicación y nombre del manager.</li>
+  <li><strong>Datos personales:</strong> el nombre de cuenta <strong>no se guarda</strong>; solo una huella SHA-256 truncada (16 hex) que permite agrupar «la misma cuenta». Nunca se guarda <code>full_log</code>, el documento completo ni rutas de archivos.</li>
+  <li><strong>La organización no sale de la alerta</strong>: ni de <code>agent.name</code>, la IP, los grupos o el manager. La fija la fuente autenticada y el registro aprobado del agente.</li>
+</ul>
+<h3>9.2 Qué se rechaza (códigos cerrados)</h3>
+<p>Una alerta se rechaza, sin devolver el dato recibido, cuando falta o es inválido: el objeto (<code>ALERTA_INVALIDA</code>), el id (<code>SIN_IDENTIFICADOR</code>, <code>IDENTIFICADOR_INVALIDO</code>), la regla (<code>REGLA_INVALIDA</code>), el nivel (<code>NIVEL_INVALIDO</code>, fuera de 0–16 o no entero), el agente (<code>AGENTE_INVALIDO</code>) o la fecha (<code>FECHA_INVALIDA</code>: anterior a 2000-01-01 o más de 24 h en el futuro). Los campos se aceptan solo como texto: un id numérico perdería ceros a la izquierda (<code>001</code> pasaría a 1). También se rechaza una alerta de un agente no aprobado (<code>AGENTE_NO_APROBADO</code>) aunque el filtro del Indexer ya lo excluya: el filtro no es una frontera de confianza.</p>
+<h3>9.3 Deduplicación</h3>
+<ul>
+  <li><strong>Identidad de la señal</strong> = (clave de la fuente, id de la alerta) con índice único: repetir un sondeo, el solape o «Consultar ahora» no duplica nada.</li>
+  <li>Si llega el mismo id con contenido distinto (huella SHA-256 diferente), se rechaza como <code>CONFLICTO_IDENTIDAD</code> en lugar de sobrescribir.</li>
+  <li>La huella de integridad no es la clave de deduplicación; es solo informativa.</li>
+  <li>El normalizador genérico (<code>NormalizadorSenal</code>) redacta valores bajo nombres con apariencia de secreto (<code>[REDACTADO]</code>), limita los metadatos a 16 KiB y 5 niveles de anidamiento, y rechaza caracteres de control.</li>
+</ul>
+
+<!-- 10 -->
+<h2 id="s10">10. Relevancia: señales rutinarias, sospechosas y altas</h2>
+<p><span class="estado ok">Implementado y probado</span> (criterio <code>relevancia-senales-v1</code>, <code>RelevanciaSql</code>)</p>
+<p>Decisión del propietario (2026-12-06): <strong>toda alerta de Wazuh de un agente autorizado es visible</strong> en la bandeja de señales. La clasificación solo ordena la atención; no oculta nada. Es determinista y explicable por reglas, <strong>no es una probabilidad de ataque</strong> ni el riesgo de la organización. «Visible» tampoco significa incidente.</p>
+<div class="tabla"><table>
+<tr><th>Nivel</th><th>Cuándo (alertas de Wazuh)</th></tr>
+<tr><td><strong>INFORMATIVA</strong> (rutinaria)</td><td>Todo lo que no cumple los criterios siguientes: p. ej. un inicio de sesión exitoso, un escaneo de Defender o un cambio de registro aislado.</td></tr>
+<tr><td><strong>SOSPECHOSA</strong></td><td>Nivel de regla ≥ 10 (severidad ≥ 67); o detección de Defender con nombre de amenaza; o un evento sensible de cuentas o auditoría (1102, 4719, 4720, 4726, 4728, 4732, 4740, 4756); o 3 o más fallos de inicio de sesión (evento 4625 o regla 60122) del mismo agente y misma cuenta u origen en 10 minutos.</td></tr>
+<tr><td><strong>ALTA</strong></td><td>Defender con amenaza; o la regla de correlación 60204 (múltiples fallos de autenticación); o severidad ≥ 70 (nivel ≥ 11); o 5 o más fallos de autenticación del mismo agente y cuenta u origen en 10 minutos.</td></tr>
+</table></div>
+<ul>
+  <li><strong>SCA/CIS (reglas 19000–19999)</strong> son comprobaciones de cumplimiento: nunca son SOSPECHOSA ni ALTA, ni generan incidentes automáticos; se gestionan en el módulo de riesgos.</li>
+  <li>«Mismo intento» de autenticación: mismo agente y misma huella de cuenta; sin cuenta, el mismo origen; sin ninguno de los dos, solo el agente (limitación declarada: puede mezclar cuentas u orígenes).</li>
+  <li>El filtro de tráfico rutinario (ocultar lo que no merece atención) aplica ahora solo al correo, no a Wazuh.</li>
+</ul>
+
+<!-- 11 -->
+<h2 id="s11" class="pg">11. Aislamiento entre organizaciones</h2>
+<p><span class="estado ok">Implementado y probado</span> (controles de IncideSec, con simulador: <code>MultiempresaWazuhIT</code>, <code>AsignacionesWazuhTest</code>, <code>WazuhPullIT</code>) · <span class="estado dis">Diseñado, no validado</span> (aislamiento en el propio Wazuh con DLS y roles por organización)</p>
+<h3>11.1 Principio</h3>
+<p>La identidad de un agente es el par <strong>(instancia Wazuh, id del agente)</strong>. La instancia es el <code>host:puerto</code> normalizado del Indexer (minúsculas, sin punto final, 443 por defecto). Dos instalaciones pueden repetir el id <code>001</code> sin confundirse. Escribir el id de un agente ajeno en una fuente no basta para apropiárselo.</p>
+<h3>11.2 Modalidades de la fuente</h3>
+<div class="tabla"><table>
+<tr><th>Modalidad</th><th>Cuándo</th><th>Qué se exige para importar los agentes</th></tr>
+<tr><td><strong>COMPARTIDA</strong> (por defecto)</td><td>Un Wazuh administrado por un operador para varias empresas.</td><td>Cada agente debe estar <strong>asignado por el operador de la plataforma</strong> a la organización (<code>INCIDESEC_WAZUH_ASIGNACIONES</code>, formato <code>uuid-org@host:puerto=001|002</code>). Una asignación a dos organizaciones aborta el arranque.</td></tr>
+<tr><td><strong>DEDICADA</strong></td><td>Instalación propia de la organización.</td><td>Tres cosas: (1) la organización la declara dedicada; (2) la fuente supera la verificación de solo lectura (credencial válida, permiso de lectura, <code>cluster_uuid</code>), registrada por el servidor; (3) el <strong>operador de la plataforma confirma</strong> que la instancia es de esa organización. Además, ninguna otra organización debe haber demostrado acceso a la misma instancia.</td></tr>
+</table></div>
+<p><strong>Por qué hace falta la confirmación del operador:</strong> tener una credencial válida no prueba la propiedad. Una credencial de un Wazuh compartido ve todos los agentes, y un proxy propio podría reescribir host y <code>cluster_uuid</code>. La verificación prueba el acceso; la propiedad la decide el operador. La confirmación es del SUPERADMIN desde la interfaz de plataforma (o, sin ella, <code>org@host:puerto=*</code> en la variable del operador) y vale solo para la misma instancia y el mismo <code>cluster_uuid</code>: si la instalación cambia, hay que confirmar de nuevo.</p>
+<h3>11.3 Estados de la vinculación</h3>
+<div class="tabla"><table>
+<tr><th>Estado</th><th>Significado</th></tr>
+<tr><td><code>SIN_ENDPOINT</code></td><td>La fuente no tiene URL del Indexer; no da acceso a datos.</td></tr>
+<tr><td><code>COMPARTIDA</code></td><td>Solo los agentes asignados por el operador.</td></tr>
+<tr><td><code>DEDICADA_SIN_VERIFICAR</code></td><td>Falta una prueba de acceso vigente: corrija los pasos fallidos y vuelva a verificar.</td></tr>
+<tr><td><code>DEDICADA_SIN_CONFIRMAR</code></td><td>Acceso verificado, pero el operador aún no confirmó la propiedad. También es lo que ve el cliente cuando otra organización usa la misma instancia (el estado interno <code>CONFLICTO</code> se oculta para no revelarlo).</td></tr>
+<tr><td><code>DEDICADA_VERIFICADA</code></td><td>La organización puede incorporar los agentes visibles.</td></tr>
+</table></div>
+<h3>11.4 Aprobación de agentes</h3>
+<ol>
+  <li><strong>Solicitar</strong> (<code>AGENTES_SOLICITAR</code>) y <strong>aprobar</strong> (<code>AGENTES_APROBAR</code> con reautenticación) en <em>Agentes</em>. Estados: <code>SOLICITADO</code> → <code>APROBADO</code> / <code>RECHAZADO</code>; <code>APROBADO</code> → <code>REVOCADO</code>. Rechazado y revocado son terminales: para volver a usar el agente se crea una solicitud nueva y el historial se conserva.</li>
+  <li>Ambos puntos exigen que el agente esté <strong>asignado o pertenezca a una instalación dedicada verificada</strong>; si no, 409 <code>AGENTE_NO_ASIGNADO</code>, genérico, que no revela si el agente existe ni a quién pertenece. El rechazo queda auditado.</li>
+  <li><strong>En cada sondeo se vuelve a comprobar</strong>: solo se importa lo que esté aprobado en la organización y autorizado por la vinculación. Un registro aprobado heredado o insertado por SQL sin asignación no importa nada; la auditoría lo cuenta como <code>SIN_ASIGNAR:n</code>.</li>
+  <li>Un bloqueo asesor de PostgreSQL por identidad serializa solicitudes y aprobaciones simultáneas: la misma identidad no queda vigente en dos fuentes.</li>
+  <li>Aprobado no es lo mismo que conectado: el estado de conexión (<code>CONECTADO</code>, <code>DESCONECTADO</code>…) es otro eje, escrito por el sondeo.</li>
+</ol>
+<h3>11.5 Lo que IncideSec no puede resolver por sí solo</h3>
+<ul>
+  <li>Si la credencial del Indexer de una organización puede leer todo el índice, quien la tenga puede consultar Wazuh directamente fuera de IncideSec. La defensa en Wazuh es un <strong>usuario por organización con seguridad a nivel de documento (DLS)</strong> sobre <code>agent.id</code>, por ejemplo <code>{"terms": {"agent.id": ["001"]}}</code> en el rol, y una política de API <code>agent:read</code> limitada a sus agentes. <span class="estado dis">Diseñado, no validado</span>: el tipo keyword de <code>agent.id</code> está confirmado en la plantilla 4.14.0, pero falta verificarlo en un índice real y comprobar que el usuario no hereda otros roles (<code>GET _plugins/_security/authinfo</code>).</li>
+  <li>Los <em>tenants</em> del Dashboard separan objetos guardados, no documentos.</li>
+  <li>Producción: el repositorio recomienda una instalación Wazuh por organización (o gestionada por el proveedor para cada cliente). Un Wazuh compartido solo con DLS por organización verificada, usuarios de servicio por organización, asignación por el operador y auditoría.</li>
+</ul>
+
+<!-- 12 -->
+<h2 id="s12">12. Incidentes automáticos</h2>
+<p><span class="estado ok">Implementado y probado</span> (<code>IncidenteAutomaticoWazuh</code>, criterios y pruebas citados en el repositorio) · apagado por defecto</p>
+<h3>12.1 Reglas de seguridad de la automatización</h3>
+<ul>
+  <li><strong>Nace NUEVO, sin responsable y pendiente de revisión humana.</strong> El texto del incidente lo declara. La automatización <strong>nunca</strong> cierra, descarta como falso positivo, contiene, ni evalúa riesgo; eso lo decide una persona.</li>
+  <li><strong>Doble habilitación:</strong> servidor (<code>incidesec.wazuh.incidentes-automaticos.habilitado</code>, por defecto <code>false</code>) y, por fuente, «Crear incidentes automáticamente» con un usuario activo registrado como quien los crea. Una señal que no cumple queda <code>PENDIENTE</code> para revisión humana y se anota para no reevaluarla.</li>
+  <li><strong>Deduplicación:</strong> una señal ya asociada o ya evaluada no se reprocesa; una alerta del mismo agente y misma clave con un incidente abierto de las últimas 24 h se <strong>agrupa</strong> en ese incidente.</li>
+  <li><strong>Trazabilidad:</strong> la descripción y la auditoría registran fuente, agente, regla, nivel, id de alerta, señal, criterio y, si aplica, modelo y versión.</li>
+  <li>Las reglas SCA/CIS (19000–19999) nunca se automatizan.</li>
+</ul>
+<h3>12.2 Vía 1: evidencia técnica determinista (sin IA)</h3>
+<p>Criterio <code>wazuh-evidencia-tecnica-1</code>. Crea o agrupa un incidente solo si se cumple una de estas condiciones:</p>
+<div class="tabla"><table>
+<tr><th>Evidencia</th><th>Categoría</th><th>Nota</th></tr>
+<tr><td>Windows Defender informa una amenaza con nombre</td><td>MALWARE</td><td>Una detección no prueba por sí sola que la amenaza se ejecutara ni que siga activa. Las alertas de la misma amenaza se agrupan en un incidente.</td></tr>
+<tr><td>Regla de correlación 60204 de Wazuh</td><td>ACCESO_NO_AUTORIZADO</td><td>Es la misma evidencia que los 4625 que la componen; no se suma a ellos.</td></tr>
+<tr><td>5 o más fallos de inicio de sesión (evento 4625 / regla 60122) del mismo agente y cuenta/origen en 10 min</td><td>ACCESO_NO_AUTORIZADO</td><td>Los fallos repetidos <strong>no prueban</strong> un acceso exitoso ni un ataque: pueden ser contraseñas olvidadas o un servicio mal configurado.</td></tr>
+</table></div>
+<p>La severidad alta por sí sola no es evidencia técnica; una abstención de la IA no anula esta vía.</p>
+<h3>12.3 Vía 2: clasificación de IA 1 y severidad</h3>
+<ul>
+  <li>Solo si la IA está disponible y la severidad técnica alcanza el umbral (por defecto <strong>70</strong>, ajustable de 0 a 100 por fuente). Se consulta el clasificador (TF-IDF + LinearSVC); si se abstiene o no da una de las cinco categorías, la señal sigue pendiente.</li>
+  <li>Un modelo no validado nunca crea incidentes fuera del laboratorio autorizado (perfil de pruebas con una propiedad explícita). Hoy no consta en el repositorio un clasificador de Wazuh validado (§16).</li>
+</ul>
+<p>Cuando se crea un incidente nuevo se emite un aviso interno; el incidente puede ser revisado, asociado, descartado, evaluado en riesgo y cerrado solo por personas.</p>
+
+<!-- 13 -->
+<h2 id="s13" class="pg">13. Verificación desde IncideSec</h2>
+<p><span class="estado ok">Implementado y probado</span> (<code>VerificacionWazuhService</code>, con simulador) · <span class="estado dis">no observada contra un Wazuh real en producción</span></p>
+<p>El botón <strong>Verificar conexión</strong> (<code>POST /api/integraciones/fuentes/{id}/wazuh/verificar</code>, permiso <code>FUENTES_GESTIONAR</code>) hace una comprobación de <strong>solo lectura</strong>: no descarga alertas, no escribe nada en Wazuh. Cada paso falla de forma independiente y con un código cerrado (nunca el texto remoto):</p>
+<div class="tabla"><table>
+<tr><th>Paso</th><th>Qué comprueba</th></tr>
+<tr><td><code>INDEXER_DESTINO</code></td><td>El destino está permitido (HTTPS, puerto, no interno salvo lista del operador).</td></tr>
+<tr><td><code>INDEXER_CREDENCIAL</code></td><td>Hay una credencial vigente ligada a la organización, fuente y destino.</td></tr>
+<tr><td><code>INDEXER_AUTENTICACION</code></td><td>TLS verificado y <code>GET /</code> responde 200 con <code>cluster_uuid</code> válido. Sin identidad de la instalación no hay verificación.</td></tr>
+<tr><td><code>INDEXER_LECTURA</code></td><td>Una búsqueda vacía (<code>size 0</code>) sobre el índice de alertas responde 200; 403 = <code>SIN_PERMISO_LECTURA</code>.</td></tr>
+<tr><td><code>MANAGER_DESTINO</code>, <code>MANAGER_CREDENCIAL</code>, <code>MANAGER_AUTENTICACION</code></td><td>Lo mismo para la API del Manager: obtiene un JWT. Si no hay <code>managerUrl</code>, el paso <code>MANAGER</code> queda <em>no comprobado</em> (<code>NO_CONFIGURADO</code>).</td></tr>
+<tr><td><code>MANAGER_INFO</code></td><td>Identificación y versión de la API.</td></tr>
+<tr><td><code>MANAGER_AGENTES</code></td><td>Lista los agentes visibles con la credencial del Manager (hasta 500).</td></tr>
+</table></div>
+<ul>
+  <li><strong>Resultado:</strong> pasos con estado correcto / falló / no se comprobó; instalación (<code>host:puerto</code>), versiones del Indexer y del Manager, modalidad, estado de vinculación (§11.3) y agentes visibles.</li>
+  <li><strong>Prueba registrada por el servidor:</strong> solo si el Indexer autentica, devuelve <code>cluster_uuid</code> y el permiso de lectura está en OK, el servidor guarda en la configuración de la fuente la instancia, el <code>cluster_uuid</code>, las versiones, la modalidad y la fecha de verificación. El cliente nunca puede escribir esa clave.</li>
+  <li><strong>Privacidad entre empresas:</strong> solo se listan los agentes que <em>esta</em> organización puede incorporar; de los demás solo se muestra cuántos hay (con la credencial de un Wazuh compartido se verían equipos de otras empresas).</li>
+  <li><strong>Después de verificar:</strong> en una instalación dedicada, el operador de la plataforma confirma la propiedad (§11). Luego se solicitan y aprueban los agentes en <em>Agentes</em>, se activa la fuente y se pulsa <em>Consultar ahora</em>.</li>
+  <li>Cada verificación queda auditada (<code>WAZUH_VERIFICACION</code>) con los pasos no correctos.</li>
+</ul>
+<h3>13.1 Orden recomendado de puesta en marcha</h3>
+<ol>
+  <li>Instalar y verificar Wazuh y los agentes en Wazuh (Dashboard).</li>
+  <li>Crear las dos identidades de solo lectura (§5) y emitir certificados válidos (§6).</li>
+  <li>El operador de IncideSec habilita el cliente PULL, el truststore y los destinos permitidos (§6, §8).</li>
+  <li>Crear la fuente Wazuh (URL del Indexer, URL del Manager, modalidad) y registrar las credenciales.</li>
+  <li><strong>Verificar conexión</strong> hasta que todos los pasos estén en OK.</li>
+  <li>Confirmación del operador (dedicada) o asignación de agentes (compartida).</li>
+  <li>Solicitar y aprobar agentes; activar la fuente; <em>Consultar ahora</em>; comprobar que un segundo sondeo no duplica.</li>
+</ol>
+
+<!-- 14 -->
+<h2 id="s14">14. Túnel SSH y entorno local de laboratorio</h2>
+<p><span class="estado ok">Implementado y probado</span> (lógica de scripts y reglas de destino) · <span class="estado dis">Diseñado, no validado</span> (la prueba física de una sesión nueva de más de 5 minutos sigue pendiente según el repositorio)</p>
+<p>El escenario local integral separa dos máquinas: <strong>Windows</strong> (frontend, backend, base, agente) y <strong>Ubuntu</strong> (SMTP de IncideSec y Wazuh Manager, Indexer, Dashboard y Filebeat). Se unen por SSH sin abrir ningún puerto en la red. Es solo un entorno de laboratorio y demostración, no un patrón para producción.</p>
+<h3>14.1 Reenvíos de la sesión</h3>
+<div class="tabla"><table>
+<tr><th>Reenvío</th><th>Sentido</th><th>Para qué</th></tr>
+<tr><td><code>-L 127.0.0.1:9200:127.0.0.1:9200</code></td><td>Windows → Ubuntu</td><td>El backend lee el Wazuh Indexer</td></tr>
+<tr><td><code>-L 127.0.0.1:55000:127.0.0.1:55000</code></td><td>Windows → Ubuntu</td><td>El backend lee la API del Manager</td></tr>
+<tr><td><code>-L 127.0.0.1:2530:127.0.0.1:2530</code> y <code>-L 127.0.0.1:1143:127.0.0.1:1143</code></td><td>Windows → Ubuntu</td><td>Cliente de correo hacia el SMTP y el IMAP auxiliar (no son de Wazuh)</td></tr>
+<tr><td><code>-R 127.0.0.1:18080:127.0.0.1:18090</code></td><td>Ubuntu → Windows</td><td>El SMTP Java de Ubuntu entrega al backend (no es de Wazuh)</td></tr>
+</table></div>
+<p><code>-L</code> abre el puerto en la máquina local y lo lleva a la remota; <code>-R</code> lo abre en la remota y lo lleva a la local. Todo enlaza a <code>127.0.0.1</code>. Si solo necesita Wazuh, basta con los dos <code>-L</code> de 9200 y 55000. Comando base (plantilla):</p>
+<pre><code>ssh -N -T -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=yes \
+    -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+    -L 127.0.0.1:9200:127.0.0.1:9200 -L 127.0.0.1:55000:127.0.0.1:55000 \
+    &lt;usuario&gt;@&lt;host-ubuntu&gt;</code></pre>
+<ul>
+  <li><code>ExitOnForwardFailure=yes</code>: si un puerto no se puede enlazar, ssh termina y lo dice (evita un túnel «a medias»). <code>StrictHostKeyChecking=yes</code>: rechaza un host desconocido. <code>ServerAliveInterval=30</code> y <code>CountMax=3</code>: detecta una sesión muerta en unos 90 s.</li>
+  <li>La contraseña se escribe en la ventana de ssh; ningún script la guarda. No ejecute <code>taskkill /im ssh.exe</code>: cierre solo la sesión propia.</li>
+</ul>
+<h3>14.2 Cómo se declara el destino en IncideSec</h3>
+<p>Un túnel apunta a <code>127.0.0.1</code>, y IncideSec rechaza loopback salvo que el operador lo declare como <strong>loopback administrado</strong> con pares exactos en <code>INCIDESEC_SALIENTES_LOOPBACK</code> (p. ej. <code>127.0.0.1:9200,localhost:55000</code>). El host de la fuente es también la identidad TLS: el certificado debe contener ese nombre en su SAN y la CA debe estar en el truststore. Vacío = ningún loopback admitido. Nunca lo define un usuario.</p>
+<h3>14.3 Operación y regla del escenario</h3>
+<ul>
+  <li><code>Conectar</code> (abre o completa la sesión, sin duplicar), <code>Estado</code> (solo lectura: salud real con saludo TLS en 9200 y 55000; un socket abierto no basta), <code>Desconectar</code> (cierra solo la sesión propia), <code>Reconectar</code>.</li>
+  <li>Reiniciar el backend o los servicios no cierra la sesión: un reenvío sin servicio remoto se informa como CAÍDO sin matar la sesión.</li>
+  <li>Un solo consumidor SMTP por fuente (relevante al correo, no a Wazuh).</li>
+</ul>
+<h3>14.4 Alternativa por LAN</h3>
+<p>El diseño de Wazuh local prevé que, en una LAN, IncideSec use 9200 y 55000 directamente: certificado con la IP o el nombre usados como SAN, destino en <code>INCIDESEC_SALIENTES_CONFIABLES=&lt;nombre&gt;:&lt;puerto&gt;=&lt;IP&gt;</code> y cortafuegos limitado a la red local. <span class="estado dis">Diseñado, no validado</span>: el repositorio declara que Wazuh local en Ubuntu no está instalado ni ejecutado.</p>
+
+<!-- 15 -->
+<h2 id="s15" class="pg">15. Diagnóstico y errores comunes</h2>
+<p>El usuario ve un error genérico (<code>WAZUH_NO_DISPONIBLE</code>, 502) para no revelar la red interna. El detalle queda en la auditoría (<code>WAZUH_SONDEO_FALLIDO</code>) y en el paso fallido de <em>Verificar conexión</em>, siempre con códigos fijos y sin URL, IP ni credenciales.</p>
+<div class="tabla"><table>
+<tr><th>Código</th><th>Causa probable</th><th>Qué hacer</th></tr>
+<tr><td><code>DESTINO_NO_PERMITIDO</code> (409)</td><td>La URL no es HTTPS, el puerto no está en 443/9200/55000, o el destino es interno y no figura en <code>INCIDESEC_SALIENTES_CONFIABLES</code> (o el loopback no está administrado).</td><td>Corregir la URL o pedir al operador que declare el destino.</td></tr>
+<tr><td><code>CREDENCIAL_NO_DISPONIBLE</code> (409)</td><td>No hay credencial, está revocada, o la organización o el destino no coinciden (por ejemplo, cambió la URL).</td><td>Registrar de nuevo la credencial para el destino actual.</td></tr>
+<tr><td><code>CONEXION_RECHAZADA</code> / <code>SIN_RUTA</code> / <code>SIN_CONEXION</code> / <code>TIEMPO_AGOTADO</code></td><td>El servicio no escucha en esa interfaz, un cortafuegos lo bloquea, la red o el túnel están caídos.</td><td>Revisar servicios, cortafuegos y túnel (§14).</td></tr>
+<tr><td><code>TLS_CA_NO_CONFIABLE</code></td><td>La CA del certificado no está en el truststore de IncideSec.</td><td>Importar la CA pública (§6).</td></tr>
+<tr><td><code>TLS_NOMBRE_NO_COINCIDE</code></td><td>El certificado no contiene como SAN el nombre o la IP de la fuente.</td><td>Emitir un certificado con ese SAN o usar el nombre correcto (§6).</td></tr>
+<tr><td><code>TLS_CERTIFICADO_VENCIDO</code></td><td>Certificado vencido o aún no vigente.</td><td>Reemitir.</td></tr>
+<tr><td><code>HTTP_401</code> / <code>HTTP_403</code> / <code>SIN_PERMISO_LECTURA</code></td><td>Usuario o contraseña erróneos; el rol no puede leer el índice (o <code>GET /</code>).</td><td>Revisar el rol del Indexer o la política de la API (§5).</td></tr>
+<tr><td><code>RESPUESTA_INVALIDA</code></td><td>La respuesta no cumple el contrato (otra versión, <code>sort</code> distinto, tipos de campo distintos, sin <code>cluster_uuid</code>).</td><td>Comprobar versión y plantilla del índice (§7.3).</td></tr>
+<tr><td><code>OPERACION_NO_PERMITIDA</code></td><td>Una ruta fuera de la lista cerrada (§7.1), p. ej. un índice que no empieza por <code>wazuh-alerts-</code>.</td><td>Revisar el índice de la fuente.</td></tr>
+<tr><td><code>WAZUH_PULL_DESHABILITADO</code> (503)</td><td><code>INCIDESEC_WAZUH_PULL_HABILITADO</code> no es <code>true</code>.</td><td>El operador lo habilita y reinicia el backend.</td></tr>
+<tr><td><code>FUENTE_NO_SONDEABLE</code> (409)</td><td>La fuente no es WAZUH en modo PULL, está inactiva, sin endpoint, con índice o configuración inválidos.</td><td>Completar y activar la fuente.</td></tr>
+<tr><td><code>SONDEO_EN_CURSO</code> (409)</td><td>Hay otro sondeo de esa fuente (p. ej. automático) en marcha.</td><td>Esperar y reintentar.</td></tr>
+<tr><td><code>AGENTE_NO_ASIGNADO</code> (409)</td><td>El agente no está asignado por el operador ni la instalación dedicada está verificada y confirmada.</td><td>Revisar el estado de vinculación (§11.3).</td></tr>
+<tr><td><code>INDEXER:PROCESADO_ERROR</code> (auditoría)</td><td>Error de base de datos u otro durante el procesado; el lote se revirtió y el cursor quedó en la última página correcta.</td><td>Reintentar; si persiste, revisar los registros del backend.</td></tr>
+</table></div>
+<h3>15.1 «No llegan señales»: lista de comprobación</h3>
+<ol>
+  <li>¿El cliente PULL está habilitado en el servidor y la fuente está <strong>activa</strong>, en modo PULL y con endpoint?</li>
+  <li>¿Hay al menos un agente <strong>APROBADO</strong> y <strong>autorizado</strong> (la auditoría muestra <code>APROBADOS:n</code> y <code>SIN_ASIGNAR:n</code>)? Sin ellos no se consulta nada.</li>
+  <li>¿<em>Verificar conexión</em> da OK en autenticación y lectura del Indexer?</li>
+  <li>¿Llegan alertas del agente en el Dashboard de Wazuh? Si no, el problema está antes de IncideSec (agente, grupo, canal de Defender, Filebeat).</li>
+  <li>¿El índice de la fuente coincide con el de sus alertas?</li>
+  <li>¿El registro de auditoría <code>WAZUH_SONDEO</code> muestra <code>NUEVAS:0, DUPLICADAS:n</code>? Entonces ya estaban importadas (deduplicación) y no hay nada nuevo.</li>
+  <li>¿<code>HAY_MAS:SI</code>? Hay más pendientes; se completan en los siguientes sondeos.</li>
+</ol>
+<p>Otras guías del repositorio: <code>docs/despliegue/PROCEDIMIENTO_WAZUH_REAL_AZURE.md</code> (§D) y <code>docs/arquitectura/MULTIEMPRESA_WAZUH.md</code>.</p>
+
+<!-- 16 -->
+<h2 id="s16">16. Limitaciones reales y lo que NO se valida</h2>
+<div class="aviso"><strong>Resumen honesto:</strong> los controles de IncideSec (consulta de solo lectura, aislamiento, deduplicación, relevancia) están implementados y probados con simuladores y pruebas automáticas. Una integración de extremo a extremo con un Wazuh real de una empresa <strong>no está validada</strong>.</div>
+<ul>
+  <li><span class="estado no">No validado</span> <strong>Wazuh real de una empresa:</strong> el registro de estado del repositorio lista como pendientes la integración real y la instalación de Wazuh local en Ubuntu. El criterio de cierre «Wazuh real (E2E con sondeo observado)» sigue abierto. Las ~891 señales reales de un laboratorio (13–14 de noviembre de 2026, 2 agentes) provienen de una VM de laboratorio, no de una empresa.</li>
+  <li><span class="estado no">No validado</span> <strong>Clasificador de incidentes para Wazuh:</strong> <strong>no existe ninguna etiqueta humana</strong> de alertas Wazuh. Sin ella no se calcula ninguna métrica (exactitud, recall, F1, kappa) ni se entrena nada. Las 35 etiquetas del piloto son preliminares y no son verdad de terreno. El candidato probado se abstuvo en 32 de 40 señales reales y se equivocó con confianza alta en 8 alertas SCA. La vía por IA debe permanecer apagada; el motor determinista (§10 y §12.2) es independiente y es el que sí tiene pruebas.</li>
+  <li><span class="estado no">No validado</span> <strong>Muestra poco representativa:</strong> casi todas las alertas del laboratorio son cumplimiento (SCA/CIS), integridad de archivos o ruido del sistema; hay muy pocas alertas de ataque. Los umbrales de relevancia no se calibraron con tráfico de ataque real.</li>
+  <li><span class="estado dis">Diseñado</span> <strong>DLS y roles por organización en un Wazuh compartido:</strong> no ejecutado.</li>
+  <li><span class="estado dis">Diseñado</span> <strong>Proxy Nginx, <code>http.host</code> privado, certificados con nombre propio y roles de solo lectura:</strong> procedimientos sin ejecutar; <code>cluster:monitor/main</code> y la política por grupo siguen por verificar.</li>
+  <li><strong>IncideSec no reinstala, repara ni administra Wazuh.</strong> No hay respuesta activa ni contención automática de equipos. No instala agentes.</li>
+  <li><strong>No consta en el repositorio:</strong> consumo medido de CPU y RAM, rendimiento con muchos agentes, tiempo de vida del JWT, requisitos oficiales de sistema operativo de Wazuh y comportamiento con versiones distintas de 4.14.</li>
+  <li><strong>Una sola instancia del backend:</strong> la exclusión de sondeos concurrentes es en memoria; con réplicas habría que usar bloqueo en la base.</li>
+  <li><strong>Volumen:</strong> 1000 alertas por sondeo y 10 000 ids excluidos en el solape son límites declarados; con volúmenes muy altos el barrido de recuperación puede no completarse.</li>
+  <li><strong>El nivel Wazuh no es el riesgo de IncideSec</strong> y una puntuación de sospecha no es una probabilidad de ataque.</li>
+  <li>Las credenciales de laboratorio por variable de entorno (<code>INCIDESEC_WAZUH_CRED_*</code>) no se protegen todavía con el mecanismo DPAPI del lanzador; la vía V7 (cifrada) es la preferida.</li>
+  <li>Discrepancia menor: el texto de ayuda dice «cada 2 minutos» para la revisión de vencimientos; el código usa 5 s (§8.3).</li>
+</ul>
+
+<!-- 17 -->
+<h2 id="s17">17. Glosario</h2>
+<div class="tabla"><table>
+<tr><th>Término</th><th>Significado</th></tr>
+<tr><td>Agente (Wazuh)</td><td>Software en un equipo que envía eventos al Manager. Se identifica por un id técnico (<code>001</code>).</td></tr>
+<tr><td>Aprobado / Autorizado</td><td>Aprobado: la organización aceptó ese agente para esa fuente. Autorizado: además lo permite la vinculación (asignación del operador o instalación dedicada verificada y confirmada).</td></tr>
+<tr><td>Asignación</td><td>Decisión del operador de la plataforma de que un agente de una instancia pertenece a una organización (<code>INCIDESEC_WAZUH_ASIGNACIONES</code>).</td></tr>
+<tr><td>Cursor</td><td>Marca (<code>epoch_ms|id</code>) de la última alerta leída; el siguiente sondeo continúa desde ahí.</td></tr>
+<tr><td>DLS</td><td>Seguridad a nivel de documento del Indexer: limita qué documentos puede leer un usuario (p. ej. por <code>agent.id</code>).</td></tr>
+<tr><td>Instancia</td><td><code>host:puerto</code> normalizado del Indexer; junto con el id del agente forma su identidad.</td></tr>
+<tr><td>Indexer</td><td>Almacén de alertas de Wazuh (basado en OpenSearch) que IncideSec consulta con <code>_search</code>.</td></tr>
+<tr><td>JWT</td><td>Token de corta vida que emite la API del Manager tras autenticar; IncideSec lo usa y no lo guarda.</td></tr>
+<tr><td>Manager</td><td>Servidor central de Wazuh: recibe eventos, aplica reglas y expone la API (55000).</td></tr>
+<tr><td>Modalidad dedicada / compartida</td><td>Instalación propia de una organización / administrada por un operador para varias (§11.2).</td></tr>
+<tr><td>Operador de la plataforma</td><td>Quien administra IncideSec (SUPERADMIN y configuración del servidor); decide asignaciones y confirma propiedad. No es un administrador de empresa.</td></tr>
+<tr><td>PULL</td><td>Modo en que IncideSec consulta a la fuente (en lugar de recibir envíos).</td></tr>
+<tr><td>RBAC</td><td>Control de acceso por roles de la API del Manager: políticas, roles y usuarios.</td></tr>
+<tr><td>SAN</td><td>Nombres alternativos del sujeto de un certificado; deben incluir el nombre o la IP de conexión.</td></tr>
+<tr><td>SCA / CIS</td><td>Evaluación de configuración de seguridad de Wazuh (reglas 19000–19999); cumplimiento, no incidentes.</td></tr>
+<tr><td>Señal</td><td>Hecho técnico normalizado (p. ej. una alerta). Nace PENDIENTE; no es un incidente.</td></tr>
+<tr><td>SSRF</td><td>Ataque en el que el servidor es inducido a conectarse a destinos internos; IncideSec lo previene validando destinos.</td></tr>
+<tr><td>Truststore</td><td>Almacén de certificados de CA en que confía IncideSec para verificar TLS.</td></tr>
+<tr><td>Verificación</td><td>Comprobación de solo lectura de la conexión y de la identidad de la instalación (§13).</td></tr>
+</table></div>
+
+<p class="fuente" style="margin-top:2rem">Fuentes del repositorio: <code>docs/arquitectura/MULTIEMPRESA_WAZUH.md</code>, <code>docs/arquitectura/DISENO_ACCESO_PLATAFORMA_Y_WAZUH_LOCAL.md</code>, <code>docs/despliegue/PROCEDIMIENTO_WAZUH_REAL_AZURE.md</code>, <code>deploy/wazuh/README.md</code>, <code>escenarios/01-local/</code>, <code>docs_maestra/MODULOS/07_INTEGRACIONES</code> y <code>08_AGENTES</code>, <code>docs/ia/CLASIFICADOR_WAZUH_ESTADO_Y_PLAN_DE_REVISION_2026-12-07_S99.md</code>, y las clases <code>WazuhPullService</code>, <code>VerificacionWazuhService</code>, <code>WazuhNormalizador</code>, <code>NormalizadorSenal</code>, <code>OperacionesWazuh</code>, <code>AsignacionesWazuh</code>, <code>VinculacionWazuh</code>, <code>ClienteHttpsFijado</code>, <code>DestinoSaliente</code>, <code>RelevanciaSql</code> e <code>IncidenteAutomaticoWazuh</code>. Enlaces externos: solo documentación oficial de Wazuh.</p>
+
+</main>
+</body>
+</html>
