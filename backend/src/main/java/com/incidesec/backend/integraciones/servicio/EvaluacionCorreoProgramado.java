@@ -236,6 +236,12 @@ public class EvaluacionCorreoProgramado {
         } catch (JacksonException e) {
             throw new IllegalStateException("entrada ilegible"); // no ocurre: el CHECK exige un objeto
         }
+        if (entrada.path("internoAuth").asBoolean(false)) {
+            // OTP del propio backend (referencia de un solo uso verificada al recibirlo): se entrega sin clasificar, sin IA 1, sin Nexo y sin conservar el texto (cerrar lo elimina).
+            cerrar(t, senal, "DECIDIDA", null, null, new MotorCorreo.Resultado(MotorCorreo.Tipo.DECIDIDA, "LEGITIMO", "ENTREGAR", java.util.List.of("AUTENTICACION_INTERNA")),
+                    t.intentos(), "interno-auth-1", false);
+            return;
+        }
         if (motorV2) {
             procesarV2(t, senal, entrada);
             return;

@@ -208,6 +208,31 @@ class EvaluacionCorreoV2IT extends IntegracionBase {
         assertTrue(Boolean.parseBoolean(col(id, "(proximo_intento_at > now())::text"))); // espera antes de reintentar
     }
 
+    @Autowired com.incidesec.backend.seguridad.mfa.InternoAutenticacion internos;
+
+    @Test
+    void otpInternoConReferenciaVigenteSeEntregaSinIaSinTextoYUnaReferenciaFalsaNoSeReconoce() throws Exception {
+        OrgPrueba org = crearOrg();
+        Usuario admin = usuario(org, Permisos.SENALES_LEER, Permisos.FUENTES_GESTIONAR, Permisos.CORREO_LIBERAR_APROBAR);
+        UUID f = fuente(org);
+        String ingesta = clave(admin, f, "INGESTA");
+        // 1) referencia reservada por el backend para ese unico destinatario (d@lab.invalid, el de la ayuda enviar)
+        String cola = cola();
+        UUID id = enviar(ingesta, cola, "IncideSec: codigo de verificacion [ref:" + internos.reservar("d@lab.invalid") + "]");
+        assertEquals("DECIDIDA", decidir(org, f, id, cola));
+        assertEquals("ENTREGAR", col(id, "veredicto"));
+        assertEquals("interno-auth-1", col(id, "version_motor"));
+        assertEquals("AUTENTICACION_INTERNA", col(id, "motivos->>0"));
+        assertEquals("IncideSec: codigo de verificacion", col(id, "entrada->>'asunto'"), "la referencia no se conserva");
+        assertEquals("false", col(id, "jsonb_exists(entrada, 'texto')::text"), "el texto (con el codigo) se elimina al cerrar");
+        verify(clienteIa, never()).clasificarCorreo(any(), any(), any()); // nada del OTP llega a IA 1
+        // 2) una referencia inventada NO se reconoce: sigue el camino normal (se guarda el texto y se consulta a IA 1)
+        String cola2 = cola();
+        UUID id2 = enviar(ingesta, cola2, "IncideSec: codigo de verificacion [ref:AAAAAAAAAAAAAAAAAAAAAA]");
+        assertEquals("false", col(id2, "jsonb_exists(entrada, 'internoAuth')::text"), "una referencia que el backend no reservo no marca el mensaje como interno");
+        assertEquals("true", col(id2, "jsonb_exists(entrada, 'texto')::text"));
+    }
+
     @Test
     void politicaIaPublicadaRetieneUnLegitimoSospechosoDelRemitenteYSoloEse() throws Exception {
         OrgPrueba org = crearOrg();

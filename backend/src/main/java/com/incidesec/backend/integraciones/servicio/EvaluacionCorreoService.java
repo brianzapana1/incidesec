@@ -28,6 +28,7 @@ import com.incidesec.backend.integraciones.web.dto.EvaluacionCorreoDtos.Resultad
 import com.incidesec.backend.integraciones.web.dto.EvaluacionCorreoDtos.ResumenClasificador;
 import com.incidesec.backend.integraciones.web.dto.EvaluacionCorreoDtos.ResumenLlm;
 import com.incidesec.backend.integraciones.web.dto.EvaluacionCorreoDtos.VeredictoGateway;
+import com.incidesec.backend.seguridad.mfa.InternoAutenticacion;
 import com.incidesec.backend.seguridad.seguridad.UsuarioAutenticado;
 import com.incidesec.backend.seguridad.servicio.AuditoriaService;
 import com.incidesec.backend.seguridad.web.ApiException;
@@ -55,11 +56,14 @@ public class EvaluacionCorreoService {
     private final EvaluacionCorreoRepositorio repo;
     private final FuenteRepositorio fuentes;
     private final AuditoriaService auditoria;
+    private final InternoAutenticacion internos;
 
-    public EvaluacionCorreoService(EvaluacionCorreoRepositorio repo, FuenteRepositorio fuentes, AuditoriaService auditoria) {
+    public EvaluacionCorreoService(EvaluacionCorreoRepositorio repo, FuenteRepositorio fuentes, AuditoriaService auditoria,
+            org.springframework.beans.factory.ObjectProvider<InternoAutenticacion> internos) {
         this.repo = repo;
         this.fuentes = fuentes;
         this.auditoria = auditoria;
+        this.internos = internos.getIfAvailable();
     }
 
     private static ApiException conflicto(String codigo, String mensaje) {
@@ -76,6 +80,13 @@ public class EvaluacionCorreoService {
     @Transactional
     public Aceptacion recibir(ContextoColector c, EvaluacionRequest req) {
         var entrada = EvaluacionCorreoValidador.entrada(req); // 400 ENTRADA_INVALIDA antes de tocar la base
+        // Mensaje INTERNO de autenticacion (OTP) emitido por este backend: referencia de un solo uso, no el remitente. No se guarda el texto (lleva el codigo) ni se envia a IA 1.
+        if (internos != null && internos.consumir(req.asunto(), req.destinatarios())) {
+            entrada.put("internoAuth", true);
+            entrada.put("asunto", InternoAutenticacion.asuntoSinReferencia(req.asunto()));
+            entrada.put("texto", "[mensaje interno de autenticacion: contenido no conservado]");
+            entrada.putArray("urls");
+        }
         fuenteGateway(c);
         UUID org = c.contexto().organizacionId(), fuente = c.contexto().fuenteId();
         var nueva = repo.insertar(org, fuente, req.smtpQueueId(), req.sha256(), req.versionPolitica(), entrada.toString());

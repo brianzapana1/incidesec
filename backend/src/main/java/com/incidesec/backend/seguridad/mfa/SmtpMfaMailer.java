@@ -41,15 +41,17 @@ public class SmtpMfaMailer implements MfaMailer {
      */
     private final JavaMailSender privado;
     private final Set<String> dominiosPrivados;
+    /** Referencias de un solo uso que permiten al backend reconocer SU propio mensaje al evaluarlo (sin confiar en el remitente). */
+    private final InternoAutenticacion interno;
 
     @Autowired
     public SmtpMfaMailer(ObjectProvider<JavaMailSender> sender, SeguridadProperties props,
             @Value("${incidesec.mfa.captura-local:false}") boolean capturaDeclarada,
             @Value("${incidesec.mfa.entrega-privada.dominios:}") String dominios,
             @Value("${incidesec.mfa.entrega-privada.host:}") String hostPrivado,
-            @Value("${incidesec.mfa.entrega-privada.puerto:2530}") int puertoPrivado) {
+            @Value("${incidesec.mfa.entrega-privada.puerto:2530}") int puertoPrivado, InternoAutenticacion interno) {
         // Sin SMTP configurado el bean existe igual (MfaDisponibilidad impide declarar disponible el correo sin remitente real).
-        this(sender.getIfAvailable(), props.mfa().remitente(), capturaDeclarada, crearPrivado(dominios, hostPrivado, puertoPrivado), dominios);
+        this(sender.getIfAvailable(), props.mfa().remitente(), capturaDeclarada, crearPrivado(dominios, hostPrivado, puertoPrivado), dominios, interno);
     }
 
     /** Sender hacia el SMTP propio: sin autenticacion ni TLS, por eso SOLO loopback (el arranque falla si no lo es). */
@@ -78,6 +80,11 @@ public class SmtpMfaMailer implements MfaMailer {
 
     /** Para pruebas: SMTP real + SMTP privado explicitos. */
     public SmtpMfaMailer(JavaMailSender sender, String remitente, boolean capturaDeclarada, JavaMailSender privado, String dominiosPrivados) {
+        this(sender, remitente, capturaDeclarada, privado, dominiosPrivados, new InternoAutenticacion());
+    }
+
+    public SmtpMfaMailer(JavaMailSender sender, String remitente, boolean capturaDeclarada, JavaMailSender privado, String dominiosPrivados, InternoAutenticacion interno) {
+        this.interno = interno;
         this.sender = sender;
         this.remitente = remitente;
         this.capturaDeclarada = capturaDeclarada;
@@ -145,7 +152,8 @@ public class SmtpMfaMailer implements MfaMailer {
         SimpleMailMessage m = new SimpleMailMessage();
         m.setFrom(remitente);
         m.setTo(correoDestino);
-        m.setSubject("IncideSec: codigo de verificacion");
+        // la referencia (no el remitente) es lo que permite al backend reconocer este mensaje al evaluarlo: de un solo uso, 3 min, un unico destinatario
+        m.setSubject("IncideSec: codigo de verificacion [ref:" + interno.reservar(correoDestino) + "]");
         m.setText("Su codigo de verificacion es: " + codigo + "\n\nVence en " + vigencia.toMinutes()
                 + " minutos y solo puede usarse una vez.\nSi usted no inicio esta operacion, ignore este mensaje y avise al administrador.");
         try {
