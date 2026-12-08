@@ -5,6 +5,7 @@
 #
 # Uso:  bash smtp/scripts/lab/operar-smtp.sh <orden>
 #   iniciar     lanza el SMTP en segundo plano (nohup, pid guardado). Si ya vive o el puerto ya escucha, NO duplica.
+#   primer-plano  (systemd) Java como proceso principal de la unidad: supervisado y reiniciado por systemd; sin duplicados
 #   detener     SIGTERM al SMTP de este script (apagado ordenado; la cola y el Maildir se conservan)
 #   estado      proceso, puerto y direccion de escucha, cola por estado, Maildir, claves, backend de Windows. Codigo 0 = SMTP vivo y escuchando
 #   logs [N]    ultimas N lineas (40) del registro; `logs -f` sigue en vivo (Ctrl+C sale)
@@ -149,13 +150,33 @@ cmd_descubrir() {
   ls -d "$HOME"/incidesec-lab/f8-* 2>/dev/null | head -20
   echo "== Proceso y unidad systemd"
   pgrep -af 'incidesec-smtp.*jar' | sed 's/INCIDESEC_SMTP_CLAVE_[A-Z]*=[^ ]*/<oculto>/g' || echo "ningun proceso SMTP"
-  systemctl list-unit-files 'incidesec-smtp.service' --no-legend 2>/dev/null | grep -q . && systemctl is-active incidesec-smtp || echo "sin unidad incidesec-smtp.service (arranque por operar-smtp.sh)"
+  { systemctl --user is-active --quiet incidesec-smtp.service 2>/dev/null && echo "unidad de usuario incidesec-smtp.service: active"; } || { systemctl list-unit-files 'incidesec-smtp.service' --no-legend 2>/dev/null | grep -q . && systemctl is-active incidesec-smtp; } || echo "sin unidad incidesec-smtp.service activa (arranque por operar-smtp.sh)"
   echo "== Nota: una cola F8 antigua pertenece a OTRA base/backend; adoptarla (INCIDESEC_COLA=...) enviaria sus pendientes al backend actual. No lo haga sin revisar."
+}
+
+# S100: PRIMER PLANO para systemd (Type=simple + Restart=on-failure). A diferencia de `iniciar` (nohup + pidfile), aqui el proceso Java REEMPLAZA a este shell (exec):
+# es el proceso principal de la unidad, systemd lo supervisa y lo reinicia si muere (SIGKILL, caida, memoria) y `systemctl stop` le envia SIGTERM (apagado ordenado, igual que `detener`).
+# Mismas protecciones que `iniciar`: JAR, java, un solo consumidor (si hay OTRO SMTP de IncideSec vivo, manual o nohup, NO arranca: sin duplicados), puerto libre y claves validas.
+# No toca la cola durable ni el Maildir. Uso normal: lo lanza la unidad (escenarios/01-local/ubuntu/systemd/incidesec-smtp.service); a mano sirve para depurar.
+cmd_primer_plano() {
+  local j; j=$(jar)
+  [ -n "$j" ] && [ -f "$j" ] || { echo "No hay JAR del SMTP. Compile:  mvn -B -ntp -f smtp/pom.xml clean verify" >&2; exit 2; }
+  command -v java >/dev/null || { echo "No hay java en el PATH (se necesita Java 21)." >&2; exit 2; }
+  local otros; otros=$(pgrep -f 'incidesec-smtp.*\.jar' | tr '\n' ' ')
+  [ -z "${otros// /}" ] || { echo "Ya hay un proceso SMTP de IncideSec (pid $otros): no se arranca un segundo consumidor. Detengalo antes (bash $0 detener) o deje que lo supervise la unidad." >&2; exit 2; }
+  if escucha >/dev/null; then echo "El puerto $PUERTO ya esta en uso por OTRO proceso: no se arranca (no se termina nada ajeno)." >&2; exit 2; fi
+  bash "$AQUI/credenciales-smtp.sh" estado >/dev/null 2>&1 || { echo "Las claves SMTP faltan o tienen permisos/forma incorrectos: bash smtp/scripts/lab/credenciales-smtp.sh estado" >&2; exit 78; }
+  mkdir -p "$COLA" "$BUZ" "$LOGS" && chmod 700 "$LAB" "$COLA" "$BUZ" "$LOGS" 2>/dev/null
+  local a f; for a in ingesta politicas ordenes; do f="$CRED/$a.key"; [ -r "$f" ] || { echo "falta $f" >&2; exit 78; }; done
+  export INCIDESEC_SMTP_CLAVE_INGESTA="$(cat "$CRED/ingesta.key")" INCIDESEC_SMTP_CLAVE_POLITICAS="$(cat "$CRED/politicas.key")" INCIDESEC_SMTP_CLAVE_ORDENES="$(cat "$CRED/ordenes.key")"
+  echo $$ > "$PIDF"   # tras exec, $$ sera el PID de Java: `estado` lo reconoce
+  # shellcheck disable=SC2046
+  exec java -jar "$j" $(args) >> "$LOG" 2>&1
 }
 
 c="${1:-ayuda}"; shift || true
 case "$c" in
-  iniciar) cmd_iniciar ;; detener) cmd_detener ;; estado) cmd_estado ;; logs) cmd_logs "$@" ;; enviar) cmd_enviar "$@" ;;
+  iniciar) cmd_iniciar ;; primer-plano) cmd_primer_plano ;; detener) cmd_detener ;; estado) cmd_estado ;; logs) cmd_logs "$@" ;; enviar) cmd_enviar "$@" ;;
   buzon) cmd_buzon ;; descubrir) cmd_descubrir ;; config) cmd_config ;;
   *) sed -n '2,22p' "$0" ;;
 esac

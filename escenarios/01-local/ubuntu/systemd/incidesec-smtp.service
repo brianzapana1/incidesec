@@ -1,17 +1,22 @@
-# Unidad systemd DE USUARIO (sin root) para el SMTP Java de IncideSec. PROPUESTA, NO INSTALADA: ver README.md de esta carpeta.
-# Type=oneshot + RemainAfterExit: operar-smtp.sh iniciar lanza java en segundo plano (nohup, pid guardado) y NO duplica si ya vive o si el puerto ya escucha; detener usa el mismo script.
-# Las claves (INGESTA, POLITICAS, ORDENES) las lee operar-smtp.sh de ~/.config/incidesec/smtp/ (permisos restringidos): no hay secretos en esta unidad.
+# Unidad systemd DE USUARIO (sin root) para el SMTP Java de IncideSec. S100: SUPERVISA directamente el proceso Java.
+# Type=simple + ExecStart=...smtp.sh primer-plano: el comando hace `exec java ...`, asi el PROCESO PRINCIPAL de la unidad ES Java. Si Java muere (caida, SIGKILL, memoria),
+# systemd lo reinicia (Restart=on-failure, RestartSec=10; tope de 5 reinicios en 5 min para no entrar en bucle). `systemctl --user stop` envia SIGTERM (apagado ordenado, exit 143 = exito).
+# Sin duplicados: primer-plano rechaza arrancar si ya hay otro SMTP de IncideSec o el 2530 esta ocupado. No toca la cola durable ni el Maildir ni las claves (las lee de ~/.config/incidesec/smtp, 0600).
+# Con la unidad ACTIVA no use `smtp.sh iniciar/detener` (usaria otro mecanismo): use systemctl --user start|stop|restart incidesec-smtp.
 [Unit]
 Description=SMTP Java de IncideSec (127.0.0.1:2530, cola durable y Maildir)
 After=network.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
 
 [Service]
-Type=oneshot
-RemainAfterExit=yes
+Type=simple
 WorkingDirectory=%h/proyectos/incidesec
-ExecStart=/usr/bin/bash %h/proyectos/incidesec/escenarios/01-local/ubuntu/smtp.sh iniciar
-ExecStop=/usr/bin/bash %h/proyectos/incidesec/escenarios/01-local/ubuntu/smtp.sh detener
-TimeoutStartSec=90
+ExecStart=/usr/bin/bash %h/proyectos/incidesec/escenarios/01-local/ubuntu/smtp.sh primer-plano
+Restart=on-failure
+RestartSec=10
+SuccessExitStatus=143
+TimeoutStopSec=45
 
 [Install]
 WantedBy=default.target

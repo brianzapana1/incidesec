@@ -34,6 +34,9 @@ if systemctl --user is-active --quiet incidesec-smtp.service; then ok "incidesec
 fi
 escucha 2530 && ok "SMTP escucha en 2530" || fallo "el SMTP no escucha en 2530 tras iniciar la unidad"
 [ "$(pgrep -fc 'incidesec-smtp.*[.]jar')" -le 1 ] && ok "un solo proceso del SMTP" || fallo "hay mas de un proceso del SMTP (duplicado)"
+tipo=$(systemctl --user show incidesec-smtp.service -p Type --value 2>/dev/null); reinicio=$(systemctl --user show incidesec-smtp.service -p Restart --value 2>/dev/null)
+[ "$tipo" = "simple" ] && [ "$reinicio" = "on-failure" ] && ok "la unidad supervisa Java directamente (Type=$tipo, Restart=$reinicio)" || fallo "la unidad instalada no es Type=simple/Restart=on-failure (es $tipo/$reinicio): copia antigua; vuelva a ejecutar tras git pull"
+mp=$(systemctl --user show incidesec-smtp.service -p MainPID --value); ps -p "$mp" -o args= 2>/dev/null | grep -q 'incidesec-smtp.*[.]jar' && ok "el proceso principal de la unidad (PID $mp) es Java" || fallo "el proceso principal de la unidad no es Java"
 
 echo "== 2. Dovecot auxiliar: unidad de usuario (la genera demo-correo.sh servicio)"
 if systemctl --user is-active --quiet incidesec-dovecot.service; then ok "incidesec-dovecot.service ya esta activo"; else
