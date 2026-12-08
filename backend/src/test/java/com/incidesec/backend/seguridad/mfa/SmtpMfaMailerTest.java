@@ -87,4 +87,39 @@ class SmtpMfaMailerTest {
         assertFalse(new SmtpMfaMailer(remitente(25), "noreply@incidesec.test", false).capturaLocal(),
                 "un relay real en localhost (p. ej. Postfix) sin la marca de Mailpit NO es captura local");
     }
+
+    @Test
+    void entregaPrivada_losDominiosDeLaboratorioVanPorElSmtpPropio_yNuncaPorElProveedorReal() throws Exception {
+        // el SMTP "real" apunta a un puerto cerrado: si se usara, fallaria; el privado es GreenMail
+        var real = remitente(1);
+        var mailer = new SmtpMfaMailer(real, "noreply@incidesec.test", false, remitente(greenMail.getSmtp().getPort()), "Laboratorio-A.test, laboratorio-b.test");
+        mailer.enviar("admin@laboratorio-a.test", "135790", Duration.ofMinutes(10));
+        MimeMessage[] r = greenMail.getReceivedMessages();
+        assertEquals(1, r.length);
+        assertTrue(GreenMailUtil.getBody(r[0]).contains("135790"));
+        assertFalse(mailer.capturaLocal(), "la entrega privada no se presenta como captura local");
+    }
+
+    @Test
+    void entregaPrivada_otroDominioReservadoSigueRechazado_yElPrivadoCaidoNoSimulaEntrega() throws Exception {
+        var mailer = new SmtpMfaMailer(remitente(1), "noreply@incidesec.test", false, remitente(greenMail.getSmtp().getPort()), "laboratorio-a.test");
+        var e = assertThrows(MfaEnvioException.class, () -> mailer.enviar("x@otro.test", "111111", Duration.ofMinutes(10)));
+        assertEquals("SMTP_DESTINO_RESERVADO", e.codigo());
+        int cerrado;
+        try (ServerSocket s = new ServerSocket(0)) {
+            cerrado = s.getLocalPort();
+        }
+        var caido = new SmtpMfaMailer(remitente(1), "noreply@incidesec.test", false, remitente(cerrado), "laboratorio-a.test");
+        var e2 = assertThrows(MfaEnvioException.class, () -> caido.enviar("admin@laboratorio-a.test", "222222", Duration.ofMinutes(10)));
+        assertEquals("SMTP_CONEXION", e2.codigo());
+        assertFalse(e2.getMessage().contains("222222"));
+    }
+
+    @Test
+    void entregaPrivada_exigeLoopback_ySinConfiguracionEstaDesactivada() {
+        assertThrows(IllegalStateException.class, () -> SmtpMfaMailer.crearPrivado("laboratorio-a.test", "smtp.gmail.com", 2530));
+        assertEquals(null, SmtpMfaMailer.crearPrivado("", "127.0.0.1", 2530));
+        assertEquals(null, SmtpMfaMailer.crearPrivado("laboratorio-a.test", "", 2530));
+        assertTrue(SmtpMfaMailer.crearPrivado("laboratorio-a.test", "127.0.0.1", 2530) != null);
+    }
 }

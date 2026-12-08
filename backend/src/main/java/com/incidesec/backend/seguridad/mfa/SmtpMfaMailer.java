@@ -1,7 +1,11 @@
 package com.incidesec.backend.seguridad.mfa;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Locale;
+import java.util.Properties;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,12 +34,55 @@ public class SmtpMfaMailer implements MfaMailer {
     private final String remitente;
     /** Solo iniciar.ps1 -Correo (Mailpit) lo declara: un relay real en localhost (p. ej. Postfix) NO es captura local (auditoria M4). */
     private final boolean capturaDeclarada;
+    /**
+     * Entrega PRIVADA (S101): los dominios de laboratorio (.test) no existen en Internet, pero sus buzones SI existen en el SMTP propio de IncideSec
+     * + Dovecot. Para esos dominios (y solo ellos) el codigo se entrega por ese SMTP (loopback, tunel SSH) y no por el proveedor real.
+     * Vacio = desactivado (comportamiento anterior: SMTP_DESTINO_RESERVADO).
+     */
+    private final JavaMailSender privado;
+    private final Set<String> dominiosPrivados;
 
     @Autowired
     public SmtpMfaMailer(ObjectProvider<JavaMailSender> sender, SeguridadProperties props,
-            @Value("${incidesec.mfa.captura-local:false}") boolean capturaDeclarada) {
+            @Value("${incidesec.mfa.captura-local:false}") boolean capturaDeclarada,
+            @Value("${incidesec.mfa.entrega-privada.dominios:}") String dominios,
+            @Value("${incidesec.mfa.entrega-privada.host:}") String hostPrivado,
+            @Value("${incidesec.mfa.entrega-privada.puerto:2530}") int puertoPrivado) {
         // Sin SMTP configurado el bean existe igual (MfaDisponibilidad impide declarar disponible el correo sin remitente real).
-        this(sender.getIfAvailable(), props.mfa().remitente(), capturaDeclarada);
+        this(sender.getIfAvailable(), props.mfa().remitente(), capturaDeclarada, crearPrivado(dominios, hostPrivado, puertoPrivado), dominios);
+    }
+
+    /** Sender hacia el SMTP propio: sin autenticacion ni TLS, por eso SOLO loopback (el arranque falla si no lo es). */
+    static JavaMailSender crearPrivado(String dominios, String host, int puerto) {
+        if (dominios == null || dominios.isBlank() || host == null || host.isBlank()) return null;
+        String h = host.trim().toLowerCase(Locale.ROOT);
+        if (!(h.equals("localhost") || h.equals("127.0.0.1") || h.equals("::1") || h.equals("[::1]"))) {
+            throw new IllegalStateException("incidesec.mfa.entrega-privada.host solo puede ser loopback (sin TLS ni autenticacion).");
+        }
+        JavaMailSenderImpl i = new JavaMailSenderImpl();
+        i.setHost(h);
+        i.setPort(puerto);
+        Properties p = i.getJavaMailProperties();
+        p.put("mail.smtp.auth", "false");
+        p.put("mail.smtp.starttls.enable", "false");
+        p.put("mail.smtp.connectiontimeout", "5000");
+        p.put("mail.smtp.timeout", "15000");
+        p.put("mail.smtp.writetimeout", "15000");
+        return i;
+    }
+
+    private static Set<String> conjunto(String dominios) {
+        return dominios == null ? Set.of() : Arrays.stream(dominios.split(",")).map(d -> d.trim().toLowerCase(Locale.ROOT)).filter(d -> !d.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** Para pruebas: SMTP real + SMTP privado explicitos. */
+    public SmtpMfaMailer(JavaMailSender sender, String remitente, boolean capturaDeclarada, JavaMailSender privado, String dominiosPrivados) {
+        this.sender = sender;
+        this.remitente = remitente;
+        this.capturaDeclarada = capturaDeclarada;
+        this.privado = privado;
+        this.dominiosPrivados = privado == null ? Set.of() : conjunto(dominiosPrivados);
     }
 
     /** Para pruebas con un JavaMailSender explicito (captura local declarada: equivale a Mailpit si el host es loopback). */
@@ -44,9 +91,7 @@ public class SmtpMfaMailer implements MfaMailer {
     }
 
     public SmtpMfaMailer(JavaMailSender sender, String remitente, boolean capturaDeclarada) {
-        this.sender = sender;
-        this.remitente = remitente;
-        this.capturaDeclarada = capturaDeclarada;
+        this(sender, remitente, capturaDeclarada, null, "");
     }
 
     private String host() {
@@ -61,6 +106,11 @@ public class SmtpMfaMailer implements MfaMailer {
 
     @Override
     public void enviar(String correoDestino, String codigo, Duration vigencia) {
+        String dom = correoDestino == null || correoDestino.indexOf('@') < 0 ? "" : correoDestino.substring(correoDestino.lastIndexOf('@') + 1).trim().toLowerCase(Locale.ROOT);
+        if (privado != null && dominiosPrivados.contains(dom)) {
+            enviarPrivado(correoDestino, codigo, vigencia, dom);
+            return;
+        }
         if (sender == null) {
             throw new MfaEnvioException("SMTP_NO_CONFIGURADO", "No hay servidor SMTP configurado", null);
         }
@@ -88,6 +138,24 @@ public class SmtpMfaMailer implements MfaMailer {
         // Metadatos sin secretos: ni codigo, ni usuario, ni contrasena, ni direccion completa.
         log.info("Correo MFA: ACEPTADO por SMTP host={} puerto={} destino=***@{} capturaLocal={} (aceptado no es entregado al buzon)", host(), puerto,
                 dominio, capturaLocal());
+    }
+
+    /** Entrega por el SMTP propio (buzon Dovecot). Aceptado por ese SMTP != leido: igual que el SMTP real, no se marca como recibido. */
+    private void enviarPrivado(String correoDestino, String codigo, Duration vigencia, String dominio) {
+        SimpleMailMessage m = new SimpleMailMessage();
+        m.setFrom(remitente);
+        m.setTo(correoDestino);
+        m.setSubject("IncideSec: codigo de verificacion");
+        m.setText("Su codigo de verificacion es: " + codigo + "\n\nVence en " + vigencia.toMinutes()
+                + " minutos y solo puede usarse una vez.\nSi usted no inicio esta operacion, ignore este mensaje y avise al administrador.");
+        try {
+            privado.send(m);
+        } catch (RuntimeException e) {
+            String c = clasificar(e);
+            log.warn("Correo MFA: RECHAZADO por el SMTP propio codigo={} destino=***@{}", c, dominio);
+            throw new MfaEnvioException(c, "No se pudo entregar el codigo al SMTP propio (" + e.getClass().getSimpleName() + ")", e);
+        }
+        log.info("Correo MFA: ACEPTADO por el SMTP propio (entrega privada) destino=***@{} (aceptado no es leido en el buzon)", dominio);
     }
 
     /** Dominios que nunca reciben correo real (RFC 2606 y RFC 6761). */
