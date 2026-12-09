@@ -88,8 +88,11 @@ public final class PruebasSmtp {
         return fallos;
     }
 
+    /** java.util.logging guarda los Logger con referencia debil: sin una referencia fuerte el recolector puede descartar el registrador (y su handler) antes de las pruebas de privacidad del registro. */
+    private static final Logger LOGGER_RAIZ = Logger.getLogger("com.incidesec.smtp");
+
     private static void capturarRegistro() {
-        Logger raiz = Logger.getLogger("com.incidesec.smtp");
+        Logger raiz = LOGGER_RAIZ;
         raiz.setUseParentHandlers(false);
         raiz.setLevel(Level.ALL);
         raiz.addHandler(new Handler() {
