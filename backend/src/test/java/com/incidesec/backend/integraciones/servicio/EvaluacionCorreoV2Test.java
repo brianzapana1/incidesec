@@ -205,4 +205,14 @@ class EvaluacionCorreoV2Test {
         con(lab, true).procesarSiguiente();
         verify(repo).cerrar(any(), any(), eq("DECIDIDA"), any(), anyInt(), any(), any(), any(), eq("ENTREGAR"), any(), eq("motor-correo-v2"), eq(false), eq(true));
     }
+
+    /** S109: la entrega por abstencion con riesgo bajo no rige para una fuente PUBLICA (Internet); laboratorio sin perfil, si; configuracion ilegible = publica. */
+    @Test
+    void elPerfilPublicoDeLaFuenteDesactivaLaEntregaPorAbstencionConRiesgoBajo() {
+        assertTrue(EvaluacionCorreoProgramado.perfilPublico("{\"perfil\":\"PUBLICO\",\"dominio\":\"mayecy.com\"}"));
+        assertEquals(false, EvaluacionCorreoProgramado.perfilPublico("{\"perfil\":\"PRIVADO\"}"));
+        assertEquals(false, EvaluacionCorreoProgramado.perfilPublico("{\"dominio\":\"lab.invalid\"}"));
+        assertEquals(false, EvaluacionCorreoProgramado.perfilPublico(null));
+        assertTrue(EvaluacionCorreoProgramado.perfilPublico("{no es json"));
+    }
 }

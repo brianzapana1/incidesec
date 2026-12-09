@@ -328,7 +328,7 @@ public class EvaluacionCorreoProgramado {
         MotorCorreo.Resultado r = MotorCorreoV2.evaluar(new MotorCorreoV2.Entrada(isc, entrada.path("autenticacion").path("dmarc").asString(null),
                 entrada.path("accionPolitica").asString(""), entrada.path("truncado").asBoolean(false),
                 c == null ? null : new MotorCorreo.Clasificador(c.categoria(), c.abstencion(), c.validado()), fallo, permitirNoValidado,
-                candidata(c), entregarIncertidumbreBaja, entrada.path("remitente").asString(""), reglasIa(t.organizacionId(), t.fuenteId()), pilotoControlado, riesgoIa(c), riesgoMaximoAbstencion), decidirRetencionPorPolitica, decidirRetencionPreventiva);
+                candidata(c), entregarIncertidumbreBaja, entrada.path("remitente").asString(""), reglasIa(t.organizacionId(), t.fuenteId()), pilotoControlado, riesgoIa(c), fuentePublica(t.organizacionId(), t.fuenteId()) ? 0 : riesgoMaximoAbstencion), decidirRetencionPorPolitica, decidirRetencionPreventiva);
         if (r.tipo() == MotorCorreo.Tipo.REINTENTAR) {
             int fallos = t.intentos() + 1;
             if (fallos > MAX_REINTENTOS) {
@@ -366,6 +366,24 @@ public class EvaluacionCorreoProgramado {
         Set<String> s = new HashSet<>();
         n.forEach(x -> s.add(x.asString("")));
         return Set.copyOf(s);
+    }
+
+    /**
+     * Fuente de correo de INTERNET (configuracion_no_secreta.perfil = PUBLICO): una abstencion de IA 1 NO se entrega por tener puntajes bajos ni por la ausencia de indicadores
+     * (ninguna confianza adicional al correo publico). Solo una politica de IA PUBLICADA, acotada a remitentes concretos con DMARC PASS, entrega una abstencion. Fuente inexistente
+     * o configuracion ilegible = publica (falla cerrado).
+     */
+    boolean fuentePublica(UUID org, UUID fuente) {
+        return fuentes.compartir(org, fuente).map(f -> perfilPublico(f.configuracion())).orElse(true);
+    }
+
+    static boolean perfilPublico(String configuracion) {
+        if (configuracion == null || configuracion.isBlank()) return false;
+        try {
+            return "PUBLICO".equals(JSON.readTree(configuracion).path("perfil").asString(null));
+        } catch (RuntimeException e) {
+            return true;
+        }
     }
 
     /** Mayor puntaje de las clases PHISHING y SPAM (decision_function de LinearSVC, no una probabilidad); null si el clasificador no los informa. */
