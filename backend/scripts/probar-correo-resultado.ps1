@@ -25,7 +25,7 @@ SELECT left(e.smtp_queue_id,10) AS cola, to_char(e.creada_at AT TIME ZONE 'Ameri
        coalesce(e.resultado_clasificador->'sombra'->>'categoria','ABSTIENE')||'/'||coalesce(e.resultado_clasificador->'sombra'->>'desacuerdo','-') AS sombra_desac,
        e.categoria, e.veredicto, e.motivos::text AS motivos, e.gateway_estado AS gateway,
        (e.incidente_id IS NOT NULL) AS incidente,
-       (SELECT count(*) FROM notificaciones n WHERE n.organizacion_id=e.organizacion_id AND n.created_at >= e.creada_at AND n.tipo ILIKE '%CORREO%') AS notifs
+       (SELECT count(*) FROM notificaciones n WHERE n.organizacion_id=e.organizacion_id AND n.created_at >= e.creada_at AND n.contenido->>'subtipo' LIKE 'CORREO%') AS notifs
   FROM evaluaciones_correo e
  WHERE e.creada_at > now() - interval '$Minutos minutes'
  ORDER BY e.creada_at DESC LIMIT 20

@@ -149,7 +149,12 @@ class EvaluacionCorreoV2IT extends IntegracionBase {
 
     /** Decide la evaluacion indicada (senal creada como lo hace el gateway al informar el mensaje FILTRADO). */
     private String decidir(OrgPrueba org, UUID fuente, UUID id, String cola) {
-        crearSenalCorreo(org, fuente, cola);
+        return decidir(org, fuente, id, cola, "RETENER");
+    }
+
+    /** Igual, con la decision TECNICA inicial del gateway indicada (ENTREGAR = la politica local no retuvo; la retencion llega despues, por el veredicto). */
+    private String decidir(OrgPrueba org, UUID fuente, UUID id, String cola, String accionSmtp) {
+        crearSenalCorreo(org, fuente, cola, accionSmtp);
         for (int i = 0; i < 100; i++) {
             programado.procesarSiguiente();
             String estado = jdbc.queryForObject("SELECT estado FROM evaluaciones_correo WHERE id = ?", String.class, id);
@@ -159,10 +164,14 @@ class EvaluacionCorreoV2IT extends IntegracionBase {
     }
 
     private void crearSenalCorreo(OrgPrueba org, UUID fuente, String cola) {
+        crearSenalCorreo(org, fuente, cola, "RETENER");
+    }
+
+    private void crearSenalCorreo(OrgPrueba org, UUID fuente, String cola, String accionSmtp) {
         correo.ingerir(new com.incidesec.backend.integraciones.servicio.IngestaService.ContextoFuente(org.id(), fuente),
                 new com.incidesec.backend.integraciones.web.dto.CorreoDtos.LoteCorreoRequest(null, List.of(new com.incidesec.backend.integraciones.web.dto.CorreoDtos.EventoCorreo(
                         cola, null, null, "r@lab.invalid", "d@lab.invalid", "SINTETICO", "FILTRADO", java.time.Instant.now().minusSeconds(30), null, null, null,
-                        new java.math.BigDecimal("2.05"), null, "no action", "RETENER", null, null, null, null, null, null))));
+                        new java.math.BigDecimal("2.05"), null, "no action", accionSmtp, null, null, null, null, null, null))));
     }
 
     @Autowired com.incidesec.backend.integraciones.servicio.CorreoIngestaService correo;
@@ -430,6 +439,53 @@ class EvaluacionCorreoV2IT extends IntegracionBase {
             assertEquals("INCIERTA", decidir(org, f, sin, colaSin));
             assertNull(col(sin, "veredicto"));
             jdbc.update("UPDATE evaluaciones_correo SET proximo_intento_at = now() + interval '1 hour' WHERE id IN (?, ?)", con, sin);
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(programado, "decidirRetencionPorPolitica", false);
+        }
+    }
+
+    /**
+     * S107.14: una retencion EFECTIVA decidida DESPUES de una decision tecnica inicial ENTREGAR (accion_smtp = ENTREGAR; veredicto RETENER_* ya APLICADO por el gateway) debe aparecer
+     * UNA vez en «Correo retenido». Un veredicto aun PENDIENTE de aplicar, un correo entregado y otra organizacion no la ven.
+     */
+    @Test
+    void unaRetencionEfectivaPosteriorALaDecisionInicialEntregarApareceUnaVezEnCorreoRetenido() throws Exception {
+        String def = jdbc.queryForObject("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'evaluaciones_correo_check3'", String.class);
+        Assumptions.assumeTrue(def != null && def.contains("POLITICA_RETENER"), "V14 no esta aplicada en esta base");
+        org.springframework.test.util.ReflectionTestUtils.setField(programado, "decidirRetencionPorPolitica", true);
+        try {
+            OrgPrueba org = crearOrg();
+            Usuario admin = usuario(org, Permisos.SENALES_LEER, Permisos.SENALES_LEER_CONTENIDO, Permisos.FUENTES_GESTIONAR, Permisos.CORREO_LIBERAR_APROBAR);
+            Usuario ajeno = usuario(crearOrg(), Permisos.SENALES_LEER);
+            UUID f = fuente(org);
+            String ordenes = clave(admin, f, "ORDENES");
+            String ingesta = clave(admin, f, "INGESTA");
+            nexoResponde();
+            String colaRet = cola(), colaEnt = cola();
+            UUID ret = enviar(ingesta, colaRet, "ABS dudoso con politica", "proveedor@empresa-externa.test", List.of(), "RETENER");
+            UUID ent = enviar(ingesta, colaEnt, "LEG correo normal");
+            assertEquals("DECIDIDA", decidir(org, f, ret, colaRet, "ENTREGAR"));
+            assertEquals("DECIDIDA", decidir(org, f, ent, colaEnt, "ENTREGAR"));
+            assertEquals("RETENER_LIBERABLE", col(ret, "veredicto"));
+            assertEquals("ENTREGAR", col(ent, "veredicto"));
+            // veredicto de retencion todavia NO aplicado por el gateway: no es una retencion fisica y no se lista
+            Assumptions.assumeFalse("APLICADO".equals(col(ret, "gateway_estado")), "el gateway ya lo aplico");
+            web(get("/api/correo/retenidos"), admin, null).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+            // el gateway acusa recibo del veredicto (lo que hace el SMTP al aplicarlo)
+            for (JsonNode v : JSON.readTree(gw(get("/api/ingesta/correo/ordenes/veredictos"), ordenes, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("veredictos")) {
+                gw(post("/api/ingesta/correo/ordenes/veredictos/" + v.get("id").asString() + "/resultado"), ordenes, Map.of("estado", "APLICADO", "codigo", "APLICADO")).andExpect(status().isOk());
+            }
+            assertEquals("APLICADO", col(ret, "gateway_estado"));
+            web(get("/api/correo/retenidos"), admin, null).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].smtpQueueId").value(colaRet)).andExpect(jsonPath("$[0].evaluacionVeredicto").value("RETENER_LIBERABLE"))
+                    .andExpect(jsonPath("$[0].liberable").value(true)).andExpect(jsonPath("$[0].evaluacionCategoria").value("INCIERTO"))
+                    .andExpect(jsonPath("$[0].entregaConfirmada").value(false)); // el entregado (LEG) no aparece
+            web(get("/api/correo/retenidos"), ajeno, null).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0)); // otra organizacion
+            // Senales: el estado EFECTIVO (veredicto + aplicacion) acompana a la decision tecnica inicial, que no se altera
+            web(get("/api/senales?tamano=50"), admin, null).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.contenido[?(@.correoVeredicto=='RETENER_LIBERABLE')].correoGateway").value("APLICADO"))
+                    .andExpect(jsonPath("$.contenido[?(@.correoVeredicto=='RETENER_LIBERABLE')].titulo").value("Correo ENTREGAR (FILTRADO)"));
+            jdbc.update("UPDATE evaluaciones_correo SET proximo_intento_at = now() + interval '1 hour' WHERE id IN (?, ?)", ret, ent);
         } finally {
             org.springframework.test.util.ReflectionTestUtils.setField(programado, "decidirRetencionPorPolitica", false);
         }

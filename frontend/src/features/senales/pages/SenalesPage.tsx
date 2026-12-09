@@ -9,6 +9,7 @@ import { Actualizar } from '@/shared/ui/Actualizar'
 import { Button } from '@/shared/ui/Button'
 import { EstadoSenalBadge } from '../components/EstadoSenalBadge'
 import { tituloSenal } from '../lib/tituloSenal'
+import { correoEfectivo } from '../lib/correoEfectivo'
 import { TAMANO_SENALES, useSenales } from '../hooks/useSenales'
 import { ESTADOS_SENAL, NIVELES_SOSPECHA, ORIGENES, type FiltroSenales } from '../types'
 
@@ -136,10 +137,10 @@ export default function SenalesPage() {
             <tbody className="divide-y divide-line">
               {data.contenido.map((s) => (
                 <tr key={s.id} className="hover:bg-surface-2">
-                  <td className="max-w-md truncate px-4 py-3"><Link to={`/senales/${s.id}`} className="text-accent hover:underline">{tituloSenal(s.titulo, s.fuenteTipo, t)}</Link>{!s.relevante && <span className="ml-2 rounded border border-line px-1.5 py-0.5 text-xs text-fg-muted">{t('senales.routine')}</span>}</td>
+                  <td className="max-w-md truncate px-4 py-3"><Link to={`/senales/${s.id}`} className="text-accent hover:underline">{tituloSenal(s.titulo, s.fuenteTipo, t)}</Link>{(() => { const ce = correoEfectivo(s); return ce && <span className="ml-2 rounded border border-warn/50 px-1.5 py-0.5 text-xs font-medium text-fg">{t(ce.estadoClave)}</span> })()}{!s.relevante && <span className="ml-2 rounded border border-line px-1.5 py-0.5 text-xs text-fg-muted">{t('senales.routine')}</span>}</td>
                   <td className="whitespace-nowrap px-4 py-3">{t(`senales.types.${s.fuenteTipo}`, { defaultValue: s.fuenteTipo })} <span className="font-mono text-xs text-fg-muted">{s.fuenteClave}</span></td>
                   <td className="whitespace-nowrap px-4 py-3 text-fg-muted">{fechaHora(s.fechaEvento)}</td>
-                  <td className="px-4 py-3">{s.sospecha ? <span className={`rounded border px-1.5 py-0.5 text-xs font-medium ${s.sospecha === 'ALTA' ? 'border-danger text-danger' : s.sospecha === 'SOSPECHOSA' ? 'border-warn text-warn' : 'border-line text-fg-muted'}`}>{t(`senales.suspicionLevels.${s.sospecha}`)}</span> : <span className="text-fg-muted">{t('common.none')}</span>}</td>
+                  <td className="px-4 py-3">{!s.sospecha && correoEfectivo(s)?.sospecha ? <span className="rounded border border-warn px-1.5 py-0.5 text-xs font-medium text-warn">{t(`mail.eval.suspicion.${correoEfectivo(s)!.sospecha}`)}</span> : s.sospecha ? <span className={`rounded border px-1.5 py-0.5 text-xs font-medium ${s.sospecha === 'ALTA' ? 'border-danger text-danger' : s.sospecha === 'SOSPECHOSA' ? 'border-warn text-warn' : 'border-line text-fg-muted'}`}>{t(`senales.suspicionLevels.${s.sospecha}`)}</span> : <span className="text-fg-muted">{t('common.none')}</span>}</td>
                   <td className="px-4 py-3"><EstadoSenalBadge estado={s.estado} /></td>
                   <td className="px-4 py-3">{s.asociaciones}</td>
                 </tr>

@@ -296,7 +296,12 @@ public class OrdenCorreoRepositorio {
                  WHERE c.organizacion_id = ? AND c.smtp_queue_id IS NOT NULL
                    AND (c.accion_smtp = 'RETENER'
                         OR (s.payload_original->>'fase' = 'FILTRADO' AND EXISTS (SELECT 1 FROM evaluaciones_correo ev
-                             WHERE ev.organizacion_id = c.organizacion_id AND ev.fuente_id = c.fuente_id AND ev.smtp_queue_id = c.smtp_queue_id AND ev.estado = 'INCIERTA')))
+                             WHERE ev.organizacion_id = c.organizacion_id AND ev.fuente_id = c.fuente_id AND ev.smtp_queue_id = c.smtp_queue_id AND ev.estado = 'INCIERTA'))
+                        -- S107.14: retencion EFECTIVA decidida despues de la decision tecnica inicial ENTREGAR (retencion preventiva por IA 1, por politica o por evidencia):
+                        -- el motor veredicto RETENER_* y el gateway ya lo APLICO. Un veredicto aun PENDIENTE de aplicar no es una retencion fisica y no se lista.
+                        OR (s.payload_original->>'fase' = 'FILTRADO' AND EXISTS (SELECT 1 FROM evaluaciones_correo ev
+                             WHERE ev.organizacion_id = c.organizacion_id AND ev.fuente_id = c.fuente_id AND ev.smtp_queue_id = c.smtp_queue_id
+                               AND ev.estado = 'DECIDIDA' AND ev.veredicto IN ('RETENER_LIBERABLE', 'RETENER_NO_LIBERABLE') AND ev.gateway_estado = 'APLICADO')))
                  ORDER BY s.fecha_evento DESC LIMIT ?
                 """, (rs, n) -> new Retenido(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), t(rs, "fecha_evento"),
                 rs.getBigDecimal(5), rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9), rs.getObject(10, UUID.class), rs.getString(11),

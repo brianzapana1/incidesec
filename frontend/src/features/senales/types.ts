@@ -23,6 +23,12 @@ export interface SenalResumen {
   relevante: boolean
   /** Solo Wazuh: INFORMATIVA | SOSPECHOSA | ALTA (reglas explicables del servidor; no es una probabilidad de ataque). null en otros origenes o en un backend anterior. */
   sospecha?: NivelSospecha | null
+  /** Solo correo: lo que el motor decidio DESPUES de la decision tecnica inicial (puede faltar en un backend anterior). */
+  correoVeredicto?: string | null
+  correoCategoria?: string | null
+  correoGateway?: string | null
+  correoClasificacionIa?: string | null
+  correoMotivos?: string[]
 }
 
 export interface Asociacion {

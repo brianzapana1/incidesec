@@ -29,7 +29,13 @@ public final class SenalDtos {
     }
 
     public record SenalResumen(UUID id, String fuenteTipo, String fuenteClave, String titulo, Instant fechaEvento, Instant recibidaAt,
-            Integer severidadTecnica, String estado, int asociaciones, boolean relevante, String sospecha) {
+            Integer severidadTecnica, String estado, int asociaciones, boolean relevante, String sospecha,
+            String correoVeredicto, String correoCategoria, String correoGateway, String correoClasificacionIa, java.util.List<String> correoMotivos) {
+        /** Senal sin evaluacion de correo (cualquier otro origen). Los campos correo* son lo que el motor decidio DESPUES de la decision tecnica inicial; el estado de revision de la senal no cambia. */
+        public SenalResumen(UUID id, String fuenteTipo, String fuenteClave, String titulo, Instant fechaEvento, Instant recibidaAt,
+                Integer severidadTecnica, String estado, int asociaciones, boolean relevante, String sospecha) {
+            this(id, fuenteTipo, fuenteClave, titulo, fechaEvento, recibidaAt, severidadTecnica, estado, asociaciones, relevante, sospecha, null, null, null, null, java.util.List.of());
+        }
     }
 
     public record Asociacion(UUID incidenteId, String incidenteCodigo, String incidenteTitulo, String incidenteEstado, UUID vinculadaPor,

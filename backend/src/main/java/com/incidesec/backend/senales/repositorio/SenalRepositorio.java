@@ -39,11 +39,26 @@ public class SenalRepositorio {
     private static final String RESUMEN = """
             SELECT s.id, s.fuente_tipo, s.fuente_clave, s.titulo, s.fecha_evento, s.recibida_at, s.severidad_tecnica, s.estado,
                    (SELECT count(*) FROM incidente_senal i JOIN incidentes inc ON inc.organizacion_id = i.organizacion_id AND inc.id = i.incidente_id AND inc.deleted_at IS NULL WHERE i.organizacion_id = s.organizacion_id AND i.senal_id = s.id) AS asociaciones,
-                   """ + RelevanciaSql.visible("s") + " AS relevante, " + RelevanciaSql.nivel("s") + " AS sospecha FROM senales s ";
+                   """ + RelevanciaSql.visible("s") + " AS relevante, " + RelevanciaSql.nivel("s") + " AS sospecha, " + """
+                   ec.veredicto AS c_veredicto, ec.categoria AS c_categoria, ec.gateway_estado AS c_gateway, ec.ia AS c_ia, ec.motivos AS c_motivos
+              FROM senales s
+              LEFT JOIN LATERAL (SELECT ev.veredicto, ev.categoria, ev.gateway_estado,
+                                        CASE WHEN ev.resultado_clasificador IS NULL THEN NULL WHEN jsonb_exists(ev.resultado_clasificador, 'categoria') THEN ev.resultado_clasificador->>'categoria' ELSE 'ABSTIENE' END AS ia,
+                                        ARRAY(SELECT jsonb_array_elements_text(ev.motivos) LIMIT 10) AS motivos
+                                   FROM senales_correo sc JOIN evaluaciones_correo ev ON ev.organizacion_id = sc.organizacion_id AND ev.fuente_id = sc.fuente_id
+                                    AND ev.smtp_queue_id = sc.smtp_queue_id AND ev.estado = 'DECIDIDA'
+                                  WHERE s.fuente_tipo = 'CORREO' AND sc.organizacion_id = s.organizacion_id AND sc.senal_id = s.id
+                                  ORDER BY ev.creada_at DESC LIMIT 1) ec ON true """;
 
     private static final RowMapper<SenalResumen> MAPA_RESUMEN = (rs, n) -> new SenalResumen(rs.getObject("id", UUID.class), rs.getString("fuente_tipo"),
             rs.getString("fuente_clave"), rs.getString("titulo"), instante(rs, "fecha_evento"), instante(rs, "recibida_at"),
-            (Integer) rs.getObject("severidad_tecnica"), rs.getString("estado"), rs.getInt("asociaciones"), rs.getBoolean("relevante"), rs.getString("sospecha"));
+            (Integer) rs.getObject("severidad_tecnica"), rs.getString("estado"), rs.getInt("asociaciones"), rs.getBoolean("relevante"), rs.getString("sospecha"),
+            rs.getString("c_veredicto"), rs.getString("c_categoria"), rs.getString("c_gateway"), rs.getString("c_ia"), motivos(rs));
+
+    private static List<String> motivos(java.sql.ResultSet rs) throws java.sql.SQLException {
+        java.sql.Array a = rs.getArray("c_motivos");
+        return a == null ? List.of() : List.of((String[]) a.getArray());
+    }
 
     private final JdbcTemplate jdbc;
 
