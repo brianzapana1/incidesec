@@ -28,16 +28,17 @@ S = [
     ("PHISHING", "Aviso de Impuestos", "Se detectaron inconsistencias en su declaración. Regularice ahora ingresando su NIT y clave en http://impuestos-regulariza.example/ o su cuenta será bloqueada."),
     ("PHISHING", "Favor urgente del gerente", "Necesito que envíes hoy mismo una transferencia de Bs. 8.000 a una cuenta que te indicaré. Es confidencial, no llames, estoy en una reunión."),
 ]
-for a in sys.argv[1:]:
-    nombre, ruta = a.split("=", 1)
-    m = cargar_multiclase(ruta, permitir_ensayo=True)
-    ok = ab = 0
-    errs = []
-    for real, asunto, texto in S:
-        r = m.clasificar(asunto, texto)
-        c = r["categoria"] or "ABSTIENE"
-        ok += c == real
-        ab += c == "ABSTIENE"
-        if c != real:
-            errs.append(f"{real}->{c}({asunto[:28]})")
-    print(f"{nombre}: acierto {ok}/{len(S)}, abstenciones {ab}; fallos: {'; '.join(errs) or 'ninguno'}")
+if __name__ == "__main__":
+    for a in sys.argv[1:]:
+        nombre, ruta = a.split("=", 1)
+        m = cargar_multiclase(ruta, permitir_ensayo=True)
+        ok = ab = 0
+        errs = []
+        for real, asunto, texto in S:
+            r = m.clasificar(asunto, texto)
+            c = r["categoria"] or "ABSTIENE"
+            ok += c == real
+            ab += c == "ABSTIENE"
+            if c != real:
+                errs.append(f"{real}->{c}({asunto[:28]})")
+        print(f"{nombre}: acierto {ok}/{len(S)}, abstenciones {ab}; fallos: {'; '.join(errs) or 'ninguno'}")
