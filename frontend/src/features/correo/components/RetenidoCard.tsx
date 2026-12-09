@@ -48,7 +48,8 @@ export function RetenidoCard({ r, elementoId, resaltado, orden, estadoSolicitud,
   const sospecha = sospechaDeRetenido(r)
   // con una politica concluyente la causa principal es la politica; la abstencion de la IA queda en «Evaluacion automatica» y en los detalles tecnicos
   const motivos = (r.evaluacionMotivos ?? []).filter((m) => !(porPolitica && m === 'ABSTENCION')).map((m) => textoMotivo(t, 'mail.motives', m))
-  const puedeOfrecerLiberar = puedeSolicitar && !r.entregaConfirmada && !yaPedida && r.liberable !== false
+  const plazoVencido = r.plazoVencido === true
+  const puedeOfrecerLiberar = puedeSolicitar && !r.entregaConfirmada && !yaPedida && r.liberable !== false && !plazoVencido
   const esPropia = orden?.solicitadaPor != null && orden.solicitadaPor === miId
   const esperaAprobacion = orden?.tipo === 'LIBERAR' && orden.estado === 'SOLICITADA'
   const visible = estadoDeRetenido(r, orden ? faseLiberacion(orden) : null)
@@ -85,6 +86,12 @@ export function RetenidoCard({ r, elementoId, resaltado, orden, estadoSolicitud,
         <dt className="text-fg-muted">{t('mail.retentionReason')}</dt>
         <dd className="break-words">{motivos.length > 0 ? motivos.join(' ') : '—'}</dd>
       </dl>
+
+      {r.liberableHasta && !r.entregaConfirmada && r.liberable !== false && (
+        <p className={clsx('mt-3 text-sm', plazoVencido ? 'font-medium text-danger' : 'text-fg-muted')} data-testid="plazo">
+          {plazoVencido ? t('mail.deadline.expired', { fecha: fechaHora(r.liberableHasta) }) : t('mail.deadline.until', { fecha: fechaHora(r.liberableHasta) })}
+        </p>
+      )}
 
       {r.liberable === false && (
         <div className="mt-3 space-y-0.5 text-sm" data-testid="no-liberable">

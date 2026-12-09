@@ -77,6 +77,15 @@ public class EvaluacionCorreoRepositorio {
                 """, (rs, n) -> rs.getObject(1, UUID.class), org, fuenteId, cola, sha256, versionPolitica, entradaJson).stream().findFirst();
     }
 
+    /** Retencion EFECTIVA: el motor decidio RETENER_* y el gateway ya lo aplico (no es la decision tecnica inicial del gateway). */
+    public boolean retencionAplicada(UUID org, UUID fuenteId, String cola) {
+        if (!existeTabla()) return false;
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM evaluaciones_correo WHERE organizacion_id = ? AND fuente_id = ? AND smtp_queue_id = ? AND estado = 'DECIDIDA'
+                                  AND veredicto IN ('RETENER_LIBERABLE', 'RETENER_NO_LIBERABLE') AND gateway_estado = 'APLICADO')
+                """, Boolean.class, org, fuenteId, cola));
+    }
+
     public Optional<Resumen> porCola(UUID org, UUID fuenteId, String cola) {
         if (!existeTabla()) return Optional.empty();
         return jdbc.query("""

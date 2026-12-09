@@ -491,6 +491,100 @@ class EvaluacionCorreoV2IT extends IntegracionBase {
         }
     }
 
+    // ------------------------------------------------------------------------------------------------ S107.15: liberacion de la retencion efectiva y plazo de 24 horas
+
+    @Autowired com.incidesec.backend.integraciones.servicio.OrdenCorreoService ordenesSvc;
+
+    private record Ret(UUID eval, String cola, UUID senal, java.time.Instant desde) {
+    }
+
+    /** Retencion EFECTIVA: decision tecnica inicial ENTREGAR, el motor decide RETENER_LIBERABLE y el gateway lo aplica (aplicada_at = inicio del plazo). */
+    private Ret retenidoEfectivo(OrgPrueba org, UUID f, String ingesta, String ordenes) throws Exception {
+        String cola = cola();
+        UUID ev = enviar(ingesta, cola, "ABS dudoso con politica", "proveedor@empresa-externa.test", List.of(), "RETENER");
+        assertEquals("DECIDIDA", decidir(org, f, ev, cola, "ENTREGAR"));
+        for (JsonNode v : JSON.readTree(gw(get("/api/ingesta/correo/ordenes/veredictos"), ordenes, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("veredictos")) {
+            gw(post("/api/ingesta/correo/ordenes/veredictos/" + v.get("id").asString() + "/resultado"), ordenes, Map.of("estado", "APLICADO", "codigo", "APLICADO")).andExpect(status().isOk());
+        }
+        jdbc.update("UPDATE evaluaciones_correo SET proximo_intento_at = now() + interval '1 hour' WHERE id = ?", ev);
+        return new Ret(ev, cola, UUID.fromString(jdbc.queryForObject("SELECT senal_id::text FROM evaluaciones_correo WHERE id = ?", String.class, ev)),
+                jdbc.queryForObject("SELECT aplicada_at FROM evaluaciones_correo WHERE id = ?", java.sql.Timestamp.class, ev).toInstant());
+    }
+
+    private void reloj(java.time.Instant i) {
+        ordenesSvc.setReloj(java.time.Clock.fixed(i, java.time.ZoneOffset.UTC));
+    }
+
+    private String ordenDe(UUID senal) {
+        return jdbc.queryForObject("SELECT estado || '/' || coalesce(resultado_codigo, '-') FROM ordenes_correo WHERE senal_id = ? ORDER BY solicitada_at DESC LIMIT 1", String.class, senal);
+    }
+
+    /**
+     * S107.15: un correo con decision inicial ENTREGAR y retencion efectiva aplicada se puede liberar (directo y delegado); el plazo de 24 h se cuenta desde aplicada_at y se
+     * valida en el backend con un reloj controlado: dentro del plazo, en el limite exacto, orden aprobada sin tomar al vencer, aprobacion tardia y aislamiento entre organizaciones.
+     */
+    @Test
+    void laRetencionEfectivaSeLiberaDentroDelPlazoDe24HorasYElBackendRechazaFueraDeEl() throws Exception {
+        String def = jdbc.queryForObject("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'evaluaciones_correo_check3'", String.class);
+        Assumptions.assumeTrue(def != null && def.contains("POLITICA_RETENER"), "V14 no esta aplicada en esta base");
+        org.springframework.test.util.ReflectionTestUtils.setField(programado, "decidirRetencionPorPolitica", true);
+        try {
+            OrgPrueba org = crearOrg();
+            Usuario admin = usuario(org, Permisos.SENALES_LEER, Permisos.SENALES_LEER_CONTENIDO, Permisos.FUENTES_GESTIONAR, Permisos.CORREO_LIBERAR_APROBAR,
+                    Permisos.CORREO_LIBERAR_DIRECTO, Permisos.CORREO_LIBERAR_SOLICITAR);
+            Usuario aprobador = usuario(org, Permisos.SENALES_LEER, Permisos.CORREO_LIBERAR_APROBAR);
+            Usuario ajeno = usuario(crearOrg(), Permisos.SENALES_LEER, Permisos.CORREO_LIBERAR_DIRECTO, Permisos.CORREO_LIBERAR_SOLICITAR);
+            UUID f = fuente(org);
+            String ordenes = clave(admin, f, "ORDENES");
+            String ingesta = clave(admin, f, "INGESTA");
+            nexoResponde();
+            Ret a = retenidoEfectivo(org, f, ingesta, ordenes), b = retenidoEfectivo(org, f, ingesta, ordenes), c = retenidoEfectivo(org, f, ingesta, ordenes);
+            java.time.Duration h24 = java.time.Duration.ofHours(24);
+            try {
+                // A: liberacion DIRECTA un segundo antes del limite
+                reloj(a.desde().plus(h24).minusSeconds(1));
+                web(post("/api/correo/senales/" + a.senal() + "/liberar"), admin, Map.of("motivo", "Falso positivo confirmado")).andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.estado").value("APROBADA")).andExpect(jsonPath("$.aprobacion").value("DIRECTA"));
+                web(post("/api/correo/senales/" + a.senal() + "/liberar"), ajeno, Map.of("motivo", "otra organizacion")).andExpect(status().isNotFound());
+                // C: solicitud DELEGADA dentro del plazo
+                reloj(c.desde().plus(java.time.Duration.ofHours(23)));
+                web(post("/api/correo/senales/" + c.senal() + "/liberar"), admin, Map.of("motivo", "Delego la liberacion", "delegar", true)).andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.estado").value("SOLICITADA"));
+                // B: en el INSTANTE EXACTO del limite ya esta vencido (directo)
+                reloj(b.desde().plus(h24));
+                web(post("/api/correo/senales/" + b.senal() + "/liberar"), admin, Map.of("motivo", "Tarde")).andExpect(status().isConflict())
+                        .andExpect(jsonPath("$.codigo").value("PLAZO_LIBERACION_VENCIDO"));
+                assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM ordenes_correo WHERE senal_id = ?", Integer.class, b.senal()), "no se creo ninguna orden fuera de plazo");
+                // A: orden APROBADA que el gateway no tomo antes de vencer el plazo: no se entrega fuera de plazo
+                gw(get("/api/ingesta/correo/ordenes"), ordenes, null).andExpect(status().isOk()).andExpect(jsonPath("$.ordenes.length()").value(0));
+                assertEquals("CANCELADA/PLAZO_VENCIDO", ordenDe(a.senal()));
+                // C: aprobacion tardia rechazada; el barrido deja la orden cancelada por plazo (sin entregar, sin borrar)
+                java.time.Instant ahora = c.desde().plus(h24);
+                reloj(ahora);
+                String ordenC = jdbc.queryForObject("SELECT id::text FROM ordenes_correo WHERE senal_id = ?", String.class, c.senal());
+                web(post("/api/correo/ordenes/" + ordenC + "/aprobar"), aprobador, Map.of()).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("PLAZO_LIBERACION_VENCIDO"));
+                ordenesSvc.barrer();
+                assertEquals("CANCELADA/PLAZO_VENCIDO", ordenDe(c.senal()));
+                // la lista conserva los tres, con el limite persistido (aplicada_at + 24 h) y el plazo vencido; las acciones las decide el backend
+                var lista = JSON.readTree(web(get("/api/correo/retenidos"), admin, null).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+                int vistos = 0;
+                for (JsonNode r : lista) {
+                    for (Ret x : List.of(a, b, c)) {
+                        if (!x.cola().equals(r.get("smtpQueueId").asString())) continue;
+                        vistos++;
+                        assertEquals(x.desde().plus(h24), java.time.Instant.parse(r.get("liberableHasta").asString()));
+                        assertEquals(!ahora.isBefore(x.desde().plus(h24)), r.get("plazoVencido").asBoolean());
+                    }
+                }
+                assertEquals(3, vistos);
+            } finally {
+                ordenesSvc.setReloj(java.time.Clock.systemUTC());
+            }
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(programado, "decidirRetencionPorPolitica", false);
+        }
+    }
+
     @Test
     void abstencionDeIa1EsIncierta_SinVeredictoNiEntregaYElEstadoLoDistingue() throws Exception {
         OrgPrueba org = crearOrg();

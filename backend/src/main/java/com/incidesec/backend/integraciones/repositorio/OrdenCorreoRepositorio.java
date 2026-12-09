@@ -30,7 +30,7 @@ public class OrdenCorreoRepositorio {
     /** Retenido: ultimo FILTRADO con RETENER de una cola y destinatario, con la orden mas reciente y si hay entrega confirmada posterior. */
     public record Retenido(UUID senalId, UUID fuenteId, String smtpQueueId, Instant fechaEvento, java.math.BigDecimal puntuacionRspamd, String accionRspamd,
             String remitente, String destinatario, String asunto, UUID ordenId, String ordenTipo, String ordenEstado, boolean entregaConfirmada,
-            String fuenteNombre, String motivoTecnico, String politica) {
+            String fuenteNombre, String motivoTecnico, String politica, Instant retencionDesde) {
     }
 
     private static final String SELECT = """
@@ -270,6 +270,42 @@ public class OrdenCorreoRepositorio {
                 MAPA, org, estado, estado, limite);
     }
 
+    /**
+     * Instante UTC desde el que el correo esta retenido, SOLO con evidencia persistida (nunca inventado): el mas antiguo entre la aplicacion efectiva del veredicto
+     * RETENER_* por el gateway (evaluaciones_correo.aplicada_at), la recepcion del hecho RETENER del gateway (senales.recibida_at) y la decision INCIERTA
+     * (decidida_at). null = sin marca fiable. No cambia con solicitudes, reintentos ni recargas. Los argumentos son alias SQL de organizacion, fuente, cola y senal.
+     */
+    static String retencionDesdeSql(String org, String fuente, String cola, String senal) {
+        String ev = "FROM evaluaciones_correo ev WHERE ev.organizacion_id = " + org + " AND ev.fuente_id = " + fuente + " AND ev.smtp_queue_id = " + cola;
+        return "LEAST((SELECT ev.aplicada_at " + ev + " AND ev.estado = 'DECIDIDA' AND ev.veredicto IN ('RETENER_LIBERABLE', 'RETENER_NO_LIBERABLE') AND ev.gateway_estado = 'APLICADO'),"
+                + " (SELECT rs.recibida_at FROM senales_correo rc JOIN senales rs ON rs.organizacion_id = rc.organizacion_id AND rs.id = rc.senal_id"
+                + " WHERE rc.organizacion_id = " + org + " AND rc.senal_id = " + senal + " AND rc.accion_smtp = 'RETENER'),"
+                + " (SELECT ev.decidida_at " + ev + " AND ev.estado = 'INCIERTA'))";
+    }
+
+    public Optional<Instant> retencionDesde(UUID org, UUID fuenteId, String cola, UUID senalId) {
+        return jdbc.query("SELECT " + retencionDesdeSql("p.o", "p.f", "p.q", "p.s") + " AS desde FROM (SELECT ?::uuid AS o, ?::uuid AS f, ?::text AS q, ?::uuid AS s) p",
+                (rs, n) -> t(rs, "desde"), org, fuenteId, cola, senalId)
+                .stream().filter(java.util.Objects::nonNull).findFirst();
+    }
+
+    /**
+     * Cancela las LIBERAR aun NO tomadas (SOLICITADA, APROBADA) cuyo plazo desde la retencion ya vencio en {@code ahora}. EN_PROCESO no se toca (el gateway ya la tomo
+     * antes del limite). No hay estado EXPIRADA: CANCELADA con resultado_codigo = 'PLAZO_VENCIDO'. Sin marca temporal fiable no se cancela nada.
+     */
+    public List<Expirada> vencerPorPlazo(UUID org, UUID fuenteId, UUID senalId, Instant ahora, int horas) {
+        return jdbc.query("""
+                UPDATE ordenes_correo SET estado = 'CANCELADA', resultado_codigo = 'PLAZO_VENCIDO', finalizada_at = now()
+                 WHERE id IN (SELECT x.id FROM ordenes_correo x
+                               WHERE x.tipo = 'LIBERAR' AND x.estado IN ('SOLICITADA', 'APROBADA')
+                                 AND (?::uuid IS NULL OR x.organizacion_id = ?::uuid) AND (?::uuid IS NULL OR x.fuente_id = ?::uuid) AND (?::uuid IS NULL OR x.senal_id = ?::uuid)
+                                 AND @@RETENCION@@ + ? * interval '1 hour' <= ?
+                               FOR UPDATE SKIP LOCKED)
+                RETURNING organizacion_id, id, senal_id, tipo
+                """.replace("@@RETENCION@@", retencionDesdeSql("x.organizacion_id", "x.fuente_id", "x.smtp_queue_id", "x.senal_id")), (rs, n) -> new Expirada(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getObject(3, UUID.class), rs.getString(4)),
+                org, org, fuenteId, fuenteId, senalId, senalId, horas, java.sql.Timestamp.from(ahora));
+    }
+
     /** Mensajes cuyo ultimo hecho registrado por el gateway es una retencion (RETENER), con su orden mas reciente. */
     public List<Retenido> retenidos(UUID org, boolean contenido, int limite) {
         // La RETENCION la informa Postfix (milter-hold); la PROPUESTA de Rspamd (accion, puntuacion, asunto, politica aplicada) es otro evento FILTRADO del
@@ -281,7 +317,8 @@ public class OrdenCorreoRepositorio {
                        EXISTS (SELECT 1 FROM senales_correo e JOIN senales se ON se.organizacion_id = e.organizacion_id AND se.id = e.senal_id
                                 WHERE e.organizacion_id = c.organizacion_id AND e.fuente_id = c.fuente_id AND e.smtp_queue_id = c.smtp_queue_id
                                   AND e.destinatario IS NOT DISTINCT FROM c.destinatario AND e.estado_relay = 'ENTREGADO' AND se.fecha_evento >= s.fecha_evento),
-                       f.nombre, c.motivo_tecnico, CASE WHEN r.motivo_tecnico LIKE 'POLITICA %' THEN r.motivo_tecnico END
+                       f.nombre, c.motivo_tecnico, CASE WHEN r.motivo_tecnico LIKE 'POLITICA %' THEN r.motivo_tecnico END,
+                       @@RETENCION@@ AS retencion_desde
                   FROM senales_correo c
                   JOIN senales s ON s.organizacion_id = c.organizacion_id AND s.id = c.senal_id AND s.deleted_at IS NULL
                   LEFT JOIN fuentes_integracion f ON f.organizacion_id = c.organizacion_id AND f.id = c.fuente_id
@@ -303,8 +340,8 @@ public class OrdenCorreoRepositorio {
                              WHERE ev.organizacion_id = c.organizacion_id AND ev.fuente_id = c.fuente_id AND ev.smtp_queue_id = c.smtp_queue_id
                                AND ev.estado = 'DECIDIDA' AND ev.veredicto IN ('RETENER_LIBERABLE', 'RETENER_NO_LIBERABLE') AND ev.gateway_estado = 'APLICADO')))
                  ORDER BY s.fecha_evento DESC LIMIT ?
-                """, (rs, n) -> new Retenido(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), t(rs, "fecha_evento"),
+                """.replace("@@RETENCION@@", retencionDesdeSql("c.organizacion_id", "c.fuente_id", "c.smtp_queue_id", "c.senal_id")), (rs, n) -> new Retenido(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), t(rs, "fecha_evento"),
                 rs.getBigDecimal(5), rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9), rs.getObject(10, UUID.class), rs.getString(11),
-                rs.getString(12), rs.getBoolean(13), rs.getString(14), rs.getString(15), rs.getString(16)), contenido, contenido, contenido, org, limite);
+                rs.getString(12), rs.getBoolean(13), rs.getString(14), rs.getString(15), rs.getString(16), t(rs, "retencion_desde")), contenido, contenido, contenido, org, limite);
     }
 }

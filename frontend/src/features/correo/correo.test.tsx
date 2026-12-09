@@ -149,6 +149,24 @@ describe('correo retenido', () => {
     expect(within(d).getByLabelText('Motivo')).toBeInvalid() // sin motivo no se envia
   })
 
+  it('plazo de 24 h: antes de vencer muestra el limite y ofrece liberar', async () => {
+    await entrar(['SENALES_LEER', 'CORREO_LIBERAR_SOLICITAR'], {
+      'GET /api/correo/retenidos': () => respuesta(200, [retenido({ liberableHasta: '2099-01-02T12:00:00Z', plazoVencido: false })]),
+      'GET /api/correo/ordenes': () => respuesta(200, []),
+    })
+    expect(await screen.findByTestId('plazo')).toHaveTextContent(/Se puede liberar hasta/)
+    expect(screen.getByRole('button', { name: 'Solicitar liberación' })).toBeInTheDocument()
+  })
+
+  it('plazo de 24 h vencido: muestra «Plazo de liberacion vencido» y no ofrece liberar', async () => {
+    await entrar(['SENALES_LEER', 'CORREO_LIBERAR_SOLICITAR'], {
+      'GET /api/correo/retenidos': () => respuesta(200, [retenido({ liberableHasta: '2020-01-02T12:00:00Z', plazoVencido: true })]),
+      'GET /api/correo/ordenes': () => respuesta(200, []),
+    })
+    expect(await screen.findByTestId('plazo')).toHaveTextContent(/Plazo de liberación vencido/)
+    expect(screen.queryByRole('button', { name: 'Solicitar liberación' })).not.toBeInTheDocument()
+  })
+
   describe('liberacion directa', () => {
     const politicaDirecta = { 'GET /api/correo/liberacion/politica': () => respuesta(200, { modo: 'DIRECTA', maxPuntuacion: 5 }) }
 

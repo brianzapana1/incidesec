@@ -1,5 +1,6 @@
 package com.incidesec.backend.integraciones.servicio;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,6 +52,31 @@ public class OrdenCorreoService {
     }
 
 
+    /** Plazo maximo (horas) para liberar un correo retenido, contado desde la retencion efectiva (S107.15). <= 0 = sin plazo. */
+    @org.springframework.beans.factory.annotation.Value("${incidesec.correo.liberacion.plazo-horas:24}")
+    private int plazoLiberacionHoras = 24;
+    private java.time.Clock reloj = java.time.Clock.systemUTC();
+
+    /** Solo pruebas: reloj controlado (no cambia el reloj del sistema). */
+    public void setReloj(java.time.Clock reloj) {
+        this.reloj = reloj;
+    }
+
+    private Instant limite(Instant desde) {
+        return desde == null || plazoLiberacionHoras <= 0 ? null : desde.plus(java.time.Duration.ofHours(plazoLiberacionHoras));
+    }
+
+    private boolean vencido(Instant limite) {
+        return limite != null && !reloj.instant().isBefore(limite); // en el instante exacto del limite ya esta vencido
+    }
+
+    /** 409 PLAZO_LIBERACION_VENCIDO si pasaron las horas del plazo desde la retencion. Sin marca temporal persistida no se inventa un plazo. */
+    private void exigirPlazo(UUID org, UUID fuenteId, String cola, UUID senalId) {
+        if (vencido(limite(repo.retencionDesde(org, fuenteId, cola, senalId).orElse(null)))) {
+            throw conflicto("PLAZO_LIBERACION_VENCIDO", "Plazo de liberacion vencido: el correo permanece retenido y ya no se puede liberar.");
+        }
+    }
+
     private static final String ENTIDAD = "senal";
     private static final java.util.regex.Pattern COLA = java.util.regex.Pattern.compile("[0-9A-Za-z]{6,20}");
 
@@ -95,7 +121,12 @@ public class OrdenCorreoService {
         for (var e : l) {
             auditoria.registrarDetalle(e.organizacionId(), actorId, "CORREO_ORDEN_EXPIRADA", ENTIDAD, e.senalId(), Map.of("orden", e.id().toString(), "tipo", e.tipo()));
         }
-        return l.size();
+        // plazo maximo desde la retencion: una orden LIBERAR aun no tomada que lo supera se cancela (no se entrega fuera de plazo); una EN_PROCESO ya fue tomada antes del limite
+        var v = plazoLiberacionHoras > 0 ? repo.vencerPorPlazo(org, fuenteId, senalId, reloj.instant(), plazoLiberacionHoras) : java.util.List.<OrdenCorreoRepositorio.Expirada>of();
+        for (var e : v) {
+            auditoria.registrarDetalle(e.organizacionId(), actorId, "CORREO_ORDEN_PLAZO_VENCIDO", ENTIDAD, e.senalId(), Map.of("orden", e.id().toString(), "tipo", e.tipo(), "plazoHoras", String.valueOf(plazoLiberacionHoras)));
+        }
+        return l.size() + v.size();
     }
 
     /**
@@ -159,12 +190,15 @@ public class OrdenCorreoService {
         UUID org = actor.organizacionId();
         Mensaje m = mensaje(org, senalId);
         expirar(org, null, senalId, actor.usuarioId());
-        if (!"RETENER".equals(m.accionSmtp()) && !evaluaciones.esIncertidumbreRevisable(org, m.fuenteId(), m.smtpQueueId())) {
+        // retencion EFECTIVA: el gateway informo RETENER, la evaluacion quedo incierta, o el motor decidio RETENER_* y el gateway ya lo aplico (aunque la decision tecnica inicial fuera ENTREGAR)
+        if (!"RETENER".equals(m.accionSmtp()) && !evaluaciones.esIncertidumbreRevisable(org, m.fuenteId(), m.smtpQueueId())
+                && !evaluaciones.retencionEfectivaAplicada(org, m.fuenteId(), m.smtpQueueId())) {
             throw conflicto("MENSAJE_NO_RETENIDO", "Solo se libera un correo que el gateway informo como retenido o cuya evaluacion quedo incierta.");
         }
         evaluaciones.exigirLiberable(org, m.fuenteId(), m.smtpQueueId()); // F8: cubre tambien la via DIRECTA (nace en este metodo)
         if (repo.liberacionEjecutada(org, senalId)) throw conflicto("YA_LIBERADO", "Este correo ya fue liberado.");
         if (repo.entregado(org, m.fuenteId(), m.smtpQueueId(), m.destinatario(), m.fechaEvento())) throw conflicto("YA_ENTREGADO", "El gateway ya informo la entrega.");
+        exigirPlazo(org, m.fuenteId(), m.smtpQueueId(), senalId);
         Politica politica = repo.politica(org);
         java.math.BigDecimal puntuacion = repo.puntuacion(org, senalId);
         if (!delegar && directa(politica, permisos, puntuacion)) {
@@ -243,6 +277,7 @@ public class OrdenCorreoService {
     public OrdenResponse decidir(UsuarioAutenticado actor, UUID ordenId, boolean aprobar, String motivo) {
         UUID org = actor.organizacionId();
         Orden o = repo.bloquear(org, ordenId).orElseThrow(() -> ApiException.noEncontrado("Orden"));
+        if (aprobar && o.tipo().equals("LIBERAR") && o.estado().equals("SOLICITADA")) exigirPlazo(org, o.fuenteId(), o.smtpQueueId(), o.senalId()); // aprobar fuera de plazo: 409, antes de cancelarla
         expirar(org, null, o.senalId(), actor.usuarioId());
         o = repo.bloquear(org, ordenId).orElseThrow();
         if (!o.tipo().equals("LIBERAR") || !o.estado().equals("SOLICITADA")) throw conflicto("ORDEN_NO_PENDIENTE", "La orden ya no espera aprobacion.");
@@ -299,10 +334,12 @@ public class OrdenCorreoService {
         var eval = evaluaciones.evaluados(actor.organizacionId(), lista.stream().map(Retenido::fuenteId).toList(), lista.stream().map(Retenido::smtpQueueId).toList());
         return lista.stream().map(r -> {
             var e = eval.get(r.fuenteId() + "|" + r.smtpQueueId());
+            Instant hasta = limite(r.retencionDesde());
             return new RetenidoResponse(r.senalId(), r.fuenteId(), r.smtpQueueId(),
                     r.fechaEvento(), r.puntuacionRspamd(), r.accionRspamd(), r.remitente(), r.destinatario(), r.asunto(), r.ordenId(), r.ordenTipo(),
                     r.ordenEstado(), r.entregaConfirmada(), r.fuenteNombre(), r.motivoTecnico(), r.politica(), directa(p, permisos, r.puntuacionRspamd()),
-                    e == null ? null : e.veredicto(), e == null || e.liberable(), e == null ? null : e.categoria(), e == null ? java.util.List.of() : e.motivos(), e == null ? null : e.clasificacionIa());
+                    e == null ? null : e.veredicto(), e == null || e.liberable(), e == null ? null : e.categoria(), e == null ? java.util.List.of() : e.motivos(), e == null ? null : e.clasificacionIa(),
+                    r.retencionDesde(), hasta, vencido(hasta));
         }).toList();
     }
 

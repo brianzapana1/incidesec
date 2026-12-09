@@ -246,6 +246,11 @@ public class EvaluacionCorreoService {
         return !m.isEmpty() && MOTIVOS_REVISABLES.containsAll(m);
     }
 
+    /** true si el motor decidio RETENER_* y el gateway ya lo aplico: retencion efectiva, aunque la decision tecnica inicial fuera ENTREGAR. */
+    public boolean retencionEfectivaAplicada(UUID org, UUID fuenteId, String cola) {
+        return repo.retencionAplicada(org, fuenteId, cola);
+    }
+
     /** true si el correo de la cola tiene una evaluacion INCIERTA revisable (para la lista de retenidos, la solicitud y la orden al gateway). */
     public boolean esIncertidumbreRevisable(UUID org, UUID fuenteId, String cola) {
         return incertidumbreRevisable(repo.porCola(org, fuenteId, cola).orElse(null));

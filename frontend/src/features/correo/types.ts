@@ -60,6 +60,10 @@ export interface RetenidoCorreo {
   evaluacionMotivos?: string[]
   /** Lo que IA 1 PREDIJO (PHISHING, SPAM, LEGITIMO) o ABSTIENE; no es la categoria persistida ni una amenaza confirmada. */
   evaluacionClasificacionIa?: string | null
+  /** Instante UTC de la retencion efectiva (marca persistida), su limite de liberacion y si el plazo ya vencio. null = sin marca fiable. El servidor decide. */
+  retencionDesde?: string | null
+  liberableHasta?: string | null
+  plazoVencido?: boolean
 }
 
 /** DOBLE (otra persona aprueba) o DIRECTA; maxPuntuacion: por encima, siempre doble (null = sin tope). */
