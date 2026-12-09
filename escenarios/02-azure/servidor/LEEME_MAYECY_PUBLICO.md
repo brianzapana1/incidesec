@@ -35,7 +35,7 @@ sudo install -d -o "$USER" /opt/incidesec/repo && git clone <URL_DEL_REPO_PRIVAD
 cd /opt/incidesec/repo && git log -1 --oneline
 mvn -B -ntp -f smtp/pom.xml clean verify                  # esperado: Pruebas ejecutadas: 199 (o mas), fallos: 0 y BUILD SUCCESS
 sudo install -d /opt/incidesec/smtp
-sudo install -m 644 "$(ls -t smtp/target/incidesec-smtp-*.jar | grep -v 'sources\|javadoc\|original' | head -1)" /opt/incidesec/smtp/incidesec-smtp.jar
+sudo install -m 644 "$(ls -t smtp/target/incidesec-smtp-*.jar | grep -v 'sources\|javadoc\|original' | head -1)" /opt/incidesec/smtp/incidesec-smtp-0.8.0-F8.jar   # mismo nombre que INCIDESEC_SMTP_JAR de la plantilla del paso 6
 sudo install -m 755 smtp/scripts/lab/smtp-servicio-lanzador.sh /opt/incidesec/smtp/
 ```
 (Alternativa sin clonar en la VM: compile en el Ubuntu local y `scp` el JAR y el lanzador.)
@@ -47,33 +47,38 @@ sudo install -d -m 700 -o incidesec-smtp -g incidesec-smtp /var/lib/incidesec-sm
 sudo install -d -m 750 -g incidesec-smtp /etc/incidesec /etc/incidesec/tls
 sudo install -d -m 700 /etc/incidesec/credenciales-mayecy
 ```
-Cree la organización **Mayecy** en IncideSec (SUPERADMIN), su fuente de tipo CORREO/gateway y las tres claves API (INGESTA, POLITICAS, ORDENES) **de esa organización**. Guárdelas sin imprimirlas:
+**Orden real (sin dependencia circular).** Crear la organización NO necesita el buzón: `crearOrganizacion` la deja pendiente y devuelve `invitacionEnviada` (puede ser `false` si la ruta de correo de Mayecy aún no existe). Orden: (1) SUPERADMIN crea la organización **Mayecy** con dominio `mayecy.com` y administrador `admin@mayecy.com` — la invitación puede salir sin enviar; (2) con el administrador de la organización o el SUPERADMIN, la fuente CORREO/gateway y sus tres claves API (INGESTA, POLITICAS, ORDENES) **de esa organización**; (3) este paso 4 (guardar las claves en la VM), pasos 5 a 8 (certificado, servicio, Dovecot, arranque); (4) túnel del paso 10 y reinicio del backend con `ruta-mayecy.json` (lo decide el propietario); (5) en la consola SUPERADMIN, **«Reenviar invitación»** (`POST /api/plataforma/organizaciones/{id}/reenviar-invitacion`): llega por la ruta privada al buzón `admin@mayecy.com` leído en Thunderbird (IMAP 1144). Sin MFA omitido, sin usuarios insertados en PostgreSQL y sin endpoints nuevos.
+
+Guarde las claves sin imprimirlas:
 ```bash
 for a in ingesta politicas ordenes; do read -rs -p "clave $a: " K; echo; printf '%s' "$K" | sudo tee /etc/incidesec/credenciales-mayecy/$a.key >/dev/null; unset K; done
 sudo chmod 600 /etc/incidesec/credenciales-mayecy/*.key; sudo ls -l /etc/incidesec/credenciales-mayecy
 ```
 
-## 5. Certificado TLS de `mx1.mayecy.com` (Let's Encrypt, DNS-01 con Cloudflare; no necesita el puerto 80)
-1. En Cloudflare cree un **API token con permiso solo `Zone → DNS → Edit` en la zona mayecy.com**. 2. Guárdelo:
+## 5. Certificado TLS de `mx1.mayecy.com` (ya existe: se REUTILIZA)
+Let's Encrypt ya emitió el certificado de `mx1.mayecy.com` (vigente hasta el 2027-02-15) y el temporizador de Certbot está activo. **No ejecute `certbot certonly` otra vez ni sobrescriba `/etc/letsencrypt/cloudflare.ini`** (la renovación DNS-01 ya lo usa):
 ```bash
-sudo install -m 600 /dev/null /etc/letsencrypt/cloudflare.ini
-read -rs -p "token Cloudflare (solo DNS edit): " T; echo; printf 'dns_cloudflare_api_token = %s\n' "$T" | sudo tee /etc/letsencrypt/cloudflare.ini >/dev/null; unset T
-sudo certbot certonly --dns-cloudflare --dns-cloudflare-credentials /etc/letsencrypt/cloudflare.ini -d mx1.mayecy.com
+sudo certbot certificates -d mx1.mayecy.com          # esperado: VALID: ... (vence 2027-02-15)
+sudo test -f /etc/letsencrypt/cloudflare.ini && echo "credenciales DNS existentes: NO las toque"; systemctl list-timers --no-pager | grep -i certbot
 ```
-3. PKCS12 para Java y renovación automática (el hook regenera el .p12 y reinicia el servicio):
+Solo falta el almacén PKCS12 que lee el SMTP Java y un gancho de renovación que lo regenere **de forma atómica** (la clave del almacén va por variable de entorno del proceso `openssl`, nunca en argumentos visibles con `ps`; si algo falla, el almacén anterior no se reemplaza y el error queda en el registro de Certbot):
 ```bash
 sudo tee /etc/letsencrypt/renewal-hooks/deploy/incidesec-p12.sh >/dev/null <<'EOF'
 #!/usr/bin/env bash
-set -eu
-L=/etc/letsencrypt/live/mx1.mayecy.com; ENV=/etc/incidesec/smtp-mayecy.env
-CLAVE=$(grep '^INCIDESEC_SMTP_TLS_CLAVE=' "$ENV" | cut -d= -f2-)
-openssl pkcs12 -export -in "$L/fullchain.pem" -inkey "$L/privkey.pem" -name mx1 -out /etc/incidesec/tls/mx1-mayecy.p12 -passout "pass:$CLAVE"
-chown incidesec-smtp:incidesec-smtp /etc/incidesec/tls/mx1-mayecy.p12; chmod 600 /etc/incidesec/tls/mx1-mayecy.p12
-systemctl restart incidesec-smtp-mayecy.service || true
+set -euo pipefail
+L=/etc/letsencrypt/live/mx1.mayecy.com; ENV=/etc/incidesec/smtp-mayecy.env; DEST=/etc/incidesec/tls/mx1-mayecy.p12
+umask 077
+export P12_CLAVE; P12_CLAVE=$(sed -n 's/^INCIDESEC_SMTP_TLS_CLAVE=//p' "$ENV" | head -n1)
+[ -n "$P12_CLAVE" ] || { echo "falta INCIDESEC_SMTP_TLS_CLAVE en $ENV" >&2; exit 1; }
+TMP=$(mktemp "$DEST.XXXXXX"); trap 'rm -f "$TMP"' EXIT
+openssl pkcs12 -export -in "$L/fullchain.pem" -inkey "$L/privkey.pem" -name mx1 -out "$TMP" -passout env:P12_CLAVE
+chown incidesec-smtp:incidesec-smtp "$TMP"; chmod 600 "$TMP"
+mv -f "$TMP" "$DEST"; trap - EXIT
+systemctl try-restart incidesec-smtp-mayecy.service   # solo reinicia si esta activo; un fallo real NO se oculta
 EOF
-sudo chmod 755 /etc/letsencrypt/renewal-hooks/deploy/incidesec-p12.sh
+sudo chmod 750 /etc/letsencrypt/renewal-hooks/deploy/incidesec-p12.sh
 ```
-(La primera vez se ejecuta tras crear el env en el paso 6.)
+(La primera vez se ejecuta tras crear el env en el paso 6. Ensayo de renovación sin tocar el certificado: `sudo certbot renew --dry-run --cert-name mx1.mayecy.com`.)
 
 ## 6. Configuración del servicio
 ```bash
@@ -83,7 +88,7 @@ sudo sed -i "s|<IP_PRIVADA_VM>|10.42.0.4|; s|<HOST_DEL_BACKEND_CENTRAL>|<HOST_HT
 CLAVE=$(openssl rand -base64 24 | tr -d '/+=\n'); sudo sed -i "s|<clave-del-p12>|$CLAVE|" /etc/incidesec/smtp-mayecy.env; unset CLAVE
 # Service Token de Cloudflare Access (NO es la API key de IncideSec): edite con sudoedit las dos lineas INCIDESEC_CF_ACCESS_*
 sudoedit /etc/incidesec/smtp-mayecy.env
-sudo /etc/letsencrypt/renewal-hooks/deploy/incidesec-p12.sh      # genera el .p12 (falla el 'restart' la primera vez: no pasa nada)
+sudo /etc/letsencrypt/renewal-hooks/deploy/incidesec-p12.sh      # genera el .p12 (try-restart no hace nada si el servicio aun no esta activo)
 sudo cp incidesec-smtp-mayecy.service.ejemplo /etc/systemd/system/incidesec-smtp-mayecy.service
 sudo systemctl daemon-reload
 ```
@@ -145,13 +150,14 @@ Rollback del puerto: `sudo systemctl disable --now incidesec-nft-mayecy.service`
 DKIM no aplica (solo recibe; verifica el DKIM de lo entrante). PTR: `57.156.57.102` → `mx1.mayecy.com` (paso 2, opcional).
 
 ## 10. Túneles con el backend central (Windows) y Thunderbird
-Desde el **equipo central (Windows)**, un `ssh` con clave por VM (sin contraseña en texto; `StrictHostKeyChecking=yes`):
+Desde el **equipo central (Windows)**, un `ssh` con la **clave PEM existente del propietario** (no se copia ni se versiona su contenido: solo se indica su ruta; que solo su usuario pueda leerla) y `StrictHostKeyChecking=yes` (la huella de la VM se registra UNA vez con una conexión manual comprobando la huella en el portal de Azure):
 ```powershell
-ssh.exe -N -T -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 `
+ssh.exe -N -T -i "$env:USERPROFILE\.ssh\<SU_CLAVE>.pem" -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 `
   -L 127.0.0.1:2531:10.42.0.4:2525 `
   -L 127.0.0.1:1144:127.0.0.1:1143 `
   azureuser@57.156.57.102
 ```
+- Puertos locales sin conflicto: **Mayecy 2531 (SMTP) y 1144 (IMAP)**; **Laboratorio A 2530 y 1143** (no se reutilizan).
 - `-L 2531` = ruta privada de **OTP e invitaciones** hacia el SMTP de Mayecy (no usa el 2530 ni el 1143 de Laboratorio A). El backend la usa con `INCIDESEC_MFA_ENTREGA_PRIVADA_RUTAS=laboratorio-a.test=127.0.0.1:2530,mayecy.com=127.0.0.1:2531` (lo fija `escenario-entorno.ps1` cuando existe `escenario-real\ruta-mayecy.json`; ver `MAYECY_CONECTIVIDAD_Y_RECEPCION.md`).
 - `-L 1144` = IMAP para Thunderbird. **Thunderbird:** cuenta manual IMAP, servidor `127.0.0.1`, puerto `1144`, sin SSL/TLS (solo loopback por túnel), usuario `admin@mayecy.com` (o ventas/soporte), contraseña del paso 7; SMTP de envío no se configura (la VM no envía).
 - La ingesta SMTP→backend va por **HTTPS (Cloudflare Tunnel + Access)** (`--incidesec-url`), no por SSH.
@@ -163,5 +169,10 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://<HOST_BACKEND>/api/ingesta/cor
 ```
 Gmail (con UNA cuenta controlada; mensajes benignos): (1) correo legítimo a `ventas@mayecy.com` → entregado a Maildir y visible en Thunderbird; (2) texto de phishing sintético **sin enlaces reales** → `RETENIDO` y visible en *Correo retenido*; (3) un spam sintético → `RETENIDO`. Compruebe en la VM: `sudo -u incidesec-smtp bash /opt/incidesec/repo/escenarios/01-local/ubuntu/estado-mensaje.sh <ID_COLA>` con `INCIDESEC_LAB_DIR=/var/lib/incidesec-smtp`. Resultado esperado: SMTP retiene; **0 incidentes automáticos por correo**.
 
-## 12. Rollback completo
-Retirar MX de `mayecy.com` (esperar el TTL) → `sudo systemctl disable --now incidesec-smtp-mayecy` → `sudo nft delete table ip incidesec_mayecy` → cerrar el 25 en el NSG. La cola `/var/lib/incidesec-smtp/cola` y los buzones se conservan como evidencia; no se borran.
+## 11b. Mensajes internos y correo público (comprobado en el código, sin cambios)
+- El SMTP público ofrece STARTTLS pero **no lo exige** (la ruta privada llega por SSH y el correo de Internet no siempre negocia TLS).
+- Un remitente externo **no puede aprovechar** las referencias de OTP/invitación: la referencia viaja en el asunto, la crea el backend, es de **un solo uso**, vence y solo vale para los destinatarios exactos; el SMTP no confía en cabeceras ni en el remitente. Un asunto que *declara* una referencia no verificable (falsa, vencida, repetida, de otro destinatario) queda **retenido sin entrega** (`INTERNO_NO_VERIFICABLE`), sin conservar su contenido y sin enviarlo a IA 1 ni a Nexo. Los OTP y enlaces de activación legítimos tampoco van a IA 1 ni a Nexo.
+- El 2525 y el 1143 NO se abren al exterior (solo el 25 por el NSG, redirigido a 2525). La regla de entrega por abstención con riesgo bajo es una política explícita y apagable (`incidesec.correo.evaluacion.entrega-abstencion-riesgo-maximo`); en el correo público la ausencia de SPF/DKIM/DMARC o de indicadores NO suma confianza: `--evaluacion-obligatoria` y las políticas restrictivas se conservan.
+
+## 12. Rollback (sin tocar el MX)
+El MX de `mayecy.com` **no** se elimina como rollback ordinario (afectaría el correo de otros buzones y la caché DNS tarda en reflejarlo). Orden: (1) cerrar **TCP 25 en el NSG** (el correo deja de llegar y los remitentes reintentan); (2) `sudo systemctl disable --now incidesec-smtp-mayecy`; (3) `sudo systemctl disable --now incidesec-nft-mayecy.service` (borra solo la tabla `incidesec_mayecy`; reglas ajenas y SSH intactos). La cola `/var/lib/incidesec-smtp/cola` y los buzones se **conservan** como evidencia; no se borran. Cambiar o retirar el MX es una decisión aparte del propietario.
