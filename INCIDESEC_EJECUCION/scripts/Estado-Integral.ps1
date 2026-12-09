@@ -40,7 +40,9 @@ try {
     $sh = if ($m.sha256_modelo) { $m.sha256_modelo.Substring(0, 12) } else { '?' }
     $som = if ($e.clasificador_correo.sombra -and $e.clasificador_correo.sombra.disponible) { 'sombra activa' } else { 'SIN sombra' }
     Linea 'OK' "FastAPI 18091: modelo $($m.version_modelo) sha256 $sh estado $($m.estado) ($som)"
-    if ($m.version_modelo -ne 's77-L-C') { Linea 'AVISO' "El modelo activo no es s77-L-C" 'Compruebe escenario-real\ia-piloto.json' }
+    $pil = Leer-Registro (Join-Path $Escenario 'ia-piloto.json'); $esp = $null
+    if ($pil -and $pil.activo) { $mf = Leer-Registro (Join-Path $pil.activo 'manifiesto_modelo.json'); if ($mf) { $esp = $mf.version_modelo } }
+    if ($esp -and $m.version_modelo -ne $esp) { Linea 'AVISO' "El modelo cargado ($($m.version_modelo)) no coincide con el de ia-piloto.json ($esp)" 'Reanude el escenario: 01-INICIAR-TODO.bat (FastAPI lee el modelo al arrancar)' }
 } catch { Linea 'FALTA' 'FastAPI 18091 no responde' '01-INICIAR-TODO.bat' }
 try {
     $tags = Invoke-RestMethod 'http://127.0.0.1:11434/api/tags' -TimeoutSec 6
