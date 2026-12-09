@@ -97,12 +97,12 @@ public class RedaccionInformeNexoService {
 
     static String instrucciones(String seccion, String inicio, String fin, boolean en) {
         String objetivo = switch (seccion) {
-            case "antecedentes" -> "los antecedentes: el contexto de los incidentes";
+            case "antecedentes" -> "los antecedentes: el contexto de los incidentes y, solo si constan en los datos, hechos historicos relacionados (sin inventar incidentes previos)";
             case "resumen" -> "un resumen ejecutivo breve para la gerencia";
-            case "alcance" -> "el alcance del informe";
-            case "objetivos" -> "los objetivos del informe";
+            case "alcance" -> "el ALCANCE del informe: delimita que incidentes, activos, procesos y periodo comprende; NO expliques su finalidad";
+            case "objetivos" -> "los OBJETIVOS del informe: la finalidad del analisis (para que se hace y que decision apoya); NO repitas el alcance ni listes incidentes";
             case "conclusiones" -> "conclusiones prudentes";
-            case "recomendaciones" -> "recomendaciones, presentadas como PROPUESTAS aun no aplicadas";
+            case "recomendaciones" -> "recomendaciones concretas y proporcionales a la evidencia, presentadas como PROPUESTAS aun no aplicadas y distintas de las medidas ya registradas";
             case "descripcion" -> "la descripcion de que ocurrio";
             case "parrafo" -> "UN SOLO PARRAFO integrado (sin listas ni encabezados) sobre el incidente: que ocurrio, que tipo de incidente es, por que es relevante, como se detecto, que evidencia y activos constan, que consecuencias se observaron, que impacto potencial tiene para la empresa y como se relaciona con el riesgo evaluado";
             case "analisis" -> "un analisis tecnico, distinguiendo hechos registrados de hipotesis";
@@ -113,8 +113,18 @@ public class RedaccionInformeNexoService {
                 + "(2) No inventes evidencias, fechas, activos, normativas ni resultados que no esten en los datos; si falta un dato, dilo. "
                 + "(3) Nunca afirmes que una medida o solucion fue aplicada: solo propuesta, salvo que los datos lo digan expresamente. "
                 + "(4) Distingue hechos comprobados, hipotesis y recomendaciones. (5) No apruebes ni valores riesgos. "
-                + "(6) Responde SOLO con el texto, en prosa clara de hasta 1800 caracteres, sin encabezados ni JSON.";
+                + "(6) Responde SOLO con el texto, en prosa clara de hasta " + limite(seccion) + " caracteres, sin encabezados ni JSON.";
         return base + (en ? " Write in English." : " Escribe en espanol.");
+    }
+
+    /** Tope de caracteres pedido por apartado: el costo de generar es lineal en los tokens y los apartados cortos (alcance, objetivos) no necesitan mas. */
+    static int limite(String seccion) {
+        return switch (seccion) {
+            case "alcance", "objetivos" -> 500;
+            case "antecedentes", "resumen", "conclusiones", "descripcion" -> 800;
+            case "recomendaciones", "analisis", "solucion" -> 1000;
+            default -> 1200;
+        };
     }
 
     private static String recortar(String t, int max) {

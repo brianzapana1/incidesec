@@ -1,5 +1,5 @@
 import { peticion } from '@/shared/api/http'
-import type { DecisionCuerpo, EstadoIa, RespuestaAsistente, Sugerencia } from '../types'
+import type { DecisionCuerpo, EstadoIa, Sugerencia } from '../types'
 
 const inc = (id: string) => `/api/incidentes/${encodeURIComponent(id)}/ia`
 
@@ -12,6 +12,4 @@ export const iaApi = {
   resumen: (id: string) => peticion<Sugerencia>(`${inc(id)}/resumen`, { metodo: 'POST' }),
   decidir: (sugerenciaId: string, cuerpo: DecisionCuerpo) =>
     peticion<Sugerencia>(`/api/ia/sugerencias/${encodeURIComponent(sugerenciaId)}/decision`, { metodo: 'POST', cuerpo }),
-  asistente: (consulta: string, incidenteId?: string) =>
-    peticion<RespuestaAsistente>('/api/ia/asistente', { metodo: 'POST', cuerpo: { consulta, incidenteId } }),
 }

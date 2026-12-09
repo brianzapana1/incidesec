@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -8,7 +9,8 @@ import { ApiError } from '@/shared/api/http'
 import { fechaHora } from '@/shared/lib/format'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
-import { TAMANO_HISTORIAL, useEvaluacionVigente, useEvaluar, useHistorialRiesgo, useModelo } from '../hooks/useRiesgos'
+import { registroExtra, type PropuestaNexo } from '../registro/registroApi'
+import { TAMANO_HISTORIAL, useEvaluacionVigente, useEvaluar, useHistorialRiesgo, useMatriz, useModelo } from '../hooks/useRiesgos'
 import { evaluacionSchema, type EvaluacionForm } from '../schemas/riesgoSchema'
 import type { Evaluacion } from '../types'
 import { criterios, mensajeRiesgo } from '../utils/riesgo'
@@ -81,16 +83,33 @@ function Detalle({ e, titulo, compacto }: { e: Evaluacion; titulo?: string; comp
 }
 
 function FormEvaluar({ incidenteId, onGuardado }: { incidenteId: string; onGuardado: () => void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const { tienePermiso } = useAuth()
+  const matriz = useMatriz()
+  const [sug, setSug] = useState<PropuestaNexo | null>(null)
+  const puedeNexo = tienePermiso('IA_USAR') && tienePermiso('INCIDENTES_LEER')
   const modelo = useModelo()
   const evaluar = useEvaluar(incidenteId)
   const [fallo, setFallo] = useState<unknown>(null)
   const [ok, setOk] = useState(false)
-  const { register, handleSubmit, reset, control, formState: { errors } } = useForm<EvaluacionForm>({
+  const { register, handleSubmit, reset, control, setValue, formState: { errors } } = useForm<EvaluacionForm>({
     resolver: zodResolver(evaluacionSchema),
     defaultValues: { probabilidad: '', impacto: '', justificacion: '' },
   })
   const largo = (useWatch({ control, name: 'justificacion' }) ?? '').length
+  const pSel = useWatch({ control, name: 'probabilidad' })
+  const iSel = useWatch({ control, name: 'impacto' })
+  // La sugerencia solo RELLENA el formulario (editable): no se guarda nada hasta «Registrar evaluación». Valor y nivel oficiales: los calcula el servidor al registrar.
+  const proponer = useMutation({
+    mutationFn: () => registroExtra.propuestaNexo(incidenteId, i18n.language.startsWith('en') ? 'en' : 'es'),
+    onSuccess: (r) => {
+      setSug(r)
+      setValue('probabilidad', String(r.probabilidad), { shouldValidate: true })
+      setValue('impacto', String(r.impacto), { shouldValidate: true })
+      setValue('justificacion', r.justificacion, { shouldValidate: true })
+    },
+  })
+  const celda = matriz.data?.celdas.find((c) => String(c.probabilidad) === pSel && String(c.impacto) === iSel)
   const cp = criterios(modelo.data?.criteriosProbabilidad)
   const ci = criterios(modelo.data?.criteriosImpacto)
   const opcion = (n: number, lista: ReturnType<typeof criterios>) => {
@@ -105,6 +124,7 @@ function FormEvaluar({ incidenteId, onGuardado }: { incidenteId: string; onGuard
       await evaluar.mutateAsync({ probabilidad: Number(v.probabilidad), impacto: Number(v.impacto), justificacion: v.justificacion })
       reset()
       onGuardado()
+      setSug(null)
       setOk(true)
     } catch (e) {
       setFallo(e)
@@ -133,6 +153,17 @@ function FormEvaluar({ incidenteId, onGuardado }: { incidenteId: string; onGuard
       {fallo !== null && <Alert tipo="error" referencia={mensajeRiesgo(fallo, t).referencia}>{mensajeRiesgo(fallo, t).texto}</Alert>}
       {fallo instanceof ApiError && fallo.codigo === 'PERFIL_ORGANIZACIONAL_REQUERIDO' && <Link to="/riesgos/perfil" className="text-sm font-semibold text-brand hover:underline">{t('profile.title')}</Link>}
       {ok && <Alert tipo="ok">{t('risk.form.saved')}</Alert>}
+      {puedeNexo && (
+        <div className="space-y-2">
+          <Button type="button" variante="secondary" cargando={proponer.isPending} onClick={() => proponer.mutate()}>{proponer.isPending ? t('risk.form.nexo.asking') : t('risk.form.nexo.ask')}</Button>
+          {proponer.isError && <Alert tipo="error" referencia={mensajeRiesgo(proponer.error, t).referencia}>{mensajeRiesgo(proponer.error, t).texto}</Alert>}
+          {sug && (
+            <Alert tipo="info">
+              <strong>{t('risk.form.nexo.pending')}</strong> {t('risk.form.nexo.pendingNote')} {t('risk.form.nexo.model', { m: sug.modelo })}
+            </Alert>
+          )}
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         {selector('probabilidad', t('risk.form.probability'), cp)}
         {selector('impacto', t('risk.form.impact'), ci)}
@@ -149,6 +180,12 @@ function FormEvaluar({ incidenteId, onGuardado }: { incidenteId: string; onGuard
         <p className="text-right text-xs text-fg-muted">{t('risk.form.counter', { n: largo })}</p>
         {errors.justificacion?.message && <p role="alert" className="text-sm text-danger">{t(errors.justificacion.message)}</p>}
       </div>
+      {celda && (
+        <p className="flex flex-wrap items-center gap-2 text-sm" aria-live="polite">
+          {t('risk.form.nexo.preview', { p: celda.probabilidad, i: celda.impacto, v: celda.valor })} <NivelBadge nivel={celda.nivel} />
+          <span className="text-xs text-fg-muted">{t('risk.form.nexo.previewNote')}</span>
+        </p>
+      )}
       <Button type="submit" cargando={evaluar.isPending}>{t('risk.form.submit')}</Button>
     </form>
   )

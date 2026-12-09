@@ -220,6 +220,34 @@ describe('riesgo en el detalle del incidente', () => {
     expect(screen.queryByText('texto del servidor')).not.toBeInTheDocument()
   })
 
+  it('Nexo sugiere la evaluacion: rellena P, I y justificacion editables, vista previa con la matriz y NO guarda hasta registrar', async () => {
+    const cuerpos: Record<string, unknown>[] = []
+    const { api, usuario } = await ir([...EVALUAR, 'IA_USAR'], {
+      ...vigente(),
+      'POST /api/riesgos/registro/propuesta-nexo': () => respuesta(200, { titulo: 't', amenaza: 'a', vulnerabilidad: 'v', consecuencia: 'c', probabilidad: 4, impacto: 5,
+        justificacion: 'Hechos del incidente y del cuestionario', controles: [], modelo: 'qwen2.5:7b-instruct', aviso: 'x' }),
+      'POST /api/riesgos/incidentes/i-1/evaluaciones': ({ init }) => { cuerpos.push(JSON.parse(init.body as string)); return respuesta(201, evaluacion()) },
+    })
+    const form = await screen.findByRole('form', { name: 'Registrar evaluación' })
+    await usuario.click(within(form).getByRole('button', { name: 'Sugerir evaluación con Nexo' }))
+    expect(await within(form).findByText('Sugerencia de IA pendiente de registrar')).toBeInTheDocument()
+    expect(within(form).getByLabelText('Probabilidad')).toHaveValue('4')
+    expect(within(form).getByLabelText('Impacto')).toHaveValue('5')
+    expect(within(form).getByLabelText('Justificación')).toHaveValue('Hechos del incidente y del cuestionario')
+    expect(within(form).getByText(/Vista previa con la matriz vigente: P 4 × I 5 = 20/)).toBeInTheDocument()
+    expect(JSON.parse(String(api.llamadas.find((l) => l.clave === 'POST /api/riesgos/registro/propuesta-nexo')!.init.body))).toMatchObject({ incidenteId: 'i-1', autorizo: true })
+    expect(cuerpos).toHaveLength(0) // la sugerencia no persiste nada
+    await usuario.selectOptions(within(form).getByLabelText('Impacto'), '4') // la persona la modifica antes de registrar
+    await usuario.click(within(form).getByRole('button', { name: 'Registrar evaluación' }))
+    await waitFor(() => expect(cuerpos).toEqual([{ probabilidad: 4, impacto: 4, justificacion: 'Hechos del incidente y del cuestionario' }]))
+  })
+
+  it('sin IA_USAR no se ofrece la sugerencia de Nexo', async () => {
+    await ir(EVALUAR, vigente())
+    const form = await screen.findByRole('form', { name: 'Registrar evaluación' })
+    expect(within(form).queryByRole('button', { name: 'Sugerir evaluación con Nexo' })).not.toBeInTheDocument()
+  })
+
   it('cambia de idioma sin recargar y conserva los datos', async () => {
     const { usuario } = await ir(EVALUAR, vigente())
     await screen.findByRole('article', { name: 'Evaluación vigente' })

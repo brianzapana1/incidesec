@@ -135,11 +135,21 @@ public final class WazuhNormalizador {
         if (location != null) o.put("location", location);
         if (manager != null) o.put("manager", manager);
         if (severidadDefender != null) o.put("defenderSeveridad", severidadDefender);
+        String deteccionId = idDeteccion(a.path("data").path("win").path("eventdata"));
+        if (deteccionId != null) o.put("detectionId", deteccionId); // une 1116 (deteccion) y 1117 (accion) de UN mismo hallazgo de Defender
         if (scaResultado != null) o.put("scaResultado", scaResultado);
         if (fimEvento != null) o.put("fimEvento", fimEvento);
         if (cuentaHash != null) o.put("cuentaHash", cuentaHash);
         if (tipoLogon != null) o.put("tipoLogon", tipoLogon);
         return o.toString();
+    }
+
+    /** Detection ID de Defender (GUID); Wazuh lo expone como detectionID. Cualquier otro formato se ignora. */
+    static String idDeteccion(JsonNode ev) {
+        JsonNode n = ev.has("detectionID") ? ev.get("detectionID") : ev.get("detectionId");
+        if (n == null || !n.isString()) return null;
+        String v = n.asString().strip().replaceAll("^[{]|[}]$", "").toLowerCase(Locale.ROOT);
+        return v.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}") ? v : null;
     }
 
     /** Huella SHA-256 truncada (16 hex) del nombre de cuenta en minusculas: sirve para agrupar «la misma cuenta» sin conservar el nombre. «-» y vacios no son cuenta. */

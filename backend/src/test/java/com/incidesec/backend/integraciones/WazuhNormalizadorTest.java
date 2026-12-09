@@ -156,6 +156,15 @@ class WazuhNormalizadorTest {
     }
 
     @Test
+    void elDetectionIdDeDefenderSeConservaSoloSiEsUnGuidYUneDeteccionYAccion() {
+        String ev = "{\"threatName\":\"Trojan:Win32/Sintetico\",\"severityName\":\"Severe\",\"detectionID\":\"{0A689A6C-6D70-49AB-B9E4-8F141F67FADD}\"}";
+        Alerta a = norm(con("data.win.eventdata", ev));
+        assertEquals("0a689a6c-6d70-49ab-b9e4-8f141f67fadd", JSON.readTree(a.detalleJson()).get("detectionId").asString());
+        String malo = "{\"threatName\":\"Trojan:Win32/Sintetico\",\"detectionID\":\"no-es-un-guid\"}";
+        assertNull(JSON.readTree(norm(con("data.win.eventdata", malo)).detalleJson()).get("detectionId"));
+    }
+
+    @Test
     void sinProveedorDefenderNoSeInventaUnaAmenaza() {
         Alerta a = norm(con("data.win.system.providerName", "\"Microsoft-Windows-Security-Auditing\""));
         assertNull(a.amenazaDefender());

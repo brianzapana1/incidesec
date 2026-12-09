@@ -71,16 +71,5 @@ export interface DecisionCuerpo {
   salidaModificada?: Record<string, string>
 }
 
-export interface RespuestaAsistente {
-  resultadoId: string
-  intencion: string
-  texto: string
-  hayDatos: boolean
-  rechazada: boolean
-  referencias: string[]
-  advertencias: string[]
-  versionMecanismo: string
-}
-
 export const CATEGORIAS_V2 = ['PHISHING', 'MALWARE', 'ACCESO_NO_AUTORIZADO', 'USO_INDEBIDO_DE_DATOS', 'VULNERABILIDAD_CONFIGURACION', 'EVENTO_BENIGNO'] as const
 export const ESTADOS_HUMANOS = ['EVIDENCIA_INSUFICIENTE', 'FUERA_DE_ALCANCE'] as const

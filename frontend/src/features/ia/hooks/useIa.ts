@@ -27,4 +27,3 @@ export function useDecidir(incidenteId: string) {
   })
 }
 
-export const useAsistente = () => useMutation({ mutationFn: ({ consulta, incidenteId }: { consulta: string; incidenteId?: string }) => iaApi.asistente(consulta, incidenteId) })

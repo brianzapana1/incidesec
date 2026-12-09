@@ -277,6 +277,29 @@ public class RegistroRiesgoRepositorio {
                 """, (rs, n) -> new IncidenteRef(rs.getObject("id", UUID.class), rs.getString("codigo"), rs.getString("titulo"), rs.getString("estado"), rs.getString("descripcion")), org, riesgo);
     }
 
+    /**
+     * Hechos documentados del incidente para Nexo (solo lectura, misma organizacion): categoria, senales asociadas (hasta 8, titulo y fecha) y recurrencia (incidentes de la misma categoria).
+     * Texto sin identificadores; el que lo recibe lo redacta. Sin hechos documentados devuelve cadena vacia.
+     */
+    public String contextoHechos(UUID org, UUID incidente) {
+        StringBuilder t = new StringBuilder();
+        jdbc.query("SELECT c.nombre FROM incidentes i JOIN categorias_incidente c ON c.organizacion_id = i.organizacion_id AND c.id = i.categoria_id WHERE i.organizacion_id = ? AND i.id = ?",
+                (rs, n) -> t.append("Categoria: ").append(rs.getString(1)).append('\n'), org, incidente);
+        var senales = jdbc.query("""
+                SELECT s.fuente_tipo, s.titulo, s.severidad_tecnica, to_char(s.fecha_evento AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') FROM incidente_senal x
+                  JOIN senales s ON s.organizacion_id = x.organizacion_id AND s.id = x.senal_id
+                 WHERE x.organizacion_id = ? AND x.incidente_id = ? AND s.deleted_at IS NULL ORDER BY s.fecha_evento DESC LIMIT 8
+                """, (rs, n) -> "- " + rs.getString(1) + " " + rs.getString(4) + " (severidad tecnica " + rs.getObject(3) + "): " + rs.getString(2), org, incidente);
+        Long total = jdbc.queryForObject("SELECT count(*) FROM incidente_senal WHERE organizacion_id = ? AND incidente_id = ?", Long.class, org, incidente);
+        if (!senales.isEmpty()) {
+            t.append("Senales asociadas (").append(total).append(" en total, se muestran hasta 8; la severidad tecnica NO es el riesgo organizacional):\n")
+                    .append(String.join("\n", senales)).append('\n');
+        }
+        Long misma = jdbc.queryForObject("SELECT count(*) FROM incidentes o JOIN incidentes i ON i.organizacion_id = o.organizacion_id AND i.categoria_id = o.categoria_id AND i.id <> o.id WHERE i.organizacion_id = ? AND i.id = ? AND o.deleted_at IS NULL", Long.class, org, incidente);
+        if (misma != null && misma > 0) t.append("Recurrencia: otros ").append(misma).append(" incidentes de la misma categoria en la organizacion.\n");
+        return t.toString();
+    }
+
     public Optional<IncidenteRef> incidenteBasico(UUID org, UUID id) {
         return jdbc.query("SELECT id, codigo, titulo, estado, descripcion FROM incidentes WHERE organizacion_id = ? AND id = ? AND deleted_at IS NULL",
                 (rs, n) -> new IncidenteRef(rs.getObject("id", UUID.class), rs.getString("codigo"), rs.getString("titulo"), rs.getString("estado"), rs.getString("descripcion")), org, id).stream().findFirst();

@@ -269,4 +269,98 @@ class IncidenteAutomaticoWazuhIT extends IntegracionBase {
         assertEquals(0, incidentes(e.org()));
         assertEquals(0, StubIa.recibidos("/v1/clasificar").size(), "ni siquiera se consulta a la IA");
     }
+
+    private final java.time.Instant BASE = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+
+    /** Fallo 4625 con tiempo de EVENTO desplazado {@code min} minutos respecto de ahora (negativo = pasado). */
+    private UUID falloEn(Entorno e, String agente, int min) {
+        UUID s = fallo(e, agente);
+        jdbc.update("UPDATE senales SET fecha_evento = ? WHERE id = ?", java.sql.Timestamp.from(BASE.plusSeconds(min * 60L)), s); // instante fijo: los limites de 10 min son exactos
+        return s;
+    }
+
+    /** Procesa el lote y devuelve el resultado de ESA senal (la senal debe existir antes de procesar). */
+    private Resultado proc(UUID s) {
+        return deLaOrg(servicio.procesarLote(), s).get(0);
+    }
+
+    private long asociadas(UUID inc) {
+        return jdbc.queryForObject("SELECT count(*) FROM incidente_senal WHERE incidente_id = ?", Long.class, inc);
+    }
+
+    @Test
+    void episodiosIndependientesDeFallosCreanIncidentesIndependientesAunqueElAnteriorSigaAbierto() throws Exception {
+        Entorno e = entorno(true);
+        StubIa.MODOS.put("/v1/clasificar", StubIa.Modo.ABSTENCION);
+        for (int m = -100; m <= -97; m++) assertEquals(null, proc(falloEn(e, "040", m)).incidenteId(), "4 fallos: aun no hay incidente");
+        var quinta = proc(falloEn(e, "040", -96));
+        assertEquals("CREADO", quinta.estado());
+        UUID a = quinta.incidenteId();
+        assertEquals("AGRUPADO", proc(falloEn(e, "040", -95)).estado());
+        assertEquals("AGRUPADO", proc(falloEn(e, "040", -94)).estado());
+        // evento tardio y fuera de orden (llega despues, su ventana propia no suma 5): a 6 min de una senal del episodio -> mismo episodio
+        assertEquals("AGRUPADO", proc(falloEn(e, "040", -100 - 6)).estado());
+        // limite exacto: a 10 min de la ultima senal del episodio (-94 -> -84) sigue siendo el mismo episodio
+        assertEquals("AGRUPADO", proc(falloEn(e, "040", -84)).estado());
+        assertEquals(9, asociadas(a));
+        // 11 min despues (-73): otro episodio. Un fallo aislado no reutiliza el incidente anterior ni crea otro
+        UUID unico = falloEn(e, "040", -73);
+        assertEquals(null, deLaOrg(servicio.procesarLote(), unico).get(0).incidenteId());
+        assertEquals("PENDIENTE", estadoSenal(unico));
+        assertEquals(1, incidentes(e.org()));
+        assertEquals(9, asociadas(a), "los eventos nuevos no se suman al incidente antiguo");
+        // cuatro fallos mas (total 5 del NUEVO episodio): crea otro incidente aunque el primero siga abierto
+        for (int m = -72; m <= -70; m++) assertEquals(null, proc(falloEn(e, "040", m)).incidenteId());
+        var nueva = proc(falloEn(e, "040", -69));
+        assertEquals("CREADO", nueva.estado());
+        assertNotEquals(a, nueva.incidenteId());
+        assertEquals(5, asociadas(nueva.incidenteId()), "solo los 5 eventos del episodio nuevo");
+        assertEquals(9, asociadas(a));
+        assertEquals("NUEVO", jdbc.queryForObject("SELECT estado FROM incidentes WHERE id = ?", String.class, a));
+        assertEquals(2, incidentes(e.org()));
+        assertTrue(servicio.procesarLote().isEmpty(), "idempotencia: nada pendiente que reevaluar");
+    }
+
+    @Test
+    void defenderUnaDeteccionY_suAccionSonUnIncidenteYDeteccionesIndependientesSonOtros() throws Exception {
+        Entorno e = entorno(true);
+        StubIa.MODOS.put("/v1/clasificar", StubIa.Modo.ABSTENCION);
+        UUID d1 = defender(e, "1116", "11111111-aaaa-4bbb-8ccc-000000000001");
+        var r1 = deLaOrg(servicio.procesarLote(), d1).get(0);
+        assertEquals("CREADO", r1.estado());
+        UUID acc = defender(e, "1117", "11111111-aaaa-4bbb-8ccc-000000000001"); // la accion de proteccion del MISMO hallazgo
+        assertEquals(r1.incidenteId(), deLaOrg(servicio.procesarLote(), acc).get(0).incidenteId());
+        assertEquals(1, incidentes(e.org()));
+        UUID otra = defender(e, "1116", "22222222-aaaa-4bbb-8ccc-000000000002"); // misma amenaza, otra deteccion
+        var r2 = deLaOrg(servicio.procesarLote(), otra).get(0);
+        assertEquals("CREADO", r2.estado());
+        assertNotEquals(r1.incidenteId(), r2.incidenteId());
+        assertEquals(2, incidentes(e.org()));
+        assertEquals("NUEVO", jdbc.queryForObject("SELECT estado FROM incidentes WHERE id = ?", String.class, r2.incidenteId()));
+    }
+
+    private UUID defender(Entorno e, String evento, String deteccionId) {
+        UUID s = senal(e, "Windows Defender: malware", 60, "62151", "001");
+        jdbc.update("UPDATE senales_wazuh SET defender_amenaza = 'Virus:DOS/EICAR_Test_File', windows_event_id = ?, detalle_tecnico = jsonb_build_object('detectionId', ?::text) WHERE organizacion_id = ? AND senal_id = ?",
+                evento, deteccionId, e.org().id(), s);
+        return s;
+    }
+
+    @Test
+    void ciclosConcurrentesNoCreanDosIncidentesParaUnMismoEpisodioYLasOrganizacionesNoSeMezclan() throws Exception {
+        Entorno e = entorno(true);
+        Entorno otra = entorno(true);
+        StubIa.MODOS.put("/v1/clasificar", StubIa.Modo.ABSTENCION);
+        for (int i = 0; i < 5; i++) { fallo(e, "050"); fallo(otra, "050"); } // mismo agente "050" en dos organizaciones
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var f1 = pool.submit(() -> servicio.procesarLote());
+            var f2 = pool.submit(() -> servicio.procesarLote());
+            f1.get(); f2.get();
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(1, incidentes(e.org()), "un solo incidente por episodio aunque corran dos ciclos a la vez");
+        assertEquals(1, incidentes(otra.org()));
+    }
 }

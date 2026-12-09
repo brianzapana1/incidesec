@@ -66,7 +66,7 @@ public class IncidenteAutomaticoWazuh {
     }
 
     record Candidata(UUID org, UUID senal, String titulo, String descripcion, Integer severidad, String alertaId, String reglaId, Integer nivel, String agenteId, String agente,
-            String cfg, String eventoWindows, String amenazaDefender, java.time.Instant fechaEvento, String cuentaHash, String ipOrigen) {
+            String cfg, String eventoWindows, String amenazaDefender, java.time.Instant fechaEvento, String cuentaHash, String ipOrigen, String deteccionId) {
     }
 
     /** Evidencia tecnica solida que no depende de IA 1 (criterio {@value #CRITERIO_TECNICO}). categoria: de las 5 de la taxonomia; codigo: motivo explicable. */
@@ -152,7 +152,7 @@ public class IncidenteAutomaticoWazuh {
     public List<Resultado> procesarLote() {
         List<Candidata> c = jdbc.query("""
                 SELECT * FROM (SELECT DISTINCT ON (s.id) s.organizacion_id, s.id, s.titulo, s.descripcion, s.severidad_tecnica, w.wazuh_alert_id, w.wazuh_rule_id, w.wazuh_rule_level,
-                       w.wazuh_agent_id, w.wazuh_agent_name, f.configuracion_no_secreta::text, s.recibida_at, w.windows_event_id, w.defender_amenaza, s.fecha_evento, w.detalle_tecnico->>'cuentaHash', host(w.ip_origen)
+                       w.wazuh_agent_id, w.wazuh_agent_name, f.configuracion_no_secreta::text, s.recibida_at, w.windows_event_id, w.defender_amenaza, s.fecha_evento, w.detalle_tecnico->>'cuentaHash', host(w.ip_origen), w.detalle_tecnico->>'detectionId'
                   FROM senales s
                   JOIN senales_wazuh w ON w.organizacion_id = s.organizacion_id AND w.senal_id = s.id
                   JOIN fuentes_integracion f ON f.organizacion_id = s.organizacion_id AND f.tipo = 'WAZUH' AND f.activa AND f.deleted_at IS NULL AND (w.fuente_id IS NULL OR f.id = w.fuente_id)
@@ -164,7 +164,7 @@ public class IncidenteAutomaticoWazuh {
                  ORDER BY s.id, f.creada_at) q ORDER BY q.recibida_at LIMIT ?
                 """, (rs, n) -> new Candidata(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4), (Integer) rs.getObject(5), rs.getString(6), rs.getString(7),
                         (Integer) rs.getObject(8), rs.getString(9), rs.getString(10), rs.getString(11), rs.getString(13), rs.getString(14),
-                        rs.getObject(15, java.time.OffsetDateTime.class).toInstant(), rs.getString(16), rs.getString(17)), lote);
+                        rs.getObject(15, java.time.OffsetDateTime.class).toInstant(), rs.getString(16), rs.getString(17), rs.getString(18)), lote);
         List<Resultado> r = new ArrayList<>();
         for (Candidata x : c) {
             procesar(x).ifPresent(r::add);
@@ -192,14 +192,21 @@ public class IncidenteAutomaticoWazuh {
         boolean responsableValido = responsable != null && usuarioActivo(c.org(), responsable);
         // via 1 (evidencia tecnica solida, sin depender de IA 1): una abstencion NO la anula; la severidad por si sola no la sustituye
         boolean posibleFallo = "4625".equals(c.eventoWindows()) || "60122".equals(c.reglaId());
-        var tecnica = evidenciaTecnica(c.reglaId(), c.eventoWindows(), c.amenazaDefender(), posibleFallo ? fallosAutenticacion(c) : 0, c.agente());
+        int fallos = posibleFallo ? fallosAutenticacion(c) : 0;
+        // Evento tardio o fuera de orden: aunque su ventana propia no alcance 5, pertenece al episodio ya creado si cae a <= 10 min de una de sus senales.
+        if (posibleFallo && fallos < FALLOS_INCIDENTE && !abiertoPara(c, claveFallos(c), Modo.EPISODIO).isEmpty()) fallos = FALLOS_INCIDENTE;
+        var tecnica = evidenciaTecnica(c.reglaId(), c.eventoWindows(), c.amenazaDefender(), fallos, c.agente());
         if (tecnica.isPresent()) {
             if (!responsableValido) return Optional.of(omitir(c, "SIN_RESPONSABLE_AUTOMATICO"));
             Evidencia ev = tecnica.get();
-            String claveT = "wazuh|" + nz(c.agenteId()) + "|" + ev.codigo() + ("DEFENDER_DETECCION".equals(ev.codigo()) ? "|" + nz(c.amenazaDefender()) : "");
+            boolean defender = "DEFENDER_DETECCION".equals(ev.codigo());
+            boolean conId = defender && c.deteccionId() != null;
+            // Fallos: un episodio por agente (separado por >10 min). Defender con Detection ID: UN hallazgo (1116 + 1117 comparten ID) y otro ID es otro incidente; sin ID: amenaza + agente + tiempo.
+            String claveT = defender ? "wazuh|" + nz(c.agenteId()) + "|DEFENDER_DETECCION|" + nz(c.amenazaDefender()) + (conId ? "|" + c.deteccionId() : "") : claveFallos(c);
+            Modo modo = conId ? Modo.CLAVE_UNICA : Modo.EPISODIO;
             try {
                 return Optional.of(tx.execute(s -> crearOAgrupar(c, responsable, ev.categoria(), claveT, descripcionTecnica(c, ev, "Clave de agrupacion: " + claveT),
-                        Map.of("criterio", CRITERIO_TECNICO, "codigo", ev.codigo(), "relevancia", RelevanciaSql.VERSION), "FALLOS_AUTENTICACION_REPETIDOS".equals(ev.codigo()))));
+                        Map.of("criterio", CRITERIO_TECNICO, "codigo", ev.codigo(), "relevancia", RelevanciaSql.VERSION), "FALLOS_AUTENTICACION_REPETIDOS".equals(ev.codigo()), modo)));
             } catch (RuntimeException e) {
                 LOG.error("incidente automatico wazuh: senal {} no procesada ({})", c.senal(), e.getClass().getSimpleName());
                 return Optional.empty();
@@ -232,7 +239,7 @@ public class IncidenteAutomaticoWazuh {
         String clave = "wazuh|" + nz(c.agenteId()) + "|" + nz(c.reglaId());
         try {
             return Optional.of(tx.execute(s -> crearOAgrupar(c, responsable, categoria, clave, descripcion(c, categoria, margen, umbral, version, sha, validado, "Clave de agrupacion: " + clave),
-                    Map.of("categoriaIa", categoria, "modelo", version, "margen", Double.toString(margen), "modeloValidado", Boolean.toString(validado)), false)));
+                    Map.of("categoriaIa", categoria, "modelo", version, "margen", Double.toString(margen), "modeloValidado", Boolean.toString(validado)), false, Modo.VENTANA_24H)));
         } catch (RuntimeException e) {
             LOG.error("incidente automatico wazuh: senal {} no procesada ({})", c.senal(), e.getClass().getSimpleName());
             return Optional.empty();
@@ -267,11 +274,30 @@ public class IncidenteAutomaticoWazuh {
                 + "- Criterio de relevancia: " + RelevanciaSql.VERSION + ". La puntuacion de sospecha no es una probabilidad de ataque ni el riesgo de la organizacion.\n\n" + marca;
     }
 
-    private Resultado crearOAgrupar(Candidata c, UUID responsable, String categoria, String clave, String texto, Map<String, String> extraAuditoria, boolean agruparFallos) {
+    /** Como se decide que un incidente abierto ya cubre una senal: por ventana de 24 h (IA), por episodio (<= 10 min de una senal ya asociada; tiempo del EVENTO) o por clave unica (Detection ID). */
+    enum Modo { VENTANA_24H, EPISODIO, CLAVE_UNICA }
+
+    static String claveFallos(Candidata c) {
+        return "wazuh|" + nz(c.agenteId()) + "|FALLOS_AUTENTICACION_REPETIDOS";
+    }
+
+    private List<UUID> abiertoPara(Candidata c, String clave, Modo modo) {
+        String marca = "Clave de agrupacion: " + clave;
+        String base = "SELECT i.id FROM incidentes i WHERE i.organizacion_id = ? AND i.deleted_at IS NULL AND i.estado NOT IN ('CERRADO', 'FALSO_POSITIVO') AND position(? in i.descripcion) > 0";
+        if (modo == Modo.CLAVE_UNICA) return jdbc.queryForList(base + " ORDER BY i.abierto_at LIMIT 1", UUID.class, c.org(), marca);
+        if (modo == Modo.VENTANA_24H) return jdbc.queryForList(base + " AND i.abierto_at > now() - interval '24 hours' ORDER BY i.abierto_at LIMIT 1", UUID.class, c.org(), marca);
+        long ms = RelevanciaSql.VENTANA_MIN * 60_000L;
+        return jdbc.queryForList(base + " AND EXISTS (SELECT 1 FROM incidente_senal x JOIN senales s ON s.organizacion_id = x.organizacion_id AND s.id = x.senal_id"
+                + " WHERE x.organizacion_id = i.organizacion_id AND x.incidente_id = i.id AND s.fecha_evento BETWEEN ? AND ?) ORDER BY i.abierto_at DESC LIMIT 1", UUID.class, c.org(), marca,
+                java.sql.Timestamp.from(c.fechaEvento().minusMillis(ms)), java.sql.Timestamp.from(c.fechaEvento().plusMillis(ms)));
+    }
+
+    private Resultado crearOAgrupar(Candidata c, UUID responsable, String categoria, String clave, String texto, Map<String, String> extraAuditoria, boolean agruparFallos, Modo modo) {
         UUID org = c.org();
         String marca = "Clave de agrupacion: " + clave;
-        List<UUID> abierto = jdbc.queryForList("SELECT id FROM incidentes WHERE organizacion_id = ? AND deleted_at IS NULL AND estado NOT IN ('CERRADO', 'FALSO_POSITIVO')"
-                + " AND abierto_at > now() - interval '24 hours' AND position(? in descripcion) > 0 ORDER BY abierto_at LIMIT 1", UUID.class, org, marca);
+        // Serializa a quienes correlacionan la misma clave: dos ciclos concurrentes no crean dos incidentes para un mismo episodio.
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtext(?))", (org.springframework.jdbc.core.ResultSetExtractor<Object>) rs -> null, org + "|" + marca);
+        List<UUID> abierto = abiertoPara(c, clave, modo);
         String motivoAsociacion = "asociacion automatica " + CRITERIO;
         UUID id;
         String estado;

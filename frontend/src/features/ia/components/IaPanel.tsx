@@ -7,7 +7,7 @@ import { fechaHora } from '@/shared/lib/format'
 import { mensajeDeError } from '@/shared/lib/errores'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
-import { useAsistente, useDecidir, useEstadoIa, useSolicitar, useSugerencias } from '../hooks/useIa'
+import { useDecidir, useEstadoIa, useSolicitar, useSugerencias } from '../hooks/useIa'
 import { CATEGORIAS_V2, ESTADOS_HUMANOS, type SalidaClasificacion, type SalidaResumen, type SalidaSimilares, type Sugerencia } from '../types'
 
 /**
@@ -54,7 +54,6 @@ export function IaPanel({ incidenteId }: { incidenteId: string }) {
           {lista.data.filter((s) => s.tipo !== 'RESPUESTA_CHAT').map((s) => <li key={s.id}><Tarjeta s={s} incidenteId={incidenteId} /></li>)}
         </ol>
       )}
-      {operativa && <Asistente incidenteId={incidenteId} />}
     </section>
   )
 }
@@ -183,30 +182,5 @@ function Decidir({ s, incidenteId }: { s: Sugerencia; incidenteId: string }) {
       </div>
       <p className="text-xs text-fg-muted">{t('ia.decisionNote')}</p>
     </div>
-  )
-}
-
-function Asistente({ incidenteId }: { incidenteId: string }) {
-  const { t } = useTranslation()
-  const preguntar = useAsistente()
-  const [consulta, setConsulta] = useState('')
-  const r = preguntar.data
-  return (
-    <form className="space-y-2 rounded-xl border border-line bg-surface p-4" onSubmit={(e) => { e.preventDefault(); if (consulta.trim()) preguntar.mutate({ consulta: consulta.trim(), incidenteId }) }}>
-      <h3 className="text-sm font-semibold">{t('ia.assistant')}</h3>
-      <p className="text-xs text-fg-muted">{t('ia.assistantNote')}</p>
-      <label htmlFor="ia-consulta" className="block text-xs font-medium">{t('ia.question')}</label>
-      <input id="ia-consulta" maxLength={2000} value={consulta} onChange={(e) => setConsulta(e.target.value)}
-        className="h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm hover:border-fg-muted focus:border-focus" />
-      <Button type="submit" variante="secondary" cargando={preguntar.isPending}>{t('ia.ask')}</Button>
-      {preguntar.isError && <Alert tipo="error">{mensajeDeError(preguntar.error, t).texto}</Alert>}
-      {r && (
-        <div className="space-y-1 text-sm" aria-live="polite">
-          <p className={r.rechazada ? 'text-danger' : undefined}>{r.texto}</p>
-          {r.referencias.length > 0 && <p className="text-xs text-fg-muted">{t('ia.references')}: {r.referencias.join(', ')}</p>}
-          {r.advertencias.length > 0 && <p className="text-xs text-fg-muted">{t('ia.injectionWarning')}</p>}
-        </div>
-      )}
-    </form>
   )
 }

@@ -131,17 +131,11 @@ describe('asistencia de IA en el detalle del incidente', () => {
     expect(await screen.findByText(/no está validado para su organización/)).toBeInTheDocument()
   })
 
-  it('el asistente envia la consulta con el incidente y muestra referencias', async () => {
-    const { api, usuario } = await entrar(USAR, {
-      'POST /api/ia/asistente': () => respuesta(200, { resultadoId: 'r', intencion: 'ESTADO_INCIDENTE', texto: 'Estado registrado: NUEVO.', hayDatos: true,
-        rechazada: false, referencias: ['incidente:INC-000001'], advertencias: [], versionMecanismo: 'asistente-reglas-2' }),
-    })
-    await usuario.type(await screen.findByLabelText(/^Consulta/), 'estado')
-    await usuario.click(screen.getByRole('button', { name: 'Consultar' }))
-    expect(await screen.findByText('Estado registrado: NUEVO.')).toBeInTheDocument()
-    expect(screen.getByText('Referencias: incidente:INC-000001')).toBeInTheDocument()
-    const envio = api.llamadas.find((l) => l.clave === 'POST /api/ia/asistente')!
-    expect(JSON.parse(String(envio.init.body))).toEqual({ consulta: 'estado', incidenteId: 'i-1' })
+  it('el asistente de consultas antiguo ya no aparece en el incidente', async () => {
+    await entrar(USAR, {})
+    await screen.findByRole('button', { name: 'Sugerir categoría' })
+    expect(screen.queryByText('Asistente de consultas')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Consultar' })).not.toBeInTheDocument()
   })
 })
 

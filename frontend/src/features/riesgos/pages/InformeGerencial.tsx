@@ -121,7 +121,7 @@ export function FormularioInforme({ b, onB, incidentes }: { b: Borrador; onB: (f
     const tareas = plan(incidentes, t)
     for (const tarea of tareas) {
       if (soloErrores && estado[tarea.clave] !== 'error') continue
-      if (!tarea.vacio(b) && !soloErrores) { setEstado((e) => ({ ...e, [tarea.clave]: 'omitido' })); continue }
+      if (!tarea.vacio(b)) { setEstado((e) => ({ ...e, [tarea.clave]: 'omitido' })); continue }
       setEstado((e) => ({ ...e, [tarea.clave]: 'generando' }))
       try {
         const r = await registroExtra.redaccionNexo(tarea.ids, tarea.seccion, idioma)
