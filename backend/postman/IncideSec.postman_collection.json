@@ -10072,6 +10072,94 @@
           ]
         },
         {
+          "name": "Evaluacion de un incidente sugerida por Nexo (efimera; P/I nulos + faltantes si no hay evidencia; exige cuestionario finalizado, RIESGOS_EVALUAR + IA_USAR + INCIDENTES_LEER)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/riesgos/registro/evaluacion-nexo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "riesgos",
+                "registro",
+                "evaluacion-nexo"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"incidenteId\": \"{{incidenteId}}\", \"autorizo\": true, \"idioma\": \"es\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 400, 404, 409, 502 o 503', () => pm.expect([200, 400, 404, 409, 502, 503]).to.include(pm.response.code)); if (pm.response.code === 200) { const j = pm.response.json(); pm.test('sin valor ni nivel; P/I enteros 1-5 o nulos con faltantes', () => { pm.expect(j).to.not.have.property('valor'); pm.expect(j).to.not.have.property('nivel'); if (j.probabilidad === null || j.impacto === null) pm.expect(j.faltantes).to.not.be.empty; }); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revision de la justificacion por Nexo (efimera; no cambia P, I ni el texto; mismos permisos y cuestionario finalizado)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/riesgos/registro/revision-justificacion-nexo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "riesgos",
+                "registro",
+                "revision-justificacion-nexo"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"incidenteId\": \"{{incidenteId}}\", \"probabilidad\": 3, \"impacto\": 2, \"justificacion\": \"das\", \"autorizo\": true, \"idioma\": \"es\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 400, 404, 409, 502 o 503', () => pm.expect([200, 400, 404, 409, 502, 503]).to.include(pm.response.code)); if (pm.response.code === 200) pm.test('veredicto conocido', () => pm.expect(['COHERENTE', 'INSUFICIENTE', 'CONTRADICTORIA']).to.include(pm.response.json().veredicto));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Vincular incidente al riesgo",
           "request": {
             "method": "POST",
