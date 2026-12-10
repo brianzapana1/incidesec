@@ -36,6 +36,24 @@ def _tfidf(p: dict):
                            max_df=p.get("max_df", 1.0))
 
 
+def pesos_muestra(filas: list[dict], cfg_pesos: dict | None) -> list[float] | None:
+    """Peso por ejemplo (sample_weight de LinearSVC), multiplicativo y DECLARADO en la configuracion; sin `pesos` devuelve None (comportamiento anterior).
+    cfg_pesos = {"por_clase_idioma": {"SPAM|es": 3.0, "LEGITIMO|en": 2.0}, "por_procedencia": {"SINTETICO": 0.8}}. El idioma sale de correo.detectar_idioma (heuristica del proyecto,
+    «indeterminado» si no decide) y la procedencia de la columna del corpus; no se inventa ninguna etiqueta. Se combina con class_weight (global): ambos multiplican."""
+    if not cfg_pesos:
+        return None
+    from .correo import detectar_idioma
+    pci = cfg_pesos.get("por_clase_idioma", {})
+    ppr = cfg_pesos.get("por_procedencia", {})
+    salida = []
+    for f in filas:
+        w = float(pci.get(f"{f['etiqueta']}|{detectar_idioma(f['texto'][:3000])}", 1.0))
+        proc = str(f.get("tipo_ejemplo") or "")
+        w *= float(ppr.get(proc, 1.0))
+        salida.append(w)
+    return salida
+
+
 def construir_pipeline(semilla: int, parametros: dict | None = None) -> Pipeline:
     p = {**PARAMETROS_POR_DEFECTO, **(parametros or {})}
     return Pipeline([("tfidf", _tfidf(p)),

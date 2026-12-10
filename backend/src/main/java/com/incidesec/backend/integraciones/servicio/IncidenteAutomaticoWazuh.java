@@ -161,7 +161,7 @@ public class IncidenteAutomaticoWazuh {
                    AND NOT EXISTS (SELECT 1 FROM incidente_senal x WHERE x.organizacion_id = s.organizacion_id AND x.senal_id = s.id)
                    AND NOT EXISTS (SELECT 1 FROM eventos_auditoria a WHERE a.organizacion_id = s.organizacion_id AND a.entidad = 'senal' AND a.entidad_id = s.id
                                       AND a.accion = 'WAZUH_AUTOMATIZACION_EVALUADA')
-                 ORDER BY s.id, f.creada_at) q ORDER BY q.recibida_at LIMIT ?
+                 ORDER BY s.id, f.creada_at) q ORDER BY q.recibida_at, q.severidad_tecnica DESC NULLS LAST LIMIT ?
                 """, (rs, n) -> new Candidata(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4), (Integer) rs.getObject(5), rs.getString(6), rs.getString(7),
                         (Integer) rs.getObject(8), rs.getString(9), rs.getString(10), rs.getString(11), rs.getString(13), rs.getString(14),
                         rs.getObject(15, java.time.OffsetDateTime.class).toInstant(), rs.getString(16), rs.getString(17), rs.getString(18)), lote);

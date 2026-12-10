@@ -339,6 +339,22 @@ class IncidenteAutomaticoWazuhIT extends IntegracionBase {
         assertEquals("NUEVO", jdbc.queryForObject("SELECT estado FROM incidentes WHERE id = ?", String.class, r2.incidenteId()));
     }
 
+    @Test
+    void conLaMismaHoraDeRecepcionElIncidenteDeDefenderNaceDeLaDeteccionNoDeSuCuarentena() throws Exception {
+        Entorno e = entorno(true);
+        StubIa.MODOS.put("/v1/clasificar", StubIa.Modo.ABSTENCION);
+        String det = "5d53f7a7-a9f4-4b6d-a715-48ff73f9270c";
+        UUID cuarentena = defender(e, "1117", det);
+        jdbc.update("UPDATE senales SET titulo = 'Wazuh regla 62124: cuarentena', severidad_tecnica = 20 WHERE id = ?", cuarentena);
+        UUID deteccion = defender(e, "1116", det);
+        jdbc.update("UPDATE senales SET titulo = 'Wazuh regla 62123: deteccion', severidad_tecnica = 80 WHERE id = ?", deteccion);
+        jdbc.update("UPDATE senales SET recibida_at = TIMESTAMPTZ '2026-12-09 23:15:07+00' WHERE id IN (?, ?)", cuarentena, deteccion); // misma hora: antes el orden era indefinido
+        servicio.procesarLote();
+        assertEquals(1, incidentes(e.org()));
+        assertTrue(jdbc.queryForObject("SELECT titulo FROM incidentes WHERE organizacion_id = ?", String.class, e.org().id()).contains("62123"));
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM incidente_senal WHERE organizacion_id = ?", Long.class, e.org().id())); // la cuarentena (nivel bajo) se conserva en el mismo incidente
+    }
+
     private UUID defender(Entorno e, String evento, String deteccionId) {
         UUID s = senal(e, "Windows Defender: malware", 60, "62151", "001");
         jdbc.update("UPDATE senales_wazuh SET defender_amenaza = 'Virus:DOS/EICAR_Test_File', windows_event_id = ?, detalle_tecnico = jsonb_build_object('detectionId', ?::text) WHERE organizacion_id = ? AND senal_id = ?",

@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- constantes y fabrica del borrador junto a sus componentes */
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { mensajeDeError } from '@/shared/lib/errores'
@@ -67,7 +67,7 @@ function NexoApartado({ seccion, ids, actual, onTexto }: { seccion: string; ids:
   const aceptar = (modo: 'anadir' | 'reemplazar') => { if (propuesta) { onTexto(modo === 'anadir' && actual.trim() ? `${actual.trimEnd()}\n\n${propuesta.texto}` : propuesta.texto); setPropuesta(null) } }
   return (
     <div className="space-y-2">
-      <Button type="button" variante="secondary" className="h-8 px-2 text-xs" cargando={m.isPending} disabled={ids.length === 0} onClick={() => { setPropuesta(null); m.mutate() }}>{t('risk.report.nexo.ask')}</Button>
+      {actual.trim() !== '' && <Button type="button" variante="secondary" className="h-8 px-2 text-xs" cargando={m.isPending} disabled={ids.length === 0} onClick={() => { setPropuesta(null); m.mutate() }}>{t('risk.report.nexo.regenerate')}</Button>}
       {m.isError && <Alert tipo="error" referencia={mensajeDeError(m.error, t).referencia}>{mensajeDeError(m.error, t).texto}</Alert>}
       {propuesta && (
         <div role="group" aria-label={t('risk.report.nexo.proposal')} className="space-y-2 rounded-lg border border-line bg-surface-2 p-3 text-sm">
@@ -88,6 +88,8 @@ function NexoApartado({ seccion, ids, actual, onTexto }: { seccion: string; ids:
     </div>
   )
 }
+/** Preferencia de interfaz NO sensible: la persona autorizo una vez el borrador automatico con Nexo (Ollama local). */
+const CLAVE_INFORME_AUTO = 'incidesec.nexo.informe.auto'
 /** Secciones y campos que Nexo redacta (clave del apartado del backend). */
 const SECCION_NEXO: Record<string, string | undefined> = { antecedentes: 'antecedentes', alcance: 'alcance', objetivo: 'objetivos', recomendaciones: 'recomendaciones' }
 const CAMPO_NEXO: Record<CampoInc, string> = { parrafo: 'parrafo', solucion: 'solucion' }
@@ -112,39 +114,57 @@ export function FormularioInforme({ b, onB, incidentes }: { b: Borrador; onB: (f
   const idioma = i18n.language?.startsWith('en') ? 'en' : 'es'
   const [estado, setEstado] = useState<Record<string, 'pendiente' | 'generando' | 'hecho' | 'omitido' | 'error'>>({})
   const [corriendo, setCorriendo] = useState(false)
+  const [tiempos, setTiempos] = useState<Record<string, number>>({})
+  const [total, setTotal] = useState<number | null>(null)
+  const [autorizada, setAutorizada] = useState(() => { try { return localStorage.getItem(CLAVE_INFORME_AUTO) === '1' } catch { return false } })
+  const iniciado = useRef(false)
   const set = (k: (typeof SECCIONES)[number], v: string) => onB((p) => ({ ...p, [k]: v }))
   const setInc = (id: string, k: CampoInc, v: string) => onB((p) => ({ ...p, incidentes: { ...p.incidentes, [id]: { ...(p.incidentes[id] ?? { parrafo: '', solucion: '' }), [k]: v } } }))
 
   const generar = async (soloErrores: boolean) => {
     if (corriendo) return
     setCorriendo(true)
+    const inicioTotal = performance.now()
     const tareas = plan(incidentes, t)
     for (const tarea of tareas) {
       if (soloErrores && estado[tarea.clave] !== 'error') continue
       if (!tarea.vacio(b)) { setEstado((e) => ({ ...e, [tarea.clave]: 'omitido' })); continue }
       setEstado((e) => ({ ...e, [tarea.clave]: 'generando' }))
+      const inicio = performance.now()
       try {
         const r = await registroExtra.redaccionNexo(tarea.ids, tarea.seccion, idioma)
         onB((p) => (tarea.vacio(p) ? tarea.poner(p, r.texto) : p)) // si la persona escribio mientras tanto, se respeta
+        setTiempos((x) => ({ ...x, [tarea.clave]: (performance.now() - inicio) / 1000 }))
         setEstado((e) => ({ ...e, [tarea.clave]: 'hecho' }))
       } catch {
         setEstado((e) => ({ ...e, [tarea.clave]: 'error' }))
       }
     }
+    setTotal((performance.now() - inicioTotal) / 1000)
     setCorriendo(false)
   }
+  // Borrador inicial AUTOMATICO: informe nuevo (sin texto alguno) con incidentes elegidos y autorizacion unica de la persona. Una sola vez por montaje; nunca sobre texto existente.
+  useEffect(() => {
+    if (iniciado.current || !autorizada || incidentes.length === 0 || tieneTexto(b)) return
+    iniciado.current = true
+    void generar(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autorizada, incidentes.length])
   const tareas = plan(incidentes, t)
   const hechas = tareas.filter((x) => ['hecho', 'omitido'].includes(estado[x.clave])).length
   const hayError = tareas.some((x) => estado[x.clave] === 'error')
-  const marca = (clave: string) => (estado[clave] === 'generando' ? t('risk.report.auto.generating') : estado[clave] === 'error' ? t('risk.report.auto.failed') : estado[clave] === 'hecho' ? t('risk.report.auto.done') : '')
+  const marca = (clave: string) => (estado[clave] === 'generando' ? t('risk.report.auto.generating') : estado[clave] === 'error' ? t('risk.report.auto.failed') : estado[clave] === 'hecho' ? t('risk.report.auto.done') + (tiempos[clave] !== undefined ? ` (${tiempos[clave].toFixed(1)} s)` : '') : '')
   return (
     <section aria-labelledby="inf-form" className="space-y-4 rounded-xl border border-line bg-surface p-4 print:hidden">
       <div><h2 id="inf-form" className="font-semibold">{t('risk.report.formTitle')}</h2><p className="text-sm text-fg-muted">{t('risk.report.formHelp')}</p></div>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" cargando={corriendo} disabled={incidentes.length === 0} onClick={() => void generar(false)}>{t('risk.report.auto.generate')}</Button>
         {hayError && !corriendo && <Button type="button" variante="secondary" onClick={() => void generar(true)}>{t('risk.report.auto.retryFailed')}</Button>}
-        {(corriendo || hechas > 0) && <span role="status" aria-live="polite" className="text-sm text-fg-muted">{t('risk.report.auto.progress', { hechas, total: tareas.length })}</span>}
+        {(corriendo || hechas > 0) && <span role="status" aria-live="polite" className="text-sm text-fg-muted">{t('risk.report.auto.progress', { hechas, total: tareas.length })}{total !== null ? ` · ${total.toFixed(1)} s` : ''}</span>}
       </div>
+      {!autorizada && incidentes.length > 0 && !tieneTexto(b) && (
+        <Alert tipo="info">{t('risk.report.auto.consent')}{' '}<Button type="button" variante="secondary" onClick={() => { try { localStorage.setItem(CLAVE_INFORME_AUTO, '1') } catch { /* solo esta sesion */ } setAutorizada(true) }}>{t('risk.report.auto.consentAccept')}</Button></Alert>
+      )}
       {SECCIONES.map((k) => (
         <label key={k} className="block text-sm font-medium">{t(`risk.report.s.${k}`)} <span className="font-normal text-fg-muted">{marca(k)}</span>
           <textarea value={b[k]} onChange={(e) => set(k, e.target.value)} rows={4} maxLength={8000} className={`${area} mt-1 font-normal`} />

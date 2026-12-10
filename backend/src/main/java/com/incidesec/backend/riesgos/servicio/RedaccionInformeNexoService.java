@@ -102,7 +102,7 @@ public class RedaccionInformeNexoService {
             case "alcance" -> "el ALCANCE del informe: delimita que incidentes, activos, procesos y periodo comprende; NO expliques su finalidad";
             case "objetivos" -> "los OBJETIVOS del informe: la finalidad del analisis (para que se hace y que decision apoya); NO repitas el alcance ni listes incidentes";
             case "conclusiones" -> "conclusiones prudentes";
-            case "recomendaciones" -> "recomendaciones concretas y proporcionales a la evidencia, presentadas como PROPUESTAS aun no aplicadas y distintas de las medidas ya registradas";
+            case "recomendaciones" -> "recomendaciones concretas y proporcionales a la evidencia, presentadas como PROPUESTAS aun no aplicadas y distintas de las medidas ya registradas; empieza directamente por las medidas, sin volver a describir el incidente";
             case "descripcion" -> "la descripcion de que ocurrio";
             case "parrafo" -> "UN SOLO PARRAFO integrado (sin listas ni encabezados) sobre el incidente: que ocurrio, que tipo de incidente es, por que es relevante, como se detecto, que evidencia y activos constan, que consecuencias se observaron, que impacto potencial tiene para la empresa y como se relaciona con el riesgo evaluado";
             case "analisis" -> "un analisis tecnico, distinguiendo hechos registrados de hipotesis";

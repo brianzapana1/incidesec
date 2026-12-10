@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -15,6 +15,7 @@ import { TAMANO_HISTORIAL, useEvaluacionVigente, useEvaluar, useHistorialRiesgo,
 import { evaluacionSchema, type EvaluacionForm } from '../schemas/riesgoSchema'
 import type { Evaluacion } from '../types'
 import { criterios, mensajeRiesgo } from '../utils/riesgo'
+import { solicitadas, sugerencias } from '../utils/sugerenciasNexo'
 import { NivelBadge } from './NivelBadge'
 
 /** Panel de riesgo del incidente. El padre solo lo monta con RIESGOS_LEER; el formulario exige ademas RIESGOS_EVALUAR. */
@@ -41,7 +42,7 @@ export function RiesgoPanel({ incidenteId }: { incidenteId: string }) {
       {sinEvaluar && <p className="rounded-xl border border-dashed border-line py-6 text-center text-fg-muted">{t('risk.panel.notEvaluated')}</p>}
       {vigente.data && <Detalle e={vigente.data} titulo={t('risk.panel.current')} />}
 
-      {tienePermiso('RIESGOS_EVALUAR') && <FormEvaluar incidenteId={incidenteId} onGuardado={() => setPagina(0)} />}
+      {tienePermiso('RIESGOS_EVALUAR') && <FormEvaluar incidenteId={incidenteId} sinEvaluar={sinEvaluar} onGuardado={() => setPagina(0)} />}
 
       {!sinEvaluar && (
         <div>
@@ -83,7 +84,12 @@ function Detalle({ e, titulo, compacto }: { e: Evaluacion; titulo?: string; comp
   )
 }
 
-function FormEvaluar({ incidenteId, onGuardado }: { incidenteId: string; onGuardado: () => void }) {
+/** Preferencia de interfaz NO sensible: la persona autorizo una vez que Nexo (Ollama local) proponga la evaluacion inicial con el incidente y el resumen del cuestionario. */
+const CLAVE_AUTORIZACION = 'incidesec.nexo.riesgo.auto'
+const leerAutorizacion = () => {
+  try { return localStorage.getItem(CLAVE_AUTORIZACION) === '1' } catch { return false }
+}
+function FormEvaluar({ incidenteId, sinEvaluar, onGuardado }: { incidenteId: string; sinEvaluar: boolean; onGuardado: () => void }) {
   const { t, i18n } = useTranslation()
   const { tienePermiso } = useAuth()
   const matriz = useMatriz()
@@ -97,7 +103,7 @@ function FormEvaluar({ incidenteId, onGuardado }: { incidenteId: string; onGuard
   const evaluar = useEvaluar(incidenteId)
   const [fallo, setFallo] = useState<unknown>(null)
   const [ok, setOk] = useState(false)
-  const { register, handleSubmit, reset, control, setValue, formState: { errors } } = useForm<EvaluacionForm>({
+  const { register, handleSubmit, reset, control, setValue, getValues, formState: { errors, dirtyFields } } = useForm<EvaluacionForm>({
     resolver: zodResolver(evaluacionSchema),
     defaultValues: { probabilidad: '', impacto: '', justificacion: '' },
   })
@@ -105,17 +111,38 @@ function FormEvaluar({ incidenteId, onGuardado }: { incidenteId: string; onGuard
   const pSel = useWatch({ control, name: 'probabilidad' })
   const iSel = useWatch({ control, name: 'impacto' })
   // La sugerencia solo RELLENA el formulario (editable): no se guarda nada hasta «Registrar evaluación». Valor y nivel oficiales: los calcula el servidor al registrar.
+  // Aplica la sugerencia SOLO a campos que la persona no ha tocado (nunca pisa lo editado). Un valor nulo = no hay evidencia suficiente: el campo queda vacio (nunca un valor por defecto).
+  const aplicar = (r: EvaluacionNexo) => {
+    setSug(r)
+    setRevision(null)
+    if (!dirtyFields.probabilidad) setValue('probabilidad', r.probabilidad === null ? '' : String(r.probabilidad), { shouldValidate: r.probabilidad !== null })
+    if (!dirtyFields.impacto) setValue('impacto', r.impacto === null ? '' : String(r.impacto), { shouldValidate: r.impacto !== null })
+    if (!dirtyFields.justificacion && getValues('justificacion').trim() === '') setValue('justificacion', r.justificacion, { shouldValidate: true })
+  }
   const proponer = useMutation({
     mutationFn: () => registroExtra.evaluacionNexo(incidenteId, i18n.language.startsWith('en') ? 'en' : 'es'),
     onSuccess: (r) => {
-      setSug(r)
-      setRevision(null)
-      // un valor nulo = Nexo no tiene evidencia suficiente: el campo queda vacio para que la persona investigue y decida (nunca se rellena con un valor por defecto)
-      setValue('probabilidad', r.probabilidad === null ? '' : String(r.probabilidad), { shouldValidate: r.probabilidad !== null })
-      setValue('impacto', r.impacto === null ? '' : String(r.impacto), { shouldValidate: r.impacto !== null })
-      setValue('justificacion', r.justificacion, { shouldValidate: true })
+      sugerencias.set(incidenteId, r)
+      aplicar(r)
     },
+    onError: () => solicitadas.delete(incidenteId), // permite el reintento manual
   })
+  const [autorizada, setAutorizada] = useState(leerAutorizacion)
+  const pedirAuto = () => {
+    if (solicitadas.has(incidenteId)) return
+    solicitadas.add(incidenteId)
+    proponer.mutate()
+  }
+  // Evaluacion inicial automatica: incidente sin evaluacion oficial, cuestionario finalizado (el perfil ya cargo y no bloquea) y autorizacion unica de la persona.
+  const listoParaAuto = puedeNexo && sinEvaluar && !sinCuestionario && !!perfil.data
+  useEffect(() => {
+    if (!listoParaAuto || !autorizada) return
+    const previa = sugerencias.get(incidenteId)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reaplica en pantalla la sugerencia ya generada en esta sesion del navegador (sin nueva solicitud)
+    if (previa) { if (!sug) aplicar(previa); return }
+    pedirAuto()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listoParaAuto, autorizada, incidenteId])
   const justSel = useWatch({ control, name: 'justificacion' })
   const revisar = useMutation({
     mutationFn: () => registroExtra.revisionJustificacion({ incidenteId, probabilidad: Number(pSel), impacto: Number(iSel), justificacion: justSel ?? '' }, i18n.language.startsWith('en') ? 'en' : 'es'),
@@ -179,8 +206,15 @@ function FormEvaluar({ incidenteId, onGuardado }: { incidenteId: string; onGuard
       {ok && <Alert tipo="ok">{t('risk.form.saved')}</Alert>}
       {puedeNexo && (
         <div className="space-y-2">
-          <Button type="button" variante="secondary" cargando={proponer.isPending} onClick={() => proponer.mutate()}>{proponer.isPending ? t('risk.form.nexo.asking') : t('risk.form.nexo.ask')}</Button>
+          {listoParaAuto && !autorizada && (
+            <Alert tipo="info">
+              {t('risk.form.nexo.consent')}{' '}
+              <Button type="button" variante="secondary" onClick={() => { try { localStorage.setItem(CLAVE_AUTORIZACION, '1') } catch { /* sin almacenamiento: solo esta sesion */ } setAutorizada(true) }}>{t('risk.form.nexo.consentAccept')}</Button>
+            </Alert>
+          )}
+          {proponer.isPending && <p role="status" className="text-sm text-fg-muted">{t('risk.form.nexo.asking')}</p>}
           {proponer.isError && <Alert tipo="error" referencia={mensajeRiesgo(proponer.error, t).referencia}>{mensajeRiesgo(proponer.error, t).texto}</Alert>}
+          {proponer.isError && <Button type="button" variante="secondary" onClick={pedirAuto}>{t('risk.form.nexo.retry')}</Button>}
           {sug && (
             <Alert tipo="info">
               <strong>{t('risk.form.nexo.pending')}</strong> {t('risk.form.nexo.pendingNote')} {t('risk.form.nexo.model', { m: sug.modelo })}

@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { reiniciarSugerenciasNexo } from './utils/sugerenciasNexo'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { LOGIN_OK, montar, perfilDe, respuesta, simularApi, type Rutas } from '@/test/helpers'
 import { limpiarBorrador } from './pages/InformeGerencial'
@@ -133,6 +134,7 @@ describe('pantalla de riesgos', () => {
 })
 
 describe('riesgo en el detalle del incidente', () => {
+  beforeEach(() => { reiniciarSugerenciasNexo(); localStorage.removeItem('incidesec.nexo.riesgo.auto') })
   const vigente = (e = evaluacion()) => ({
     'GET /api/riesgos/incidentes/i-1/evaluacion-vigente': () => respuesta(200, e),
     'GET /api/riesgos/incidentes/i-1/evaluaciones': () => respuesta(200, pagina([e, evaluacion({ id: 'ev-0', nivel: 'MEDIO', valor: 6, impacto: 2, justificacion: 'Primera valoración' })])),
@@ -220,26 +222,44 @@ describe('riesgo en el detalle del incidente', () => {
     expect(screen.queryByText('texto del servidor')).not.toBeInTheDocument()
   })
 
-  it('Nexo sugiere la evaluacion: rellena P, I y justificacion editables, vista previa con la matriz y NO guarda hasta registrar', async () => {
+  const PERFIL_OK = { disponible: true, exigido: true, finalizado: true, versionVigente: 1, versionBancoVigente: 'b', finalizadoAt: '2026-12-01T00:00:00Z', hayBorrador: false, versionBorrador: null,
+    versionBancoActual: 'b', bancoDesactualizado: false, versionConsentimientoActual: 'c' }
+  const SIN_EVALUACION = {
+    'GET /api/riesgos/incidentes/i-1/evaluacion-vigente': () => respuesta(404, { codigo: 'NO_EVALUADO', mensaje: 'x' }),
+    'GET /api/riesgos/perfil-organizacional/estado': () => respuesta(200, PERFIL_OK),
+  }
+
+  it('Nexo propone la evaluacion AUTOMATICAMENTE (una sola solicitud): rellena P, I y justificacion editables, vista previa con la matriz y NO guarda hasta registrar', async () => {
+    localStorage.setItem('incidesec.nexo.riesgo.auto', '1')
     const cuerpos: Record<string, unknown>[] = []
     const { api, usuario } = await ir([...EVALUAR, 'IA_USAR'], {
       ...vigente(),
+      ...SIN_EVALUACION,
+      'GET /api/riesgos/incidentes/i-1/evaluaciones': () => respuesta(200, pagina([])),
       'POST /api/riesgos/registro/evaluacion-nexo': () => respuesta(200, { probabilidad: 4, impacto: 5,
         justificacion: 'Hechos del incidente y del cuestionario', faltantes: [], modelo: 'qwen2.5:7b-instruct', aviso: 'x' }),
       'POST /api/riesgos/incidentes/i-1/evaluaciones': ({ init }) => { cuerpos.push(JSON.parse(init.body as string)); return respuesta(201, evaluacion()) },
     })
     const form = await screen.findByRole('form', { name: 'Registrar evaluación' })
-    await usuario.click(within(form).getByRole('button', { name: 'Sugerir evaluación con Nexo' }))
+    expect(within(form).queryByRole('button', { name: 'Sugerir evaluación con Nexo' })).not.toBeInTheDocument() // ya no hay boton de sugerencia inicial
     expect(await within(form).findByText('Sugerencia de IA pendiente de registrar')).toBeInTheDocument()
     expect(within(form).getByLabelText('Probabilidad')).toHaveValue('4')
     expect(within(form).getByLabelText('Impacto')).toHaveValue('5')
     expect(within(form).getByLabelText('Justificación')).toHaveValue('Hechos del incidente y del cuestionario')
     expect(within(form).getByText(/Vista previa con la matriz vigente: P 4 × I 5 = 20/)).toBeInTheDocument()
+    expect(api.llamadas.filter((l) => l.clave === 'POST /api/riesgos/registro/evaluacion-nexo')).toHaveLength(1)
     expect(JSON.parse(String(api.llamadas.find((l) => l.clave === 'POST /api/riesgos/registro/evaluacion-nexo')!.init.body))).toMatchObject({ incidenteId: 'i-1', autorizo: true })
     expect(cuerpos).toHaveLength(0) // la sugerencia no persiste nada
     await usuario.selectOptions(within(form).getByLabelText('Impacto'), '4') // la persona la modifica antes de registrar
     await usuario.click(within(form).getByRole('button', { name: 'Registrar evaluación' }))
     await waitFor(() => expect(cuerpos).toEqual([{ probabilidad: 4, impacto: 4, justificacion: 'Hechos del incidente y del cuestionario' }]))
+  })
+
+  it('sin autorizacion previa pide el consentimiento UNA vez y no consulta a Nexo; con una evaluacion existente no genera nada', async () => {
+    localStorage.removeItem('incidesec.nexo.riesgo.auto')
+    const a = await ir([...EVALUAR, 'IA_USAR'], { ...vigente(), ...SIN_EVALUACION, 'GET /api/riesgos/incidentes/i-1/evaluaciones': () => respuesta(200, pagina([])) })
+    expect(await screen.findByText(/Nexo propondrá automáticamente/)).toBeInTheDocument()
+    expect(a.api.llamadas.filter((l) => l.clave === 'POST /api/riesgos/registro/evaluacion-nexo')).toHaveLength(0)
   })
 
   it('sin cuestionario finalizado no se ofrece evaluar: mensaje y enlace al cuestionario, sin formulario', async () => {
@@ -255,16 +275,33 @@ describe('riesgo en el detalle del incidente', () => {
   })
 
   it('datos insuficientes: Nexo no rellena valores, lista lo que falta y la persona decide', async () => {
-    const { usuario } = await ir([...EVALUAR, 'IA_USAR'], {
+    localStorage.setItem('incidesec.nexo.riesgo.auto', '1')
+    await ir([...EVALUAR, 'IA_USAR'], {
       ...vigente(),
+      ...SIN_EVALUACION,
+      'GET /api/riesgos/incidentes/i-1/evaluaciones': () => respuesta(200, pagina([])),
       'POST /api/riesgos/registro/evaluacion-nexo': () => respuesta(200, { probabilidad: null, impacto: 3, justificacion: 'Falta la exposicion.', faltantes: ['Se desconoce si el equipo esta expuesto a internet'],
         modelo: 'qwen', aviso: 'x' }),
     })
     const form = await screen.findByRole('form', { name: 'Registrar evaluación' })
-    await usuario.click(within(form).getByRole('button', { name: 'Sugerir evaluación con Nexo' }))
     expect(await within(form).findByText('Se desconoce si el equipo esta expuesto a internet')).toBeInTheDocument()
     expect(within(form).getByLabelText('Probabilidad')).toHaveValue('')
     expect(within(form).getByLabelText('Impacto')).toHaveValue('3')
+  })
+
+  it('si la generacion automatica falla se ofrece reintentar', async () => {
+    localStorage.setItem('incidesec.nexo.riesgo.auto', '1')
+    let n = 0
+    await ir([...EVALUAR, 'IA_USAR'], {
+      ...vigente(),
+      ...SIN_EVALUACION,
+      'GET /api/riesgos/incidentes/i-1/evaluaciones': () => respuesta(200, pagina([])),
+      'POST /api/riesgos/registro/evaluacion-nexo': () => (++n === 1 ? respuesta(503, { codigo: 'LLM_NO_DISPONIBLE', mensaje: 'x' }) : respuesta(200, { probabilidad: 2, impacto: 2, justificacion: 'ok', faltantes: [], modelo: 'q', aviso: 'x' })),
+    })
+    const form = await screen.findByRole('form', { name: 'Registrar evaluación' })
+    const reintento = await within(form).findByRole('button', { name: 'Reintentar sugerencia de Nexo' })
+    await userEvent.click(reintento)
+    expect(await within(form).findByText('Sugerencia de IA pendiente de registrar')).toBeInTheDocument()
   })
 
   it('revisar la justificacion con Nexo: muestra el veredicto, no cambia P, I ni el texto salvo que la persona acepte la redaccion', async () => {
@@ -309,6 +346,7 @@ describe('riesgo en el detalle del incidente', () => {
 })
 
 describe('evaluacion consolidada e informe', () => {
+  beforeEach(() => { localStorage.removeItem('incidesec.nexo.informe.auto') })
   beforeEach(() => limpiarBorrador())
   // Cuatro incidentes: INC-1 e INC-2 comparten celda (P5 x I4), INC-3 en P3 x I3 y INC-4 en P1 x I2. Mock del contrato real, no Spring Boot.
   const filas = [
@@ -359,24 +397,31 @@ describe('evaluacion consolidada e informe', () => {
     expect(api.llamadas.filter((l) => !l.clave.startsWith('GET ') && l.clave !== 'POST /api/auth/login' && l.clave !== 'POST /api/riesgos/registro/redaccion-nexo').map((l) => l.clave)).toEqual([])
   })
 
-  it('Nexo propone un apartado: se acepta, no pisa el texto manual sin confirmar y rechazar descarta; no se guarda nada', async () => {
-    const { api, usuario } = await entrar(LEER, { ...rutas, 'POST /api/riesgos/registro/redaccion-nexo': () => respuesta(200, { texto: 'Texto propuesto por Nexo para los antecedentes del informe.', modelo: 'qwen2.5:7b-instruct', aviso: 'Propuesta de Nexo: revise.' }) }, '/riesgos/consolidado', 'Evaluación consolidada e informe')
+  it('borrador AUTOMATICO: al elegir los incidentes Nexo redacta las seis secciones una vez, con tiempos; cada apartado se regenera, se acepta o se rechaza sin pisar texto ni guardar nada', async () => {
+    localStorage.setItem('incidesec.nexo.informe.auto', '1')
+    const { api, usuario } = await entrar(LEER, { ...rutas, 'POST /api/riesgos/registro/redaccion-nexo': () => respuesta(200, { texto: 'Texto propuesto por Nexo para el apartado del informe.', modelo: 'q', aviso: 'Propuesta de Nexo: revise.' }) },
+      '/riesgos/consolidado', 'Evaluación consolidada e informe')
     await usuario.click(await screen.findByRole('checkbox', { name: /INC-000001/ }))
     const informe = await screen.findByRole('article', { name: 'Informe de riesgos de incidentes' })
-    await usuario.click((await screen.findAllByRole('button', { name: 'Proponer con Nexo' }))[0])
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('6 de 6 secciones'))
+    expect(api.llamadas.filter((l) => l.clave === 'POST /api/riesgos/registro/redaccion-nexo')).toHaveLength(6) // una sola ronda, sin duplicados
+    expect(screen.queryByRole('button', { name: 'Proponer con Nexo' })).toBeNull() // ya no hay propuesta inicial individual
+    expect(within(informe).getAllByText(/Texto propuesto por Nexo/).length).toBeGreaterThan(0)
+    // regenerar un apartado ya redactado: nunca sobrescribe a ciegas (rechazar descarta; aceptar ofrece AÑADIR o REEMPLAZAR)
+    await usuario.click((await screen.findAllByRole('button', { name: 'Regenerar con Nexo' }))[0])
     const prop = await screen.findByRole('group', { name: 'Propuesta de Nexo' })
+    expect(within(prop).getByRole('button', { name: 'Añadir al texto' })).toBeInTheDocument()
+    expect(within(prop).getByRole('button', { name: 'Reemplazar mi texto' })).toBeInTheDocument()
     await usuario.click(within(prop).getByRole('button', { name: 'Rechazar' }))
     expect(screen.queryByRole('group', { name: 'Propuesta de Nexo' })).toBeNull()
-    expect(within(informe).queryByText(/Texto propuesto por Nexo/)).toBeNull() // rechazada: nada cambia
-    await usuario.click((await screen.findAllByRole('button', { name: 'Proponer con Nexo' }))[0])
-    await usuario.click(within(await screen.findByRole('group', { name: 'Propuesta de Nexo' })).getByRole('button', { name: 'Aceptar' }))
-    expect(within(informe).getByText(/Texto propuesto por Nexo/)).toBeInTheDocument()
-    // con texto manual ya escrito se ofrece AÑADIR o REEMPLAZAR (nunca sobrescribe a ciegas)
-    await usuario.click((await screen.findAllByRole('button', { name: 'Proponer con Nexo' }))[0])
-    const prop2 = await screen.findByRole('group', { name: 'Propuesta de Nexo' })
-    expect(within(prop2).getByRole('button', { name: 'Añadir al texto' })).toBeInTheDocument()
-    expect(within(prop2).getByRole('button', { name: 'Reemplazar mi texto' })).toBeInTheDocument()
     expect(api.llamadas.filter((l) => !l.clave.startsWith('GET ') && l.clave !== 'POST /api/auth/login' && l.clave !== 'POST /api/riesgos/registro/redaccion-nexo')).toEqual([])
+  })
+
+  it('sin autorizacion previa el informe pide el consentimiento una vez y no llama a Nexo', async () => {
+    const { api, usuario } = await entrar(LEER, rutas, '/riesgos/consolidado', 'Evaluación consolidada e informe')
+    await usuario.click(await screen.findByRole('checkbox', { name: /INC-000001/ }))
+    expect(await screen.findByText(/Nexo redactará automáticamente el borrador/)).toBeInTheDocument()
+    expect(api.llamadas.filter((l) => l.clave === 'POST /api/riesgos/registro/redaccion-nexo')).toHaveLength(0)
   })
 
   it('el informe no incluye ninguna llamada al cuestionario organizacional', async () => {

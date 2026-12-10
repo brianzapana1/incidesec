@@ -25,7 +25,7 @@ from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.metrics import f1_score
 
 from . import graficas, limpieza
-from .entrenar import (BaselinePalabrasClave, baseline_complement_nb, baseline_estratificado, baseline_mayoritario,
+from .entrenar import (BaselinePalabrasClave, pesos_muestra, baseline_complement_nb, baseline_estratificado, baseline_mayoritario,
                        cargar_modelo, construir_pipeline, guardar)
 from .esquema import (CATEGORIA_CONOCIDA, CATEGORIAS_V2, EVIDENCIA_INSUFICIENTE, FUERA_DE_ALCANCE, TIPO_PRUEBA, VERSION_TAXONOMIA,
                       etiqueta_combinada, exigir_valido_v2)
@@ -75,7 +75,7 @@ def _combinaciones(rejilla: dict) -> list[dict]:
     return [dict(zip(claves, v)) for v in itertools.product(*(rejilla[k] for k in claves))]
 
 
-def seleccionar_hiperparametros(filas_train, grupos, etiquetas, semillas, pliegues, rejilla) -> dict:
+def seleccionar_hiperparametros(filas_train, grupos, etiquetas, semillas, pliegues, rejilla, pesos=None) -> dict:
     """Validacion cruzada estratificada y AGRUPADA solo dentro de train. Criterio: F1 macro medio (empate: primera de la rejilla)."""
     X = [f["texto"] for f in filas_train]
     y = [f["etiqueta"] for f in filas_train]
@@ -94,7 +94,7 @@ def seleccionar_hiperparametros(filas_train, grupos, etiquetas, semillas, pliegu
                 if len(set(ytr)) < 2:
                     fallos += 1
                     continue
-                pipe = construir_pipeline(s, combo).fit([X[i] for i in tr], ytr)
+                pipe = construir_pipeline(s, combo).fit([X[i] for i in tr], ytr, **({"clf__sample_weight": [pesos[i] for i in tr]} if pesos else {}))
                 f1s.append(float(f1_score([y[i] for i in te], pipe.predict([X[i] for i in te]), labels=etiquetas,
                                           average="macro", zero_division=0)))
         media = sum(f1s) / len(f1s) if f1s else None
@@ -289,9 +289,10 @@ def ejecutar(ruta_config, salida, permitir_prueba=False, sellos=SELLOS_POR_DEFEC
     etiquetas = [c for c in categorias if any(f["estado"] == CATEGORIA_CONOCIDA and f["etiqueta"] == c for f in unicas)]
     if len({f["etiqueta"] for f in cls_train}) < 2:
         raise Abortado("train necesita al menos 2 categorias")
-    sel = seleccionar_hiperparametros(cls_train, grupos, etiquetas, semillas, cfg.get("cv_pliegues", 5), cfg.get("rejilla", REJILLA_POR_DEFECTO))
+    pesos = pesos_muestra(cls_train, cfg.get("pesos"))  # None si la configuracion no declara pesos (entrenador anterior)
+    sel = seleccionar_hiperparametros(cls_train, grupos, etiquetas, semillas, cfg.get("cv_pliegues", 5), cfg.get("rejilla", REJILLA_POR_DEFECTO), pesos)
     params = sel["elegidos"]
-    pipe = construir_pipeline(semillas[0], params).fit([f["texto"] for f in cls_train], [f["etiqueta"] for f in cls_train])
+    pipe = construir_pipeline(semillas[0], params).fit([f["texto"] for f in cls_train], [f["etiqueta"] for f in cls_train], **({"clf__sample_weight": pesos} if pesos else {}))
 
     baselines = _baselines(cls_train, semillas[0], params, cfg.get("palabras_clave"))
     criterio = cfg.get("criterio_abstencion") or {}
