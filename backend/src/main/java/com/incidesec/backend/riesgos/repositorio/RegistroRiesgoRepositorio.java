@@ -278,25 +278,101 @@ public class RegistroRiesgoRepositorio {
     }
 
     /**
-     * Hechos documentados del incidente para Nexo (solo lectura, misma organizacion): categoria, senales asociadas (hasta 8, titulo y fecha) y recurrencia (incidentes de la misma categoria).
-     * Texto sin identificadores; el que lo recibe lo redacta. Sin hechos documentados devuelve cadena vacia.
+     * Hechos documentados del incidente para Nexo (solo lectura, misma organizacion, AGREGADOS: no se envian historiales completos, direcciones IP, nombres de cuenta ni contenido de evidencias).
+     * Incluye estado, categoria y activo; senales y campos estructurados de Wazuh (equipo, eventos y reglas con su frecuencia, ventana temporal, cuentas y origenes distintos, inicios de sesion
+     * exitosos del mismo equipo, amenaza de Defender); recurrencia (incidentes del mismo equipo y de la misma categoria en 90 dias, con su estado); evaluaciones previas, acciones y evidencias.
+     * Cada dato dice si NO consta; lo que no se registra no se inventa. Sin hechos devuelve cadena vacia.
      */
     public String contextoHechos(UUID org, UUID incidente) {
         StringBuilder t = new StringBuilder();
-        jdbc.query("SELECT c.nombre FROM incidentes i JOIN categorias_incidente c ON c.organizacion_id = i.organizacion_id AND c.id = i.categoria_id WHERE i.organizacion_id = ? AND i.id = ?",
-                (rs, n) -> t.append("Categoria: ").append(rs.getString(1)).append('\n'), org, incidente);
+        jdbc.query("""
+                SELECT i.estado, to_char(i.abierto_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI'), c.nombre, a.nombre, a.tipo FROM incidentes i
+                  LEFT JOIN categorias_incidente c ON c.organizacion_id = i.organizacion_id AND c.id = i.categoria_id
+                  LEFT JOIN activos a ON a.organizacion_id = i.organizacion_id AND a.id = i.activo_principal_id AND a.deleted_at IS NULL
+                 WHERE i.organizacion_id = ? AND i.id = ?
+                """, (rs, n) -> {
+            t.append("Estado del incidente: ").append(rs.getString(1)).append(" (NUEVO = pendiente de revision humana; FALSO_POSITIVO = descartado por una persona); abierto ").append(rs.getString(2)).append(" UTC\n");
+            if (rs.getString(3) != null) t.append("Categoria: ").append(rs.getString(3)).append('\n');
+            t.append(rs.getString(4) != null ? "Activo principal registrado: " + rs.getString(4) + " (" + rs.getString(5) + ")\n" : "Activo principal: no registrado en el incidente\n");
+            return null;
+        }, org, incidente);
+        jdbc.query("""
+                SELECT count(*), to_char(min(s.fecha_evento) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'), to_char(max(s.fecha_evento) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+                       round(extract(epoch FROM (max(s.fecha_evento) - min(s.fecha_evento))) / 60.0, 1) FROM incidente_senal x
+                  JOIN senales s ON s.organizacion_id = x.organizacion_id AND s.id = x.senal_id
+                 WHERE x.organizacion_id = ? AND x.incidente_id = ? AND s.deleted_at IS NULL
+                """, (rs, n) -> {
+            if (rs.getLong(1) > 0) t.append("Senales asociadas: ").append(rs.getLong(1)).append("; primera ").append(rs.getString(2)).append(", ultima ").append(rs.getString(3)).append(" UTC (ventana de ")
+                    .append(rs.getString(4)).append(" min). La severidad tecnica de Wazuh NO es el riesgo organizacional.\n");
+            return null;
+        }, org, incidente);
+        jdbc.query("""
+                SELECT string_agg(DISTINCT w.wazuh_agent_name, ', '), count(DISTINCT w.detalle_tecnico->>'cuentaHash'), count(DISTINCT host(w.ip_origen)), string_agg(DISTINCT w.detalle_tecnico->>'tipoLogon', ', '),
+                       string_agg(DISTINCT w.defender_amenaza, ', '), string_agg(DISTINCT w.detalle_tecnico->>'defenderSeveridad', ', ') FROM incidente_senal x
+                  JOIN senales_wazuh w ON w.organizacion_id = x.organizacion_id AND w.senal_id = x.senal_id
+                 WHERE x.organizacion_id = ? AND x.incidente_id = ?
+                """, (rs, n) -> {
+            if (rs.getString(1) != null) {
+                t.append("Equipo (agente Wazuh): ").append(rs.getString(1)).append(". Cuentas distintas implicadas: ").append(rs.getLong(2)).append(" (se compara por huella, sin nombre); origenes de red distintos registrados: ")
+                        .append(rs.getLong(3)).append(rs.getLong(3) == 0 ? " (el origen NO consta)" : "").append(rs.getString(4) != null ? "; tipos de inicio de sesion: " + rs.getString(4) : "").append('\n');
+            }
+            if (rs.getString(5) != null) t.append("Defender informo la amenaza ").append(rs.getString(5)).append(rs.getString(6) != null ? " (gravedad " + rs.getString(6) + ")" : "").append(". Una deteccion no prueba que la amenaza se ejecutara.\n");
+            return null;
+        }, org, incidente);
+        var eventos = jdbc.query("""
+                SELECT coalesce('evento Windows ' || w.windows_event_id, 'sin evento Windows') || ' / regla Wazuh ' || w.wazuh_rule_id || ' (nivel ' || max(w.wazuh_rule_level) || '): ' || count(*) || ' senales' FROM incidente_senal x
+                  JOIN senales_wazuh w ON w.organizacion_id = x.organizacion_id AND w.senal_id = x.senal_id
+                 WHERE x.organizacion_id = ? AND x.incidente_id = ? GROUP BY w.windows_event_id, w.wazuh_rule_id ORDER BY count(*) DESC LIMIT 6
+                """, (rs, n) -> "- " + rs.getString(1), org, incidente);
+        if (!eventos.isEmpty()) t.append("Eventos tecnicos del incidente (campos estructurados):\n").append(String.join("\n", eventos)).append('\n');
+        Long exitosos = jdbc.queryForObject("""
+                SELECT count(*) FROM senales_wazuh w JOIN senales s ON s.organizacion_id = w.organizacion_id AND s.id = w.senal_id
+                 WHERE w.organizacion_id = ? AND w.windows_event_id = '4624' AND s.deleted_at IS NULL
+                   AND w.wazuh_agent_id IN (SELECT w2.wazuh_agent_id FROM incidente_senal x2 JOIN senales_wazuh w2 ON w2.organizacion_id = x2.organizacion_id AND w2.senal_id = x2.senal_id
+                                             WHERE x2.organizacion_id = ? AND x2.incidente_id = ?)
+                   AND s.fecha_evento >= (SELECT min(s3.fecha_evento) FROM incidente_senal x3 JOIN senales s3 ON s3.organizacion_id = x3.organizacion_id AND s3.id = x3.senal_id
+                                           WHERE x3.organizacion_id = ? AND x3.incidente_id = ?)
+                """, Long.class, org, org, incidente, org, incidente);
+        boolean hayEquipo = Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM incidente_senal x JOIN senales_wazuh w ON w.organizacion_id = x.organizacion_id AND w.senal_id = x.senal_id WHERE x.organizacion_id = ? AND x.incidente_id = ?)",
+                Boolean.class, org, incidente));
+        if (hayEquipo) t.append("Inicios de sesion exitosos (4624) importados de ese equipo desde el primer evento: ").append(exitosos == null ? 0 : exitosos)
+                .append(" (solo cuentan los eventos que Wazuh envio a IncideSec; si es 0 no consta un acceso exitoso, no esta descartado).\n");
+        jdbc.query("""
+                SELECT count(DISTINCT o.id), count(DISTINCT o.id) FILTER (WHERE o.estado = 'FALSO_POSITIVO'), count(DISTINCT o.id) FILTER (WHERE o.estado = 'CERRADO'),
+                       to_char(max(o.abierto_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD') FROM incidentes o
+                  JOIN incidente_senal x ON x.organizacion_id = o.organizacion_id AND x.incidente_id = o.id
+                  JOIN senales_wazuh w ON w.organizacion_id = x.organizacion_id AND w.senal_id = x.senal_id
+                 WHERE o.organizacion_id = ? AND o.id <> ? AND o.deleted_at IS NULL AND o.abierto_at > now() - interval '90 days'
+                   AND w.wazuh_agent_id IN (SELECT w2.wazuh_agent_id FROM incidente_senal x2 JOIN senales_wazuh w2 ON w2.organizacion_id = x2.organizacion_id AND w2.senal_id = x2.senal_id
+                                             WHERE x2.organizacion_id = ? AND x2.incidente_id = ?)
+                """, (rs, n) -> {
+            if (hayEquipo) t.append("Recurrencia en el mismo equipo (ultimos 90 dias): ").append(rs.getLong(1) == 0 ? "ningun otro incidente documentado" : rs.getLong(1) + " incidentes previos (" + rs.getLong(2) + " falsos positivos, "
+                    + rs.getLong(3) + " cerrados; el mas reciente " + rs.getString(4) + "). Cada uno es un episodio independiente, no una senal mas").append('\n');
+            return null;
+        }, org, incidente, org, incidente);
+        jdbc.query("""
+                SELECT count(*), count(*) FILTER (WHERE o.estado = 'FALSO_POSITIVO'), count(*) FILTER (WHERE o.estado = 'CERRADO'), to_char(max(o.abierto_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD') FROM incidentes o
+                  JOIN incidentes i ON i.organizacion_id = o.organizacion_id AND i.categoria_id = o.categoria_id AND i.id <> o.id
+                 WHERE i.organizacion_id = ? AND i.id = ? AND o.deleted_at IS NULL AND o.abierto_at > now() - interval '90 days'
+                """, (rs, n) -> {
+            t.append("Recurrencia en la organizacion (misma categoria, ultimos 90 dias): ").append(rs.getLong(1) == 0 ? "ningun otro incidente documentado" : rs.getLong(1) + " incidentes (" + rs.getLong(2) + " falsos positivos, "
+                    + rs.getLong(3) + " cerrados; el mas reciente " + rs.getString(4) + ")").append('\n');
+            return null;
+        }, org, incidente);
+        jdbc.query("""
+                SELECT (SELECT count(*) FROM evaluaciones_riesgo e WHERE e.organizacion_id = ? AND e.incidente_id = ?),
+                       (SELECT count(*) FROM acciones_seguimiento a WHERE a.organizacion_id = ? AND a.incidente_id = ?),
+                       (SELECT count(*) FROM evidencias v WHERE v.organizacion_id = ? AND v.incidente_id = ?)
+                """, (rs, n) -> {
+            t.append("Evaluaciones de riesgo previas de este incidente: ").append(rs.getLong(1)).append("; acciones de seguimiento registradas: ").append(rs.getLong(2)).append(" (incluye el alta del incidente; no implica contencion); evidencias adjuntas: ").append(rs.getLong(3)).append(".\n");
+            return null;
+        }, org, incidente, org, incidente, org, incidente);
         var senales = jdbc.query("""
                 SELECT s.fuente_tipo, s.titulo, s.severidad_tecnica, to_char(s.fecha_evento AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') FROM incidente_senal x
                   JOIN senales s ON s.organizacion_id = x.organizacion_id AND s.id = x.senal_id
-                 WHERE x.organizacion_id = ? AND x.incidente_id = ? AND s.deleted_at IS NULL ORDER BY s.fecha_evento DESC LIMIT 8
+                 WHERE x.organizacion_id = ? AND x.incidente_id = ? AND s.deleted_at IS NULL ORDER BY s.fecha_evento DESC LIMIT 5
                 """, (rs, n) -> "- " + rs.getString(1) + " " + rs.getString(4) + " (severidad tecnica " + rs.getObject(3) + "): " + rs.getString(2), org, incidente);
-        Long total = jdbc.queryForObject("SELECT count(*) FROM incidente_senal WHERE organizacion_id = ? AND incidente_id = ?", Long.class, org, incidente);
-        if (!senales.isEmpty()) {
-            t.append("Senales asociadas (").append(total).append(" en total, se muestran hasta 8; la severidad tecnica NO es el riesgo organizacional):\n")
-                    .append(String.join("\n", senales)).append('\n');
-        }
-        Long misma = jdbc.queryForObject("SELECT count(*) FROM incidentes o JOIN incidentes i ON i.organizacion_id = o.organizacion_id AND i.categoria_id = o.categoria_id AND i.id <> o.id WHERE i.organizacion_id = ? AND i.id = ? AND o.deleted_at IS NULL", Long.class, org, incidente);
-        if (misma != null && misma > 0) t.append("Recurrencia: otros ").append(misma).append(" incidentes de la misma categoria en la organizacion.\n");
+        if (!senales.isEmpty()) t.append("Ultimas senales:\n").append(String.join("\n", senales)).append('\n');
         return t.toString();
     }
 
