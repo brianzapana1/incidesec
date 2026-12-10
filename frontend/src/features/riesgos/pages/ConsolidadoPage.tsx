@@ -1,7 +1,7 @@
 import { BackButton } from '@/shared/ui/BackButton'
 import { useQueries } from '@tanstack/react-query'
 import { Printer } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/features/auth/state/authContext'
 import { useConfiguracionOrg, useLogoOrg } from '@/features/organizacion/hooks/useOrganizacion'
@@ -12,7 +12,7 @@ import { riesgosApi } from '../api/riesgosApi'
 import { NivelBadge } from '../components/NivelBadge'
 import { useMatriz } from '../hooks/useRiesgos'
 import { NIVELES, type Evaluacion, type IncidenteRiesgo } from '../types'
-import { CabeceraInforme, DesarrolloIncidente, FormularioInforme, MatrizYPlanes, NarrativaInforme, referenciaInforme, useBorrador } from './InformeGerencial'
+import { CabeceraInforme, DesarrolloIncidente, FormularioInforme, hayEdicionManual, limpiarBorrador, MatrizYPlanes, NarrativaInforme, referenciaInforme, tieneTexto, useBorrador } from './InformeGerencial'
 
 const ESCALA = [1, 2, 3, 4, 5]
 // Matriz a COLOR (tambien al imprimir): el color nunca es la unica senal, cada celda lleva su valor y nivel en texto.
@@ -38,7 +38,9 @@ export default function ConsolidadoPage() {
     queries: NIVELES.map((n) => ({ queryKey: ['riesgos', 'lista', n, 0, 'consolidado'], queryFn: () => riesgosApi.porNivel(n, 0, POR_NIVEL), enabled: puedeIncidentes, retry: false })),
   })
   const [marcados, setMarcados] = useState<string[]>([])
-  const [borrador, setBorrador] = useBorrador(perfil?.usuarioId ?? '')
+  const [borrador, setBorrador, descartarBorrador] = useBorrador(perfil?.usuarioId ?? '')
+  // Salir de la pantalla (p. ej. «Volver a Riesgos») descarta el borrador temporal: al volver a entrar la elaboracion empieza de cero.
+  useEffect(() => () => limpiarBorrador(), [])
   const disponibles = useMemo(
     () => listas.flatMap((l) => l.data?.contenido ?? []).sort((a, b) => b.valor - a.valor || a.codigo.localeCompare(b.codigo)),
     [listas],
@@ -50,7 +52,17 @@ export default function ConsolidadoPage() {
   const elegidos: IncidenteRiesgo[] = disponibles.filter((d) => marcados.includes(d.incidenteId))
   const nivelCelda = (p: number, i: number) => matriz.data?.celdas.find((c) => c.probabilidad === p && c.impacto === i)
   const modelos = [...new Set([...vigentes.values()].map((e) => `${e.modeloCodigo} v${e.versionModelo}`))]
-  const alternar = (id: string) => setMarcados((m) => (m.includes(id) ? m.filter((x) => x !== id) : m.length < MAXIMO ? [...m, id] : m))
+  const alternar = (id: string) => {
+    const nuevo = marcados.includes(id) ? marcados.filter((x) => x !== id) : marcados.length < MAXIMO ? [...marcados, id] : marcados
+    if (nuevo === marcados) return
+    // el borrador describe SOLO la seleccion actual: al cambiarla se descarta (con confirmacion si hay texto manual) y se elabora de nuevo
+    if (tieneTexto(borrador)) {
+      if (hayEdicionManual() && !window.confirm(t('risk.report.confirmSelection'))) return
+      descartarBorrador()
+    }
+    setMarcados(nuevo)
+  }
+  const niveles = NIVELES.filter((n) => matriz.data?.celdas.some((c) => c.nivel === n))
 
   return (
     <div className="space-y-8">
@@ -88,10 +100,10 @@ export default function ConsolidadoPage() {
         </section>
       )}
 
-      {elegidos.length > 0 && <FormularioInforme b={borrador} onB={setBorrador} incidentes={elegidos.map((e) => ({ id: e.incidenteId, codigo: e.codigo }))} />}
+      {elegidos.length > 0 && <FormularioInforme key={marcados.join('|')} b={borrador} onB={setBorrador} descartar={descartarBorrador} incidentes={elegidos.map((e) => ({ id: e.incidenteId, codigo: e.codigo }))} />}
 
       {elegidos.length > 0 && (
-        <article aria-label={t('risk.consolidated.report')} className="space-y-6 rounded-xl border border-line bg-surface p-6 print:border-0 print:p-0">
+        <article aria-label={t('risk.consolidated.report')} className="informe-impresion space-y-6 rounded-xl border border-line bg-surface p-6 print:border-0 print:p-0">
           <header className="flex items-center gap-4 border-b border-line pb-4">
             {logo.data && <img src={logo.data} alt="" className="h-12 w-auto" />}
             <div>
@@ -113,8 +125,8 @@ export default function ConsolidadoPage() {
 
           <section className="space-y-2">
             <h3 className="font-semibold [break-after:avoid]">5. {t('risk.consolidated.s.matrix')}</h3>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[40rem] text-left text-sm">
+            <div className="overflow-x-auto print:overflow-visible">
+              <table className="tabla-incidentes w-full min-w-[40rem] text-left text-sm print:min-w-0 print:table-fixed">
                 <thead className="border-b border-line text-fg-muted">
                   <tr>
                     {['code', 'name', 'state', 'prob', 'imp', 'value', 'level', 'when', 'just'].map((k) => <th key={k} scope="col" className="px-2 py-2 font-medium">{t(`risk.consolidated.col.${k}`)}</th>)}
@@ -139,9 +151,9 @@ export default function ConsolidadoPage() {
             </div>
           </section>
 
-          <section className="space-y-2">
+          <section className="heat-seccion space-y-2">
             <h3 className="font-semibold">{t('risk.consolidated.s.heat')}</h3>
-            <table className="w-full border-collapse text-center text-xs">
+            <table className="heat w-full table-fixed border-collapse text-center text-xs">
               <caption className="pb-2 text-left text-fg-muted">{t('risk.consolidated.heatNote')}</caption>
               <thead>
                 <tr>
@@ -157,7 +169,7 @@ export default function ConsolidadoPage() {
                       const aqui = elegidos.filter((e) => e.probabilidad === p && e.impacto === i)
                       const c = nivelCelda(p, i)
                       return (
-                        <td key={i} data-celda={`${p}-${i}`} className={`h-16 border border-line p-1 align-top ${c ? CLASE_NIVEL[c.nivel] ?? '' : ''}`} style={COLOR_IMPRESION}>
+                        <td key={i} data-celda={`${p}-${i}`} data-nivel={c?.nivel} className={`h-16 border border-line p-1 align-top ${c ? CLASE_NIVEL[c.nivel] ?? '' : ''}`} style={COLOR_IMPRESION}>
                           <div className="text-fg-muted">{c ? `${c.valor} · ${t(`risk.levels.${c.nivel}`, { defaultValue: c.nivel })}` : ''}</div>
                           {aqui.map((e) => <div key={e.incidenteId} className="font-mono font-semibold">{e.codigo}</div>)}
                         </td>
@@ -167,6 +179,9 @@ export default function ConsolidadoPage() {
                 ))}
               </tbody>
             </table>
+            <ul className="flex flex-wrap gap-4 text-xs" aria-label={t('risk.consolidated.legend')}>
+              {niveles.map((n) => <li key={n} className="flex items-center gap-1"><span data-nivel={n} className={`inline-block size-3 border border-fg ${CLASE_NIVEL[n] ?? ''}`} style={COLOR_IMPRESION} aria-hidden /> {t(`risk.levels.${n}`, { defaultValue: n })}</li>)}
+            </ul>
           </section>
 
           <section className="space-y-1 text-sm">

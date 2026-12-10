@@ -28,7 +28,7 @@ export function InformeRiesgo({ id }: { id: string }) {
   if (!i) return <p className="text-sm text-fg-muted">{t('common.loading')}</p>
   const r = i.riesgo
   return (
-    <article aria-label={t('risk.registry.report.title')} className="space-y-4 rounded-xl border border-line bg-surface p-4 text-sm print:border-0 print:p-0">
+    <article aria-label={t('risk.registry.report.title')} className="informe-impresion space-y-4 rounded-xl border border-line bg-surface p-4 text-sm print:border-0 print:p-0">
       <header className="flex items-center justify-between gap-3 border-b border-line pb-3">
         <div className="flex items-center gap-3">
           {logo.data && <img src={logo.data} alt="" className="h-10 w-auto" />}

@@ -1,7 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { reiniciarSugerenciasNexo } from './utils/sugerenciasNexo'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOGIN_OK, montar, perfilDe, respuesta, simularApi, type Rutas } from '@/test/helpers'
 import { limpiarBorrador } from './pages/InformeGerencial'
 
@@ -384,7 +384,7 @@ describe('evaluacion consolidada e informe', () => {
     expect(screen.queryByText('Anexos')).toBeNull()
     expect(within(informe).queryByText('Antecedentes')).toBeNull() // sin redactar no se imprime
     await usuario.type(screen.getByLabelText(/^Alcance/), 'Alcance escrito por la persona')
-    await usuario.click(screen.getByRole('button', { name: 'Generar borrador con Nexo' }))
+    await usuario.click(screen.getByRole('button', { name: 'Completar secciones vacías con Nexo' }))
     expect(await within(informe).findByText(/1\. Antecedentes/)).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('6 de 6 secciones'))
     expect(within(informe).getByText('Alcance escrito por la persona')).toBeInTheDocument() // no se pisa el texto manual
@@ -422,6 +422,90 @@ describe('evaluacion consolidada e informe', () => {
     await usuario.click(await screen.findByRole('checkbox', { name: /INC-000001/ }))
     expect(await screen.findByText(/Nexo redactará automáticamente el borrador/)).toBeInTheDocument()
     expect(api.llamadas.filter((l) => l.clave === 'POST /api/riesgos/registro/redaccion-nexo')).toHaveLength(0)
+  })
+
+  describe('ciclo de vida del borrador (S115)', () => {
+    const NEXO = 'POST /api/riesgos/registro/redaccion-nexo'
+    const texto = { texto: 'Texto redactado por Nexo para este apartado del informe.', modelo: 'q', aviso: 'x' }
+    const nexoLlamadas = (api: { llamadas: { clave: string }[] }) => api.llamadas.filter((l) => l.clave === NEXO).length
+
+    it('Borrar vacia las seis secciones, conserva la seleccion, no regenera solo y Regenerar vuelve a completarlas', async () => {
+      localStorage.setItem('incidesec.nexo.informe.auto', '1')
+      const { api, usuario } = await entrar(LEER, { ...rutas, [NEXO]: () => respuesta(200, texto) }, '/riesgos/consolidado', 'Evaluación consolidada e informe')
+      await usuario.click(await screen.findByRole('checkbox', { name: /INC-000001/ }))
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('6 de 6 secciones'))
+      expect(nexoLlamadas(api)).toBe(6)
+      await usuario.click(screen.getByRole('button', { name: 'Borrar borrador' }))
+      await waitFor(() => expect((screen.getByLabelText(/^Alcance/) as HTMLTextAreaElement).value).toBe(''))
+      expect((screen.getByLabelText(/^Antecedentes/) as HTMLTextAreaElement).value).toBe('')
+      expect(screen.getByRole('checkbox', { name: /INC-000001/ })).toBeChecked() // la seleccion se conserva
+      await new Promise((r) => setTimeout(r, 150))
+      expect(nexoLlamadas(api)).toBe(6) // borrar no dispara una regeneracion involuntaria
+      await usuario.click(screen.getByRole('button', { name: 'Regenerar borrador con Nexo' }))
+      await waitFor(() => expect(nexoLlamadas(api)).toBe(12))
+      await waitFor(() => expect((screen.getByLabelText(/^Alcance/) as HTMLTextAreaElement).value).toContain('Texto redactado por Nexo'))
+    })
+
+    it('las modificaciones manuales no se pierden sin confirmacion al borrar', async () => {
+      localStorage.setItem('incidesec.nexo.informe.auto', '1')
+      const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false)
+      const { api, usuario } = await entrar(LEER, { ...rutas, [NEXO]: () => respuesta(200, texto) }, '/riesgos/consolidado', 'Evaluación consolidada e informe')
+      await usuario.click(await screen.findByRole('checkbox', { name: /INC-000001/ }))
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('6 de 6 secciones'))
+      await usuario.type(screen.getByLabelText(/^Alcance/), ' EDITADO POR LA PERSONA')
+      await usuario.click(screen.getByRole('button', { name: 'Borrar borrador' }))
+      expect(confirmar).toHaveBeenCalledTimes(1)
+      expect((screen.getByLabelText(/^Alcance/) as HTMLTextAreaElement).value).toContain('EDITADO POR LA PERSONA') // cancelado: nada se pierde
+      confirmar.mockReturnValue(true)
+      await usuario.click(screen.getByRole('button', { name: 'Borrar borrador' }))
+      await waitFor(() => expect((screen.getByLabelText(/^Alcance/) as HTMLTextAreaElement).value).toBe(''))
+      expect(nexoLlamadas(api)).toBe(6)
+      confirmar.mockRestore()
+    })
+
+    it('una respuesta tardia no restaura un borrador descartado', async () => {
+      localStorage.setItem('incidesec.nexo.informe.auto', '1')
+      let liberar: () => void = () => undefined
+      const puerta = new Promise<void>((r) => { liberar = r })
+      const { api, usuario } = await entrar(LEER, { ...rutas, [NEXO]: async () => { await puerta; return respuesta(200, texto) } }, '/riesgos/consolidado', 'Evaluación consolidada e informe')
+      await usuario.click(await screen.findByRole('checkbox', { name: /INC-000001/ }))
+      await waitFor(() => expect(nexoLlamadas(api)).toBe(1)) // la primera seccion queda en vuelo
+      await usuario.click(screen.getByRole('button', { name: 'Borrar borrador' }))
+      liberar()
+      await new Promise((r) => setTimeout(r, 200))
+      expect((screen.getByLabelText(/^Alcance/) as HTMLTextAreaElement).value).toBe('')
+      expect((screen.getByLabelText(/^Antecedentes/) as HTMLTextAreaElement).value).toBe('')
+      expect(nexoLlamadas(api)).toBe(1) // y no se siguieron enviando las demas secciones de la ronda descartada
+    })
+
+    it('cambiar la seleccion descarta el borrador y elabora uno nuevo solo con los incidentes elegidos', async () => {
+      localStorage.setItem('incidesec.nexo.informe.auto', '1')
+      const { api, usuario } = await entrar(LEER, { ...rutas, [NEXO]: () => respuesta(200, texto) }, '/riesgos/consolidado', 'Evaluación consolidada e informe')
+      await usuario.click(await screen.findByRole('checkbox', { name: /INC-000001/ }))
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('6 de 6 secciones'))
+      await usuario.click(screen.getByRole('checkbox', { name: /INC-000002/ }))
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('8 de 8 secciones')) // 4 apartados + 2 por incidente
+      const cuerpos = api.llamadas.filter((l) => l.clave === NEXO).map((l) => JSON.parse(String(l.init.body)) as { incidenteIds: string[] })
+      expect(cuerpos.slice(0, 6).every((c) => c.incidenteIds.length === 1 && c.incidenteIds[0] === 'i-1')).toBe(true) // la ronda anterior solo vio i-1
+      expect(cuerpos.slice(6).some((c) => c.incidenteIds.length === 2)).toBe(true) // la nueva ronda ve ambos
+      await usuario.click(screen.getByRole('checkbox', { name: /INC-000001/ }))
+      await usuario.click(screen.getByRole('checkbox', { name: /INC-000002/ }))
+      expect(screen.queryByRole('article', { name: 'Informe de riesgos de incidentes' })).toBeNull()
+    })
+
+    it('salir de la pantalla descarta el borrador: al volver a entrar la elaboracion empieza de cero', { timeout: 20000 }, async () => {
+      localStorage.setItem('incidesec.nexo.informe.auto', '1')
+      const { api, usuario } = await entrar(LEER, { ...rutas, [NEXO]: () => respuesta(200, texto) }, '/riesgos/consolidado', 'Evaluación consolidada e informe')
+      await usuario.click(await screen.findByRole('checkbox', { name: /INC-000001/ }))
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('6 de 6 secciones'))
+      await usuario.click(screen.getByRole('button', { name: /Volver/ }))
+      await waitFor(() => expect(screen.queryByRole('article', { name: 'Informe de riesgos de incidentes' })).toBeNull()) // salio de la pantalla: se descarto el borrador temporal
+      cleanup()
+      const otra = await entrar(LEER, { ...rutas, [NEXO]: () => respuesta(200, texto) }, '/riesgos/consolidado', 'Evaluación consolidada e informe')
+      await otra.usuario.click(await screen.findByRole('checkbox', { name: /INC-000001/ }))
+      await waitFor(() => expect(otra.api.llamadas.filter((l) => l.clave === NEXO).length).toBe(6)) // elaboracion NUEVA: sin textos recuperados no habria generacion automatica
+      expect(nexoLlamadas(api)).toBe(6)
+    })
   })
 
   it('el informe no incluye ninguna llamada al cuestionario organizacional', async () => {

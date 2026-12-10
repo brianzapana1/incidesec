@@ -65,3 +65,45 @@ body {
 @keyframes nexo-halo { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 45%, transparent); } 70%, 100% { box-shadow: 0 0 0 12px transparent; } }
 .nexo-boton { animation: nexo-halo 2.4s ease-out 0.6s 3; }
 @media (prefers-reduced-motion: reduce) { .nexo-boton { animation: none; } }
+
+/* S115 impresion: documento A4 en blanco y negro legible, igual en modo claro y oscuro. Solo afecta a @media print. */
+@page { size: A4; margin: 16mm 14mm 18mm; }
+@media print {
+  html, html.dark { --bg: #fff; --surface: #fff; --surface-2: #fff; --line: #5b6473; --line-strong: #333; --fg: #111; --fg-muted: #1f2937; --brand: #0b5d55; --accent: #1d3fa8; --danger: #8f1a10; --danger-bg: #fff; --ok: #0b5f33; --warn: #6b3d00; color-scheme: light; }
+  body { background: #fff !important; color: #111 !important; font-family: 'Segoe UI', Arial, Helvetica, sans-serif; font-size: 10.5pt; line-height: 1.45; }
+  .informe-impresion, .informe-impresion * { color: #111 !important; text-shadow: none !important; }
+  .informe-impresion { background: #fff !important; }
+  .informe-impresion header { display: flex; align-items: center; gap: 12pt; padding-bottom: 8pt; border-bottom: 2pt solid #111; margin-bottom: 8pt; }
+  .informe-impresion header img { height: 46pt; width: auto; }
+  .informe-impresion h2 { font-size: 16pt; font-weight: 800; letter-spacing: 0; }
+  .informe-impresion h3 { font-size: 12.5pt; font-weight: 800; margin-top: 10pt; padding-bottom: 2pt; border-bottom: 0.75pt solid #555; break-after: avoid; }
+  .informe-impresion h4 { font-size: 11pt; font-weight: 700; break-after: avoid; }
+  .informe-impresion dt { font-weight: 700; }
+  .informe-impresion p, .informe-impresion li { orphans: 3; widows: 3; }
+  .informe-impresion section { break-inside: auto; }
+  .informe-impresion table { width: 100%; border-collapse: collapse; }
+  .informe-impresion th { font-weight: 800 !important; background: #e5e7eb !important; border: 0.75pt solid #333; padding: 3pt 4pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .informe-impresion td { border: 0.75pt solid #555; padding: 3pt 4pt; vertical-align: top; overflow-wrap: anywhere; }
+  .informe-impresion tr { break-inside: avoid; }
+  .informe-impresion .overflow-x-auto, .informe-impresion [class*='overflow-'] { overflow: visible !important; }
+  .informe-impresion .heat-seccion, .informe-impresion table.heat { break-inside: avoid; }
+  .informe-impresion table.heat { table-layout: fixed; font-size: 9pt; }
+  .informe-impresion table.heat td { height: 17mm; text-align: center; }
+  .informe-impresion table.heat td div:first-child { font-weight: 700; }
+  .informe-impresion table.heat td div.font-mono { font-weight: 800; font-size: 9pt; line-height: 1.25; }
+  .informe-impresion [data-nivel='BAJO'] { background: #b7e4c7 !important; }
+  .informe-impresion [data-nivel='MEDIO'] { background: #ffe58a !important; }
+  .informe-impresion [data-nivel='ALTO'] { background: #ffb170 !important; }
+  .informe-impresion [data-nivel='CRITICO'] { background: #f28b82 !important; }
+  .informe-impresion [data-nivel] { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .informe-impresion span[class*='rounded-md'] { background: transparent !important; border: 0.75pt solid #111 !important; font-weight: 700; }
+  .informe-impresion .font-mono { font-family: 'Consolas', 'Courier New', monospace; }
+  .informe-impresion table.tabla-incidentes { table-layout: fixed; font-size: 9pt; }
+  .informe-impresion table.tabla-incidentes th:nth-child(1) { width: 13%; } .informe-impresion table.tabla-incidentes th:nth-child(2) { width: 15%; }
+  .informe-impresion table.tabla-incidentes th:nth-child(3) { width: 10%; } .informe-impresion table.tabla-incidentes th:nth-child(4), .informe-impresion table.tabla-incidentes th:nth-child(5) { width: 5%; }
+  .informe-impresion table.tabla-incidentes th:nth-child(6) { width: 7%; } .informe-impresion table.tabla-incidentes th:nth-child(7) { width: 12%; }
+  .informe-impresion table.tabla-incidentes th:nth-child(8) { width: 14%; } .informe-impresion table.tabla-incidentes th:nth-child(9) { width: 19%; }
+  .informe-impresion table.tabla-incidentes td { white-space: normal !important; }
+  .informe-impresion table.tabla-incidentes svg { display: none; }
+  .informe-impresion span[class*='rounded-md'] { white-space: nowrap; padding: 0 3pt; }
+}

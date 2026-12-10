@@ -27,14 +27,19 @@ export const borradorVacio = (): Borrador => ({ antecedentes: '', alcance: '', o
  * tablas nuevas y autorizacion expresa.
  */
 let enMemoria: { usuario: string; b: Borrador } | null = null
-export const limpiarBorrador = () => { enMemoria = null }
+/** true si la persona escribio o acepto texto a mano en este borrador: descartarlo exige confirmacion. */
+let manual = false
+export const hayEdicionManual = () => manual
+export const marcarManual = () => { manual = true }
+export const limpiarBorrador = () => { enMemoria = null; manual = false }
 export const SECCIONES = ['antecedentes', 'alcance', 'objetivo', 'recomendaciones'] as const
 export const CAMPOS_INCIDENTE = ['parrafo', 'solucion'] as const
 type CampoInc = (typeof CAMPOS_INCIDENTE)[number]
 export const tieneTexto = (b: Borrador) => [...SECCIONES.map((k) => b[k]), ...Object.values(b.incidentes).flatMap((x) => Object.values(x))].some((x) => x.trim() !== '')
-export function useBorrador(usuario: string): [Borrador, (f: (prev: Borrador) => Borrador) => void] {
+export function useBorrador(usuario: string): [Borrador, (f: (prev: Borrador) => Borrador) => void, () => void] {
   const [b, setB] = useState<Borrador>(() => (enMemoria && enMemoria.usuario === usuario ? enMemoria.b : borradorVacio()))
   const poner = (f: (prev: Borrador) => Borrador) => setB((prev) => { const n = f(prev); enMemoria = { usuario, b: n }; return n })
+  const descartar = () => { manual = false; enMemoria = { usuario, b: borradorVacio() }; setB(borradorVacio()) }
   const sucio = tieneTexto(b)
   useEffect(() => {
     if (!sucio) return
@@ -42,7 +47,7 @@ export function useBorrador(usuario: string): [Borrador, (f: (prev: Borrador) =>
     window.addEventListener('beforeunload', f)
     return () => window.removeEventListener('beforeunload', f)
   }, [sucio])
-  return [b, poner]
+  return [b, poner, descartar]
 }
 
 /** Identificador del informe generado por el cliente a partir de la fecha y de los codigos elegidos (FNV-1a): reproducible y sin consecutivo persistente (no existe un registro que lo garantice). */
@@ -109,7 +114,7 @@ function plan(incidentes: { id: string; codigo: string }[], t: TFunction): Tarea
  * Elaboracion del informe: un boton genera TODO el borrador con Nexo, UNA seccion a la vez (nunca varias inferencias simultaneas a Ollama), con progreso por seccion y sin pisar texto ya
  * escrito. Si una seccion falla, el resto continua y solo esa se reintenta. Debajo, cada texto es editable y puede regenerarse (aceptar, añadir, reemplazar con confirmacion o rechazar).
  */
-export function FormularioInforme({ b, onB, incidentes }: { b: Borrador; onB: (f: (prev: Borrador) => Borrador) => void; incidentes: { id: string; codigo: string }[] }) {
+export function FormularioInforme({ b, onB, descartar, incidentes }: { b: Borrador; onB: (f: (prev: Borrador) => Borrador) => void; descartar: () => void; incidentes: { id: string; codigo: string }[] }) {
   const { t, i18n } = useTranslation()
   const idioma = i18n.language?.startsWith('en') ? 'en' : 'es'
   const [estado, setEstado] = useState<Record<string, 'pendiente' | 'generando' | 'hecho' | 'omitido' | 'error'>>({})
@@ -118,38 +123,68 @@ export function FormularioInforme({ b, onB, incidentes }: { b: Borrador; onB: (f
   const [total, setTotal] = useState<number | null>(null)
   const [autorizada, setAutorizada] = useState(() => { try { return localStorage.getItem(CLAVE_INFORME_AUTO) === '1' } catch { return false } })
   const iniciado = useRef(false)
-  const set = (k: (typeof SECCIONES)[number], v: string) => onB((p) => ({ ...p, [k]: v }))
-  const setInc = (id: string, k: CampoInc, v: string) => onB((p) => ({ ...p, incidentes: { ...p.incidentes, [id]: { ...(p.incidentes[id] ?? { parrafo: '', solucion: '' }), [k]: v } } }))
+  /** Ronda de generacion: borrar, regenerar, cambiar la seleccion o salir la invalidan y las respuestas tardias de la ronda anterior se ignoran. */
+  const ronda = useRef(0)
+  const enCurso = useRef(false)
+  const set = (k: (typeof SECCIONES)[number], v: string) => { marcarManual(); onB((p) => ({ ...p, [k]: v })) }
+  const setInc = (id: string, k: CampoInc, v: string) => { marcarManual(); onB((p) => ({ ...p, incidentes: { ...p.incidentes, [id]: { ...(p.incidentes[id] ?? { parrafo: '', solucion: '' }), [k]: v } } })) }
+  const invalidar = () => { ronda.current++; enCurso.current = false; setCorriendo(false); setEstado({}); setTiempos({}); setTotal(null) }
 
-  const generar = async (soloErrores: boolean) => {
-    if (corriendo) return
+  const generar = async (soloErrores: boolean, desdeVacio = false) => {
+    if (enCurso.current) return
+    enCurso.current = true
+    const mi = ronda.current
+    const vigente = () => ronda.current === mi
     setCorriendo(true)
     const inicioTotal = performance.now()
     const tareas = plan(incidentes, t)
     for (const tarea of tareas) {
+      if (!vigente()) return
       if (soloErrores && estado[tarea.clave] !== 'error') continue
-      if (!tarea.vacio(b)) { setEstado((e) => ({ ...e, [tarea.clave]: 'omitido' })); continue }
+      if (!desdeVacio && !tarea.vacio(b)) { setEstado((e) => ({ ...e, [tarea.clave]: 'omitido' })); continue }
       setEstado((e) => ({ ...e, [tarea.clave]: 'generando' }))
       const inicio = performance.now()
       try {
         const r = await registroExtra.redaccionNexo(tarea.ids, tarea.seccion, idioma)
+        if (!vigente()) return // respuesta tardia de un borrador descartado o de otra seleccion: se ignora
         onB((p) => (tarea.vacio(p) ? tarea.poner(p, r.texto) : p)) // si la persona escribio mientras tanto, se respeta
         setTiempos((x) => ({ ...x, [tarea.clave]: (performance.now() - inicio) / 1000 }))
         setEstado((e) => ({ ...e, [tarea.clave]: 'hecho' }))
       } catch {
+        if (!vigente()) return
         setEstado((e) => ({ ...e, [tarea.clave]: 'error' }))
       }
     }
+    if (!vigente()) return
     setTotal((performance.now() - inicioTotal) / 1000)
+    enCurso.current = false
     setCorriendo(false)
+  }
+  const borrar = () => {
+    if (hayEdicionManual() && !window.confirm(t('risk.report.confirmDiscard'))) return
+    invalidar()
+    iniciado.current = true // no se regenera solo despues de borrar: la persona decide
+    descartar()
+  }
+  const regenerar = () => {
+    if (hayEdicionManual() && !window.confirm(t('risk.report.confirmDiscard'))) return
+    invalidar()
+    iniciado.current = true
+    descartar()
+    void generar(false, true)
   }
   // Borrador inicial AUTOMATICO: informe nuevo (sin texto alguno) con incidentes elegidos y autorizacion unica de la persona. Una sola vez por montaje; nunca sobre texto existente.
   useEffect(() => {
-    if (iniciado.current || !autorizada || incidentes.length === 0 || tieneTexto(b)) return
-    iniciado.current = true
-    void generar(false)
+    // temporizador: el montaje doble de React StrictMode (desarrollo) cancela el primero y no se envian solicitudes duplicadas
+    const h = setTimeout(() => {
+      if (iniciado.current || !autorizada || incidentes.length === 0 || tieneTexto(b)) return
+      iniciado.current = true
+      void generar(false)
+    }, 0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ronda es un contador, no un nodo del DOM
+    return () => { clearTimeout(h); ronda.current++; enCurso.current = false; iniciado.current = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autorizada, incidentes.length])
+  }, [autorizada])
   const tareas = plan(incidentes, t)
   const hechas = tareas.filter((x) => ['hecho', 'omitido'].includes(estado[x.clave])).length
   const hayError = tareas.some((x) => estado[x.clave] === 'error')
@@ -159,6 +194,8 @@ export function FormularioInforme({ b, onB, incidentes }: { b: Borrador; onB: (f
       <div><h2 id="inf-form" className="font-semibold">{t('risk.report.formTitle')}</h2><p className="text-sm text-fg-muted">{t('risk.report.formHelp')}</p></div>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" cargando={corriendo} disabled={incidentes.length === 0} onClick={() => void generar(false)}>{t('risk.report.auto.generate')}</Button>
+        <Button type="button" variante="secondary" disabled={incidentes.length === 0} onClick={regenerar}>{t('risk.report.auto.regenerate')}</Button>
+        <Button type="button" variante="danger" disabled={!tieneTexto(b) && !corriendo} onClick={borrar}>{t('risk.report.auto.clear')}</Button>
         {hayError && !corriendo && <Button type="button" variante="secondary" onClick={() => void generar(true)}>{t('risk.report.auto.retryFailed')}</Button>}
         {(corriendo || hechas > 0) && <span role="status" aria-live="polite" className="text-sm text-fg-muted">{t('risk.report.auto.progress', { hechas, total: tareas.length })}{total !== null ? ` · ${total.toFixed(1)} s` : ''}</span>}
       </div>
@@ -233,7 +270,7 @@ function MapaCalorRegistro({ vinculados, celdas }: { vinculados: Informe[]; celd
     .map(([m, v]) => (v && v.probabilidad === p && v.impacto === i ? `${x.riesgo.codigo} ${m}` : null)).filter((s): s is string => s !== null))
   return (
     <div>
-      <table className="w-full border-collapse text-center" data-testid="mapa-registro">
+      <table className="heat w-full table-fixed border-collapse text-center" data-testid="mapa-registro">
         <caption className="pb-1 text-left text-sm font-medium">{t('risk.report.heatTitle')}</caption>
         <thead><tr><th scope="col" className="p-1 text-left font-medium text-fg-muted">{t('risk.matrix.corner')}</th>{escala.map((i) => <th key={i} scope="col" className="p-1 font-medium">{t('risk.matrix.impact', { n: i })}</th>)}</tr></thead>
         <tbody>
@@ -243,7 +280,7 @@ function MapaCalorRegistro({ vinculados, celdas }: { vinculados: Informe[]; celd
               {escala.map((i) => {
                 const c = celdas.find((x) => x.probabilidad === p && x.impacto === i)
                 return (
-                  <td key={i} data-celda={`${p}-${i}`} className={`h-14 border border-line p-1 align-top ${c ? CLASE_NIVEL_REG[c.nivel] ?? '' : ''}`} style={{ printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as React.CSSProperties}>
+                  <td key={i} data-celda={`${p}-${i}`} data-nivel={c?.nivel} className={`h-14 border border-line p-1 align-top ${c ? CLASE_NIVEL_REG[c.nivel] ?? '' : ''}`} style={{ printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' } as React.CSSProperties}>
                     <div className="text-fg-muted">{c ? `${c.valor} · ${t(`risk.levels.${c.nivel}`, { defaultValue: c.nivel })}` : ''}</div>
                     {marcas(p, i).map((s) => <div key={s} className="font-mono font-semibold">{s}</div>)}
                   </td>
