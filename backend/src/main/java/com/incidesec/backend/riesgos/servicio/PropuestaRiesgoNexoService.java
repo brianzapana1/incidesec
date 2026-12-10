@@ -66,6 +66,7 @@ public class PropuestaRiesgoNexoService {
         perfiles.exigirFinalizado(org);
         IncidenteRef inc = repo.incidenteBasico(org, req.incidenteId()).orElseThrow(() -> ApiException.noEncontrado("Incidente")); // otra organizacion: 404
         var modelo = modelos.modeloVigente(org).orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "MODELO_NO_CONFIGURADO", "La organizacion no tiene un modelo de riesgo vigente."));
+        if (modelos.celdas(modelo.id()).size() != 25) throw new ApiException(HttpStatus.CONFLICT, "MODELO_INCOMPLETO", "El modelo de riesgo vigente no define las 25 combinaciones.");
         boolean en = "en".equals(req.idioma());
         byte[] azar = new byte[12];
         AZAR.nextBytes(azar);

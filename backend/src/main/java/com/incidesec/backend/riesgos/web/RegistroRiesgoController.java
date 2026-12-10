@@ -49,11 +49,14 @@ public class RegistroRiesgoController {
 
     private final RegistroRiesgoService servicio;
     private final PropuestaRiesgoNexoService nexo;
+    private final com.incidesec.backend.riesgos.servicio.EvaluacionIncidenteNexoService evaluacionNexo;
     private final RedaccionInformeNexoService redaccion;
 
-    public RegistroRiesgoController(RegistroRiesgoService servicio, PropuestaRiesgoNexoService nexo, RedaccionInformeNexoService redaccion) {
+    public RegistroRiesgoController(RegistroRiesgoService servicio, PropuestaRiesgoNexoService nexo, RedaccionInformeNexoService redaccion,
+            com.incidesec.backend.riesgos.servicio.EvaluacionIncidenteNexoService evaluacionNexo) {
         this.servicio = servicio;
         this.nexo = nexo;
+        this.evaluacionNexo = evaluacionNexo;
         this.redaccion = redaccion;
     }
 
@@ -143,6 +146,21 @@ public class RegistroRiesgoController {
     @PreAuthorize("hasAuthority('PERM_RIESGOS_EVALUAR') and hasAuthority('PERM_IA_USAR') and hasAuthority('PERM_INCIDENTES_LEER')")
     public PropuestaNexoResponse propuestaNexo(@AuthenticationPrincipal UsuarioAutenticado actor, @Valid @RequestBody PropuestaNexoRequest req) {
         return nexo.proponer(actor, req);
+    }
+
+    /** Sugerencia de Nexo para la evaluacion de UN incidente (no se guarda; puede declarar datos insuficientes). Mismos permisos que la propuesta de riesgo. */
+    @PostMapping("/evaluacion-nexo")
+    @PreAuthorize("hasAuthority('PERM_RIESGOS_EVALUAR') and hasAuthority('PERM_IA_USAR') and hasAuthority('PERM_INCIDENTES_LEER')")
+    public com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.EvaluacionNexoResponse evaluacionNexo(@AuthenticationPrincipal UsuarioAutenticado actor, @Valid @RequestBody PropuestaNexoRequest req) {
+        return evaluacionNexo.sugerir(actor, req);
+    }
+
+    /** Revision por Nexo de la justificacion escrita por la persona (no cambia P, I ni el texto). */
+    @PostMapping("/revision-justificacion-nexo")
+    @PreAuthorize("hasAuthority('PERM_RIESGOS_EVALUAR') and hasAuthority('PERM_IA_USAR') and hasAuthority('PERM_INCIDENTES_LEER')")
+    public com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.RevisionJustificacionResponse revisionJustificacion(@AuthenticationPrincipal UsuarioAutenticado actor,
+            @Valid @RequestBody com.incidesec.backend.riesgos.web.dto.RegistroRiesgoDtos.RevisionJustificacionRequest req) {
+        return evaluacionNexo.revisar(actor, req);
     }
 
     /** Propuesta de Nexo para un apartado del informe gerencial (no se guarda ni modifica nada). Exige lectura de riesgos e incidentes y permiso de IA. */

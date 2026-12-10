@@ -108,8 +108,11 @@ public class PerfilOrganizacionalService {
      */
     @Transactional(readOnly = true)
     public void exigirFinalizado(UUID organizacionId) {
-        if (!exigir || !repo.existeTabla()) {
+        if (!exigir) {
             return;
+        }
+        if (!repo.existeTabla()) { // una instalacion operativa sin la tabla del cuestionario NO omite el requisito en silencio
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "PERFIL_ORGANIZACIONAL_NO_DISPONIBLE", "El cuestionario organizacional no esta disponible en esta base de datos; no se pueden registrar valoraciones.");
         }
         if (repo.vigente(organizacionId).isEmpty()) {
             throw conflicto("PERFIL_ORGANIZACIONAL_REQUERIDO", "Complete el cuestionario organizacional para habilitar la evaluacion de riesgos.");

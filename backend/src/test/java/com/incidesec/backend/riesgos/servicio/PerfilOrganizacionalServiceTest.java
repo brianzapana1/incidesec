@@ -53,10 +53,17 @@ class PerfilOrganizacionalServiceTest {
     }
 
     @Test
-    void sinTablaNoSeBloqueaNada_porqueElCuestionarioNoPuedeCompletarse() {
+    void sinTablaNoSeOmiteElRequisitoEnSilencio_sinoQueSeRechazaConUnErrorDeDisponibilidad() {
         when(repo.existeTabla()).thenReturn(false);
-        servicio(true, new CifradoCredenciales("", "")).exigirFinalizado(org); // no lanza
+        var e = assertThrows(com.incidesec.backend.seguridad.web.ApiException.class, () -> servicio(true, new CifradoCredenciales("", "")).exigirFinalizado(org)); // S113: ya no se omite
+        assertEquals("PERFIL_ORGANIZACIONAL_NO_DISPONIBLE", e.getCodigo());
         assertEquals(false, servicio(true, new CifradoCredenciales("", "")).estado(actor()).disponible());
+        verify(repo, never()).vigente(any());
+    }
+
+    @Test
+    void conLaExigenciaApagadaExplicitamenteNoSeBloquea() {
+        servicio(false, new CifradoCredenciales("", "")).exigirFinalizado(org); // solo por configuracion expresa (incidesec.riesgos.perfil-organizacional.exigir=false)
         verify(repo, never()).vigente(any());
     }
 

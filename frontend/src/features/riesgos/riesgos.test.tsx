@@ -224,8 +224,8 @@ describe('riesgo en el detalle del incidente', () => {
     const cuerpos: Record<string, unknown>[] = []
     const { api, usuario } = await ir([...EVALUAR, 'IA_USAR'], {
       ...vigente(),
-      'POST /api/riesgos/registro/propuesta-nexo': () => respuesta(200, { titulo: 't', amenaza: 'a', vulnerabilidad: 'v', consecuencia: 'c', probabilidad: 4, impacto: 5,
-        justificacion: 'Hechos del incidente y del cuestionario', controles: [], modelo: 'qwen2.5:7b-instruct', aviso: 'x' }),
+      'POST /api/riesgos/registro/evaluacion-nexo': () => respuesta(200, { probabilidad: 4, impacto: 5,
+        justificacion: 'Hechos del incidente y del cuestionario', faltantes: [], modelo: 'qwen2.5:7b-instruct', aviso: 'x' }),
       'POST /api/riesgos/incidentes/i-1/evaluaciones': ({ init }) => { cuerpos.push(JSON.parse(init.body as string)); return respuesta(201, evaluacion()) },
     })
     const form = await screen.findByRole('form', { name: 'Registrar evaluación' })
@@ -235,11 +235,57 @@ describe('riesgo en el detalle del incidente', () => {
     expect(within(form).getByLabelText('Impacto')).toHaveValue('5')
     expect(within(form).getByLabelText('Justificación')).toHaveValue('Hechos del incidente y del cuestionario')
     expect(within(form).getByText(/Vista previa con la matriz vigente: P 4 × I 5 = 20/)).toBeInTheDocument()
-    expect(JSON.parse(String(api.llamadas.find((l) => l.clave === 'POST /api/riesgos/registro/propuesta-nexo')!.init.body))).toMatchObject({ incidenteId: 'i-1', autorizo: true })
+    expect(JSON.parse(String(api.llamadas.find((l) => l.clave === 'POST /api/riesgos/registro/evaluacion-nexo')!.init.body))).toMatchObject({ incidenteId: 'i-1', autorizo: true })
     expect(cuerpos).toHaveLength(0) // la sugerencia no persiste nada
     await usuario.selectOptions(within(form).getByLabelText('Impacto'), '4') // la persona la modifica antes de registrar
     await usuario.click(within(form).getByRole('button', { name: 'Registrar evaluación' }))
     await waitFor(() => expect(cuerpos).toEqual([{ probabilidad: 4, impacto: 4, justificacion: 'Hechos del incidente y del cuestionario' }]))
+  })
+
+  it('sin cuestionario finalizado no se ofrece evaluar: mensaje y enlace al cuestionario, sin formulario', async () => {
+    await ir([...EVALUAR, 'IA_USAR'], {
+      ...vigente(),
+      'GET /api/riesgos/perfil-organizacional/estado': () => respuesta(200, { disponible: true, exigido: true, finalizado: false, versionVigente: null, versionBancoVigente: null, finalizadoAt: null,
+        hayBorrador: false, versionBorrador: null, versionBancoActual: 'b', bancoDesactualizado: false, versionConsentimientoActual: 'c' }),
+    })
+    expect(await screen.findByText(/primero debe completarse el cuestionario organizacional/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Registrar evaluación' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sugerir evaluación con Nexo' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Evaluación de riesgo' })).toBeInTheDocument() // el historial y la evaluacion vigente siguen visibles
+  })
+
+  it('datos insuficientes: Nexo no rellena valores, lista lo que falta y la persona decide', async () => {
+    const { usuario } = await ir([...EVALUAR, 'IA_USAR'], {
+      ...vigente(),
+      'POST /api/riesgos/registro/evaluacion-nexo': () => respuesta(200, { probabilidad: null, impacto: 3, justificacion: 'Falta la exposicion.', faltantes: ['Se desconoce si el equipo esta expuesto a internet'],
+        modelo: 'qwen', aviso: 'x' }),
+    })
+    const form = await screen.findByRole('form', { name: 'Registrar evaluación' })
+    await usuario.click(within(form).getByRole('button', { name: 'Sugerir evaluación con Nexo' }))
+    expect(await within(form).findByText('Se desconoce si el equipo esta expuesto a internet')).toBeInTheDocument()
+    expect(within(form).getByLabelText('Probabilidad')).toHaveValue('')
+    expect(within(form).getByLabelText('Impacto')).toHaveValue('3')
+  })
+
+  it('revisar la justificacion con Nexo: muestra el veredicto, no cambia P, I ni el texto salvo que la persona acepte la redaccion', async () => {
+    const { api, usuario } = await ir([...EVALUAR, 'IA_USAR'], {
+      ...vigente(),
+      'POST /api/riesgos/registro/revision-justificacion-nexo': () => respuesta(200, { veredicto: 'INSUFICIENTE', faltantes: ['Hechos del incidente'], contradicciones: [], propuesta: 'Redaccion alternativa basada en los datos.',
+        modelo: 'qwen', aviso: 'x' }),
+    })
+    const form = await screen.findByRole('form', { name: 'Registrar evaluación' })
+    const revisar = within(form).getByRole('button', { name: 'Revisar justificación con Nexo' })
+    expect(revisar).toBeDisabled() // sin P, I y texto no hay nada que revisar
+    await usuario.selectOptions(within(form).getByLabelText('Probabilidad'), '3')
+    await usuario.selectOptions(within(form).getByLabelText('Impacto'), '2')
+    await usuario.type(within(form).getByLabelText('Justificación'), 'das')
+    await usuario.click(revisar)
+    expect(await within(form).findByText('La justificación es insuficiente.')).toBeInTheDocument()
+    expect(JSON.parse(String(api.llamadas.find((l) => l.clave === 'POST /api/riesgos/registro/revision-justificacion-nexo')!.init.body))).toMatchObject({ incidenteId: 'i-1', probabilidad: 3, impacto: 2, justificacion: 'das' })
+    expect(within(form).getByLabelText('Justificación')).toHaveValue('das') // el texto de la persona no se toca
+    await usuario.click(within(form).getByRole('button', { name: 'Usar esta redacción' }))
+    expect(within(form).getByLabelText('Justificación')).toHaveValue('Redaccion alternativa basada en los datos.')
+    expect(within(form).getByLabelText('Probabilidad')).toHaveValue('3')
   })
 
   it('sin IA_USAR no se ofrece la sugerencia de Nexo', async () => {

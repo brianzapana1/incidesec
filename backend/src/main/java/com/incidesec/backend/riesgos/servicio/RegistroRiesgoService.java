@@ -124,6 +124,7 @@ public class RegistroRiesgoService {
     public RiesgoResponse fijarValoracion(UsuarioAutenticado actor, UUID id, boolean residual, ValorRequest req) {
         exigirDisponible();
         UUID org = actor.organizacionId();
+        perfiles.exigirFinalizado(org); // valoraciones residual y objetivo nuevas tambien exigen el cuestionario organizacional finalizado
         repo.bloquearRiesgo(org, id); // evita fijar un residual mientras otro cambio retira la verificacion de su ultimo control
         RiesgoResponse r = existente(org, id);
         if (!"APROBADO".equals(r.estado())) throw new ApiException(HttpStatus.CONFLICT, "RIESGO_NO_APROBADO", "El riesgo residual y el objetivo solo se fijan en un riesgo APROBADO.");

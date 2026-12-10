@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -9,7 +9,8 @@ import { ApiError } from '@/shared/api/http'
 import { fechaHora } from '@/shared/lib/format'
 import { Alert } from '@/shared/ui/Alert'
 import { Button } from '@/shared/ui/Button'
-import { registroExtra, type PropuestaNexo } from '../registro/registroApi'
+import { perfilOrgApi } from '../perfil/api'
+import { registroExtra, type EvaluacionNexo, type RevisionJustificacion } from '../registro/registroApi'
 import { TAMANO_HISTORIAL, useEvaluacionVigente, useEvaluar, useHistorialRiesgo, useMatriz, useModelo } from '../hooks/useRiesgos'
 import { evaluacionSchema, type EvaluacionForm } from '../schemas/riesgoSchema'
 import type { Evaluacion } from '../types'
@@ -86,7 +87,11 @@ function FormEvaluar({ incidenteId, onGuardado }: { incidenteId: string; onGuard
   const { t, i18n } = useTranslation()
   const { tienePermiso } = useAuth()
   const matriz = useMatriz()
-  const [sug, setSug] = useState<PropuestaNexo | null>(null)
+  const [sug, setSug] = useState<EvaluacionNexo | null>(null)
+  const [revision, setRevision] = useState<RevisionJustificacion | null>(null)
+  const perfil = useQuery({ queryKey: ['riesgos', 'perfil-estado'], queryFn: perfilOrgApi.estado, retry: false })
+  // Sin cuestionario finalizado no se ofrece evaluar (el servidor tambien lo exige): el incidente sigue gestionandose con normalidad.
+  const sinCuestionario = !!perfil.data && perfil.data.exigido && !perfil.data.finalizado
   const puedeNexo = tienePermiso('IA_USAR') && tienePermiso('INCIDENTES_LEER')
   const modelo = useModelo()
   const evaluar = useEvaluar(incidenteId)
@@ -101,14 +106,22 @@ function FormEvaluar({ incidenteId, onGuardado }: { incidenteId: string; onGuard
   const iSel = useWatch({ control, name: 'impacto' })
   // La sugerencia solo RELLENA el formulario (editable): no se guarda nada hasta «Registrar evaluación». Valor y nivel oficiales: los calcula el servidor al registrar.
   const proponer = useMutation({
-    mutationFn: () => registroExtra.propuestaNexo(incidenteId, i18n.language.startsWith('en') ? 'en' : 'es'),
+    mutationFn: () => registroExtra.evaluacionNexo(incidenteId, i18n.language.startsWith('en') ? 'en' : 'es'),
     onSuccess: (r) => {
       setSug(r)
-      setValue('probabilidad', String(r.probabilidad), { shouldValidate: true })
-      setValue('impacto', String(r.impacto), { shouldValidate: true })
+      setRevision(null)
+      // un valor nulo = Nexo no tiene evidencia suficiente: el campo queda vacio para que la persona investigue y decida (nunca se rellena con un valor por defecto)
+      setValue('probabilidad', r.probabilidad === null ? '' : String(r.probabilidad), { shouldValidate: r.probabilidad !== null })
+      setValue('impacto', r.impacto === null ? '' : String(r.impacto), { shouldValidate: r.impacto !== null })
       setValue('justificacion', r.justificacion, { shouldValidate: true })
     },
   })
+  const justSel = useWatch({ control, name: 'justificacion' })
+  const revisar = useMutation({
+    mutationFn: () => registroExtra.revisionJustificacion({ incidenteId, probabilidad: Number(pSel), impacto: Number(iSel), justificacion: justSel ?? '' }, i18n.language.startsWith('en') ? 'en' : 'es'),
+    onSuccess: setRevision,
+  })
+  const puedeRevisar = /^[1-5]$/.test(pSel ?? '') && /^[1-5]$/.test(iSel ?? '') && (justSel ?? '').trim() !== ''
   const celda = matriz.data?.celdas.find((c) => String(c.probabilidad) === pSel && String(c.impacto) === iSel)
   const cp = criterios(modelo.data?.criteriosProbabilidad)
   const ci = criterios(modelo.data?.criteriosImpacto)
@@ -147,6 +160,17 @@ function FormEvaluar({ incidenteId, onGuardado }: { incidenteId: string; onGuard
     </div>
   )
 
+  if (sinCuestionario) {
+    return (
+      <section className="space-y-2 rounded-xl border border-line bg-surface p-5" aria-label={t('risk.form.title')}>
+        <h3 className="font-semibold">{t('risk.form.title')}</h3>
+        <Alert tipo="info">{t('risk.form.needProfile')}</Alert>
+        <Link to="/riesgos/perfil" className="text-sm font-semibold text-brand hover:underline">{t('profile.title')}</Link>
+        <p className="text-xs text-fg-muted">{t('risk.form.needProfileAdmin')}</p>
+      </section>
+    )
+  }
+
   return (
     <form onSubmit={enviar} noValidate className="space-y-3 rounded-xl border border-line bg-surface p-5" aria-label={t('risk.form.title')}>
       <h3 className="font-semibold">{t('risk.form.title')}</h3>
@@ -160,6 +184,12 @@ function FormEvaluar({ incidenteId, onGuardado }: { incidenteId: string; onGuard
           {sug && (
             <Alert tipo="info">
               <strong>{t('risk.form.nexo.pending')}</strong> {t('risk.form.nexo.pendingNote')} {t('risk.form.nexo.model', { m: sug.modelo })}
+            </Alert>
+          )}
+          {sug && sug.faltantes.length > 0 && (
+            <Alert tipo="info">
+              <strong>{t('risk.form.nexo.missing')}</strong>
+              <ul className="list-disc pl-5">{sug.faltantes.map((f) => <li key={f}>{f}</li>)}</ul>
             </Alert>
           )}
         </div>
@@ -185,6 +215,25 @@ function FormEvaluar({ incidenteId, onGuardado }: { incidenteId: string; onGuard
           {t('risk.form.nexo.preview', { p: celda.probabilidad, i: celda.impacto, v: celda.valor })} <NivelBadge nivel={celda.nivel} />
           <span className="text-xs text-fg-muted">{t('risk.form.nexo.previewNote')}</span>
         </p>
+      )}
+      {puedeNexo && (
+        <div className="space-y-2">
+          <Button type="button" variante="secondary" disabled={!puedeRevisar} cargando={revisar.isPending} onClick={() => revisar.mutate()}>{t('risk.form.nexo.review')}</Button>
+          {revisar.isError && <Alert tipo="error" referencia={mensajeRiesgo(revisar.error, t).referencia}>{mensajeRiesgo(revisar.error, t).texto}</Alert>}
+          {revision && (
+            <Alert tipo={revision.veredicto === 'COHERENTE' ? 'ok' : 'info'}>
+              <strong>{t(`risk.form.nexo.verdict.${revision.veredicto}`)}</strong> {t('risk.form.nexo.reviewNote')}
+              {revision.faltantes.length > 0 && <ul className="list-disc pl-5"><li className="list-none font-medium">{t('risk.form.nexo.missing')}</li>{revision.faltantes.map((f) => <li key={f}>{f}</li>)}</ul>}
+              {revision.contradicciones.length > 0 && <ul className="list-disc pl-5"><li className="list-none font-medium">{t('risk.form.nexo.contradictions')}</li>{revision.contradicciones.map((f) => <li key={f}>{f}</li>)}</ul>}
+              {revision.propuesta && (
+                <div className="mt-2 space-y-1">
+                  <p className="whitespace-pre-wrap">{revision.propuesta}</p>
+                  <Button type="button" variante="secondary" onClick={() => { setValue('justificacion', revision.propuesta, { shouldValidate: true }); setRevision(null) }}>{t('risk.form.nexo.useProposal')}</Button>
+                </div>
+              )}
+            </Alert>
+          )}
+        </div>
       )}
       <Button type="submit" cargando={evaluar.isPending}>{t('risk.form.submit')}</Button>
     </form>

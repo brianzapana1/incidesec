@@ -44,6 +44,20 @@ public final class RegistroRiesgoDtos {
             List<ControlSugerido> controles, String modelo, String aviso) {
     }
 
+    /** Sugerencia efimera de Nexo para la evaluacion de UN incidente. probabilidad/impacto nulos = Nexo no tiene evidencia suficiente; faltantes dice que reunir. No guarda nada ni calcula valor ni nivel. */
+    public record EvaluacionNexoResponse(Integer probabilidad, Integer impacto, String justificacion, List<String> faltantes, String modelo, String aviso) {
+    }
+
+    /** Revision de la justificacion escrita por una persona. P e I vienen de la persona y Nexo no los cambia. */
+    public record RevisionJustificacionRequest(@jakarta.validation.constraints.NotNull UUID incidenteId, @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(5) int probabilidad,
+            @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(5) int impacto, @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 4000) String justificacion,
+            boolean autorizo, @Pattern(regexp = "es|en") String idioma) {
+    }
+
+    /** veredicto: COHERENTE, INSUFICIENTE o CONTRADICTORIA. propuesta: redaccion alternativa opcional que la persona decide usar. */
+    public record RevisionJustificacionResponse(String veredicto, List<String> faltantes, List<String> contradicciones, String propuesta, String modelo, String aviso) {
+    }
+
     public record ResponsableResponse(UUID id, String nombre, String correo) {
     }
 

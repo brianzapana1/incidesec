@@ -40,6 +40,9 @@ export interface ControlSugerido { descripcion: string; tipo: 'PREVENTIVO' | 'DE
 export interface PropuestaNexo {
   titulo: string; amenaza: string; vulnerabilidad: string; consecuencia: string; probabilidad: number; impacto: number; justificacion: string; controles: ControlSugerido[]; modelo: string; aviso: string
 }
+/** Sugerencia de Nexo para evaluar UN incidente: probabilidad/impacto nulos = no hay evidencia suficiente (ver faltantes). No se guarda. */
+export interface EvaluacionNexo { probabilidad: number | null; impacto: number | null; justificacion: string; faltantes: string[]; modelo: string; aviso: string }
+export interface RevisionJustificacion { veredicto: 'COHERENTE' | 'INSUFICIENTE' | 'CONTRADICTORIA'; faltantes: string[]; contradicciones: string[]; propuesta: string; modelo: string; aviso: string }
 export interface ControlInforme { control: ControlRiesgo; responsable: string | null; verificadoPorNombre: string | null; evidencia: string | null }
 export interface EventoHistorial { at: string; accion: string; actor: string | null; detalle: string | null }
 export interface Informe {
@@ -54,5 +57,8 @@ export const registroExtra = {
   vincular: (id: string, incidenteId: string) => peticion<string[]>(`${r(id)}/incidentes/${encodeURIComponent(incidenteId)}`, { metodo: 'POST', cuerpo: {} }),
   redaccionNexo: (incidenteIds: string[], seccion: string, idioma: 'es' | 'en') =>
     peticion<{ texto: string; modelo: string; aviso: string }>(`${base}/redaccion-nexo`, { metodo: 'POST', cuerpo: { incidenteIds, seccion, autorizo: true, idioma } }),
+  evaluacionNexo: (incidenteId: string, idioma: 'es' | 'en') => peticion<EvaluacionNexo>(`${base}/evaluacion-nexo`, { metodo: 'POST', cuerpo: { incidenteId, autorizo: true, idioma } }),
+  revisionJustificacion: (c: { incidenteId: string; probabilidad: number; impacto: number; justificacion: string }, idioma: 'es' | 'en') =>
+    peticion<RevisionJustificacion>(`${base}/revision-justificacion-nexo`, { metodo: 'POST', cuerpo: { ...c, autorizo: true, idioma } }),
   propuestaNexo: (incidenteId: string, idioma: 'es' | 'en') => peticion<PropuestaNexo>(`${base}/propuesta-nexo`, { metodo: 'POST', cuerpo: { incidenteId, autorizo: true, idioma } }),
 }
